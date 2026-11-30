@@ -50,6 +50,13 @@ export type PnrCrypto = {
   /** Kastar om värdet inte går att dekryptera (fel format eller fel nyckel). */
   decryptPnr(enc: string): string;
   hashPnr(pnr: string): string;
+  /**
+   * Engångslänkens token för ett id (Puls & kvalitetsmätningen, Karims beslut 2026-11-25): HMAC-SHA256 med en egen undernyckel
+   * ur MM_PNR_HMAC_KEY (eget sammanhang, aldrig samma som personnummrens sökhash). Samma id ger alltid samma token, så att ett
+   * nytt försök skickar samma länk – token sparas aldrig, bara dess SHA-256. Byts nyckeln slutar alla länkar som är ute att fungera.
+   * Bara tecknen A–Z, a–z, 0–9, - och _ (minst 8 tecken).
+   */
+  linkToken(id: string): string;
 };
 
 /**

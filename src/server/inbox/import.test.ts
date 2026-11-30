@@ -142,6 +142,17 @@ describe("importInbox", () => {
     expect(t.notified).toEqual([]);
   });
 
+  it("ett svar på mejlet från Puls & kvalitetsmätningen: länkens token sparas aldrig (maskLinkTokens)", async () => {
+    const t = setup();
+    const token = "test-0123456789abcdef0123456789abcdef";
+    const body = `Hej, länken fungerar inte för mig.\n\n> Svara här: https://miljonmatch.example/puls/${token}`;
+    const graph = fakeGraph({ messages: [msg({ id: "p1", subject: "SV: Vad tycker du om Miljonbemanning?", bodyText: body })] });
+    expect(await importInbox({ graph, ctx: t.ctx, now: NOW })).toMatchObject({ imported: 1 });
+    const saved = t.store.rows("inbound_emails").find((e) => e.graphMessageId === "<p1@botkyrka.se>")!;
+    expect(saved.bodyText).toContain("https://miljonmatch.example/puls/•••••");
+    expect(JSON.stringify(t.store.rows("inbound_emails"))).not.toContain(token);
+  });
+
   it("fritext utan etiketter: beställningen sparas och väntar på registrering; ett avrop med saknade uppgifter listar dem i ordererkännandet", async () => {
     const t = setup();
     const graph = fakeGraph({

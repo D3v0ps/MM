@@ -14,20 +14,10 @@ import { handleCommand, handleQuery, type Ctx } from "@/api/server";
 import { pulseScale, type PulseScale } from "@/core/config";
 import { dayOf, fmtDate } from "@/core/time";
 import type { PulseInvite } from "@/data/schema";
-import { sha256Hex } from "@/features/rost/sha256";
 import { pulseLink, pulseSubmit, type PulseLinkState } from "./api";
+import { pulseTokenHash } from "./token";
 
-/**
- * SHA-256 av token (hex) – samma som pulse_invites.tokenHash. Web Crypto när det finns, annars samma beräkning i ren
- * TypeScript (sha256Hex, som röstlänken i voiceTokenHash) – prototypen kan öppnas från en sida utan https, där Web Crypto
- * saknas, och länken ska ändå fungera.
- */
-export async function pulseTokenHash(token: string): Promise<string> {
-  const subtle = globalThis.crypto?.subtle;
-  if (!subtle) return sha256Hex(token);
-  const buf = await subtle.digest("SHA-256", new TextEncoder().encode(token));
-  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
+export { pulseTokenHash } from "./token";
 
 /**
  * Länken som besöket gäller. ctx.system: deltagaren saknar läsbehörighet till pulse_invites – token (hash) är behörigheten.

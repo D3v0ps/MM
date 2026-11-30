@@ -1,7 +1,7 @@
 // ctx.crypto för personnummer: serverns AES-256-GCM + HMAC-SHA256 (src/server/crypto.ts) och minneslägets ersättning
 // (TEST_PNR_CRYPTO). Båda: kryptera -> dekryptera ger samma värde, och olika skrivsätt av samma nummer ger samma sökhash.
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { TEST_PNR_CRYPTO } from "@/data/seed/pnr";
 
 vi.mock("server-only", () => ({}));
@@ -121,5 +121,29 @@ describe("minnesläget: testdatats ersättning (TEST_PNR_CRYPTO)", () => {
     expect(TEST_PNR_CRYPTO.decryptPnr("")).toBe("");
     expect(TEST_PNR_CRYPTO.hashPnr("")).toBe("");
     expect(() => TEST_PNR_CRYPTO.decryptPnr("v1:a:b:c")).toThrow();
+  });
+});
+
+describe("engångslänkens token (Puls & kvalitetsmätningen, Karims beslut 2026-11-25)", () => {
+  it("servern: HMAC med en egen undernyckel – samma id ger samma token, ett annat id eller en annan nyckel en annan", () => {
+    const c = pnrCryptoFromKeys(ENC, MAC);
+    const t = c.linkToken("pi-2026-12-case-260143");
+    expect(t).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(c.linkToken("pi-2026-12-case-260143")).toBe(t);
+    expect(c.linkToken("pi-2026-12-case-260144")).not.toBe(t);
+    // Undernyckeln: aldrig samma som en HMAC direkt med MM_PNR_HMAC_KEY (personnummrens sökhash använder den).
+    expect(t).not.toBe(createHmac("sha256", MAC).update("pi-2026-12-case-260143").digest("base64url"));
+    // En ny nyckel ger nya länkar – länkarna som är ute slutar fungera (docs/DRIFT.md).
+    expect(pnrCryptoFromKeys(ENC, key("en annan nyckel")).linkToken("pi-2026-12-case-260143")).not.toBe(t);
+    expect(() => c.linkToken("")).toThrow(PnrKeyError);
+    expect(lazyServerCrypto.linkToken("pi-x")).toBe(c.linkToken("pi-x"));
+  });
+
+  it("minnesläget: deterministisk, märkt och med samma tecken som tokenkontrollen", () => {
+    const t = TEST_PNR_CRYPTO.linkToken("pi-2026-12-case-260143");
+    expect(t).toMatch(/^test-[0-9a-f]{32}$/);
+    expect(t).toMatch(/^[A-Za-z0-9_-]{8,200}$/);
+    expect(TEST_PNR_CRYPTO.linkToken("pi-2026-12-case-260143")).toBe(t);
+    expect(TEST_PNR_CRYPTO.linkToken("pi-2026-12-case-260144")).not.toBe(t);
   });
 });
