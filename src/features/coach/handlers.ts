@@ -296,7 +296,8 @@ handleCommand(checkinSave, { roles: ["coach"] }, async (ctx, p) => {
       // Manuell sparning och godkännande loggas; en autosparning av samma avvikelse loggas inte (check_in.saved täcker besöket).
       if (!p.autosave) await ctx.audit({ action: "deviation.saved", entity: "deviation", entityId: dv.id, contractId: c.contractId, details: { caseId: c.id, status: dv.status, fromCheckIn: ci.id } });
     } else {
-      dv = { id: ctx.newId("dev"), caseId: c.id, createdAt: now, ...values, followUpMeetingAt: null, status: "open", checkInId: ci.id };
+      // Typen sätts av servern (0045): Röd samlad status.
+      dv = { id: ctx.newId("dev"), caseId: c.id, createdAt: now, ...values, followUpMeetingAt: null, status: "open", checkInId: ci.id, kind: "red_status" };
       await devs.insert(dv);
       await ctx.audit({ action: "deviation.created", entity: "deviation", entityId: dv.id, contractId: c.contractId, details: { caseId: c.id, fromCheckIn: ci.id } });
     }
@@ -333,7 +334,7 @@ handleCommand(deviationSave, { roles: CASE_EDITORS }, async (ctx, p) => {
   } else {
     dv = {
       id: ctx.newId("dev"), caseId: c.id, createdAt: ctx.now(), description: "", assessment: "", action: "", ownerId: null, followUpOn: null,
-      needsCustomerDecision: false, followUpMeetingAt: null, status: "open", checkInId: null, ...data,
+      needsCustomerDecision: false, followUpMeetingAt: null, status: "open", checkInId: null, ...data, kind: "other",
       ...(data.status === "closed" ? { closedAt: ctx.now() } : {}),
     };
     await table.insert(dv);

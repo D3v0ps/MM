@@ -106,7 +106,10 @@ describe("avtalskonfigurationen – samma värden som den gamla prototypen", () 
     const { texts, ai, customerVisibility, reportSchedule, progression, orderPeriods, selfRegistration, billing, activities, bonus, reportDelivery, ...restAll } = BOTKYRKA_CONFIG;
     const { weeklyAttendanceEmail, ...delivery } = reportDelivery;
     expect(weeklyAttendanceEmail).toBe(false);
-    const rest = { ...restAll, reportDelivery: delivery };
+    // Tillägg (Karims beslut 2026-11-25): attendance.invalidAbsenceDeviation – avvikelse vid ogiltig frånvaro över 20 % (deviations.test.ts).
+    const { invalidAbsenceDeviation, ...attendanceRest } = restAll.attendance;
+    expect(invalidAbsenceDeviation).toStrictEqual({ percentAbove: 20, minSessions: 5 });
+    const rest = { ...restAll, reportDelivery: delivery, attendance: attendanceRest };
     void reportSchedule;
     void activities;
     void orderPeriods;

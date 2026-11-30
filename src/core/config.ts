@@ -209,9 +209,22 @@ const SlaRuleSchema = z.strictObject({
   proposal: z.strictObject({ nthWorkingDay: PosInt.optional(), workingDays: PosInt.optional() }).optional(),
 });
 
+/**
+ * Automatisk avvikelse vid ogiltig frånvaro (Karims beslut 2026-11-25): "Om man har över 20% ogiltig frånvaro så ska man dyka
+ * upp i avvikelser." Per kalendermånad: andelen ogiltig frånvaro av deltagarens registrerade tillfällen i månaden – avvikelsen
+ * skapas när andelen är över percentAbove procent (heltal, exakt gränsen räcker inte) och minst minSessions tillfällen är
+ * registrerade. Saknas nyckeln är regeln avstängd. Reglerna i src/core/deviations.ts.
+ */
+export const InvalidAbsenceDeviationSchema = z.strictObject({
+  percentAbove: z.int().min(1).max(99),
+  minSessions: PosInt,
+});
+export type InvalidAbsenceDeviationRule = z.infer<typeof InvalidAbsenceDeviationSchema>;
 const AttendanceSchema = z.strictObject({
   sameDayNoticeOnInvalidAbsence: unsetOr(z.boolean()),
   repeatedAbsenceRule: z.strictObject({ absentInvalid: PosInt, withinDays: PosInt }),
+  /** Automatisk avvikelse vid ogiltig frånvaro (valfri – saknas nyckeln är regeln avstängd, Karims beslut 2026-11-25). */
+  invalidAbsenceDeviation: InvalidAbsenceDeviationSchema.optional(),
 });
 // ---- Veckoplan (beslut 2026-10-08, skarp drift): standardtillfällena som skapas när insatsen startar.
 /** Tillfällen som en veckoplan kan innehålla (delmängd av activities.kind). */
@@ -917,7 +930,11 @@ export const BOTKYRKA_CONFIG: OperationalConfig = /*#__PURE__*/ deepFreeze(
       { key: "manadsrapport", label: "Månadsrapport", due: "ATT_FASTSTÄLLA (förslag: 5:e arbetsdagen efter månadsskiftet)", proposal: { nthWorkingDay: 5 } },
       { key: "slutrapport", label: "Slutrapport", from: "avslutsdatum", within: "ATT_FASTSTÄLLA (förslag: 5 arbetsdagar)", proposal: { workingDays: 5 } },
     ],
-    attendance: { sameDayNoticeOnInvalidAbsence: "ATT_FASTSTÄLLA", repeatedAbsenceRule: { absentInvalid: 2, withinDays: 14 } },
+    attendance: {
+      sameDayNoticeOnInvalidAbsence: "ATT_FASTSTÄLLA", repeatedAbsenceRule: { absentInvalid: 2, withinDays: 14 },
+      // Karims beslut 2026-11-25: över 20 % ogiltig frånvaro i en kalendermånad, med minst 5 registrerade tillfällen, ger en avvikelse.
+      invalidAbsenceDeviation: { percentAbove: 20, minSessions: 5 },
+    },
     // Standardveckoplanen när insatsen startar (beslut 2026-10-08, samma mönster som testdatat): coachträff på första mötets
     // dag och tid, yrkesmoment tisdag och torsdag 09.00. Praktikdagar läggs till när en praktik planeras.
     activities: {
