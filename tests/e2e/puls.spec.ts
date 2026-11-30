@@ -116,7 +116,7 @@ test("Puls & kvalitetsmätning: en länk som inte finns och förhandsvisning av 
   expect(relevant(errors)).toEqual([]);
 });
 
-test("Puls & kvalitetsmätning: sex rutor i rad, tre per rad under 360 px, minst 44 px och ingen vågrät rullning vid 320 px", async ({ page }, info) => {
+test("Puls & kvalitetsmätning: sex rutor i rad från 360 px, tre per rad under 360 px, minst 44 px och ingen vågrät rullning", async ({ page }, info) => {
   const boxes = async () => {
     const out = [];
     for (const v of ["1", "2", "3", "4", "5", "6"]) {
@@ -125,7 +125,7 @@ test("Puls & kvalitetsmätning: sex rutor i rad, tre per rad under 360 px, minst
     }
     return out;
   };
-  for (const [width, perRow] of [[400, 6], [320, 3]] as const) {
+  for (const [width, perRow] of [[400, 6], [375, 6], [360, 6], [359, 3], [320, 3]] as const) {
     await page.setViewportSize({ width, height: 760 });
     await open(page, info, "/puls", DELTAGARE);
     await btn(page, "Börja").click();

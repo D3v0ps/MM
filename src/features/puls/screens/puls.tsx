@@ -27,9 +27,7 @@ export function PulsScreen({ params }: ScreenProps) {
     <div className="flex w-[min(420px,100%)] flex-col gap-4">
       {q.error ? (
         isForbidden(q.error) ? (
-          <Notice tone="info" title="Den här sidan är för deltagaren">
-            Öppna länken i ett privat fönster eller logga ut först.
-          </Notice>
+          <Notice tone="info" title="Den här sidan är för deltagaren." />
         ) : (
           <ErrorNotice error={q.error} />
         )
@@ -101,7 +99,7 @@ function Pulse({ link, token }: { link: PulseLinkView; token: string | undefined
   );
   const scale = (q: ScaleQuestion) => (
     <Stack gap="sm">
-      <div role="radiogroup" aria-labelledby="pulse-step-heading" className="grid grid-cols-6 gap-1.5 max-[359px]:grid-cols-3">
+      <div role="radiogroup" aria-labelledby="pulse-step-heading" className="grid grid-cols-6 gap-1.5 max-[360px]:grid-cols-3">
         {Array.from({ length: link.max }, (_, i) => i + 1).map((v) => (
           <Choice key={v} name={q.key} value={String(v)} checked={ans[q.key] === v} onChange={() => set(q.key, v)} srText={v === 1 ? ` – ${q.low}` : v === link.max ? ` – ${q.high}` : undefined}>
             {v}

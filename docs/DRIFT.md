@@ -317,7 +317,15 @@ select template, status, status_reason, count(*) from public.outbound_messages
  where template in ('puls_kampanj', 'puls_paminnelse') group by 1, 2, 3 order by 1, 2;
 ```
 
+Strax efter 09.00 den 14 december ska jobbet finnas – annars lades det aldrig (ett fel när jobbet läggs syns bara i Vercels loggar, "jobb: Puls & kvalitetsmätningen kunde inte läggas"):
+
+```sql
+select id, status, attempts, last_error from public.jobs where kind = 'pulse_campaign' and created_at >= '2026-12-14 08:00+01' order by created_at;
+```
+
 Samma siffror finns i appen: **Puls & kvalitetsmätning** i Min vardag (samordnare, avtalsansvarig och chef).
+
+**Provkörning i testmiljön (valfri, före 11 december):** lägg ett utskick i testmiljöns avtal med en dag **efter** testklockans start (golvet stoppar allt före den), till exempel `{"key": "prov", "sendOn": "<en vardag efter testklockan>", "validThrough": "<samma dag + 6>"}` i `pulse.campaigns`, ställ testklockan på den dagen 09.00 och kör jobben. Testmiljöns spärrlista gäller – mejlen till testdatats adresser stoppas och läggs i kön igen; med `MM_EMAIL_REDIRECT_TO` går de till testaren. Ta bort utskicket efteråt.
 
 **Återställning:** ta bort nycklarna **innan** koden rullas tillbaka – den äldre koden stoppar annars avtalet (bland annat självregistreringen):
 
@@ -326,7 +334,7 @@ update public.contracts set config = config #- '{pulse,scaleMax}' #- '{pulse,sat
  where contract_number = '332026110';
 ```
 
-Etiketten "Nöjdhet (andel 4–6)" kan stå kvar (den äldre koden godtar den). Länkar och svar som redan finns ligger kvar; den äldre koden visar svaren på den nya enkäten som okända.
+Etiketten "Nöjdhet (andel 4–6)" kan stå kvar (den äldre koden godtar den). Länkar och svar som redan finns ligger kvar – men **den äldre koden läser svaren på den nya enkäten som om de var den äldre**: fråga 3 (nytta av aktiviteterna) som stödet från coachen, så ett svar 1–2 där ger chefen en falsk flagga om lågt betyg på stödet, och nöjdheten räknas som andelen 4 eller högre utan skalans gräns. Rulla därför bara tillbaka koden om det är nödvändigt, och kvittera i så fall de flaggorna med en kommentar.
 
 ### Så läggs kollegor till (ingen SQL)
 
