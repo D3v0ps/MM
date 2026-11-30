@@ -94,7 +94,8 @@
 //   Första       deltagaren kom inte till första mötet (first_meeting_no_shows, 0040, Karims beslut 2026-11-09 – internt):
 //   mötet        läses av Miljonbemanning med åtkomst full eller team – aldrig kommunen eller ekonomen · skapas av den som
 //                 arbetar i ärendet, i avtalet, i eget namn och med aktuell tid · för alla roller (också systemet, guard): ärendet
-//                 är bekräftat och inte startat, raden hör till ärendets avtal, mötet är ärendets första möte och har varit,
+//                 är bekräftat och inte startat, raden hör till ärendets avtal, mötet är ärendets första möte och – för uteblev –
+//                 har varit (giltig frånvaro när som helst efter bokningen, 0047, Karims beslut 2026-11-27),
 //                 orsaken krävs vid giltig frånvaro (högst 300 tecken) · ett möte en gång (UNIQUE_KEYS) · ändras aldrig och
 //                 raderas bara av systemet (gallring) · ärendets startdatum sätts inte så länge ärendets nuvarande första möte
 //                 är registrerat (cases.guard och caseStartChangeApplies, för alla roller – triggern cases_start_date_no_show_guard)
@@ -1080,10 +1081,11 @@ type NoShowRow = Tables["first_meeting_no_shows"];
 /** Orsakens längd (kontrollen first_meeting_no_shows_reason_check). */
 const NO_SHOW_REASON_MAX = 300;
 /**
- * Raden stämmer (triggern first_meeting_no_shows_check och kontrollerna i tabellen, 0040 – för alla roller, också systemet):
- * slaget och orsaken (högst 300 tecken; vid giltig frånvaro krävs den och får inte vara bara blanksteg), ärendet är bekräftat och
- * inte startat (inget startdatum), raden hör till ärendets avtal, mötet är ärendets första möte och mötets tid har varit (minnets
- * klocka, RawAccess.now – ett minne utan klocka prövar inte tiden).
+ * Raden stämmer (triggern first_meeting_no_shows_check och kontrollerna i tabellen, 0040 och 0047 – för alla roller, också
+ * systemet): slaget och orsaken (högst 300 tecken; vid giltig frånvaro krävs den och får inte vara bara blanksteg), ärendet är
+ * bekräftat och inte startat (inget startdatum), raden hör till ärendets avtal, mötet är ärendets första möte och – för uteblev –
+ * mötets tid har varit (minnets klocka, RawAccess.now – ett minne utan klocka prövar inte tiden). Giltig frånvaro går när som
+ * helst efter bokningen (Karims beslut 2026-11-27, 0047).
  */
 function noShowConsistent(x: NoShowRow, raw: Raw): boolean {
   if (!(FIRST_MEETING_NO_SHOW_KINDS as readonly string[]).includes(x.kind)) return false;
@@ -1092,7 +1094,7 @@ function noShowConsistent(x: NoShowRow, raw: Raw): boolean {
   const c = raw.get("cases", x.caseId);
   if (!c || c.contractId !== x.contractId || c.status !== "confirmed" || c.startDate != null || !c.firstMeetingAt || c.firstMeetingAt !== x.meetingAt) return false;
   const now = raw.now?.();
-  return !now || x.meetingAt <= now;
+  return !now || x.kind !== "uteblev" || x.meetingAt <= now;
 }
 /**
  * Ny rad (first_meeting_no_shows_insert, 0040): den som arbetar i ärendet (workOn – full eller team), medlem i avtalet, i eget namn.
