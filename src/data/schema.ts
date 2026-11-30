@@ -337,6 +337,8 @@ export const ALERT_KINDS = [
   "unbilled", "pulse_contact", "pulse_low", "protected_order", "ai_draft",
   // Rapportarbetet steg 1: inskrivet ärende utan handläggare med aktivt konto – ingen veckorapport tar med deltagaren.
   "no_report_recipient",
+  // Karims beslut 2026-11-25: en öppen avvikelse utan åtgärd (till exempel den automatiska vid ogiltig frånvaro över 20 %).
+  "deviation_action",
 ] as const;
 export type AlertKind = (typeof ALERT_KINDS)[number];
 export const ALERT_SEVERITIES = ["critical", "warning", "info"] as const;

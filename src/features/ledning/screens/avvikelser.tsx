@@ -4,6 +4,7 @@
 import { useState, useSyncExternalStore } from "react";
 import { TESTER_HIDDEN_TEXT } from "@/api/tester-access";
 import { plural } from "@/core/format";
+import { absenceThresholdLabel } from "@/core/deviations";
 import { fmtDate, fmtDateShort, fmtDateTime, monthName } from "@/core/time";
 import { useCommand, useQuery } from "@/shell/backend";
 import { useDraft, useUnsavedGuard } from "@/shell/guard";
@@ -464,7 +465,10 @@ function MonthSummary({ months, initial }: { months: string[]; initial: string }
               <Kpi label="Nya under månaden" value={String(s.createdCount)} sub={`varav ${s.complaints} klagomål`} />
               <Kpi label="Öppna vid månadens slut" value={String(s.openAtEnd)} />
               <Kpi label="Avslutade" value={String(s.closed)} />
-              <Kpi label="Avvikelser på deltagarnivå" value={String(s.participantDeviations)} sub="Från mötesrapporter med röd status" />
+              {s.participantDeviationsByKind.absencePercentAbove != null && (
+                <Kpi label={absenceThresholdLabel({ percentAbove: s.participantDeviationsByKind.absencePercentAbove })} value={String(s.participantDeviationsByKind.absence)} />
+              )}
+              <Kpi label="Övriga avvikelser på deltagarnivå" value={String(s.participantDeviationsByKind.other)} />
             </Tiles>
             <h3>Nya och öppna</h3>
             {s.items.length === 0 ? (

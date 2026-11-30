@@ -32,7 +32,7 @@ const db = testDb({
     mkReport({ id: "r-week", kind: "weekly_attendance", recipientUserId: "k-maria", week: "2027-W04", dueAt: "2027-02-01T16:00", status: "waiting" }),
   ],
   pulse_responses: [mkPulseResponse({ id: "pr1", inviteId: "i1", caseId: "a", submittedAt: "2027-01-20T10:00", answers: { q1: 3, q2: 3, q3: 2, q4: "jobb", q5: "ja" }, contactRequested: true })],
-  deviations: [mkDeviation({ id: "dev1", caseId: "a", createdAt: "2027-01-28T10:00", description: "Planen håller inte", followUpOn: "2027-02-04" })],
+  deviations: [mkDeviation({ id: "dev1", caseId: "a", createdAt: "2027-01-28T10:00", description: "Planen håller inte", action: "Ny plan.", followUpOn: "2027-02-04" })],
   billing_runs: [mkBillingRun({ month: "2027-01", status: "draft" })],
 });
 
@@ -137,5 +137,27 @@ describe("deadlines", () => {
   });
   it("coachens egna deadlines", () => {
     expect(deadlines(db, { coachId: "u-amira" }, env).map((x) => x.id)).toEqual(["reg:u-amira", "fm:c", "dev:dev1", "rep:r-month"]);
+  });
+});
+
+describe("Avvikelse att åtgärda (Karims beslut 2026-11-25)", () => {
+  const withDevs = (devs: Parameters<typeof mkDeviation>[0][]) => ({ ...db, deviations: devs.map(mkDeviation) });
+  const auto = { id: "dev-franvaro-b-2027-01", caseId: "b", createdAt: "2027-01-27T12:35", description: "Ogiltig frånvaro över 20 % i januari 2027.", kind: "absence" as const, ownerId: null };
+  it("en öppen avvikelse utan åtgärd ger flaggan till coachen – ärendenumret och avvikelsens text, ingen instruktion", () => {
+    const list = alerts(withDevs([auto]), { role: "coach", personaId: "u-erik" }, env).filter((a) => a.kind === "deviation_action");
+    expect(list).toEqual([expect.objectContaining({
+      key: "deviation_action:dev-franvaro-b-2027-01", severity: "warning", title: "Avvikelse att åtgärda", text: "BOT-26-0148: Ogiltig frånvaro över 20 % i januari 2027.",
+      caseId: "b", href: "/arenden/b?flik=avvikelser",
+    })]);
+    // Alla coacher ser alla deltagare på Min vecka (allCases) – andra roller får inte flaggan.
+    expect(alerts(withDevs([auto]), { role: "coach", personaId: "u-amira", allCases: true }, env).some((a) => a.kind === "deviation_action")).toBe(true);
+    expect(alerts(withDevs([auto]), { role: "samordnare" }, env).some((a) => a.kind === "deviation_action")).toBe(false);
+    expect(alerts(withDevs([auto]), { role: "chef" }, env).some((a) => a.kind === "deviation_action")).toBe(false);
+  });
+  it("ingen flagga med en åtgärd, när avvikelsen är stängd eller ärendet avslutat", () => {
+    const none = (d: typeof db) => alerts(d, { role: "coach", personaId: "u-erik" }, env).filter((a) => a.kind === "deviation_action");
+    expect(none(withDevs([{ ...auto, action: "Samtal om närvaron." }]))).toEqual([]);
+    expect(none(withDevs([{ ...auto, status: "closed" }]))).toEqual([]);
+    expect(none({ ...withDevs([auto]), cases: db.cases.map((c) => (c.id === "b" ? { ...c, status: "closed" as const } : c)) })).toEqual([]);
   });
 });
