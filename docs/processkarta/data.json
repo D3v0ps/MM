@@ -1661,7 +1661,7 @@
      "how": [
       "Öppna Avtalsavvikelser och Månadssammanställning för APT och kvalitetsmöte.",
       "Välj Månad.",
-      "Läs Nya under månaden, Öppna vid månadens slut, Avslutade och Avvikelser på deltagarnivå.",
+      "Läs Nya under månaden, Öppna vid månadens slut, Avslutade, Ogiltig frånvaro över 20 % och Övriga avvikelser på deltagarnivå.",
       "Gå igenom Åtgärder och Lärdomar på mötet."
      ],
      "where": "/avtalsavvikelser – Avtalsavvikelser",
@@ -2767,6 +2767,7 @@
      ],
      "rules": [
       "En avvikelse är alltid en åtgärd: vad har hänt, vad gör vi, vem ansvarar och när följer vi upp.",
+      "Över 20 % ogiltig frånvaro i en månad (minst 5 registrerade tillfällen) blir en avvikelse automatiskt – fyll i åtgärden. Kommunen ser den utan antal (Karims beslut 2026-11-25).",
       "Avvikelser och varningar på avtalsnivå hanteras av samordnare, avtalsansvarig och chef, inte här."
      ],
      "voice": false,
@@ -4226,7 +4227,7 @@
      ],
      "notified": [],
      "rules": [
-      "Avvikelser på deltagarnivå visas bara som antal (från veckoavstämningar med röd status).",
+      "Avvikelser på deltagarnivå visas bara som antal: ogiltig frånvaro över avtalets gräns (bara när avtalet har regeln) och övriga avvikelser för sig.",
       "Skriv aldrig namn eller personnummer – använd ärendenummer."
      ],
      "voice": false,

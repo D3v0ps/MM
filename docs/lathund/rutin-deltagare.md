@@ -94,6 +94,7 @@ Vem: alla som arbetar i ärendet.
 - Ska deltagaren arbeta mot ett annat yrkesområde? Huvudcoachen trycker på **Ändra** vid nivån och yrkesområdet i deltagarkortet, sedan på **Byt yrkesområde**, och skriver en kort motivering. Deltagaren flyttas direkt till det nya yrkesområdets träffar. Fakturan räknas på det nya yrkesområdet från och med månaden efter.
 - Upprepad ogiltig frånvaro ger en flagga under **Följ upp** på Min vecka. Håll ett uppföljningsmöte och gör en plan.
 - Röd samlad status blir en avvikelse automatiskt. Fyll i åtgärd, ansvarig och datum för uppföljning. Behöver kommunen besluta något: tryck på **Kalla kommunen till uppföljning**.
+- Har deltagaren mer än 20 procent ogiltig frånvaro i en månad blir det också en avvikelse automatiskt. Det gäller när minst fem tillfällen är registrerade. Den står under **Följ upp** på Min vecka som **Avvikelse att åtgärda**. Öppna deltagarkortet, tryck på **Mer** och välj **Avvikelser**. Där står hur många tillfällen det gäller. Tryck på **Fyll i åtgärd** och fyll i åtgärd, ansvarig och datum för uppföljning. Kommunen ser bara att det är en avvikelse i månadsrapporten, inte antalet.
 - Praktik, intervju, arbete och studier registreras med **Registrera händelse** under fliken **Progression och resultat**. En praktik läggs in med **Ny praktik** under **Mer → Praktik**.
 - Vill deltagaren bli kontaktad på ett annat sätt? Tryck på **Ändra** vid **Kontaktväg**.
 - Spara deltagarens CV, personliga brev, betyg och intyg i kortet **Filer** på deltagarkortets **Översikt**. Tryck på **Ladda upp fil** och välj typ och fil. Filerna syns bara för Miljonbemanning, aldrig för kommunen.
@@ -105,8 +106,9 @@ Vem: huvudcoachen.
 1. Öppna deltagarkortet, tryck på **Mer**, välj **Månadsunderlag** och tryck på **Gör månadsbedömningen**. Står det **Ingen månadsrapport** har deltagaren för få inskrivna dagar i månaden, och då behövs ingen månadsbedömning. Bedömningen är redan ifylld: progressionsnivå 0 i varje område där inget belägg finns, samlad status från den senaste godkända mötesrapporten, och sammanfattning och plan märkta **Ifyllt automatiskt – kontrollera**.
 2. Underlaget är godkända mötesrapporter, närvaro och händelser. Har deltagaren registrerat samtycke till AI kan AI skriva ett utkast och föreslå progressionsnivå 1–3 – bara med ett citat ur underlaget. Utkastet kan också bygga på månadens anteckningar, utan personnummer och med källan utskriven. Nivå, taggar och gruppmål skickas aldrig till AI.
 3. Gå igenom varje område. Tryck på **Godta** för de AI-förslag som stämmer och välj själv där det inte stämmer. Skriv en konkret observation.
-4. Kryssa i **Jag har gått igenom bedömningen** och tryck på **Godkänn bedömningen**.
-5. Tryck på **Öppna rapportutkastet**. Tryck på **Godkänn** och sedan på **Leverera till kommunen**.
+4. Har något annat hänt som är en avvikelse, till exempel att deltagaren inte vill ta del av insatsen? Kryssa i **Övrig avvikelse**, skriv vad som har hänt och tryck på **Spara avvikelsen**. Den kommer med i månadsrapporten. Gör det innan du godkänner bedömningen.
+5. Kryssa i **Jag har gått igenom bedömningen** och tryck på **Godkänn bedömningen**.
+6. Tryck på **Öppna rapportutkastet**. Tryck på **Godkänn** och sedan på **Leverera till kommunen**.
 
 ### 10. Avbrott – kommunen mejlar
 
