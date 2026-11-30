@@ -13,6 +13,7 @@ import { createMemoryRuntime, demoClock, type MemoryRuntime } from "@/data/memor
 import { POLICIES } from "@/data/policy";
 import { createSeed, DEMO_START } from "@/data/seed";
 import { TEST_PNR_CRYPTO } from "@/data/seed/pnr";
+import { SEED_ABSENCE_DEVIATION } from "@/data/seed/decisions-2026-11-25";
 import type { Activity, AttendanceStatus, Tables } from "@/data/schema";
 import { adminRunJob } from "@/features/admin/api";
 import { caseChangeStart } from "@/features/arenden/api";
@@ -55,7 +56,8 @@ const CASE = "case-260120";
 /** BOT-26-0148 och BOT-26-0159: 3 av 11 i januari 2027 (27 %) – i testdatat utan avvikelse (golvet). */
 const OVER = ["case-260148", "case-260159"];
 const JAN = "2027-01";
-const devs = () => rows("deviations").filter((d) => d.kind === "absence");
+/** De automatiska avvikelser som testet skapar (testdatats avvikelse i BOT-26-0030, november 2026, räknas inte). */
+const devs = () => rows("deviations").filter((d) => d.kind === "absence" && d.id !== SEED_ABSENCE_DEVIATION);
 const autoLogs = () => rows("audit_log").filter((l) => l.action === "deviation.auto_created");
 const monthActs = (caseId: string, month: string): Activity[] =>
   rows("activities").filter((a) => a.caseId === caseId && a.startsAt.startsWith(month) && a.startsAt < DEMO_START).sort((a, b) => (a.startsAt < b.startsAt ? -1 : 1));
