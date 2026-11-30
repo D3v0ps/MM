@@ -171,7 +171,7 @@ function Week({ v }: { v: StartView }) {
               <span className="font-bold">Boka nytt första möte –</span> <CaseLink caseId={c.caseId} caseNumber={c.caseNumber} className="-ml-1.5" />
             </>
           ),
-          notes: [`${c.noShow.text} Coach ${c.coachName}. Kommer deltagaren aldrig avslutar coachen insatsen. Kommunen har inte fått något besked.`],
+          notes: [`${c.noShow.text} Coach ${c.coachName}. Kommer deltagaren aldrig avslutar coachen insatsen.`],
           action: (
             <Button kind="secondary" icon="calendar" onClick={() => setDialog({ kind: "book", c: c.rebook, rebook: true })}>
               Boka nytt första möte <span className="sr-only">för {c.caseNumber}</span>
@@ -188,10 +188,11 @@ function Week({ v }: { v: StartView }) {
             Starta insatsen <span className="sr-only">{c.caseNumber}</span>
           </Button>
         ),
-        // Mötets tid har varit och inget är registrerat: "Deltagaren kom inte" som andra åtgärd.
+        // Inget är registrerat: "Deltagaren kom inte" som andra åtgärd – före mötets tid "Deltagaren kan inte komma" (giltig frånvaro,
+        // Karims beslut 2026-11-27).
         extra: c.canRegisterNoShow ? (
           <Button kind="ghost" icon="x-circle" to={`/arenden/${encodeURIComponent(c.caseId)}?uteblev=1`}>
-            Deltagaren kom inte <span className="sr-only">{c.caseNumber}</span>
+            {c.noShowBeforeMeeting ? "Deltagaren kan inte komma" : "Deltagaren kom inte"} <span className="sr-only">{c.caseNumber}</span>
           </Button>
         ) : undefined,
       });

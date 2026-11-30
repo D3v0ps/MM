@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import type { Case, FirstMeetingNoShow } from "@/data/schema";
 import {
   acceptDefaultDate, FIRST_MEETING_DEFAULT_TIME,
-  canRegisterNoShow, currentNoShow, firstBookedMeetingAt, firstMeetingBookingProblem, firstMeetingPassed, noShowOpen, noShowProblem, noShowSentence, noShowStartText,
-  noShowTitle,
+  canRegisterNoShow, currentNoShow, firstBookedMeetingAt, firstMeetingBookingProblem, firstMeetingPassed, hasNoShow, noShowKinds, noShowOpen, noShowProblem, noShowSentence,
+  noShowStartText, noShowTitle, rebookAfterNoShow,
 } from "./first-meeting";
 
 const MEETING = "2027-01-29T14:00";
@@ -34,11 +34,14 @@ describe("när det går", () => {
     expect(currentNoShow(c({ firstMeetingAt: null }), [reg()])).toBeNull();
   });
 
-  it("knappen: öppet ärende, mötet har varit och inget registrerat", () => {
+  it("knappen: öppet ärende, mötet bokat och inget registrerat – före mötets tid bara giltig frånvaro (Karims beslut 2026-11-27)", () => {
     const now = "2027-02-01T09:12";
     expect(canRegisterNoShow(c(), now, [])).toBe(true);
     expect(canRegisterNoShow(c(), now, [reg()])).toBe(false);
-    expect(canRegisterNoShow(c(), "2027-01-29T13:00", [])).toBe(false);
+    expect(canRegisterNoShow(c(), "2027-01-29T13:00", [])).toBe(true);
+    expect(noShowKinds(c(), "2027-01-29T13:00")).toEqual(["giltig"]);
+    expect(noShowKinds(c(), MEETING)).toEqual(["uteblev", "giltig"]);
+    expect(canRegisterNoShow(c({ firstMeetingAt: null }), now, [])).toBe(false);
     expect(canRegisterNoShow(c({ status: "active", startDate: "2027-01-29" }), now, [])).toBe(false);
     // Efter en ombokning: det nya mötet kan registreras när det har varit.
     expect(canRegisterNoShow(c({ firstMeetingAt: "2027-02-01T09:00" }), now, [reg()])).toBe(true);
@@ -66,6 +69,14 @@ describe("noShowProblem – vad som stoppar", () => {
     expect(problem({ rows: [reg()] })).toBe("already");
   });
 
+  it("giltig frånvaro när som helst efter bokningen – uteblev bara när mötets tid har varit (Karims beslut 2026-11-27)", () => {
+    expect(problem({ now: "2027-01-25T10:00", kind: "giltig", reason: "Ringde och kan inte komma." })).toBeNull();
+    expect(problem({ now: "2027-01-25T10:00", kind: "uteblev" })).toBe("not_passed");
+    // Också giltig kräver en orsak och ett bokat möte, och samma möte registreras en gång.
+    expect(problem({ now: "2027-01-25T10:00", kind: "giltig", reason: null })).toBe("reason");
+    expect(problem({ now: "2027-01-25T10:00", kind: "giltig", reason: "Kan inte.", rows: [reg()] })).toBe("already");
+  });
+
   it("orsaken: krävs vid giltig frånvaro (inte bara blanksteg), högst 300 tecken och inga personnummer", () => {
     expect(problem({ kind: "giltig", reason: null })).toBe("reason");
     expect(problem({ kind: "giltig", reason: "  \n " })).toBe("reason");
@@ -80,6 +91,10 @@ describe("starta insatsen efter en registrering (Karims beslut 2026-11-09, trigg
     // Det registrerade mötet är ärendets första möte: Starta insatsen nekas med texten.
     expect(currentNoShow(c(), [reg()])).toEqual(reg());
     expect(noShowStartText(reg())).toBe("Deltagaren kom inte till första mötet 29 jan kl. 14.00. Boka ett nytt första möte innan insatsen startar – eller avsluta insatsen om deltagaren aldrig kom.");
+    // Giltig frånvaro registrerad före mötets tid (Karims beslut 2026-11-27): deltagaren kan inte komma.
+    expect(noShowStartText({ meetingAt: MEETING, registeredAt: "2027-01-27T09:00" })).toBe("Deltagaren kan inte komma till första mötet 29 jan kl. 14.00. Boka ett nytt första möte innan insatsen startar.");
+    expect(noShowTitle(MEETING, "2027-01-27T09:00")).toBe("Kan inte komma till första mötet 29 jan kl. 14.00");
+    expect(noShowSentence({ meetingAt: MEETING, kind: "giltig", registeredAt: "2027-01-27T09:00" })).toBe("Kan inte komma till första mötet 29 jan kl. 14.00 – giltig frånvaro.");
     // Nytt möte samma fredag kl. 16.00 eller en annan dag: ingen registrering för det – den vanliga regeln gäller.
     expect(currentNoShow(c({ firstMeetingAt: "2027-01-29T16:00" }), [reg()])).toBeNull();
     expect(currentNoShow(c({ firstMeetingAt: "2027-02-03T10:00" }), [reg()])).toBeNull();
@@ -165,5 +180,17 @@ describe("acceptdialogens förvalda datum (Karims beslut 2026-11-11)", () => {
         expect(firstMeetingBookingProblem({ referredAt: ORDER, firstMeetingAt: null }, `${day}T${FIRST_MEETING_DEFAULT_TIME}`, now), `${ds} ${now}`).toBeNull();
       }
     }
+  });
+});
+
+describe("Boka nytt första möte efter en registrering (Karims beslut 2026-11-27)", () => {
+  it("bekräftat, utan startdatum och med en registrering för något av ärendets första möten", () => {
+    expect(rebookAfterNoShow(c(), [reg()])).toBe(true);
+    // Registreringen gällde ett tidigare möte – mötet är redan ombokat.
+    expect(rebookAfterNoShow(c({ firstMeetingAt: "2027-02-03T10:00" }), [reg()])).toBe(true);
+    expect(rebookAfterNoShow(c(), [])).toBe(false);
+    expect(rebookAfterNoShow(c(), [reg({ caseId: "case-2" })])).toBe(false);
+    expect(rebookAfterNoShow(c({ status: "active", startDate: "2027-02-03" }), [reg()])).toBe(false);
+    expect(hasNoShow({ id: "case-1" }, [reg()])).toBe(true);
   });
 });

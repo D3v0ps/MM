@@ -202,6 +202,13 @@ export const caseSetBuyerRef = command("arenden.caseSetBuyerRef", z.object({
  * samordnaren en uppgift att ringa deltagaren. Aldrig vid skyddade personuppgifter. Tiden ska vara en arbetsdag som inte har
  * passerat, inte före beställningens dag och inte samma som det bokade mötet (past, before_order, same_time, not_working_day –
  * firstMeetingBookingProblem, alla roller).
+ *
+ * Efter en registrering av att deltagaren inte kom eller inte kan komma (Karims beslut 2026-11-27 – ett bekräftat ärende utan
+ * startdatum med en registrering för något av sina första möten): bara mötet flyttas. Planerat startdatum, planerat slut,
+ * planerade veckor och omfattningen står kvar som i orderbekräftelsen som kommunen har. Ingen ny version av orderbekräftelsen,
+ * inget mejl och inget i portalen – den levererade orderbekräftelsen fryses (utan att skickas) så att den visar det ursprungliga
+ * mötet (confirmation om den inte går att frysa – inget ändras). Mötet får inte ligga efter planerat slut (after_end). Deltagaren
+ * får kallelsen som vanligt. Loggen case.first_meeting_booked med reason after_no_show. Coachen bokar om efter varje registrering.
  */
 // Omräkning som caseAccept: skriver ärendet, orderbekräftelsen (reports) och utskicken; slutdatumet påverkar deadlines, flaggor och fakturering.
 export const caseBookFirstMeeting = command("arenden.caseBookFirstMeeting", z.object({
@@ -209,7 +216,7 @@ export const caseBookFirstMeeting = command("arenden.caseBookFirstMeeting", z.ob
   at: LocalDateTimeSchema,
 }), { invalidates: [CASES, INBOX, PORTAL, COACH, REPORTS, MGMT, BILLING, "praktik.", ...CASE_STATS, NAV, GRUPPER, ...LOG] }).returns<
   /** invitation: hur kallelsen gick, i klarspråk – till bekräftelsen efter bokningen. */
-  Result<{ invitation: string }, "not_found" | "forbidden" | "order_period" | "past" | "before_order" | "same_time" | "not_working_day">
+  Result<{ invitation: string }, "not_found" | "forbidden" | "order_period" | "past" | "before_order" | "same_time" | "not_working_day" | "after_end" | "confirmation">
 >();
 
 /** Byt huvudcoach med orsak (prototypens case.changeCoach). Nya coachen och kommunen får notis utan personuppgifter. */
@@ -246,6 +253,10 @@ export const WeekPlanSchema = z.array(WeekPlanRowSchema).min(1).max(10);
  * räkna), kommunen får en ny version av orderbekräftelsen och mejlet "Orderbekräftelsen … är uppdaterad" – och deltagaren får
  * ingen kallelse. Loggen får case.first_meeting_booked (rebooked, reason came_earlier) och case.started. Svaret: movedMeetingAt
  * (det flyttade mötet, annars null) och plannedEnd (det slut som gäller efter starten).
+ *
+ * Efter en registrering av att deltagaren inte kom (Karims beslut 2026-11-27): bara mötet flyttas till startdagen – planerat
+ * startdatum och planerat slut står kvar som i orderbekräftelsen, och kommunen får ingen ny version (orderbekräftelsen fryses,
+ * confirmation om det inte går). Loggen får afterNoShow. Svaret confirmationUpdated: kommunen fick en ny version.
  */
 // Omräkning brett med flit: statusen och tillfällena syns i listor, Min vecka, närvaro, portal, rapporter, KPI:er och fakturering.
 export const caseStart = command("arenden.caseStart", z.object({
@@ -256,9 +267,9 @@ export const caseStart = command("arenden.caseStart", z.object({
   meetingTime: TimeSchema.optional(),
 }), { invalidates: [CASES, COACH, PORTAL, INBOX, REPORTS, MGMT, BILLING, "praktik.", ...CASE_STATS, NAV, AKTIVITETER, GRUPPER, BONUS, ...LOG] }).returns<
   Result<
-    { activities: number; firstActivityAt: string | null; movedMeetingAt: string | null; plannedEnd: string | null },
+    { activities: number; firstActivityAt: string | null; movedMeetingAt: string | null; plannedEnd: string | null; confirmationUpdated: boolean },
     | "not_found" | "forbidden" | "wrong_status" | "no_meeting" | "no_show" | "start_date" | "before_order" | "not_working_day" | "invoiced" | "order_period"
-    | "no_end" | "plan"
+    | "no_end" | "plan" | "confirmation"
   >
 >();
 
@@ -487,11 +498,12 @@ export const caseChangeStart = command("arenden.andraStartdatum", z.object({
 >();
 
 /**
- * Deltagaren kom inte till första mötet (Karims beslut 2026-11-09, migration 0040): ett bekräftat ärende utan startdatum vars
- * första möte har varit. Uteblev utan att meddela eller giltig frånvaro (orsaken krävs – kort och saklig, inga personnummer). Bara
- * coach, samordnare och avtalsansvarig med full åtkomst (samma som Starta insatsen). Kontrollen i src/core/first-meeting.ts
- * (noShowProblem). Internt: kommunen får inget besked och ser det aldrig – inga mejl, inga notiser, inget till deltagaren. Det är
- * ingen närvaro och faktureras aldrig: inga tillfällen och ingen närvaro skapas. Revisionsloggen får case.first_meeting_no_show
+ * Deltagaren kom inte till första mötet (Karims beslut 2026-11-09, migration 0040): ett bekräftat ärende utan startdatum med ett
+ * bokat första möte. Giltig frånvaro när som helst efter bokningen (orsaken krävs – kort och saklig, inga personnummer), uteblev
+ * utan att meddela när mötets tid har varit (Karims beslut 2026-11-27, 0047). Bara coach, samordnare och avtalsansvarig med full
+ * åtkomst (samma som Starta insatsen). Kontrollen i src/core/first-meeting.ts (noShowProblem). Internt: kommunen får inget besked
+ * och ser det aldrig – inga mejl, inga notiser, inget till deltagaren. Det är ingen närvaro: inga tillfällen och ingen närvaro
+ * skapas (beställningen faktureras från planerat startdatum, Karims beslut 2026-11-25). Revisionsloggen får case.first_meeting_no_show
  * med id:n och slaget – aldrig orsaken. meetingAt = mötet som dialogen visade; har mötet bokats om under tiden blir det conflict.
  * Samma registrering igen (samma person, möte, slag och orsak – svaret kom inte fram) svarar som första gången.
  */
@@ -866,7 +878,8 @@ export type CaseCard = {
   /**
    * Deltagaren kom inte till första mötet (Karims beslut 2026-11-09, 0040 – internt, aldrig för kommunen). canRegister = knappen
    * "Deltagaren kom inte" (coach, samordnare eller avtalsansvarig som får ändra i ärendet, i ett bekräftat ärende utan startdatum
-   * vars första möte har varit och inte redan är registrerat). current = registreringen för ärendets nuvarande första möte (rutan
+   * med ett bokat första möte som inte redan är registrerat). kinds = slagen som går nu: före mötets tid bara giltig frånvaro
+   * ("Deltagaren kan inte komma"), efter mötets tid båda (Karims beslut 2026-11-27). current = registreringen för ärendets nuvarande första möte (rutan
    * "Kom inte till första mötet …"; reason bara för den som får ändra i ärendet). canRebook = Boka nytt första möte (samordnare
    * och avtalsansvarig, och coachen efter en registrering). canClose = Avsluta – deltagaren kom aldrig (rollen avslutar insatser).
    * missedBefore = deltagaren har inte kommit till ett första möte i ärendet (vilket som helst): nyckeltalet räknas på det första
@@ -874,6 +887,7 @@ export type CaseCard = {
    */
   noShow: {
     canRegister: boolean;
+    kinds: FirstMeetingNoShowKind[];
     missedBefore: boolean;
     current: { id: string; meetingAt: LocalDateTime; kind: FirstMeetingNoShowKind; text: string; reason: string | null } | null;
     canRebook: boolean;

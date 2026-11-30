@@ -79,6 +79,12 @@ export type OrderModel = {
   kind: "order_confirmation"; caseId: string; caseNumber: string; area: string; track: string; start: string; coach: string; firstMeeting: string;
   /** Omfattningen ("6 månader", "Annan tidsperiod", "8 veckor"). Inget pris och inget ordervärde (beslut 2026-10-07, synpunkt #10). */
   weeks: number | null; plannedEnd: string | null; period: string; buyerReference: string | null; purchaseOrderNumber: string | null;
+  /**
+   * Första mötet som datum och tid (det som firstMeeting visar). Kommunens portal visar mötet ur orderbekräftelsen tills insatsen
+   * startar (Karims beslut 2026-11-27, confirmationMeetingAt) – också när mötet har bokats om efter att deltagaren inte kom.
+   * Saknas i ögonblicksbilder som frystes före beslutet.
+   */
+  firstMeetingAt?: LocalDateTime | null;
 };
 export type RateModel = {
   value: number | null; num: number; den: number; prelim: number;
@@ -616,7 +622,7 @@ function buildOrder(src: Src, r: Report): OrderModel | null {
   return {
     kind: "order_confirmation", caseId: c.id, caseNumber: c.caseNumber, area: areaName(src.db.contract_areas, c.primaryAreaCode), track: c.vocationalTrack || "Bestäms vid kartläggningen",
     start: start ? dFull(start) : "Inte bestämt", coach: coach ? `${coach.fullName}${coach.phone ? `, telefon ${coach.phone}` : ""}` : "Inte utsedd",
-    firstMeeting: c.firstMeetingAt ? `${ucfirst(wdFull(c.firstMeetingAt))}, ${c.location || "Alby"}` : "Bokas inom en vecka",
+    firstMeeting: c.firstMeetingAt ? `${ucfirst(wdFull(c.firstMeetingAt))}, ${c.location || "Alby"}` : "Bokas inom en vecka", firstMeetingAt: c.firstMeetingAt,
     weeks, plannedEnd: c.plannedEnd ? dFull(c.plannedEnd) : null, period: orderPeriodText(c),
     buyerReference: c.buyerReference || null, purchaseOrderNumber: c.purchaseOrderNumber || null,
   };
@@ -844,8 +850,22 @@ export function driftedSinceDelivery(db: ReportDb, r: Report, env: ReportEnv): b
   const built = build(makeSrc(db, env, r.deliveredAt, r.snapshot!.takenAt), env, r, true);
   if (!a || !built) return false;
   const b = likeSnapshot(built, a);
-  const norm = (m: ReportModel) => canonicalJson({ ...m, now: null, summary: null, recommendation: null, sla: null, basics: null });
+  // Orderbekräftelsens första möte jämförs inte: efter att deltagaren inte kom flyttas bara mötet och kommunen behåller
+  // orderbekräftelsen med det ursprungliga mötet (Karims beslut 2026-11-27) – varje annan flytt av mötet ersätter versionen.
+  const meeting = (m: ReportModel) => (m.kind === "order_confirmation" ? { firstMeeting: null, firstMeetingAt: null } : {});
+  const norm = (m: ReportModel) => canonicalJson({ ...m, now: null, summary: null, recommendation: null, sla: null, basics: null, ...meeting(m) });
   return norm(a) !== norm(b);
+}
+
+/**
+ * Första mötet i en orderbekräftelse som kommunen har fått: mötet ur ögonblicksbilden (det rapporten visar), null om den säger
+ * att mötet inte är bokat – eller undefined när rapporten inte är fryst eller frystes före Karims beslut 2026-11-27 (då visar den
+ * ärendets möte, som portalen).
+ */
+export function confirmationMeetingAt(r: Pick<Report, "id" | "kind" | "snapshot">): LocalDateTime | null | undefined {
+  if (r.kind !== "order_confirmation" || !hasSnapshot(r)) return undefined;
+  const m = r.snapshot!.model as Partial<OrderModel>;
+  return "firstMeetingAt" in m ? (m.firstMeetingAt ?? null) : undefined;
 }
 
 /** Senaste godkända avstämningen i perioden (förslaget till kvarstående hinder i slutrapporten). */

@@ -22,7 +22,7 @@ import {
   kommunRevealPnr, kommunStart, kommunTaskDone,
   type KomBonusRow, type KomCaseDetail, type KomCaseRow, type KomReportRow, type KomTask, type KomThread,
 } from "./api";
-import { deliveredOk, komCase, komContext, komMessage, komPhase, reportRow, senderLabel, viewerFor, visibleCases } from "./load";
+import { confirmedMeetings, deliveredOk, komCase, komContext, komMessage, komPhase, reportRow, senderLabel, viewerFor, visibleCases } from "./load";
 // "Tala in" (röstinspelning): beställningens bakgrundsinformation och meddelanden.
 import "./voice-handlers";
 
@@ -182,8 +182,10 @@ handleQuery(kommunCaseList, { roles: HANDL }, async (ctx) => {
   const messages = cases.length ? await ctx.repo.table("messages").list({ caseId: { in: cases.map((c) => c.id) } }) : [];
   const unread = new Map<string, number>();
   for (const m of messages) if (m.senderId !== me && !m.readBy.includes(me)) unread.set(m.caseId, (unread.get(m.caseId) ?? 0) + 1);
+  // Första mötet ur orderbekräftelsen före starten (Karims beslut 2026-11-27).
+  const meetings = await confirmedMeetings(ctx, cases);
   const rows: KomCaseRow[] = cases.map((c) => ({
-    ...komCase(c, viewer, k),
+    ...komCase(c, viewer, k, meetings),
     ...komPhase(c, k),
     unread: unread.get(c.id) ?? 0,
     recentlyDeclined: c.status === "declined" && !!c.declinedAt && diffDays(c.declinedAt.slice(0, 10), today) <= DECLINED_VISIBLE_DAYS,
@@ -215,7 +217,8 @@ handleQuery(kommunCase, { roles: HANDL }, async (ctx, p) => {
   // Vilande spärr för skyddade personuppgifter (beslut 2026-10-07): bara åtkomsten "customer" visar sidan (fail-closed).
   if (access !== "customer") return { kind: "denied" as const };
   const person = await ctx.repo.table("persons").get(c.personId);
-  const kc = komCase(c, viewer, k);
+  // Första mötet ur orderbekräftelsen före starten (Karims beslut 2026-11-27).
+  const kc = komCase(c, viewer, k, await confirmedMeetings(ctx, [c]));
   // Ingen närvaro, inga tillfällen och inga mötesrapporter (Karims beslut 2026-11-25): sidan läser varken activities, attendance
   // eller check_ins – kommunen får inte läsa dem (RLS 0044, policy.ts). Närvaron finns i de levererade veckorapporterna.
   const db = await loadDb(ctx.repo, ["messages", "case_status_history", "reports", "case_seen"], {

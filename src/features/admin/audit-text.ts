@@ -137,6 +137,8 @@ const DETAIL_KEY: Record<string, string> = {
   fileKind: "Slag av fil",
   // Första mötet (beslut 7, 2026-10-08): ombokning räknar om slutdatumet och ger en ny orderbekräftelse.
   rebooked: "Ombokat", plannedEnd: "Planerat slut", plannedWeeks: "Planerade veckor",
+  // Efter att deltagaren inte kom (Karims beslut 2026-11-27): bara mötet flyttades – orderbekräftelsen står kvar.
+  afterNoShow: "Efter att deltagaren inte kom – orderbekräftelsen står kvar",
   // Gruppaktiviteter och automatisk närvaro (coachmötet 2026-10-09).
   groupActivityId: "Gruppaktivitet", days: "Dagar", dayEndsAt: "Dagens slut", manual: "Körd manuellt", wasAuto: "Var automatiskt registrerad", startsAt: "Tid", durationMin: "Längd (minuter)",
   invited: "Inbjudna", removed: "Borttagna tillfällen", holiday: "Helgdag",
@@ -218,6 +220,8 @@ const VALUE_BY_KEY: Record<string, Record<string, string>> = {
     orphan: "fil i lagringen utan bilaga (avstämning)", first_meeting_rebooked: "första mötet bokades om – ny version av orderbekräftelsen",
     // Starta insatsen före det bokade första mötet (Karims beslut 2026-11-09): mötet flyttades till startdagen.
     came_earlier: "deltagaren kom före det bokade mötet – första mötet flyttades till startdagen",
+    // Boka nytt första möte efter att deltagaren inte kom (Karims beslut 2026-11-27): inget till kommunen.
+    after_no_show: "nytt första möte efter att deltagaren inte kom – orderbekräftelsen står kvar",
     // Intagsansvarig (Karims beslut 2026-11-09): avtalet står utan intagsansvarig när rollen coach tas bort eller kollegan spärras.
     role_removed: "rollen coach togs bort", blocked: "kollegan spärrades",
   },

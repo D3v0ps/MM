@@ -7,6 +7,7 @@ import { areaName, endReasonLabel, reportKindLabel } from "@/core/labels";
 import { avropDue, firstMeetingDue } from "@/core/sla";
 import type { Case, Contract, ContractArea, Message, Profile, Report } from "@/data/schema";
 import { pendingCorrection, viewerFor, type Viewer } from "../rapporter/load";
+import { confirmationMeetingAt } from "../rapporter/model";
 import { deliveredOk } from "../rapporter/report-helpers";
 import type { KomCase, KomMessage, KomReportRow } from "./api";
 import { reportTitle, weekRangeText } from "./texts";
@@ -69,10 +70,31 @@ export async function visibleCases(ctx: Ctx): Promise<Case[]> {
 }
 
 /**
- * Ärendet som kommunen ser det (namnet enligt behörigheten). Inget yrkesspår och ingen fas (beslut 2026-10-09) – listans
- * rad lägger till fasen med komPhase.
+ * Första mötet som kommunen har i orderbekräftelsen, per ärende som inte har startat (Karims beslut 2026-11-27): bokas mötet om
+ * efter att deltagaren inte kom flyttas bara mötet, och kommunen behåller orderbekräftelsen med det ursprungliga mötet – portalen
+ * visar samma möte tills insatsen startar. Läses via behörigheten (kommunen läser orderbekräftelser som levererats till den).
+ * Bara ärenden där den levererade orderbekräftelsen är fryst med mötet (confirmationMeetingAt) – annars visar orderbekräftelsen
+ * ärendets möte, som portalen.
  */
-export function komCase(c: Case, viewer: Viewer, k: KomContext): KomCase {
+export async function confirmedMeetings(ctx: Ctx, cases: readonly Case[]): Promise<Map<string, string | null>> {
+  const open = cases.filter((c) => !c.startDate && c.firstMeetingAt);
+  const out = new Map<string, string | null>();
+  if (!open.length) return out;
+  const reps = (await ctx.repo.table("reports").list({ caseId: { in: open.map((c) => c.id) }, kind: "order_confirmation" })).filter(deliveredOk);
+  for (const c of open) {
+    const r = reps.filter((x) => x.caseId === c.id).sort((a, b) => (b.version || 1) - (a.version || 1))[0];
+    const at = r ? confirmationMeetingAt(r) : undefined;
+    if (at !== undefined) out.set(c.id, at);
+  }
+  return out;
+}
+
+/**
+ * Ärendet som kommunen ser det (namnet enligt behörigheten). Inget yrkesspår och ingen fas (beslut 2026-10-09) – listans
+ * rad lägger till fasen med komPhase. meetings = första mötet ur orderbekräftelsen (confirmedMeetings) – före starten visas det i
+ * stället för ärendets möte (Karims beslut 2026-11-27).
+ */
+export function komCase(c: Case, viewer: Viewer, k: KomContext, meetings?: ReadonlyMap<string, string | null>): KomCase {
   const cfg = k.cfg(c.contractId);
   const areas = k.areas.filter((a) => a.contractId === c.contractId);
   return {
@@ -81,7 +103,8 @@ export function komCase(c: Case, viewer: Viewer, k: KomContext): KomCase {
     secondaryAreaName: c.secondaryAreaCode ? areaName(areas, c.secondaryAreaCode) : null,
     source: c.source,
     referredAt: c.referredAt, acknowledgedAt: c.acknowledgedAt, confirmedAt: c.confirmedAt, declinedAt: c.declinedAt, declineReason: c.declineReason,
-    firstMeetingAt: c.firstMeetingAt, location: c.location, startDate: c.startDate, plannedStart: c.plannedStart, desiredStart: c.desiredStart,
+    firstMeetingAt: meetings?.has(c.id) ? (meetings.get(c.id) ?? null) : c.firstMeetingAt, location: c.location, startDate: c.startDate, plannedStart: c.plannedStart,
+    desiredStart: c.desiredStart,
     plannedEnd: c.plannedEnd, orderPeriodMonths: c.orderPeriodMonths, otherPeriod: !!c.orderPeriodReason, plannedWeeks: c.orderValueWeeks || c.plannedWeeks,
     endDate: c.endDate, endReasonLabel: c.endReason ? endReasonLabel(c.endReason) : null,
     avropDue: avropDue(c, cfg), firstMeetingDue: firstMeetingDue(c, cfg),

@@ -1,7 +1,8 @@
 // Deltagaren kom inte till första mötet (Karims beslut 2026-11-09, migration 0040). Mot testdatat i minnet med demoklockan
 // (måndag 1 februari 2027 kl. 09.12): BOT-27-0043 (huvudcoach Erik, handläggare Omar) är bekräftat utan startdatum och första mötet
 // var fredag 29 januari kl. 14.00. Besluten: bara första mötet, internt (kommunen får inget besked och ser det aldrig), ingen
-// närvaro och aldrig fakturerat.
+// närvaro. Karims beslut 2026-11-25 och 2026-11-27: beställningen faktureras från planerat startdatum, giltig frånvaro går före
+// mötets tid, och ett nytt första möte efter en registrering flyttar bara mötet – kommunen behåller orderbekräftelsen.
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Actor, Role } from "@/api/roles";
 import { billableWeeks } from "@/core/billing";
@@ -121,7 +122,7 @@ describe("arenden.caseFirstMeetingNoShow – registrera att deltagaren inte kom"
 describe("deltagarkortet, ombokningen och tidslinjen", () => {
   it("kortet: knappen före, rutan efter – med Boka nytt första möte (coachen) och Avsluta (coachen); samordnaren bokar men avslutar inte", async () => {
     const before = await card(erik());
-    expect(before.noShow).toEqual({ canRegister: true, missedBefore: false, current: null, canRebook: false, canClose: true });
+    expect(before.noShow).toEqual({ canRegister: true, kinds: ["uteblev", "giltig"], missedBefore: false, current: null, canRebook: false, canClose: true });
     expect(before.start).toMatchObject({ firstMeetingAt: MEETING, startDate: "2027-01-29" });
     await register(erik());
     const after = await card(erik());
@@ -144,32 +145,125 @@ describe("deltagarkortet, ombokningen och tidslinjen", () => {
     expect((await card(as("u-karin"))).noShow?.current?.reason).toBeNull();
   });
 
-  it("coachen bokar ett nytt första möte bara efter registreringen – en gång; orderbekräftelsen till kommunen som vid en ombokning, utan spår av registreringen", async () => {
+  it("coachen bokar ett nytt första möte efter registreringen: bara mötet flyttas – kommunen får ingenting och orderbekräftelsen står kvar (Karims beslut 2026-11-27)", async () => {
     const at = "2027-02-03T10:00";
     expect(await cmd("arenden.caseBookFirstMeeting", { caseId: CASE, at }, erik())).toMatchObject({ ok: false, error: "forbidden" });
     await register(erik());
+    const before = rt.raw().get("cases", CASE)!;
     const out0 = rows("outbound_messages").length;
+    const msg0 = rows("messages").length;
+    const un0 = rows("user_notifications").length;
     expect(await cmd("arenden.caseBookFirstMeeting", { caseId: CASE, at }, erik())).toMatchObject({ ok: true });
-    expect(rt.raw().get("cases", CASE)).toMatchObject({ status: "confirmed", startDate: null, firstMeetingAt: at });
-    // Ombokningens följder som förut: ny orderbekräftelse till handläggaren och kallelse till deltagaren (tid och plats).
-    const confirmations = rows("reports").filter((r) => r.caseId === CASE && r.kind === "order_confirmation" && !r.superseded);
-    expect(confirmations).toHaveLength(1);
-    expect(confirmations[0].version).toBe(2);
+    // Bara mötet: planerat startdatum, planerat slut, planerade veckor och omfattningen står kvar som i orderbekräftelsen.
+    expect(rt.raw().get("cases", CASE)).toEqual({ ...before, firstMeetingAt: at });
+    expect(before).toMatchObject({ plannedStart: "2027-01-29", plannedEnd: "2027-04-02" });
+    // Ingen ny version: den levererade orderbekräftelsen är fryst (utan att skickas) med det ursprungliga mötet.
+    const confirmations = rows("reports").filter((r) => r.caseId === CASE && r.kind === "order_confirmation");
+    expect(confirmations.map((r) => [r.version, r.superseded])).toEqual([[1, false]]);
+    expect(confirmations[0].snapshot?.model).toMatchObject({ firstMeetingAt: MEETING, firstMeeting: expect.stringContaining("29 januari 2027") });
+    // Inget mejl, inget meddelande och ingen notis till kommunen – bara kallelsen till deltagaren (tid och plats).
     const sent = rows("outbound_messages").slice(out0);
-    expect(sent.some((m) => m.template === "orderbekraftelse")).toBe(true);
-    expect(JSON.stringify(sent)).not.toMatch(/kom inte|uteblev|giltig|frånvaro/i);
+    expect(sent.length).toBeGreaterThan(0);
+    expect(sent.every((m) => m.template === "kallelse")).toBe(true);
+    expect(JSON.stringify(sent)).not.toMatch(/kom inte|uteblev|giltig|frånvaro|orderbekräftelse/i);
+    expect(rows("messages").length).toBe(msg0);
+    expect(rows("user_notifications").slice(un0).filter((n) => n.recipientId === "k-omar")).toEqual([]);
+    const log = rows("audit_log").filter((x) => x.action === "case.first_meeting_booked");
+    expect(log.at(-1)?.details).toEqual({ at, rebooked: true, reason: "after_no_show" });
+    expect(rows("audit_log").filter((x) => x.action === "report.delivered" && x.details.reason === "first_meeting_rebooked")).toEqual([]);
     // Det nya mötet har ingen registrering: kortet visar Starta insatsen från det nya mötets dag, och coachen kan inte boka om igen.
     // missedBefore: bokningsdialogen varnar inte för en sen tid (nyckeltalet räknar det första bokade mötet).
     const c = await card(erik());
-    expect(c.noShow).toMatchObject({ canRegister: false, missedBefore: true, current: null, canRebook: false });
+    expect(c.noShow).toMatchObject({ canRegister: true, kinds: ["giltig"], missedBefore: true, current: null, canRebook: false });
     expect(c.start).toMatchObject({ firstMeetingAt: at, startDate: "2027-02-03" });
     expect(await cmd("arenden.caseBookFirstMeeting", { caseId: CASE, at: "2027-02-04T10:00" }, erik())).toMatchObject({ ok: false, error: "forbidden" });
-    // Samordnaren bokar som förut.
+    // Samordnaren bokar också om utan något till kommunen – ärendet har en registrering.
     expect(await cmd("arenden.caseBookFirstMeeting", { caseId: CASE, at: "2027-02-04T10:00" }, sara())).toMatchObject({ ok: true });
+    expect(rows("reports").filter((r) => r.caseId === CASE && r.kind === "order_confirmation").map((r) => r.version)).toEqual([1]);
+    expect(rt.raw().get("cases", CASE)).toMatchObject({ firstMeetingAt: "2027-02-04T10:00", plannedStart: "2027-01-29", plannedEnd: "2027-04-02" });
     // Registreringen står kvar i tidslinjen.
     const tl = await query<CaseTimeline>("arenden.kortTidslinje", { caseId: CASE, visa: "alla" }, erik());
     const entries = tl.months.flatMap((m) => m.entries).filter((e) => e.id.startsWith("fmns:"));
     expect(entries).toEqual([{ id: expect.stringMatching(/^fmns:/), at: MEETING, cat: "insatser", icon: "x-circle", title: "Kom inte till första mötet 29 jan kl. 14.00", sub: "Uteblev utan att meddela" }]);
+  });
+
+  it("samordnarens ombokning utan registrering är som förut: ny version av orderbekräftelsen, mejl och planerat slut räknas om", async () => {
+    const at = "2027-02-03T10:00";
+    const out0 = rows("outbound_messages").length;
+    expect(await cmd("arenden.caseBookFirstMeeting", { caseId: CASE, at }, sara())).toMatchObject({ ok: true });
+    expect(rt.raw().get("cases", CASE)).toMatchObject({ firstMeetingAt: at, plannedStart: "2027-02-03", plannedEnd: "2027-04-09" });
+    const confirmations = rows("reports").filter((r) => r.caseId === CASE && r.kind === "order_confirmation").sort((a, b) => a.version - b.version);
+    expect(confirmations.map((r) => [r.version, r.superseded])).toEqual([[1, true], [2, false]]);
+    expect(rows("outbound_messages").slice(out0).some((m) => m.template === "orderbekraftelse")).toBe(true);
+    expect(rows("audit_log").filter((x) => x.action === "case.first_meeting_booked").at(-1)?.details).toMatchObject({ at, rebooked: true, plannedEnd: "2027-04-09" });
+  });
+
+  it("ett nytt möte efter planerat slut nekas: Mötet ligger efter planerat slut.", async () => {
+    await register(erik());
+    const res = await cmd("arenden.caseBookFirstMeeting", { caseId: CASE, at: "2027-04-05T10:00" }, sara());
+    expect(res).toMatchObject({ ok: false, error: "after_end", message: "Mötet ligger efter planerat slut." });
+    expect(rt.raw().get("cases", CASE)).toMatchObject({ firstMeetingAt: MEETING });
+  });
+
+  it("andra och tredje gången deltagaren inte kommer: registrera och boka om efter varje gång – sedan en fjärde bokning", async () => {
+    const meetings = [MEETING, "2027-02-01T10:00", "2027-02-02T10:00"];
+    const after = ["2027-02-01T09:12", "2027-02-01T10:30", "2027-02-02T11:00"];
+    for (let i = 0; i < meetings.length; i++) {
+      rt.clock.set(after[i]);
+      const r = await register(erik(), { meetingAt: meetings[i] });
+      expect(r, `registrering ${i + 1}`).toMatchObject({ ok: true, kind: "uteblev" });
+      const next = i + 1 < meetings.length ? meetings[i + 1] : "2027-02-03T10:00";
+      expect(await cmd("arenden.caseBookFirstMeeting", { caseId: CASE, at: next }, erik()), `bokning ${i + 2}`).toMatchObject({ ok: true });
+    }
+    expect(rows("first_meeting_no_shows").map((x) => x.meetingAt)).toEqual(meetings);
+    expect(rt.raw().get("cases", CASE)).toMatchObject({ firstMeetingAt: "2027-02-03T10:00", plannedStart: "2027-01-29", plannedEnd: "2027-04-02", startDate: null });
+    expect(rows("reports").filter((r) => r.caseId === CASE && r.kind === "order_confirmation").map((r) => [r.version, r.superseded])).toEqual([[1, false]]);
+    expect(rows("audit_log").filter((x) => x.action === "case.first_meeting_booked").map((x) => x.details.reason)).toEqual(["after_no_show", "after_no_show", "after_no_show"]);
+    // Nyckeltalet räknar fortfarande det första bokade mötet.
+    const c = await card(erik());
+    expect(c.start).toMatchObject({ firstMeetingAt: "2027-02-03T10:00" });
+  });
+
+  it("giltig frånvaro före mötets tid – Deltagaren kan inte komma; uteblev först när mötet har varit (Karims beslut 2026-11-27)", async () => {
+    // Mötet bokat om till onsdag 3 februari av samordnaren (ingen registrering än): ny version, som förut.
+    const at = "2027-02-03T10:00";
+    expect(await cmd("arenden.caseBookFirstMeeting", { caseId: CASE, at }, sara())).toMatchObject({ ok: true });
+    const before = await card(erik());
+    expect(before.noShow).toMatchObject({ canRegister: true, kinds: ["giltig"] });
+    expect(await register(erik(), { meetingAt: at })).toMatchObject({ ok: false, error: "not_passed" });
+    const res = await register(erik(), { meetingAt: at, kind: "giltig", reason: "Ringde och kan inte komma." });
+    expect(res).toMatchObject({ ok: true, kind: "giltig" });
+    const c = await card(erik());
+    expect(c.noShow?.current?.text).toBe("Kan inte komma till första mötet 3 feb kl. 10.00 – giltig frånvaro.");
+    expect(c.start).toBeNull();
+    // Starta insatsen nekas tills ett nytt första möte är bokat.
+    const start = await cmd("arenden.caseStart", { caseId: CASE, startDate: "2027-02-03", plan: defaultWeekPlan(BOTKYRKA_CONFIG, at) }, erik());
+    expect(start).toMatchObject({ ok: false, error: "no_show", message: "Deltagaren kan inte komma till första mötet 3 feb kl. 10.00. Boka ett nytt första möte innan insatsen startar." });
+    // Coachen bokar om – utan något till kommunen.
+    const v = rows("reports").filter((r) => r.caseId === CASE && r.kind === "order_confirmation").length;
+    expect(await cmd("arenden.caseBookFirstMeeting", { caseId: CASE, at: "2027-02-05T10:00" }, erik())).toMatchObject({ ok: true });
+    expect(rows("reports").filter((r) => r.caseId === CASE && r.kind === "order_confirmation")).toHaveLength(v);
+    // Kom deltagaren ändå tidigare, före det inställda mötet: starten går (registreringen gällde ett kommande möte).
+    rt.clock.set("2027-02-02T15:00");
+    const early = await cmd("arenden.caseStart", { caseId: CASE, startDate: "2027-02-02", meetingTime: "14:00", plan: defaultWeekPlan(BOTKYRKA_CONFIG, "2027-02-02T14:00") }, erik());
+    expect(early).toMatchObject({ ok: true, movedMeetingAt: "2027-02-02T14:00", confirmationUpdated: false });
+  });
+
+  it("tidig start efter en registrering: bara mötet flyttas till startdagen – planerat start och slut står kvar och kommunen får ingen ny version", async () => {
+    await register(erik());
+    expect(await cmd("arenden.caseBookFirstMeeting", { caseId: CASE, at: "2027-02-08T10:00" }, erik())).toMatchObject({ ok: true });
+    const out0 = rows("outbound_messages").length;
+    // Deltagaren kom i dag i stället (måndag 1 februari kl. 09.00).
+    const res = await cmd("arenden.caseStart", { caseId: CASE, startDate: "2027-02-01", meetingTime: "09:00", plan: defaultWeekPlan(BOTKYRKA_CONFIG, "2027-02-01T09:00") }, erik());
+    expect(res).toMatchObject({ ok: true, movedMeetingAt: "2027-02-01T09:00", plannedEnd: "2027-04-02", confirmationUpdated: false });
+    expect(rt.raw().get("cases", CASE)).toMatchObject({ status: "active", startDate: "2027-02-01", firstMeetingAt: "2027-02-01T09:00", plannedStart: "2027-01-29", plannedEnd: "2027-04-02" });
+    expect(rows("reports").filter((r) => r.caseId === CASE && r.kind === "order_confirmation").map((r) => [r.version, r.superseded])).toEqual([[1, false]]);
+    expect(rows("outbound_messages").slice(out0).filter((m) => m.template === "orderbekraftelse")).toEqual([]);
+    const log = rows("audit_log").filter((x) => x.action === "case.first_meeting_booked").at(-1)!;
+    expect(log.details).toMatchObject({ at: "2027-02-01T09:00", reason: "came_earlier", afterNoShow: true });
+    // Veckorna före starten faktureras från planerat startdatum: v. 4 (Ej startad) och v. 5 från starten.
+    const weeks = billableWeeks(rt.raw().get("cases", CASE)!, { activities: [...rows("activities")], attendance: [...rows("attendance")] }, { now: "2027-02-01T09:30", cfg: BOTKYRKA_CONFIG });
+    expect(weeks.map((w) => [w.key, !!w.notStarted])).toEqual([["2027-W04", true], ["2027-W05", false]]);
   });
 
   it("insatsen startas inte på mötet som deltagaren inte kom till – först efter ett nytt första möte, från det mötets dag", async () => {
@@ -279,7 +373,8 @@ describe("räknas aldrig – och kommunen ser ingenting", () => {
     const before = await snapshot();
     expect((await register(erik(), { kind: "giltig", reason: "Sjuk enligt handläggaren." })).ok).toBe(true);
     expect(await snapshot()).toBe(before);
-    expect(JSON.parse(before).billable).toEqual([]);
+    // Beställningen faktureras från planerat startdatum (Karims beslut 2026-11-25) – registreringen ändrar ingenting.
+    expect(JSON.parse(before).billable.map((w: { key: string; notStarted?: boolean }) => [w.key, w.notStarted])).toEqual([["2027-W04", true], ["2027-W05", true]]);
   });
 
   it("Första möte inom en vecka räknar det första bokade mötet: en sen ombokning efter registreringen gör inte ärendet sent (Karims beslut 2026-11-09)", async () => {
@@ -312,5 +407,56 @@ describe("räknas aldrig – och kommunen ser ingenting", () => {
     expect(await new MemoryRepo<Tables>(rt.store, omar, POLICIES).table("first_meeting_no_shows").list()).toEqual([]);
     // Och inget mejl eller meddelande till kommunen eller deltagaren.
     expect(rows("outbound_messages").filter((m) => m.caseId === CASE && m.createdAt >= DEMO_START)).toEqual([]);
+  });
+
+  it("efter ett nytt första möte visar ingen av kommunens frågor den flyttade tiden – bara mötet ur orderbekräftelsen (Karims beslut 2026-11-27)", async () => {
+    start(fixedClock());
+    const omar = as("k-omar");
+    const moved = "2027-02-03T10:00";
+    const conf = rows("reports").find((r) => r.caseId === CASE && r.kind === "order_confirmation")!;
+    const allQueries = async () => stable({
+      start: await query("kommun.start", {}, omar), list: await query("kommun.deltagareLista", {}, omar), case: await query("kommun.deltagare", { caseId: CASE }, omar),
+      reports: await query("kommun.rapporter", {}, omar),
+      doc: await query("rapporter.dokument", { reportId: conf.id }, omar),
+    });
+    const noMovedTime = (json: string) => {
+      expect(json).not.toContain(moved);
+      expect(json).not.toMatch(/3 feb(ruari)?( 2027)? kl(ockan)?\.? 10\.00/i);
+    };
+    expect((await register(erik())).ok).toBe(true);
+    expect(await cmd("arenden.caseBookFirstMeeting", { caseId: CASE, at: moved }, erik())).toMatchObject({ ok: true });
+    const after = await allQueries();
+    noMovedTime(after);
+    const kc = await query<{ kind: string; case: { firstMeetingAt: string | null; plannedStart: string | null } }>("kommun.deltagare", { caseId: CASE }, omar);
+    expect(kc.case).toMatchObject({ firstMeetingAt: MEETING, plannedStart: "2027-01-29" });
+    const list = await query<{ rows: { id: string; firstMeetingAt: string | null }[] }>("kommun.deltagareLista", {}, omar);
+    expect(list.rows.find((r) => r.id === CASE)?.firstMeetingAt).toBe(MEETING);
+    // Efter starten visar portalen startdatumet som vanligt.
+    expect(await cmd("arenden.caseStart", { caseId: CASE, startDate: "2027-02-03", plan: defaultWeekPlan(BOTKYRKA_CONFIG, moved) }, erik())).toMatchObject({ ok: true });
+    expect((await query<{ case: { startDate: string | null } }>("kommun.deltagare", { caseId: CASE }, omar)).case.startDate).toBe("2027-02-03");
+  });
+
+  it("också en orderbekräftelse som frystes före beslutet (utan mötets tid i ögonblicksbilden): portalen visar det ursprungliga mötet", async () => {
+    start(fixedClock());
+    const omar = as("k-omar");
+    const moved = "2027-02-03T10:00";
+    const conf = rows("reports").find((r) => r.caseId === CASE && r.kind === "order_confirmation")!;
+    // Kommunen öppnade orderbekräftelsen före beslutet: den frystes då, utan mötets datum och tid.
+    expect(await cmd("rapporter.snapshot", { reportIds: [conf.id] }, omar)).toMatchObject({ ok: true, reportIds: [conf.id] });
+    const frozen = rt.raw().get("reports", conf.id)!;
+    expect(frozen.snapshot?.model).toBeTruthy();
+    const { firstMeetingAt, ...older } = frozen.snapshot!.model as Record<string, unknown>;
+    void firstMeetingAt;
+    rt.store.updateRow("reports", conf.id, { snapshot: { ...frozen.snapshot!, model: older } });
+    expect((await query<{ case: { firstMeetingAt: string | null } }>("kommun.deltagare", { caseId: CASE }, omar)).case.firstMeetingAt).toBe(MEETING);
+    expect((await register(erik())).ok).toBe(true);
+    expect(await cmd("arenden.caseBookFirstMeeting", { caseId: CASE, at: moved }, erik())).toMatchObject({ ok: true });
+    const json = stable({
+      list: await query("kommun.deltagareLista", {}, omar), case: await query("kommun.deltagare", { caseId: CASE }, omar),
+      doc: await query("rapporter.dokument", { reportId: conf.id }, omar),
+    });
+    expect(json).not.toContain(moved);
+    expect((await query<{ case: { firstMeetingAt: string | null } }>("kommun.deltagare", { caseId: CASE }, omar)).case.firstMeetingAt).toBe(MEETING);
+    expect((rt.raw().get("reports", conf.id)!.snapshot!.model as { firstMeetingAt?: string }).firstMeetingAt).toBe(MEETING);
   });
 });

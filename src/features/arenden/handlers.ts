@@ -38,7 +38,8 @@ import {
 import { by, groupBy } from "@/core/util";
 import { START_CHANGERS, startChangeBlockedText } from "@/core/start-date";
 import {
-  canRegisterNoShow, currentNoShow, firstMeetingBookingProblem, NO_SHOW_KIND_LABEL, NO_SHOW_REGISTRARS, noShowOpen, noShowSentence, noShowStartText,
+  canRegisterNoShow, currentNoShow, firstMeetingBookingProblem, NO_SHOW_KIND_LABEL, NO_SHOW_REGISTRARS, noShowKinds, noShowOpen, noShowSentence, noShowStartText,
+  rebookAfterNoShow,
 } from "@/core/first-meeting";
 import { buyerRefError, buyerRefValid, hasValidPnr, poNumberError } from "@/core/validation";
 import { PROTOTYPE_ROLES } from "@/data/actors";
@@ -60,7 +61,7 @@ import { newReport } from "../_shared/rows";
 import { buildDecisionForm, buildIntakeForm } from "../inkorg/views";
 import { docBase, monthlyDocView } from "../rapporter/doc-view";
 import { freezeReport } from "../rapporter/freeze";
-import { monthlyGaps, monthlyPreview, type ReportDb, type ReportEnv } from "../rapporter/model";
+import { confirmationMeetingAt, hasSnapshot, monthlyGaps, monthlyPreview, type ReportDb, type ReportEnv } from "../rapporter/model";
 import { deliveredOk } from "../rapporter/report-helpers";
 import { buildNotes, buildTimeline, monthReportState, type NoteContexts } from "./timeline";
 import { syncAudienceInvites } from "../aktiviteter/audience-sync";
@@ -421,6 +422,32 @@ async function freezeCurrentConfirmation(ctx: Ctx, caseId: string): Promise<Repo
 }
 
 /**
+ * Orderbekräftelsen som kommunen har står kvar när bara mötet flyttas efter att deltagaren inte kom (Karims beslut 2026-11-27):
+ * den senaste levererade versionen fryses FÖRE ändringen av ärendet – utan att skickas – så att den visar det ursprungliga mötet,
+ * och portalen visar mötet ur den tills insatsen startar (confirmationMeetingAt). Till skillnad från freezeCurrentConfirmation är
+ * frysningen ett villkor: går den inte returneras false och ingenting ändras (annars skulle orderbekräftelsen, som byggs ur
+ * ärendet tills den är fryst, visa det flyttade mötet). En ögonblicksbild från före beslutet saknar mötets datum och tid: den får
+ * ärendets möte nu, som den visar (varje tidigare flytt av mötet gav en ny version). ctx.system: frysningen är ett systemsteg.
+ */
+async function keepConfirmation(ctx: Ctx, c: Case): Promise<boolean> {
+  const previous = (await ctx.repo.table("reports").list({ caseId: c.id, kind: "order_confirmation" })).filter(deliveredOk).sort(by("version", -1))[0] ?? null;
+  if (!previous) return true;
+  try {
+    if (!hasSnapshot(previous)) await freezeReport(ctx, previous.id);
+    const r = await ctx.system.table("reports").get(previous.id);
+    if (!r || !hasSnapshot(r)) return false;
+    if (confirmationMeetingAt(r) === undefined) {
+      await ctx.system.table("reports").update(r.id, { snapshot: { ...r.snapshot!, model: { ...(r.snapshot!.model as object), firstMeetingAt: c.firstMeetingAt } } });
+    }
+    return true;
+  } catch (e) {
+    console.error("orderbekräftelse: frysningen före ombokningen misslyckades", previous.id, e instanceof Error ? e.name : typeof e);
+    return false;
+  }
+}
+const KEEP_CONFIRMATION_FAILED = "Orderbekräftelsen kunde inte sparas. Försök igen – inget har ändrats.";
+
+/**
  * Kommunen får en ny version av orderbekräftelsen när första mötet har flyttats (ärendet är redan ändrat): den nya versionen
  * levereras i portalen, den gamla märks ersatt, loggen får report.delivered och handläggaren ett mejl med bara ärendenummer och
  * länk – orderbekräftelsen visar alltid det möte och det slutdatum som gäller.
@@ -446,7 +473,11 @@ async function deliverUpdatedConfirmation(ctx: Ctx, c: Case, previous: Report, n
 // att orderbekräftelsen levererats får kommunen en ny version av orderbekräftelsen (den gamla märks ersatt) och ett mejl med
 // bara ärendenummer och länk – orderbekräftelsen visar alltid det slutdatum som gäller.
 // Coachen bokar ett nytt första möte bara när deltagaren inte kom till det bokade (Karims beslut 2026-11-09): ett bekräftat ärende
-// utan startdatum där det är registrerat för ärendets nuvarande första möte. Annars bokar samordnaren och avtalsansvarig, som förut.
+// utan startdatum där det är registrerat för ärendets nuvarande första möte – efter varje registrering. Annars bokar samordnaren och
+// avtalsansvarig, som förut.
+// Efter en registrering i ärendet (Karims beslut 2026-11-27, rebookAfterNoShow – för alla roller): bara mötet flyttas. Planerat
+// startdatum, planerat slut och omfattningen står kvar som i orderbekräftelsen, och kommunen får ingenting – ingen ny version, inget
+// mejl, inget i portalen. Orderbekräftelsen fryses först (keepConfirmation), och mötet får inte ligga efter planerat slut.
 // För alla roller (firstMeetingBookingProblem – samma regel som dialogen): en tid som inte har passerat, inte före beställningens dag,
 // en annan tid än det bokade mötet och en arbetsdag. Annars skulle en ombokning till samma tid skicka orderbekräftelse och kallelse
 // igen, och ett möte före beställningen flytta planerat slut och faktureringen bakåt.
@@ -455,12 +486,21 @@ handleCommand(caseBookFirstMeeting, { roles: [...MANAGERS, "coach"] }, async (ct
   if (!c) return fail("not_found", NOT_FOUND);
   const person = await ctx.repo.table("persons").get(c.personId);
   if (!person) return fail("forbidden", NO_EDIT);
-  if (ctx.actor.role === "coach" && !(noShowOpen(c) && currentNoShow(c, await ctx.repo.table("first_meeting_no_shows").list({ caseId: c.id })))) {
+  const noShows = await ctx.repo.table("first_meeting_no_shows").pick(["caseId", "meetingAt"], { caseId: c.id });
+  if (ctx.actor.role === "coach" && !(noShowOpen(c) && currentNoShow(c, noShows))) {
     return fail("forbidden", "Första mötet bokas av samordnaren. Kom deltagaren inte till mötet? Registrera det först med Deltagaren kom inte – sedan kan du boka ett nytt första möte.");
   }
   const now = ctx.now();
   const booking = firstMeetingBookingProblem(c, p.at, now);
   if (booking) return fail(booking.code, booking.text);
+  if (rebookAfterNoShow(c, noShows)) {
+    if (c.plannedEnd && dayOf(p.at) > c.plannedEnd) return fail("after_end", "Mötet ligger efter planerat slut.");
+    if (!(await keepConfirmation(ctx, c))) return fail("confirmation", KEEP_CONFIRMATION_FAILED);
+    const moved = await ctx.repo.table("cases").update(c.id, { firstMeetingAt: p.at });
+    await ctx.audit({ action: "case.first_meeting_booked", entity: "case", entityId: c.id, contractId: c.contractId, details: { at: p.at, rebooked: true, reason: "after_no_show" } });
+    const invitation = await sendMeetingInvitation(ctx, moved, p.at);
+    return ok({ invitation: invitation.summary });
+  }
   const { cfg } = await contractOf(ctx, c.contractId);
   const day = dayOf(p.at);
   const period = periodFromStart(cfg, c, day);
@@ -521,9 +561,11 @@ handleCommand(caseStart, { roles: START_ROLES }, async (ctx, p) => {
   if (!c.firstMeetingAt) return fail("no_meeting", "Boka första mötet innan insatsen startar.");
   // Deltagaren kom inte till första mötet (Karims beslut 2026-11-09): insatsen startas inte på det mötet – först när ett nytt
   // första möte är bokat (samma regel som triggern cases_start_date_no_show_guard, 0040). Sedan gäller den vanliga regeln nedan.
-  const noShows = await ctx.repo.table("first_meeting_no_shows").pick(["caseId", "meetingAt"], { caseId: c.id });
+  const noShows = await ctx.repo.table("first_meeting_no_shows").pick(["caseId", "meetingAt", "registeredAt"], { caseId: c.id });
   const cur = currentNoShow(c, noShows);
   if (cur) return fail("no_show", noShowStartText(cur));
+  // Efter en registrering (Karims beslut 2026-11-27): kommunen behåller orderbekräftelsen – en tidig start flyttar bara mötet.
+  const afterNoShow = rebookAfterNoShow(c, noShows);
   const now = ctx.now();
   // Deltagaren kom före det bokade första mötet (Karims beslut 2026-11-09): startdatumet får ligga före mötets dag när dagen har
   // varit (eller är i dag), inte ligger före beställningen, är en arbetsdag och inte hör till en fakturerad månad
@@ -537,10 +579,15 @@ handleCommand(caseStart, { roles: START_ROLES }, async (ctx, p) => {
       c, startDate: p.startDate, meetingAt: at, today: dayOf(now), noShows, billing: await billingForMonths(ctx, c, earlyStartMonths(c, p.startDate)),
     });
     if (problem) return fail(problem.code, problem.text);
-    const { cfg } = await contractOf(ctx, c.contractId);
-    const period = periodFromStart(cfg, c, p.startDate);
-    if (!period.ok) return fail("order_period", period.message);
-    move = { at, patch: { firstMeetingAt: at, plannedStart: p.startDate, ...period.patch } };
+    if (afterNoShow) {
+      // Bara mötet flyttas till startdagen: planerat startdatum och planerat slut står kvar som i orderbekräftelsen.
+      move = { at, patch: { firstMeetingAt: at } };
+    } else {
+      const { cfg } = await contractOf(ctx, c.contractId);
+      const period = periodFromStart(cfg, c, p.startDate);
+      if (!period.ok) return fail("order_period", period.message);
+      move = { at, patch: { firstMeetingAt: at, plannedStart: p.startDate, ...period.patch } };
+    }
   }
   const end = move?.patch.plannedEnd ?? c.plannedEnd;
   if (!end || end < p.startDate) return fail("no_end", "Ärendet saknar ett planerat slut efter startdatumet. Rätta omfattningen i beställningen först.");
@@ -548,8 +595,10 @@ handleCommand(caseStart, { roles: START_ROLES }, async (ctx, p) => {
   if (!plan.length) return fail("plan", "Välj minst en dag i veckoplanen.");
   const rows = planActivities(plan, p.startDate, end, { pausedWeeks: c.pausedWeeks });
   const acts = ctx.repo.table("activities");
-  // Flyttas första mötet ersätts den senaste levererade orderbekräftelsen av en ny version – den gamla fryses före ändringen.
-  const previous = move ? await freezeCurrentConfirmation(ctx, c.id) : null;
+  // Flyttas första mötet ersätts den senaste levererade orderbekräftelsen av en ny version – den gamla fryses före ändringen. Efter
+  // en registrering står orderbekräftelsen kvar: den fryses (ett villkor – annars ändras ingenting) och ersätts inte.
+  if (move && afterNoShow && !(await keepConfirmation(ctx, c))) return fail("confirmation", KEEP_CONFIRMATION_FAILED);
+  const previous = move && !afterNoShow ? await freezeCurrentConfirmation(ctx, c.id) : null;
   // Tillfällena skrivs före ärendet (ingen transaktion). Kan ärendet inte startas (t.ex. behörigheten eller triggern
   // cases_start_date_guard nekar) tas de som hann skrivas bort igen – annars blir de kvar och dubbleras vid nästa försök.
   // Starten och det flyttade mötet skrivs i en och samma ändring av ärendet: antingen båda eller ingen av dem.
@@ -583,7 +632,7 @@ handleCommand(caseStart, { roles: START_ROLES }, async (ctx, p) => {
     // Samma logg som en ombokning, med orsaken – och ingen kallelse: deltagaren har redan kommit.
     await ctx.audit({
       action: "case.first_meeting_booked", entity: "case", entityId: c.id, contractId: c.contractId,
-      details: { at: move.at, rebooked: true, reason: "came_earlier", plannedEnd: updated.plannedEnd, plannedWeeks: updated.plannedWeeks },
+      details: { at: move.at, rebooked: true, reason: "came_earlier", plannedEnd: updated.plannedEnd, plannedWeeks: updated.plannedWeeks, ...(afterNoShow ? { afterNoShow: true } : {}) },
     });
     if (previous) await deliverUpdatedConfirmation(ctx, c, previous, now);
   }
@@ -591,7 +640,7 @@ handleCommand(caseStart, { roles: START_ROLES }, async (ctx, p) => {
   await ctx.audit({ action: "case.started", entity: "case", entityId: c.id, contractId: c.contractId, details: { startDate: p.startDate, plannedEnd: end, activities: rows.length, plan: planKeys(plan) } });
   // Insatsen pågår: deltagaren bjuds in till kommande aktiviteter för sin nivå och sitt yrkesområde (Karims beslut 2026-10-22).
   await syncAudienceInvites(ctx, { contractId: c.contractId, caseIds: [c.id] });
-  return ok({ activities: rows.length, firstActivityAt: rows[0]?.startsAt ?? null, movedMeetingAt: move?.at ?? null, plannedEnd: end });
+  return ok({ activities: rows.length, firstActivityAt: rows[0]?.startsAt ?? null, movedMeetingAt: move?.at ?? null, plannedEnd: end, confirmationUpdated: !!previous });
 });
 
 handleCommand(caseScheduleChange, { roles: START_ROLES }, async (ctx, p) => {
@@ -1288,6 +1337,8 @@ function noShowFor(ctx: Ctx, c: Case, rows: readonly FirstMeetingNoShow[], o: { 
   const registrar = o.edit && NO_SHOW_REGISTRARS.includes(ctx.actor.role);
   return {
     canRegister: registrar && canRegisterNoShow(c, o.now, rows),
+    // Giltig frånvaro när som helst efter bokningen, uteblev när mötets tid har varit (Karims beslut 2026-11-27).
+    kinds: noShowKinds(c, o.now),
     missedBefore: rows.some((x) => x.caseId === c.id),
     current: cur ? { id: cur.id, meetingAt: cur.meetingAt, kind: cur.kind, text: noShowSentence(cur), reason: o.edit ? cur.reason : null } : null,
     // Samordnare och avtalsansvarig bokar som förut; coachen när mötet är registrerat (arenden.caseBookFirstMeeting).
@@ -1976,7 +2027,10 @@ handleQuery(caseHistory, { roles: CASE_ROLES }, async (ctx, p): Promise<CaseHist
     }
     // Första mötet bokat, ombokat eller flyttat till startdagen när deltagaren kom före det bokade mötet (Karims beslut 2026-11-09).
     if (x.action === "case.first_meeting_booked") {
-      return [s(dt.at) ? fmtDateTimeLong(s(dt.at)) : "", dt.reason === "came_earlier" ? "flyttat – deltagaren kom före det bokade mötet" : ""].filter(Boolean).join(", ");
+      return [
+        s(dt.at) ? fmtDateTimeLong(s(dt.at)) : "", dt.reason === "came_earlier" ? "flyttat – deltagaren kom före det bokade mötet" : "",
+        dt.reason === "after_no_show" || dt.afterNoShow === true ? "efter att deltagaren inte kom – orderbekräftelsen står kvar" : "",
+      ].filter(Boolean).join(", ");
     }
     // Deltagaren kom inte till första mötet (Karims beslut 2026-11-09): bara slaget – aldrig orsaken (den står inte i loggen).
     if (x.action === "case.first_meeting_no_show") return NO_SHOW_KIND_LABEL[s(dt.kind) as FirstMeetingNoShowKind] ?? "";

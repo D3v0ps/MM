@@ -12,7 +12,7 @@ import { autoAttendanceOf, bonusModel, isOperational, isUnset, progressionRuleTe
 import { assessmentFor, attendanceFor, checkInsOf, consentOf, eventsOf, intakeOf, latestCheckIn, planOf } from "@/core/db-index";
 import { deadlines, type DeadlineItem } from "@/core/deadlines";
 import { domainEnv, type DomainEnv } from "@/core/env";
-import { canRegisterNoShow, currentNoShow, noShowOpen, noShowSentence } from "@/core/first-meeting";
+import { canRegisterNoShow, currentNoShow, firstMeetingPassed, noShowOpen, noShowSentence } from "@/core/first-meeting";
 import {
   ABSENCE_REASONS, areaName, caseNoteKindLabel, END_REASONS, END_REASON_LABEL, EVENT_KINDS, EVENT_LABEL, eventLabel, personName, phaseLabel, phaseName, reportStatusLabel,
 } from "@/core/labels";
@@ -312,7 +312,10 @@ handleQuery(minVecka, { roles: ["coach"] }, async (ctx): Promise<MinVeckaView> =
     toStart: toStart.map((c) => {
       // Deltagaren kom inte till första mötet (Karims beslut 2026-11-09): registreringen för det nuvarande mötet, och om den kan göras nu.
       const cur = noShowOpen(c) ? currentNoShow(c, noShows) : null;
-      return { ...withLead(c), firstMeetingAt: c.firstMeetingAt as string, noShow: cur ? { text: noShowSentence(cur) } : null, canRegisterNoShow: canRegisterNoShow(c, now, noShows) };
+      return {
+        ...withLead(c), firstMeetingAt: c.firstMeetingAt as string, noShow: cur ? { text: noShowSentence(cur) } : null, canRegisterNoShow: canRegisterNoShow(c, now, noShows),
+        noShowBeforeMeeting: !firstMeetingPassed(c, now),
+      };
     }),
     toReceive,
     drafts: drafts.map((ci) => ({

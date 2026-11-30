@@ -154,8 +154,10 @@ handleQuery(reportList, { roles: LIST_ROLES }, async (ctx): Promise<ReportList> 
  * gäller också frysta rapporter (reports.snapshot) från före beslutet: veckopriset tas bort och omfattningen räknas fram ur veckorna.
  */
 function orderDocModel(m: OrderModel & { price?: unknown }): OrderDocModel {
-  const { price, ...rest } = m;
+  // Mötets datum och tid (firstMeetingAt) är för portalen (confirmationMeetingAt) – dokumentet visar firstMeeting.
+  const { price, firstMeetingAt, ...rest } = m;
   void price;
+  void firstMeetingAt;
   return { ...rest, period: rest.period || (rest.weeks ? plural(rest.weeks, "vecka", "veckor") : "Inte angiven") };
 }
 

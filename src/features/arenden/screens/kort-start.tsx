@@ -93,8 +93,9 @@ const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
  * Starta insatsen (bekräftat ärende med bokat första möte) eller ändra veckoplanen i ett pågående ärende.
  * Deltagaren kom före det bokade mötet (Karims beslut 2026-11-09): ett startdatum före mötets dag går när dagen har varit eller
  * är i dag, inte ligger före beställningen och är en arbetsdag (samma regler som servern, src/core/early-start.ts). Dialogen
- * visar då klockslaget för mötet och säger vad som händer: första mötet flyttas, planerat slut räknas om och kommunen får en
- * uppdaterad orderbekräftelse. Veckoplanen följer det flyttade mötet så länge den inte har ändrats för hand.
+ * visar då klockslaget för mötet och att första mötet flyttas: planerat slut räknas om och kommunen får en uppdaterad
+ * orderbekräftelse – utom efter att deltagaren inte kom till ett första möte (Karims beslut 2026-11-27), då flyttas bara mötet.
+ * Veckoplanen följer det flyttade mötet så länge den inte har ändrats för hand.
  */
 export function StartModal({ card: c, mode, onClose }: { card: CaseCard; mode: "start" | "plan"; onClose: () => void }) {
   const start = useCommand(caseStart);
@@ -114,7 +115,9 @@ export function StartModal({ card: c, mode, onClose }: { card: CaseCard; mode: "
   const early = mode === "start" && !!s && !!meetingDay && DATE.test(startDate) && startDate < meetingDay;
   const earlyProblem = early && s ? earlyStartDateProblem({ referredAt: s.earliest, firstMeetingAt: s.firstMeetingAt }, startDate, today) : null;
   const movedAt = early && s && TIME.test(meetingTime) ? movedMeetingAt({ firstMeetingAt: s.firstMeetingAt }, startDate, meetingTime) : null;
-  const end = early && s ? plannedEndFrom(s.period, c.plannedEnd, startDate) : (c.endDate ?? c.plannedEnd);
+  // Efter att deltagaren inte kom (Karims beslut 2026-11-27) står planerat slut kvar som i orderbekräftelsen.
+  const afterNoShow = !!c.noShow?.missedBefore;
+  const end = early && s && !afterNoShow ? plannedEndFrom(s.period, c.plannedEnd, startDate) : (c.endDate ?? c.plannedEnd);
   const suggested = early && s && movedAt && !earlyProblem
     ? defaultWeekPlan({ activities: s.planRows ? { defaultWeekPlan: s.planRows } : undefined }, movedAt)
     : initialPlan;
@@ -144,7 +147,9 @@ export function StartModal({ card: c, mode, onClose }: { card: CaseCard; mode: "
       const until = res.plannedEnd ?? end;
       toast(
         `Insatsen är startad. ${plural(res.activities, "tillfälle", "tillfällen")} är inplanerade${until ? ` till och med ${fmtDate(until)}` : ""}.`
-        + (res.movedMeetingAt ? ` Första mötet är flyttat till ${fmtDateTimeLong(res.movedMeetingAt)} och kommunen har fått en uppdaterad orderbekräftelse.` : ""),
+        + (res.movedMeetingAt
+          ? ` Första mötet är flyttat till ${fmtDateTimeLong(res.movedMeetingAt)}${res.confirmationUpdated ? " och kommunen har fått en uppdaterad orderbekräftelse" : ""}.`
+          : ""),
       );
     } else {
       const res = await change.run({ caseId: c.caseId, plan }).catch(() => null);
@@ -198,8 +203,9 @@ export function StartModal({ card: c, mode, onClose }: { card: CaseCard; mode: "
             )}
             {early && !earlyProblem && (
               <Notice tone="info" icon="info" title="Första mötet flyttas" id="arn-start-early">
-                Deltagaren kom före det bokade mötet. Första mötet flyttas till {movedAt ? fmtDateTimeLong(movedAt) : fmtDate(startDate)} och planerat slut räknas om
-                till {end ? fmtDate(end) : "det som gäller för omfattningen"}. Kommunen får en uppdaterad orderbekräftelse.
+                {afterNoShow
+                  ? `Första mötet flyttas till ${movedAt ? fmtDateTimeLong(movedAt) : fmtDate(startDate)}.`
+                  : `Deltagaren kom före det bokade mötet. Första mötet flyttas till ${movedAt ? fmtDateTimeLong(movedAt) : fmtDate(startDate)} och planerat slut räknas om till ${end ? fmtDate(end) : "det som gäller för omfattningen"}. Kommunen får en uppdaterad orderbekräftelse.`}
               </Notice>
             )}
             {!early && startDate && !isWorkingDay(startDate) && (
@@ -216,21 +222,6 @@ export function StartModal({ card: c, mode, onClose }: { card: CaseCard; mode: "
         <p className="m-0 text-text-muted">
           {plural(perWeek, "tillfälle", "tillfällen")} per vecka{end ? ` till och med ${fmtDate(end)}` : ""}. Enstaka tillfällen kan läggas till eller tas bort efteråt under Närvaro.
         </p>
-        {mode === "start" && (
-          <div className="rounded-mb border border-ljusgra bg-vit px-3 py-2.5">
-            <Label className="m-0">Det här händer när du startar</Label>
-            <MiniList
-              items={[
-                { key: "s", icon: "play", children: <>Ärendet blir <b>Pågår</b> med startdatumet. Veckorna från startdatumet räknas i fakturaunderlaget.</> },
-                { key: "a", icon: "calendar", children: "Tillfällena skapas enligt veckoplanen och visas under Närvaro och i Min vecka." },
-                ...(early && !earlyProblem
-                  ? [{ key: "m", icon: "mail" as const, children: "Första mötet flyttas till startdagen. Kommunen får ett mejl om att orderbekräftelsen är uppdaterad. Deltagaren får ingen kallelse – hen har redan kommit." }]
-                  : []),
-                { key: "l", icon: "book", children: "Starten sparas i historiken och revisionsloggen." },
-              ]}
-            />
-          </div>
-        )}
       </Stack>
     </Modal>
   );

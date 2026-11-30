@@ -5,9 +5,14 @@
 //   * Det gäller bara första mötet: ett bekräftat ärende där insatsen inte har startat (status confirmed, inget startdatum) och
 //     vars bokade första möte har varit (Stockholms tid – firstMeetingAt <= klockan).
 //   * Det är internt: kommunen får inget besked och ser det aldrig. Inget mejl, inget meddelande i portalen, ingen notis.
-//   * Det faktureras aldrig och är ingen närvaro: inga tillfällen och ingen närvaro skapas, och inget som räknar närvaro,
-//     rapporter, resultat, fakturor, bonus eller spärren för Ändra startdatum läser registreringen.
+//   * Det är ingen närvaro: inga tillfällen och ingen närvaro skapas, och inget som räknar närvaro, rapporter, resultat,
+//     fakturor, bonus eller spärren för Ändra startdatum läser registreringen. Beställningen faktureras ändå från planerat
+//     startdatum i orderbekräftelsen (Karims beslut 2026-11-25, billing.billFromPlannedStart i src/core/billing.ts).
 //   * Uteblev utan att meddela eller giltig frånvaro – orsaken krävs vid giltig frånvaro (kort och saklig, inga personnummer).
+//     Giltig frånvaro går när som helst efter bokningen, för varje bokat möte; uteblev först när mötets tid har varit (Karims
+//     beslut 2026-11-27, 0047).
+//   * Boka nytt första möte efter en registrering (Karims beslut 2026-11-27): bara mötet flyttas – planerat startdatum, planerat
+//     slut och omfattningen står kvar som i orderbekräftelsen, och kommunen får ingenting (rebookAfterNoShow).
 //   * Ett möte registreras en gång. Efter registreringen bokar man ett nytt första möte (arenden.caseBookFirstMeeting) eller
 //     avslutar insatsen (deltagaren kom aldrig). Insatsen startas inte på ett möte som deltagaren inte kom till: startdatumet
 //     sätts inte så länge ärendets nuvarande första möte är registrerat (samma regel som triggern cases_start_date_no_show_guard
@@ -30,9 +35,6 @@ export const NO_SHOW_KIND_LABEL: Record<FirstMeetingNoShowKind, string> = {
   uteblev: "Uteblev utan att meddela",
   giltig: "Giltig frånvaro",
 };
-/** Hjälptexten vid fältet Orsak. */
-export const NO_SHOW_REASON_HELP = "Kort och sakligt, till exempel 'sjuk' eller 'krock med annan tid'. Inga personnummer, inga diagnoser och inga omdömen om personen.";
-
 type CaseForNoShow = Pick<Case, "id" | "status" | "startDate" | "firstMeetingAt">;
 
 /** Ärendet kan få en registrering: bekräftat och inte startat (inget startdatum). */
@@ -47,10 +49,30 @@ export function currentNoShow<T extends Pick<FirstMeetingNoShow, "caseId" | "mee
   return rows.find((x) => x.caseId === c.id && x.meetingAt === c.firstMeetingAt) ?? null;
 }
 
-/** Knappen "Deltagaren kom inte": ärendet är öppet för det, mötet har varit och det är inte redan registrerat. */
+/**
+ * Knappen "Deltagaren kom inte" (eller "Deltagaren kan inte komma" före mötet): ärendet är öppet för det, första mötet är bokat och
+ * det är inte redan registrerat. Giltig frånvaro går när som helst efter bokningen (Karims beslut 2026-11-27) – vilka slag som
+ * går just nu ger noShowKinds.
+ */
 export function canRegisterNoShow(c: CaseForNoShow, now: LocalDateTime, rows: readonly Pick<FirstMeetingNoShow, "caseId" | "meetingAt">[]): boolean {
-  return noShowOpen(c) && firstMeetingPassed(c, now) && !currentNoShow(c, rows);
+  void now;
+  return noShowOpen(c) && !!c.firstMeetingAt && !currentNoShow(c, rows);
 }
+
+/** Slagen som går att registrera nu: före mötets tid bara giltig frånvaro, efter mötets tid båda (Karims beslut 2026-11-27). */
+export const noShowKinds = (c: Pick<Case, "firstMeetingAt">, now: LocalDateTime): FirstMeetingNoShowKind[] => (firstMeetingPassed(c, now) ? ["uteblev", "giltig"] : ["giltig"]);
+
+/** Någon registrering finns i ärendet, för vilket första möte som helst (Boka nytt första möte efter en registrering). */
+export const hasNoShow = (c: Pick<Case, "id">, rows: readonly Pick<FirstMeetingNoShow, "caseId">[]): boolean => rows.some((x) => x.caseId === c.id);
+
+/**
+ * Boka nytt första möte går efter en registrering (Karims beslut 2026-11-27): ärendet är bekräftat, har inget startdatum och har
+ * en registrering för något av sina första möten. Då flyttas bara mötet – inget till kommunen.
+ */
+export const rebookAfterNoShow = (c: Pick<Case, "id" | "status" | "startDate">, rows: readonly Pick<FirstMeetingNoShow, "caseId">[]): boolean => noShowOpen(c) && hasNoShow(c, rows);
+
+/** Registreringen gjordes före mötets tid: deltagaren hörde av sig i förväg (giltig frånvaro, Karims beslut 2026-11-27). */
+export const registeredBeforeMeeting = (x: Pick<FirstMeetingNoShow, "meetingAt"> & { registeredAt?: LocalDateTime | null }): boolean => !!x.registeredAt && x.registeredAt < x.meetingAt;
 
 type NoShowDate = Pick<FirstMeetingNoShow, "caseId" | "meetingAt">;
 
@@ -58,8 +80,10 @@ type NoShowDate = Pick<FirstMeetingNoShow, "caseId" | "meetingAt">;
  * Starta insatsen och Ändra startdatum nekas så länge ärendets nuvarande första möte är registrerat (currentNoShow – samma regel
  * som triggern cases_start_date_no_show_guard i 0040). Efter ett nytt första möte gäller den vanliga regeln: tidigast mötets dag.
  */
-export const noShowStartText = (x: Pick<FirstMeetingNoShow, "meetingAt">): string =>
-  `Deltagaren kom inte till första mötet ${fmtDateTime(x.meetingAt)}. Boka ett nytt första möte innan insatsen startar – eller avsluta insatsen om deltagaren aldrig kom.`;
+export const noShowStartText = (x: Pick<FirstMeetingNoShow, "meetingAt"> & { registeredAt?: LocalDateTime | null }): string =>
+  registeredBeforeMeeting(x)
+    ? `Deltagaren kan inte komma till första mötet ${fmtDateTime(x.meetingAt)}. Boka ett nytt första möte innan insatsen startar.`
+    : `Deltagaren kom inte till första mötet ${fmtDateTime(x.meetingAt)}. Boka ett nytt första möte innan insatsen startar – eller avsluta insatsen om deltagaren aldrig kom.`;
 
 /**
  * Det första bokade mötet (Karims beslut 2026-11-09): det tidigaste mötet som deltagaren inte kom till, annars ärendets första möte.
@@ -108,10 +132,15 @@ export function acceptDefaultDate(o: { desiredStart: string | null | undefined; 
   return d;
 }
 
-/** "Kom inte till första mötet 29 jan kl. 14.00" */
-export const noShowTitle = (meetingAt: LocalDateTime): string => `Kom inte till första mötet ${fmtDateTime(meetingAt)}`;
+/**
+ * "Kom inte till första mötet 29 jan kl. 14.00" – eller "Kan inte komma till första mötet 3 feb kl. 10.00" när giltig frånvaro
+ * registrerades före mötets tid (Karims beslut 2026-11-27).
+ */
+export const noShowTitle = (meetingAt: LocalDateTime, registeredAt?: LocalDateTime | null): string =>
+  `${registeredBeforeMeeting({ meetingAt, registeredAt }) ? "Kan inte komma" : "Kom inte"} till första mötet ${fmtDateTime(meetingAt)}`;
 /** "Kom inte till första mötet 29 jan kl. 14.00 – uteblev utan att meddela." (kortets ruta) */
-export const noShowSentence = (x: Pick<FirstMeetingNoShow, "meetingAt" | "kind">): string => `${noShowTitle(x.meetingAt)} – ${NO_SHOW_KIND_LABEL[x.kind].toLowerCase()}.`;
+export const noShowSentence = (x: Pick<FirstMeetingNoShow, "meetingAt" | "kind"> & { registeredAt?: LocalDateTime | null }): string =>
+  `${noShowTitle(x.meetingAt, x.registeredAt)} – ${NO_SHOW_KIND_LABEL[x.kind].toLowerCase()}.`;
 
 export type NoShowProblem = { code: "wrong_status" | "no_meeting" | "conflict" | "not_passed" | "already" | "reason" | "pnr"; text: string };
 
@@ -120,7 +149,7 @@ export type NoShowProblem = { code: "wrong_status" | "no_meeting" | "conflict" |
  *   wrong_status  ärendet är inte bekräftat, eller har ett startdatum (insatsen har startat)
  *   no_meeting    första mötet är inte bokat
  *   conflict      dialogen visade ett annat möte än ärendet har nu (bokat om under tiden)
- *   not_passed    mötets tid har inte kommit
+ *   not_passed    uteblev före mötets tid (giltig frånvaro går när som helst efter bokningen, Karims beslut 2026-11-27)
  *   already       mötet är redan registrerat
  *   reason        giltig frånvaro utan orsak, eller orsaken är för lång
  *   pnr           orsaken ser ut att innehålla ett personnummer
@@ -141,7 +170,7 @@ export function noShowProblem(o: {
   if (c.startDate != null) return { code: "wrong_status", text: "Ärendet har redan ett startdatum. Det går bara före start." };
   if (!c.firstMeetingAt) return { code: "no_meeting", text: "Första mötet är inte bokat." };
   if (o.meetingAt !== c.firstMeetingAt) return { code: "conflict", text: "Första mötet har bokats om under tiden. Ladda om sidan – inget har sparats." };
-  if (!firstMeetingPassed(c, now)) return { code: "not_passed", text: `Första mötet har inte varit än. Det är bokat ${fmtDateTime(c.firstMeetingAt)}.` };
+  if (o.kind === "uteblev" && !firstMeetingPassed(c, now)) return { code: "not_passed", text: `Första mötet har inte varit än. Det är bokat ${fmtDateTime(c.firstMeetingAt)}.` };
   if (currentNoShow(c, o.rows)) return { code: "already", text: `Det är redan registrerat att deltagaren inte kom till mötet ${fmtDateTime(c.firstMeetingAt)}.` };
   const reason = (o.reason ?? "").trim();
   if (o.kind === "giltig" && !reason) return { code: "reason", text: "Skriv orsaken till den giltiga frånvaron." };

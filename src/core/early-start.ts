@@ -13,6 +13,7 @@
 // Följden (hanteraren arenden.caseStart): första mötet flyttas till startdagen med klockslaget ur dialogen, planerat slut räknas
 // om från den dagen, kommunen får en ny version av orderbekräftelsen – och deltagaren får ingen kallelse (hen har redan kommit).
 import type { Case, FirstMeetingNoShow } from "@/data/schema";
+import { registeredBeforeMeeting } from "./first-meeting";
 import { startChangeLock, startChangeMonths, type StartChangeBilling } from "./start-date";
 import {
   addDays, dayOf, fmtDate, fmtDateTime, holidayName, isWorkingDay, monday, monthName, orderPeriodEnd, timeOf, type LocalDate, type LocalDateTime, type MonthKey,
@@ -92,7 +93,7 @@ export function earlyStartProblem(o: {
   meetingAt: LocalDateTime;
   today: LocalDate;
   billing: StartChangeBilling;
-  noShows: readonly Pick<FirstMeetingNoShow, "caseId" | "meetingAt">[];
+  noShows: readonly (Pick<FirstMeetingNoShow, "caseId" | "meetingAt"> & { registeredAt?: LocalDateTime | null })[];
 }): EarlyStartProblem | null {
   const { c, startDate } = o;
   const basic = earlyStartDateProblem(c, startDate, o.today);
@@ -104,7 +105,9 @@ export function earlyStartProblem(o: {
       : `Fakturan för ${monthName(lock.month)} är redan godkänd av ekonomen. Insatsen kan inte starta ${fmtDate(startDate)} när månadens faktura är godkänd – kontakta ekonomen.`;
     return { code: "invoiced", text, month: lock.month };
   }
-  const missed = o.noShows.filter((x) => x.caseId === c.id && x.meetingAt >= o.meetingAt).map((x) => x.meetingAt).sort().at(-1);
+  // Bara möten som deltagaren faktiskt inte kom till: en giltig frånvaro som registrerades före mötets tid (Karims beslut
+  // 2026-11-27) säger att deltagaren inte kunde komma då – kom hen tidigare än så går starten.
+  const missed = o.noShows.filter((x) => x.caseId === c.id && x.meetingAt >= o.meetingAt && !registeredBeforeMeeting(x)).map((x) => x.meetingAt).sort().at(-1);
   if (missed) {
     return {
       code: "no_show",
