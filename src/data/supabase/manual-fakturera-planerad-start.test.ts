@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
-import { BOTKYRKA_CONFIG, requireOperational } from "@/core/config";
+import { BOTKYRKA_CONFIG, OperationalConfigSchema } from "@/core/config";
 import { createMigratedDatabase, loadSeed } from "./pglite";
 
 const FILE = `${process.cwd()}/supabase/manual/2026-11-fakturera-fran-planerad-start-botkyrka.sql`;
@@ -55,7 +55,8 @@ describe("supabase/manual/2026-11-fakturera-fran-planerad-start-botkyrka.sql", (
     // Inget annat i konfigurationen ändras.
     const strip = (c: Record<string, unknown>) => ({ ...c, billing: { ...(c.billing as object), billFromPlannedStart: null } });
     expect(strip(after.config)).toEqual(strip(before.config));
-    expect(requireOperational(after.config).billing.billFromPlannedStart).toBe(true);
+    // Validerar med avtalets zod-schema (strikt – den äldre koden utan nyckeln skulle neka här).
+    expect(OperationalConfigSchema.parse(after.config).billing.billFromPlannedStart).toBe(true);
     // Revisionsloggen: en rad med avtalets id, nyckeln och beslutets dag – inga namn och inga personuppgifter.
     const added = after.logs.slice(before.logs.length);
     expect(added).toEqual([{
