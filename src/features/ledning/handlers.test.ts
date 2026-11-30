@@ -107,7 +107,11 @@ describe("ledningsvyn", () => {
     expect(a.rows.filter((r) => r.rr.den < a.minN).length).toBe(6);
     const p = await rt.query(ledningPulse, {}, karin());
     // De äldre länkarna (vecka 2 och avslut) skapades utan token och skickades aldrig – de räknas inte som utskick (isPulseSend).
-    expect(p).toMatchObject({ invites: 0, responses: 175, responseRate: null });
+    // Utskicken är decemberutskickets 81 mejl (Karims beslut 2026-11-25, seed/decisions-2026-11-25-puls.ts), med 49 svar; svaren
+    // är 175 på den äldre enkäten och 49 på Puls & kvalitetsmätningen (rullande tre månader).
+    expect(p).toMatchObject({ invites: 81, responses: 224, satisfiedRange: "4–5 och 4–6" });
+    expect(p.responseRate).toBeCloseTo(49 / 81);
+    expect(p.current).toMatchObject({ max: 6, satisfiedFrom: 4, n: 49, overall: { n: 49, counts: [0, 4, 5, 12, 15, 13] } });
     expect(p.old).toMatchObject({ n: 175, overall: { n: 175, counts: [3, 11, 26, 69, 66] } });
     expect(p.old.priorities?.[0]).toEqual(["praktik", 45]);
     expect([p.lowOpen, p.contactRequested, p.perCoach.length]).toEqual([1, 3, 8]); // åtta coacher sedan 2026-10-09 (tre utan ärenden)

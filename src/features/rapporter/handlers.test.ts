@@ -14,6 +14,7 @@ import { MemoryRepo, type MemoryData } from "@/data/memory";
 import { POLICIES } from "@/data/policy";
 import { createSeed, DEMO_START, TEST_PNR_CRYPTO } from "@/data/seed";
 import { withoutAreaChanges } from "@/data/seed/decisions-2026-10-22";
+import { withoutPulseCampaign } from "@/data/seed/decisions-2026-11-25-puls";
 import type { AppRepo, Db, Report, TableName, Tables } from "@/data/schema";
 import { ensureFacts } from "./freeze";
 import { parseDocText } from "./facts";
@@ -30,7 +31,8 @@ import {
 
 // Facit (parity/facit.json) är från före bytet av yrkesområde i testdatat (Karims beslut 2026-10-22) – rapporterna visar
 // ärendets nuvarande yrkesområde, så testerna körs på testdatat utan bytet (som src/core/parity.test.ts).
-const SEED = withoutAreaChanges(createSeed() as unknown as Db) as unknown as MemoryData<Tables>;
+// Puls & kvalitetsmätningens decemberutskick (Karims beslut 2026-11-25) finns inte i facit – jämförelsen görs utan det.
+const SEED = withoutPulseCampaign(withoutAreaChanges(createSeed() as unknown as Db)) as unknown as MemoryData<Tables>;
 let rt: MemoryRuntime;
 beforeEach(() => {
   rt = createMemoryRuntime({ data: structuredClone(SEED), clock: demoClock(DEMO_START) });

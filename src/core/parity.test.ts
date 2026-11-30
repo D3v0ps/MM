@@ -12,6 +12,7 @@ import { paritySections, type Facit } from "./parity/sections";
 import { createSeed } from "@/data/seed";
 import { withoutAreaChanges } from "@/data/seed/decisions-2026-10-22";
 import { withoutFirstMeetingDemo } from "@/data/seed/decisions-2026-11-09";
+import { withoutPulseCampaign } from "@/data/seed/decisions-2026-11-25-puls";
 import { emptyDb, type Db } from "@/data/schema";
 
 // Läses som fil (inte import) så att typkontrollen slipper härleda typer för hela facit.
@@ -36,9 +37,9 @@ function loadSeed(): Db | null {
   try {
     const raw = createSeed() as unknown as Partial<Db>;
     if (!Array.isArray(raw.cases) || raw.cases.length === 0) return null;
-    // Byt yrkesområde (Karims beslut 2026-10-22) och ett första möte som har varit (Karims beslut 2026-11-09) finns inte i den
-    // gamla prototypen: jämförelsen görs utan testdatats byte och utan det flyttade mötet.
-    return withoutFirstMeetingDemo(withoutAreaChanges({ ...emptyDb(), ...raw } as Db));
+    // Byt yrkesområde (Karims beslut 2026-10-22), ett första möte som har varit (Karims beslut 2026-11-09) och Puls &
+    // kvalitetsmätningens decemberutskick (Karims beslut 2026-11-25) finns inte i den gamla prototypen: jämförelsen görs utan dem.
+    return withoutPulseCampaign(withoutFirstMeetingDemo(withoutAreaChanges({ ...emptyDb(), ...raw } as Db)));
   } catch {
     return null;
   }

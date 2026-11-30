@@ -14,6 +14,7 @@ import { detailText, type AuditLookups } from "./audit-text";
 import { findUnset } from "./contract-text";
 import { fillExample, templateCheck } from "./templates";
 import { linkMessageText } from "@/features/rost/texts";
+import { campaignMailBody } from "@/features/puls/campaign";
 import { participantMessage } from "@/features/_shared/participant-notify";
 import { testRuntime } from "./test-runtime";
 
@@ -381,7 +382,8 @@ describe("mallar och utskick", () => {
   it("mallkatalogen med texterna som skickas och tidsgränser från avtalet", async () => {
     const d = await rt.query(adminTemplates, {}, robin());
     expect(d.canEdit).toBe(true);
-    expect(d.templates).toHaveLength(25);
+    // Puls & kvalitetsmätningens mejl och påminnelse (Karims beslut 2026-11-25) = 27.
+    expect(d.templates).toHaveLength(27);
     const t = (key: string) => d.templates.find((x) => x.key === key)!;
     // Veckans tider (Karims beslut 2026-11-11): SMS som coachen skickar själv – bara tid, plats och telefonnummer.
     expect(t("veckoschema")).toMatchObject({ name: "Veckans tider", channel: "sms", alsoVia: [] });
@@ -392,13 +394,18 @@ describe("mallar och utskick", () => {
     expect(t("inloggningskod").body).not.toMatch(/\{lank\}|https?:/);
     expect(templateCheck(t("inloggningskod").body)).toMatchObject({ ok: true, unknown: ["{kod}"] });
     expect(fillExample(t("inloggningskod").body)).toContain("\n418302\n");
-    expect(d.templates.filter((x) => x.fixed).map((x) => x.key)).toEqual(["inloggningskod"]);
+    expect(d.templates.filter((x) => x.fixed).map((x) => x.key)).toEqual(["puls_kampanj", "puls_paminnelse", "inloggningskod"]);
+    // Puls & kvalitetsmätningen: samma text som jobbet skickar, tiderna ur avtalets utskick (campaignAt), inga personuppgifter.
+    expect(t("puls_kampanj")).toMatchObject({ name: "Puls & kvalitetsmätning", channel: "email", subject: "Vad tycker du om Miljonbemanning?", when: "måndag 14 dec 2026 kl. 09.00" });
+    expect(t("puls_paminnelse")).toMatchObject({ subject: "Påminnelse: Vad tycker du om Miljonbemanning?", when: "måndag 21 dec 2026 kl. 09.00, till dem som inte har svarat" });
+    expect(t("puls_kampanj").body.replace("{lank}", "/puls/x").replace("{datum}", "söndag 3 januari 2027").replace("{telefon}", "08-400 22 750")).toBe(campaignMailBody("x", { validThrough: "2027-01-03" }));
+    for (const k of ["puls_kampanj", "puls_paminnelse"]) expect(templateCheck(t(k).body), k).toMatchObject({ ok: true, unknown: [] });
     // Deltagarens inspelningslänk: samma text som rost.linkSend skickar, och mallen klarar kontrollen av personuppgifter.
     expect(t("rostlank")).toMatchObject({ name: "Inspelningslänk till deltagaren", channel: "sms", alsoVia: ["email"], subject: "Spela in ett meddelande till din coach" });
     expect(t("rostlank").body.replace("{antal_dagar}", "7").replace("{lank}", "/rost/x")).toBe(`${linkMessageText(7)} /rost/x`);
     expect(templateCheck(t("rostlank").body)).toMatchObject({ ok: true, unknown: [] });
     expect(t("ordererkannande")).toMatchObject({ when: "Automatiskt inom 5 minuter när ett avrop kommit in", version: 3, updatedByName: "Robin Åberg", updatedAt: "2026-12-02T10:14" });
-    expect(t("pulslank").when).toBe("Vecka 2, vid avslut och var 30:e dag vid långa insatser");
+    expect(t("pulslank").when).toBe("Skickas inte. Tidigare: vecka 2, vid avslut och var 30:e dag vid långa insatser");
     expect(t("paminnelse_progression").when).toBe("Enligt interna regler: måndag 08.00 för föregående vecka");
     expect(t("eskalering_chef").when).toBe("När ett ärende saknar progression 2 veckor i rad");
     // Den generiska mottagningsbekräftelsen används inte sedan 2026-10-07 (skyddet borttaget) – mallarna finns kvar för gamla utskick.
@@ -417,9 +424,15 @@ describe("mallar och utskick", () => {
     for (const k of ["aktivitet_andrad", "aktivitet_installd"]) expect(templateCheck(t(k).body), k).toMatchObject({ ok: true, unknown: [] });
     expect(fillExample(t("aktivitet_andrad").body)).toBe(participantMessage("aktivitet_andrad", "2027-02-03T10:00", "Alby", "2027-02-02T13:00"));
     expect(fillExample(t("aktivitet_installd").body)).toBe(participantMessage("aktivitet_installd", "2027-02-03T10:00", "Alby"));
-    expect(d.sendLog.map((n) => n.templateLabel)).toEqual([
+    // Senast först: prototypens sex utskick, sedan Puls & kvalitetsmätningens påminnelser och mejl i december (Karims beslut
+    // 2026-11-25, seed/decisions-2026-11-25-puls.ts) – 48 påminnelser och 81 mejl.
+    expect(d.sendLog.slice(0, 6).map((n) => n.templateLabel)).toEqual([
       "Ordererkännande", "Pulslänk", "Mötespåminnelse", "Ordererkännande", "Nytt meddelande", "Ordererkännande",
     ]);
+    const puls = d.sendLog.slice(6);
+    expect([puls.length, puls.filter((n) => n.templateLabel === "Påminnelse om Puls & kvalitetsmätning").length, puls.filter((n) => n.templateLabel === "Puls & kvalitetsmätning").length]).toEqual([129, 48, 81]);
+    // Deltagaren som beskrivning, länken utan token.
+    expect(puls.every((n) => n.channel === "email" && n.to === "deltagare (e-post)" && n.status === "sent" && n.body.includes("/puls/•••••"))).toBe(true);
     expect(d.sendLog.every((n) => !n.leak && !n.byTester)).toBe(true);
     expect(d.sendLog[1]).toMatchObject({ channel: "sms", to: "070-*** ** 12", caseNumber: "BOT-26-0143" });
   });
@@ -484,8 +497,9 @@ describe("revisionslogg och loggkontroll", () => {
     // Plus testdatats ändring av startdatum (Karims beslut 2026-10-29, seed/decisions-2026-10-29.ts) = 20.
     // Plus testdatats bonusanspråk (Karims beslut 2026-11-04, seed/decisions-2026-11-04.ts): förslag, skickat, beslut och
     // december månads bonusfaktura = 41. Plus startlistan med delmål och testdatats lägen (Karims beslut 2026-11-11,
-    // seed/decisions-2026-11-11-delmal.ts) = 51.
-    expect(d.rows).toHaveLength(51);
+    // seed/decisions-2026-11-11-delmal.ts) = 51. Plus Puls & kvalitetsmätningens två körningar i december (Karims beslut 2026-11-25,
+    // seed/decisions-2026-11-25-puls.ts) = 53.
+    expect(d.rows).toHaveLength(53);
     expect([d.views, d.exports, d.byTester]).toEqual([2, 0, 0]);
     const details = d.rows.map((r) => r.detailText).join("\n");
     for (const s of ["Tolkning: Word-mall", "Tolkning: AI", "Period: rullande 6 månader", "Typ: tolka mejl", "Typ: transkribering och utkast"]) {

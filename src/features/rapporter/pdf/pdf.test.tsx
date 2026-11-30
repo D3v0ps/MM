@@ -537,20 +537,27 @@ describe("beställarrapporten (Karims beslut 2026-11-25): HTML och PDF", () => {
     expect(renderedText(await render(doc))).not.toMatch(/32\s?%|Avslut som räknas|avtalsmål|Resultatgrad/i);
   }, 30_000);
 
-  it("nöjdhet: antalet svar står alltid; andelen 4–5 bara från pulse.minNForAggregate (5) svar – annars \"–\"", async () => {
+  it("nöjdhet: antalet svar står alltid; andelen nöjda (intervallet ur avtalet, 4–6) bara från pulse.minNForAggregate (5) svar – annars \"–\"", async () => {
     const base = await summaryDoc("rep-16699");
     expect(base.m.minN).toBe(5);
-    for (const [responses, satisfaction, want] of [[3, 2 / 3, "–"], [4, 1, "–"], [5, 0.6, "60 %"], [6, 4 / 6, "67 %"], [0, null, "–"]] as const) {
-      const doc = withM(base, { pulse: { ...base.m.pulse, responses, satisfaction, enough: responses >= 5 } });
-      const kv = htmlKv(doc, "6.");
-      expect(Object.keys(kv)).toEqual(["Svarsperiod", "Antal svar", "Andel nöjda (4–5)"]);
-      expect(kv["Antal svar"]).toBe(String(responses));
-      expect(kv["Andel nöjda (4–5)"]?.replace(/\s/g, " ")).toBe(want);
-      expect(kv["Svarsperiod"]).toBe(base.m.pulse.period);
-      const pdf = pdfText(<ReportPdf doc={doc} />);
-      expect(valueAfter(pdf, "Antal svar")).toBe(String(responses));
-      expect(valueAfter(pdf, "Andel nöjda (4–5)").replace(/\s/g, " ")).toBe(want);
-      expect(pdfBetween(pdf, "6. Nöjdhet", "7. Sammanfattning")).toHaveLength(7);
+    // Januari har svar på båda enkäterna (decemberutskicket och den äldre pulsmätningen) – intervallen står båda.
+    expect(base.m.pulse.satisfiedRange).toBe("4–5 och 4–6");
+    // Karims beslut 2026-11-25: intervallet ur avtalets skala (4–6); en frysta rapport utan fältet har den äldre enkätens 4–5.
+    for (const [range, label] of [["4–6", "Andel nöjda (4–6)"], [undefined, "Andel nöjda (4–5)"]] as const) {
+      for (const [responses, satisfaction, want] of [[3, 2 / 3, "–"], [4, 1, "–"], [5, 0.6, "60 %"], [6, 4 / 6, "67 %"], [0, null, "–"]] as const) {
+        const { satisfiedRange: _r, ...pulse } = base.m.pulse;
+        void _r;
+        const doc = withM(base, { pulse: { ...pulse, responses, satisfaction, enough: responses >= 5, ...(range ? { satisfiedRange: range } : {}) } });
+        const kv = htmlKv(doc, "6.");
+        expect(Object.keys(kv)).toEqual(["Svarsperiod", "Antal svar", label]);
+        expect(kv["Antal svar"]).toBe(String(responses));
+        expect(kv[label]?.replace(/\s/g, " ")).toBe(want);
+        expect(kv["Svarsperiod"]).toBe(base.m.pulse.period);
+        const pdf = pdfText(<ReportPdf doc={doc} />);
+        expect(valueAfter(pdf, "Antal svar")).toBe(String(responses));
+        expect(valueAfter(pdf, label).replace(/\s/g, " ")).toBe(want);
+        expect(pdfBetween(pdf, "6. Nöjdhet", "7. Sammanfattning")).toHaveLength(7);
+      }
     }
   }, 30_000);
 
