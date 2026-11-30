@@ -236,6 +236,11 @@ describe("deltagarkortet, ombokningen och tidslinjen", () => {
     const c = await card(erik());
     expect(c.noShow?.current?.text).toBe("Kan inte komma till första mötet 3 feb kl. 10.00 – giltig frånvaro.");
     expect(c.start).toBeNull();
+    // Tidslinjen: posten står när den registrerades (före mötet) och säger att deltagaren inte kan komma.
+    const tl = await query<CaseTimeline>("arenden.kortTidslinje", { caseId: CASE, visa: "alla" }, erik());
+    const entry = tl.months.flatMap((m) => m.entries).find((e) => e.id === `fmns:${res.noShowId}`);
+    expect(entry).toMatchObject({ title: "Kan inte komma till första mötet 3 feb kl. 10.00", sub: "Giltig frånvaro" });
+    expect(entry!.at < at).toBe(true);
     // Starta insatsen nekas tills ett nytt första möte är bokat.
     const start = await cmd("arenden.caseStart", { caseId: CASE, startDate: "2027-02-03", plan: defaultWeekPlan(BOTKYRKA_CONFIG, at) }, erik());
     expect(start).toMatchObject({ ok: false, error: "no_show", message: "Deltagaren kan inte komma till första mötet 3 feb kl. 10.00. Boka ett nytt första möte innan insatsen startar." });

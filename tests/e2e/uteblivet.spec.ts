@@ -74,7 +74,7 @@ test("deltagaren kom inte: coachen registrerar uteblev, bokar ett nytt första m
   // 2. Boka nytt första möte (samma bokning som förut).
   await btn(m, "Boka nytt första möte").click();
   const bd = page.getByRole("dialog", { name: "Boka nytt första möte" });
-  await expect(bd).toContainText("Kom inte till");
+  await expect(bd).toContainText("Registrerat för mötet");
   await expect(bd).not.toContainText("orderbekräftelse");
   // Samma regel som servern: en lördag och mötet som deltagaren inte kom till nekas.
   await bd.getByLabel("Datum och tid").fill("2027-02-06T10:00");

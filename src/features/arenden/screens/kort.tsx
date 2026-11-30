@@ -931,7 +931,7 @@ function MeetingModal({ card: c, onClose, rebook }: { card: CaseCard; onClose: (
           ["Ärende", <span key="n" className="font-bold tabular-nums">{c.caseNumber}</span>],
           ["Huvudcoach", c.leadCoach?.name ?? "–"],
           ["Beställt", fmtDateTimeLong(c.referredAt)],
-          ...(rebook && c.noShow?.current ? [["Kom inte till", fmtDateTimeLong(c.noShow.current.meetingAt)] as [string, ReactNode]] : []),
+          ...(rebook && c.noShow?.current ? [["Registrerat för mötet", fmtDateTimeLong(c.noShow.current.meetingAt)] as [string, ReactNode]] : []),
         ]}
       />
       <Field
