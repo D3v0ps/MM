@@ -98,9 +98,13 @@ function afterDecisions20261007(name: string, expected: unknown): unknown {
  * Puls & kvalitetsmätningen (Karims beslut 2026-11-25). Facit räknade alla pulslänkar som utskick; appen räknar bara länkar med
  * token och kanal (isPulseSend) – de äldre länkarna vid vecka 2 och avslut skapades utan token och skickades aldrig. Utskicken är
  * därför 0 och svarsfrekvensen saknas. Nöjdheten heter "Nöjdhet (andel 4–6)" i avtalet; testdatats svar är på den äldre
- * enkäten (4–5) och räknas som förut. Allt annat jämförs oförändrat.
+ * enkäten (4–5) och räknas som förut. Samordnarens flagga heter "Svar i Puls & kvalitetsmätningen". Allt annat jämförs oförändrat.
  */
 function afterDecisions20261125(name: string, expected: unknown): unknown {
+  // Namnbytet: "Svar i pulsmätningen …" heter "Svar i Puls & kvalitetsmätningen …" i samordnarens flagga.
+  if (name.startsWith("flaggor ") && Array.isArray(expected)) {
+    return expected.map((a: { text?: string }) => (typeof a.text === "string" ? { ...a, text: a.text.replace("Svar i pulsmätningen", "Svar i Puls & kvalitetsmätningen") } : a));
+  }
   if (name === "puls" && expected && typeof expected === "object") {
     return Object.fromEntries(Object.entries(expected as Record<string, object>).map(([k, v]) => [k, { ...v, invites: 0, responseRate: null }]));
   }

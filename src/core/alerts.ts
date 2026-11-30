@@ -198,7 +198,7 @@ export function alerts(db: AlertDb, opts: AlertOpts, env: DomainEnv): AlertItem[
   for (const x of db.pulse_responses.filter((p) => p.contactRequested)) {
     add({
       key: `pulse_contact:${x.id}`, kind: "pulse_contact", severity: "info", title: "Deltagare vill bli kontaktad",
-      text: `Svar i pulsmätningen ${fmtDate(x.submittedAt)} (${cases.get(x.caseId)?.caseNumber}). Samordnaren avgör vem som tar kontakten.`,
+      text: `Svar i Puls & kvalitetsmätningen ${fmtDate(x.submittedAt)} (${cases.get(x.caseId)?.caseNumber}). Samordnaren avgör vem som tar kontakten.`,
       caseId: x.caseId, roles: ["samordnare"], createdAt: x.submittedAt, link: viewLink("arende.kort", { caseId: x.caseId }),
     });
   }
