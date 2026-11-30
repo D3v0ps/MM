@@ -288,6 +288,29 @@ select (c ->> 'phone') ~ '^\+46[1-9][0-9]{6,8}$' as phone_ok,
 - Ta bort med SQL: `update public.contracts set config = config - 'customerContact' where contract_number = '332026110';`
 - Prova i appen: avtalssidan visar namnet, numret som 070-123 45 67 och adressen som text (inga länkar), och **Revisionslogg** visar "Ändrade kommunens avtalsansvarig" med "Fält: namn, telefon, e-post" – aldrig värdena.
 
+### Fakturera från planerat startdatum och uteblivet första möte (Karims beslut 2026-11-25 och 2026-11-27) – 0047 FÖRE koden, den manuella filen EFTER koden
+
+SPEC §6.2, §7.4 och §7.15. Tre steg i exakt den här ordningen:
+
+1. **Migration 0047** – `supabase/migrations/0047_giltig_franvaro_fore_motet.sql` i *SQL Editor* (hela filen – den tål att köras igen, och en andra körning ändrar ingenting). Bara funktionen `mm.check_first_meeting_no_show()` (triggern `first_meeting_no_shows_check` från 0040) skrivs om med `create or replace`: giltig frånvaro tillåts före mötets tid, uteblev kräver som förut att mötet har varit. Reglerna blir vidare – koden från före 0047 fungerar som förut med den. Inga tabeller, rader, policyer eller rättigheter ändras. Filen sätter `lock_timeout = '5s'` och `statement_timeout = '60s'` överst (återställs sist); `create or replace function` tar inget lås på tabellerna. Körs efter 0044 – 0045 och 0046 hör till andra grenar och kan köras före eller efter, kör migrationerna i nummerordning när de finns.
+2. **Koden** med `billing.billFromPlannedStart`, Boka nytt första möte efter en registrering och Deltagaren kan inte komma driftsätts. Utan 0047 nekar databasen giltig frånvaro före mötets tid (23514 – "Första mötet har inte varit än").
+3. **Den manuella filen** `supabase/manual/2026-11-fakturera-fran-planerad-start-botkyrka.sql` i *SQL Editor*, en gång efter Karims ja. Den sätter bara `billing.billFromPlannedStart = true` i avtalet 332026110 (en transaktion, vägrar om avtalet inte finns exakt en gång, tål att köras igen, en rad `contract.config_updated` i revisionsloggen med bara id:n och nyckeln). **Aldrig före koden:** den äldre koden validerar avtalskonfigurationen strikt och känner inte nyckeln – avtalet kan då inte läsas och appen stannar för Botkyrka.
+
+**Påslaget gäller bakåt:** veckor före starten i bekräftade beställningar – från planerat startdatum, också i avslutade ärenden som aldrig startade – kommer med på underlaget direkt. En månad som redan har en skapad faktura får veckorna på en tilläggsfaktura för samma månad, och varje sådan vecka har kontrollen Ingen närvaro som ekonomen godkänner innan den faktureras. Kontrollera Ekonomi → månadernas körningar efteråt, och stäm av med ekonomen innan tilläggsfakturorna skapas.
+
+Kontroll efteråt (i SQL Editor):
+
+- `select prosrc like '%new.kind = ''uteblev''%' from pg_proc where proname = 'check_first_meeting_no_show';` svarar `true`.
+- `select config->'billing'->'billFromPlannedStart' from public.contracts where contract_number = '332026110';` svarar `true`.
+- `select action, entity_id, details from public.audit_log where action = 'contract.config_updated' order by occurred_at desc limit 1;` visar `billing.billFromPlannedStart`.
+- Prova i appen: avtalssidan visar **Före starten – Faktureras från planerat startdatum i orderbekräftelsen**. Ett bekräftat ärende som inte har startat och vars planerade startdatum har varit står i ekonomens körning med märket **Ej startad** och kontrollen Ingen närvaro. Före ett bokat första möte heter knappen på deltagarkortet **Deltagaren kan inte komma** (bara giltig frånvaro), och Boka nytt första möte efter en registrering skickar ingenting till kommunen – portalen visar mötet ur orderbekräftelsen.
+
+**Återställning:**
+
+- Faktureringen: kör samma sats med `false` – `update public.contracts set config = jsonb_set(config, '{billing,billFromPlannedStart}', 'false'::jsonb) where contract_number = '332026110';` (och en rad `contract.config_updated` i revisionsloggen som i filen). Underlaget räknas då från startdatumet som förut. Veckor före starten som redan står på en skapad faktura ligger kvar där med kontrollen "Inte längre debiterbar" och krediteras.
+- Koden: driftsätt den förra versionen **efter** att nyckeln har tagits bort helt (`update public.contracts set config = config #- '{billing,billFromPlannedStart}' where contract_number = '332026110';`) – den äldre koden godtar inte nyckeln, inte heller med `false`.
+- 0047: behövs inte återställas – den äldre koden fungerar med den. Ska den ändå tillbaka, kör funktionen `mm.check_first_meeting_no_show()` ur 0040 igen (bara den `create or replace function`-satsen).
+
 ### Så läggs kollegor till (ingen SQL)
 
 1. Logga in som systemadministratör (Karim eller Ali) → **Användare och roller** (`/admin/anvandare`) → **Lägg till kollega**.
