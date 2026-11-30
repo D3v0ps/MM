@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { open } from "./helpers";
 
 const main = (page: Page) => page.locator("#main");
-const text = (page: Page) => main(page).evaluate((el) => (el.textContent ?? "").replace(/ /g, " "));
+const text = (page: Page) => main(page).evaluate((el) => (el.textContent ?? "").replace(/\u00a0/g, " "));
 const relevant = (errors: string[]) => errors.filter((e) => !/Failed to load resource/.test(e));
 const nav = (page: Page) => page.getByRole("navigation").first();
 

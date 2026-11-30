@@ -216,11 +216,11 @@ test("ledningsvyn: per coach, per avtalsområde och deltagarnas röst", async ({
   expect(await problems(page)).toEqual([]);
   expect(t).toMatch(/Svarsfrekvens/i);
   // Karims beslut 2026-11-25: decemberutskicket (1–6) och den äldre enkäten för sig; inga förklarande stycken.
-  expect(t).toContain("Andel nöjda (4–5 och 4–6)");
-  expect(t).toContain("Nytta av aktiviteterna");
-  expect(t).toContain("6 – Mycket nöjd");
-  expect(t).toContain("Den äldre enkäten");
-  expect(t).not.toMatch(/inte till coachen|vecka 2 och vid avslut|svar på 275 utskick|Det skyddar deltagarna/);
+  expect(t).toMatch(/Andel nöjda \(4–5 och 4–6\)/i);
+  expect(t).toMatch(/Nytta av aktiviteterna/i);
+  expect(t).toMatch(/6 – Mycket nöjd/i);
+  expect(t).toMatch(/Den äldre enkäten/i);
+  expect(t).not.toMatch(/dig som chef|vecka 2 och vid avslut|svar på 275 utskick|Det skyddar deltagarna|Används för att planera/);
   await expect(main(page).getByRole("link", { name: "Utskick" })).toHaveAttribute("href", /puls-och-kvalitet/);
   const low = card(page, "Lågt betyg på kontakten med coachen");
   await expect(low).toContainText("1 att kvittera");

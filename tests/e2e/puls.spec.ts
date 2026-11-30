@@ -8,10 +8,13 @@ type Who = { userId: string; role: string };
 const DELTAGARE: Who = { userId: "deltagare", role: "deltagare" };
 const main = (page: Page) => page.locator("#main");
 const phone = (page: Page) => page.locator(".pulse-phone");
-const text = (page: Page) => main(page).evaluate((el) => (el.textContent ?? "").replace(/ /g, " "));
+const text = (page: Page) => main(page).evaluate((el) => (el.textContent ?? "").replace(/\u00a0/g, " "));
 const relevant = (errors: string[]) => errors.filter((e) => !/Failed to load resource/.test(e));
 const btn = (page: Page, name: string | RegExp) => page.getByRole("button", { name }).first();
 const radio = (page: Page, name: string) => phone(page).getByRole("radio", { name, exact: true });
+/** Välj ett svar som deltagaren gör: klicka på rutan (etiketten runt radioknappen). */
+const box = (page: Page, name: string) => phone(page).locator("label").filter({ has: page.getByRole("radio", { name, exact: true }) });
+const choose = (page: Page, name: string) => box(page, name).click();
 
 async function switchTo(page: Page, info: TestInfo, to: string, who: Who) {
   if (isDemo(info)) {
@@ -49,24 +52,24 @@ test("Puls & kvalitetsmätning: sex frågor, svaret sparas och länken kan bara 
   // Ändpunkterna har sina ord för skärmläsaren; valet visas med en bock, inte bara färg.
   await expect(radio(page, "1 – Inte alls nöjd")).toHaveCount(1);
   await expect(radio(page, "6 – Mycket nöjd")).toHaveCount(1);
-  await radio(page, "4").check();
+  await choose(page, "4");
   await expect(radio(page, "4")).toBeChecked();
-  await expect(phone(page).locator("label", { has: radio(page, "4") }).locator("svg")).toHaveCount(1);
-  await expect(phone(page).locator("label", { has: radio(page, "5") }).locator("svg")).toHaveCount(0);
+  await expect(box(page, "4").locator("svg")).toHaveCount(1);
+  await expect(box(page, "5").locator("svg")).toHaveCount(0);
   await btn(page, "Nästa").click();
   await expect(phone(page)).toContainText("Hur nöjd är du med kontakten med din coach?");
-  await radio(page, "2").check();
+  await choose(page, "2");
   await btn(page, "Nästa").click();
   await expect(phone(page)).toContainText("Har aktiviteterna varit till nytta för dig?");
   await expect(radio(page, "6 – Ja, mycket")).toHaveCount(1);
-  await radio(page, "5").check();
+  await choose(page, "5");
   await btn(page, "Nästa").click();
   await expect(phone(page)).toContainText("Har insatsen hjälpt dig att komma närmare arbete eller studier?");
-  await radio(page, "3").check();
+  await choose(page, "3");
   await btn(page, "Nästa").click();
   await expect(phone(page)).toContainText("Vill du att någon kontaktar dig?");
   await expect(btn(page, "Nästa")).toBeDisabled();
-  await radio(page, "Ja").check();
+  await choose(page, "Ja");
   await btn(page, "Nästa").click();
   await page.locator("#pulse-text").fill("Jag vill prata om min praktik.");
   await btn(page, "Skicka svar").click();
