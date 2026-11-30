@@ -1,5 +1,50 @@
-// Pulsmätningens texter på svenska, engelska, arabiska och somaliska – exakt den gamla prototypens (prototyp/src/views/admin.js, PT).
-// Översättningarna ska granskas av en människa (märks i vyn). Isomorf: används av skärmen.
+// Puls & kvalitetsmätningens texter (Karims beslut 2026-11-25). Isomorf: används av deltagarens sida och ledningsvyn.
+//
+// SURVEY: enkäten (v2) – sex frågor som Kammarkollegiets nöjdhetsmätning: fyra på skalan 1–max (avtalets pulse.scaleMax,
+// Botkyrka 6), Ja/Nej på kontakt och en fri text. Decemberutskicket är bara på svenska – sidan visar inget språkval.
+// PT: den äldre pulsmätningens texter (v1, fem frågor) på svenska, engelska, arabiska och somaliska – exakt den gamla prototypens
+// (prototyp/src/views/admin.js, PT). Översättningarna väntar på granskning av en människa (SPEC §7.10) och visas inte för
+// deltagare nu. De ligger kvar tills enkäten översätts och granskas.
+
+/** En fråga på skalan: frågan, ändpunkternas ord (1 och max) och den korta etiketten i ledningsvyn. */
+export type ScaleQuestion = { key: "q1" | "q2" | "q3" | "q4"; text: string; low: string; high: string; short: string };
+
+/** Puls & kvalitetsmätningen (v2) – frågorna och sidans texter. */
+export const SURVEY = {
+  title: "Vad tycker du om Miljonbemanning?",
+  voluntary: "Det är frivilligt att svara och det påverkar inte din insats.",
+  coachHidden: "Din coach ser inte vad du svarar.",
+  /** {date}: länkens sista dag, t.ex. "3 januari 2027". */
+  validThrough: "Länken gäller till och med {date}.",
+  start: "Börja",
+  /** Bara för skärmläsare. */
+  of: "Fråga {n} av {total}",
+  back: "Tillbaka",
+  next: "Nästa",
+  submit: "Skicka svar",
+  scale: [
+    { key: "q1", text: "Hur nöjd är du med insatsen hos Miljonbemanning som helhet?", low: "Inte alls nöjd", high: "Mycket nöjd", short: "Insatsen som helhet" },
+    { key: "q2", text: "Hur nöjd är du med kontakten med din coach?", low: "Inte alls nöjd", high: "Mycket nöjd", short: "Kontakten med coachen" },
+    { key: "q3", text: "Har aktiviteterna varit till nytta för dig?", low: "Inte alls", high: "Ja, mycket", short: "Nytta av aktiviteterna" },
+    { key: "q4", text: "Har insatsen hjälpt dig att komma närmare arbete eller studier?", low: "Inte alls", high: "Ja, mycket", short: "Närmare arbete eller studier" },
+  ] as const satisfies readonly ScaleQuestion[],
+  // Fråga 5 och 6: den äldre enkätens fråga om kontakt och fria text, oförändrade.
+  q5: "Vill du att någon kontaktar dig?",
+  yes: "Ja",
+  no: "Nej",
+  q6: "Vill du skriva något? (frivilligt)",
+  textHelp: "Skriv inte ditt personnummer.",
+  thanks: "Tack för dina svar!",
+  thanksContact: "Någon från Miljonbemanning hör av sig till dig.",
+  used: "Länken är redan använd",
+  usedText: "Du har redan svarat.",
+  expired: "Länken har gått ut",
+  /** {date}: länkens sista dag. */
+  expiredText: "Länken gällde till och med {date}.",
+  missing: "Länken fungerar inte.",
+} as const;
+/** Antal frågor i enkäten: frågorna på skalan, kontakt och fri text. */
+export const SURVEY_STEPS = SURVEY.scale.length + 2;
 
 export const PULSE_LANGS = ["sv", "en", "ar", "so"] as const;
 export type PulseLang = (typeof PULSE_LANGS)[number];

@@ -809,13 +809,12 @@ handleQuery(eventsPage, { roles: ["coach"] }, async (ctx, p) => {
   if ("gate" in r) return { kind: "gate" as const, gate: r.gate };
   const { c, env, head, referrer } = r;
   const byCase = { caseId: c.id };
-  const db = await loadDb(ctx.repo, ["outcome_events", "employers", "reports", "pulse_invites"], {
-    outcome_events: byCase, reports: { caseId: c.id, kind: "final" }, pulse_invites: { caseId: c.id, occasion: "exit" },
+  const db = await loadDb(ctx.repo, ["outcome_events", "employers", "reports"], {
+    outcome_events: byCase, reports: { caseId: c.id, kind: "final" },
   });
   const res = env.cfg.result;
   const areas = [c.primaryAreaCode, c.secondaryAreaCode].filter(Boolean);
   const finalRep = db.reports.sort(by<Report>((x) => x.version, -1))[0] ?? null;
-  const pulse = db.pulse_invites.sort(by("sentAt", -1))[0] ?? null;
   const days = finalReportWorkingDays(env.cfg);
   // Begränsade testare (testmiljön): bonus är ett ekonomiskt villkor och visas inte (src/api/tester-access.ts).
   const hideBonus = hidesCommercial(ctx.actor);
@@ -838,7 +837,6 @@ handleQuery(eventsPage, { roles: ["coach"] }, async (ctx, p) => {
       definitionText: isUnset(res.definition) ? `Resultatdefinitionen är inte fastställd i avtalet. ${res.prototypeDefinition ?? ""}`.trim() : String(res.definition),
     },
     finalReport: finalRep ? { id: finalRep.id, dueAt: finalRep.dueAt, sla: finalRep.dueAt ? sla(finalRep.dueAt, env) : null } : null,
-    exitPulse: pulse ? { sentAt: pulse.sentAt, channel: pulse.channel, expiresAt: pulse.expiresAt } : null,
     finalDays: days ?? 0,
     finalProvisional: isUnset(slaRule(env.cfg, "slutrapport")?.within) || slaRule(env.cfg, "slutrapport")?.within == null,
     ...(hideBonus ? {} : { bonusOn: env.cfg.bonus?.enabled === true }),

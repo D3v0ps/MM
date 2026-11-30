@@ -14,9 +14,10 @@ import {
   Badge, BuildPhase, Button, Card, CaseLink, CellSub, Empty, Grid, Icon, Kpi, Kv, Meter, Notice, Page, PerspectiveLink, QueryView, Row, SlaBadge, Split,
   Stack, TabPanel, Table, Tabs, UserName, cn, type MeterMarker, type TabDef,
 } from "@/ui";
+import { SURVEY } from "@/features/puls/texts";
 import {
   LEDNING_TABS, ledningAreas, ledningCoaches, ledningHead, ledningOverview, ledningPulse,
-  type AlertView, type CustomerCard as CustomerCardData, type LedningOverview, type LedningTab, type ResultTargets,
+  type AlertView, type CustomerCard as CustomerCardData, type LedningOverview, type LedningTab, type PulseDistView, type ResultTargets,
 } from "../api";
 import { AckModal, AlertRow, Big, Caps, Details, EarlyCard, KpiStatusBadge, KPI_STATUS, MiniBar, pct0, RR_STATUS, RrBadge, Tiles, TrendChart, WrapBtn, type AckTarget, type BarMarker } from "./parts";
 
@@ -24,7 +25,7 @@ const TABS: TabDef<LedningTab>[] = [
   { id: "kpi", label: "Resultat och KPI:er", icon: "target" },
   { id: "coacher", label: "Per coach", icon: "users" },
   { id: "omraden", label: "Per avtalsområde", icon: "grid" },
-  { id: "puls", label: "Deltagarnas röst", icon: "smile" },
+  { id: "puls", label: "Puls & kvalitetsmätning", icon: "smile" },
 ];
 const isTab = (v: string | null): v is LedningTab => !!v && (LEDNING_TABS as readonly string[]).includes(v);
 const fmtMin = (v: number | null | undefined) => (v == null ? "–" : `${String(Math.round(v * 10) / 10).replace(".", ",")} min`);
@@ -716,13 +717,13 @@ function AreaTab() {
   );
 }
 
-// ================================================================ Flik: Deltagarnas röst (puls)
-const PULSE_Q = [
-  { key: "q1", text: "Hur trivs du hos oss?" },
-  { key: "q2", text: "Känner du att du kommer närmare jobb eller studier?" },
-  { key: "q3", text: "Får du det stöd du behöver av din coach?" },
+// ================================================================ Flik: Puls & kvalitetsmätning (Karims beslut 2026-11-25)
+/** Den äldre enkätens frågor (v1, skala 1–5). */
+const OLD_Q = [
+  { key: "overall", text: "Hur trivs du hos oss?" },
+  { key: "closer", text: "Känner du att du kommer närmare jobb eller studier?" },
+  { key: "support", text: "Får du det stöd du behöver av din coach?" },
 ] as const;
-const SCALE = ["1 – Mycket dåligt", "2 – Dåligt", "3 – Varken eller", "4 – Bra", "5 – Mycket bra"];
 const PRIORITY: Record<string, string> = { jobb: "Hitta jobb", praktik: "Praktik", utbildning: "Utbildning", svenska: "Bli säkrare på svenska", annat: "Annat" };
 
 /** Fördelningsrader: etikett, stapel och antal (prototypens ldg-dist). */
@@ -733,21 +734,21 @@ function DistGrid({ children }: { children: ReactNode }) {
     </div>
   );
 }
-function Dist({ counts }: { counts: number[] }) {
-  const total = counts.reduce((a, b) => a + b, 0);
+/** Fördelningen 1–max, högsta värdet överst. Nöjd (från satisfiedFrom) är blå. Under minsta antal svar: bara antalet. */
+function Dist({ d, max, satisfiedFrom, low, high, minN }: { d: PulseDistView; max: number; satisfiedFrom: number; low: string; high: string; minN: number }) {
+  if (!d.counts) return <span className="text-text-muted">Färre än {minN} svar</span>;
+  const total = d.counts.reduce((a, b) => a + b, 0);
+  const label = (v: number) => (v === 1 ? `1 – ${low}` : v === max ? `${max} – ${high}` : String(v));
   return (
     <DistGrid>
-      {counts
-        .slice()
+      {d.counts
+        .map((n, i) => ({ n, v: i + 1 }))
         .reverse()
-        .map((n, ri) => {
-          const i = 4 - ri;
-          return (
-            <DistRow key={i} label={SCALE[i]} value={total ? n / total : 0} tone={i >= 3 ? "blue" : undefined} aria={`${SCALE[i]}: ${n} svar`}>
-              {n} · {total ? pct0(n / total) : "–"}
-            </DistRow>
-          );
-        })}
+        .map(({ n, v }) => (
+          <DistRow key={v} label={label(v)} value={total ? n / total : 0} tone={v >= satisfiedFrom ? "blue" : undefined} aria={`${label(v)}: ${n} svar`}>
+            {n} · {total ? pct0(n / total) : "–"}
+          </DistRow>
+        ))}
     </DistGrid>
   );
 }
@@ -766,128 +767,131 @@ function PulseTab({ onAck }: { onAck: (a: AlertView) => void }) {
   return (
     <QueryView query={q}>
       {(d) => {
-        const st = d.stats;
         // Begränsade testare: inget internt mål (responseGoal saknas) – då varken "Når målet" eller "Under målet".
         const goal = d.responseGoal;
-        const rateOk = goal == null || (!!st && st.responseRate != null && st.responseRate >= goal);
-        const prioTotal = st ? st.priorities.reduce((a, [, n]) => a + n, 0) : 0;
+        const rateOk = goal == null || (d.responseRate != null && d.responseRate >= goal);
+        const cur = d.current;
+        const share = (x: PulseDistView) => (x.share == null ? "–" : pct(x.share));
+        const oldScale = { max: 5, satisfiedFrom: 4, low: "Mycket dåligt", high: "Mycket bra" };
+        const prioTotal = d.old.priorities ? d.old.priorities.reduce((a, [, n]) => a + n, 0) : 0;
         return (
           <Stack gap="lg">
             <Row between>
+              <BuildPhase fas={2} />
               <Row gap="sm">
-                <BuildPhase fas={2} />
-                <span className="text-small text-text-muted">Rullande 3 månader · vecka 2 och vid avslut, plus var {d.periodicEveryDays}:e dag för längre insatser</span>
+                <Button kind="secondary" icon="mail" to="/puls-och-kvalitet">
+                  Utskick
+                </Button>
+                <DemoOnly>
+                  <WrapBtn>
+                    <PerspectiveLink role="deltagare" to="/puls" label="Se Puls & kvalitetsmätningen som deltagaren" />
+                  </WrapBtn>
+                </DemoOnly>
               </Row>
-              <DemoOnly>
-                <WrapBtn>
-                  <PerspectiveLink role="deltagare" to="/puls" label="Se pulsmätningen som deltagaren" />
-                </WrapBtn>
-              </DemoOnly>
             </Row>
-            {!d.enough || !st ? (
-              <Notice tone="info" title={`Färre än ${d.minN} svar`}>
-                Aggregat visas först när det finns minst {d.minN} svar. Det skyddar deltagarna från att kunna identifieras.
-              </Notice>
-            ) : (
-              <>
-                <Tiles>
-                  <Kpi
-                    label="Svarsfrekvens"
-                    value={pct(st.responseRate)}
-                    tone={rateOk ? undefined : "watch"}
-                    statusText={rateOk ? undefined : "Under målet"}
-                    sub={`${st.responses} svar på ${st.invites} utskick · ${goal != null ? `internt mål ${pct0(goal)}` : `internt mål ${TESTER_HIDDEN_TEXT.toLowerCase()}`}`}
-                  >
-                    {goal != null && rateOk && (
-                      <div>
-                        <Badge tone="blue" icon="check-circle">
-                          Når målet
-                        </Badge>
+            <Tiles>
+              <Kpi
+                label="Svarsfrekvens"
+                value={pct(d.responseRate)}
+                tone={rateOk ? undefined : "watch"}
+                statusText={rateOk ? undefined : "Under målet"}
+                sub={goal != null ? `Internt mål ${pct0(goal)}` : `Internt mål: ${TESTER_HIDDEN_TEXT.toLowerCase()}`}
+              >
+                {goal != null && rateOk && d.responseRate != null && (
+                  <div>
+                    <Badge tone="blue" icon="check-circle">
+                      Når målet
+                    </Badge>
+                  </div>
+                )}
+              </Kpi>
+              <Kpi label={`Andel nöjda (${d.satisfiedRange})`} value={d.satisfaction == null ? "–" : pct(d.satisfaction)} />
+              <Kpi label="Kontakten med coachen" value={share(cur.coach)} />
+              <Kpi label="Nytta av aktiviteterna" value={share(cur.activities)} />
+              <Kpi label="Närmare arbete eller studier" value={share(cur.closer)} />
+              <Kpi label="Önskar kontakt" value={plural(d.contactRequested, "deltagare", "deltagare")} />
+            </Tiles>
+            <Split>
+              <Card title="Fördelning per fråga" icon="chart">
+                <Stack gap="lg">
+                  {SURVEY.scale.map((x, i) => (
+                    <Stack gap="sm" key={x.key}>
+                      <div className="font-bold">
+                        {i + 1}. {x.text}
                       </div>
-                    )}
-                  </Kpi>
-                  <Kpi label="Nöjdhet" value={pct(st.satisfaction)} sub="Andel som svarat 4 eller 5 på fråga 1 (trivsel)" />
-                  <Kpi label="Närmare jobb eller studier" value={pct(st.closer)} sub="Andel 4 eller 5 på fråga 2" />
-                  <Kpi label="Stöd från coachen" value={pct(st.support)} sub="Andel 4 eller 5 på fråga 3" />
-                </Tiles>
-                <Split>
-                  <Card title="Fördelning per fråga" icon="chart">
-                    <Stack gap="lg">
-                      {PULSE_Q.map((x, i) => (
-                        <Stack gap="sm" key={x.key}>
-                          <div className="font-bold">
-                            {i + 1}. {x.text}
-                          </div>
-                          <Dist counts={st[x.key]} />
-                        </Stack>
-                      ))}
+                      <Dist d={[cur.overall, cur.coach, cur.activities, cur.closer][i]} max={cur.max} satisfiedFrom={cur.satisfiedFrom} low={x.low} high={x.high} minN={d.minN} />
                     </Stack>
-                  </Card>
-                  <Stack>
-                    <Card title="Vad är viktigast just nu?" icon="compass">
+                  ))}
+                </Stack>
+              </Card>
+              <Card
+                title="Lågt betyg på kontakten med coachen"
+                icon="frown"
+                tone={d.lowOpen > 0 ? "red" : undefined}
+                actions={
+                  d.lowOpen > 0 ? (
+                    <Badge tone="outline" icon="alert" className="[&_svg]:text-rod">
+                      {d.lowOpen} att kvittera
+                    </Badge>
+                  ) : (
+                    <Badge tone="outline" icon="check">
+                      Inget att kvittera
+                    </Badge>
+                  )
+                }
+              >
+                {d.lowAlerts.length === 0 ? (
+                  <span className="text-text-muted">Inga låga betyg de senaste veckorna.</span>
+                ) : (
+                  <div>
+                    {d.lowAlerts.map((a) => (
+                      <AlertRow key={a.key} a={a} onAck={onAck} />
+                    ))}
+                  </div>
+                )}
+              </Card>
+            </Split>
+            {d.old.n > 0 && (
+              <Card title="Den äldre enkäten" icon="clock">
+                <Stack gap="lg">
+                  {OLD_Q.map((x, i) => (
+                    <Stack gap="sm" key={x.key}>
+                      <div className="font-bold">
+                        {i + 1}. {x.text}
+                      </div>
+                      <Dist d={d.old[x.key]} max={oldScale.max} satisfiedFrom={oldScale.satisfiedFrom} low={oldScale.low} high={oldScale.high} minN={d.minN} />
+                    </Stack>
+                  ))}
+                  <Stack gap="sm">
+                    <div className="font-bold">4. Vad är viktigast för dig just nu?</div>
+                    {d.old.priorities ? (
                       <DistGrid>
-                        {st.priorities.map(([key, n]) => (
+                        {d.old.priorities.map(([key, n]) => (
                           <DistRow key={key} label={PRIORITY[key] ?? key} value={prioTotal ? n / prioTotal : 0} aria={`${PRIORITY[key] ?? key}: ${n}`}>
                             {n} · {prioTotal ? pct0(n / prioTotal) : "–"}
                           </DistRow>
                         ))}
                       </DistGrid>
-                      <div className="mt-2.5 text-text-muted">Fråga 4. Används för att planera praktik, utbildning och språkstöd.</div>
-                    </Card>
-                    <Card
-                      title="Lågt betyg på stödet från coachen"
-                      icon="frown"
-                      tone={d.lowOpen > 0 ? "red" : undefined}
-                      actions={
-                        d.lowOpen > 0 ? (
-                          <Badge tone="outline" icon="alert" className="[&_svg]:text-rod">
-                            {d.lowOpen} att kvittera
-                          </Badge>
-                        ) : (
-                          <Badge tone="outline" icon="check">
-                            Inget att kvittera
-                          </Badge>
-                        )
-                      }
-                    >
-                      <Stack>
-                        <p>
-                          Svar med 1 eller 2 på fråga 3 går till dig som chef – <b>inte till coachen</b>. Du ser datum och betyg, inte vem som svarat.
-                        </p>
-                        {d.lowAlerts.length === 0 ? (
-                          <span className="text-text-muted">Inga låga betyg de senaste veckorna.</span>
-                        ) : (
-                          <div>
-                            {d.lowAlerts.map((a) => (
-                              <AlertRow key={a.key} a={a} onAck={onAck} />
-                            ))}
-                          </div>
-                        )}
-                      </Stack>
-                    </Card>
-                    <Card title="Önskar kontakt" icon="phone">
-                      <p>
-                        <b>{plural(d.contactRequested, "deltagare", "deltagare")}</b> har svarat Ja på fråga 5 (vill bli kontaktad). Det blir en uppgift till samordnaren, som avgör vem som tar
-                        kontakten.
-                      </p>
-                    </Card>
+                    ) : (
+                      <span className="text-text-muted">Färre än {d.minN} svar</span>
+                    )}
                   </Stack>
-                </Split>
-                <Card title="Per coach" icon="users" flush>
-                  <Table
-                    caption="Pulsmätning per coach"
-                    rows={d.perCoach}
-                    columns={[
-                      { key: "name", label: "Coach", render: (r) => <UserName name={r.name} /> },
-                      { key: "n", label: "Svar", num: true, render: (r) => r.responses },
-                      { key: "sat", label: "Nöjdhet", num: true, render: (r) => (r.enough ? pct(r.satisfaction) : <span className="text-text-muted">Färre än {d.minN} svar</span>) },
-                      { key: "sup", label: "Stöd från coachen", num: true, render: (r) => (r.enough ? pct(r.support) : <span className="text-text-muted">–</span>) },
-                      { key: "rate", label: "Svarsfrekvens", num: true, render: (r) => (r.enough && r.responseRate != null ? pct(r.responseRate) : <span className="text-text-muted">–</span>) },
-                    ]}
-                  />
-                </Card>
-              </>
+                </Stack>
+              </Card>
             )}
+            <Card title="Per coach" icon="users" flush>
+              <Table
+                caption="Puls & kvalitetsmätning per coach"
+                rows={d.perCoach}
+                columns={[
+                  { key: "name", label: "Coach", render: (r) => <UserName name={r.name} /> },
+                  { key: "n", label: "Svar", num: true, render: (r) => r.responses },
+                  { key: "sat", label: `Andel nöjda (${d.satisfiedRange})`, num: true, render: (r) => (r.satisfaction == null ? <span className="text-text-muted">–</span> : pct(r.satisfaction)) },
+                  { key: "coach", label: "Kontakten med coachen", num: true, render: (r) => (r.coach == null ? <span className="text-text-muted">–</span> : pct(r.coach)) },
+                  { key: "rate", label: "Svarsfrekvens", num: true, render: (r) => (r.responseRate == null ? <span className="text-text-muted">–</span> : pct(r.responseRate)) },
+                ]}
+              />
+            </Card>
           </Stack>
         );
       }}

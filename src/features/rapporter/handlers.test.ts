@@ -174,10 +174,12 @@ describe("rapporter.dokument läser rätt underlag", () => {
       } else if (d.doc.kind === "customer_summary") {
         // Dokumenterad avvikelse (Karims beslut 2026-11-25): avbrott per resultatrad, deltagare utan progression och avbrott
         // utan resultat är nya, och sammanfattningens förslag har exakta antal i stället för "färre än 5".
-        const { noProgression, avbrottNoResult, result, summary, ...rest } = d.doc.m;
+        // Nöjdhetens intervall (Karims beslut 2026-11-25) är också nytt – testdatats svar är på den äldre enkäten (4–5).
+        const { noProgression, avbrottNoResult, result, summary, pulse: { satisfiedRange, ...pulse }, ...rest } = d.doc.m;
         expect([noProgression, avbrottNoResult, result.month.avbrott, result.rolling.avbrott, result.sinceStart.avbrott]).toEqual(Array(5).fill(expect.any(Number)));
+        expect(satisfiedRange).toBe("4–5");
         const rate = ({ avbrott: _a, ...x }: typeof result.month) => (void _a, x);
-        expect({ ...rest, result: { ...result, month: rate(result.month), rolling: rate(result.rolling), sinceStart: rate(result.sinceStart) }, summary: s.model.summary }).toEqual(s.model);
+        expect({ ...rest, pulse, result: { ...result, month: rate(result.month), rolling: rate(result.rolling), sinceStart: rate(result.sinceStart) }, summary: s.model.summary }).toEqual(s.model);
         if (s.model.summary != null) expect(summary).toBe(summaryFromNumbers(d.doc.m));
         expect(summary ?? "").not.toMatch(/färre än/i);
       } else expect(d.doc.m).toEqual(s.model);

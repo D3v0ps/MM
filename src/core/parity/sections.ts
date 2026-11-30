@@ -8,6 +8,7 @@ import {
   progressionWatch, pulseStats, repeatedAbsence, resultForecast, resultRate, resultTrend, slaStatus, smallCount, stuck, unbilledOld, unreadNotifications,
   unregistered, weekProgress, weeklyReport, monthInvoices, type DomainEnv, type KpiValue, type ProgressionWatchItem, type WeeklyReport,
 } from "../index";
+import type { PulseStats } from "../pulse";
 import { addDays, dayOf, monday } from "../time";
 
 /** Facit – formen som generate-facit.mjs skriver (lös typ: jämförs med toEqual). */
@@ -93,6 +94,39 @@ function afterDecisions20261007(name: string, expected: unknown): unknown {
   return expected;
 }
 
+/**
+ * Puls & kvalitetsmätningen (Karims beslut 2026-11-25). Facit räknade alla pulslänkar som utskick; appen räknar bara länkar med
+ * token och kanal (isPulseSend) – de äldre länkarna vid vecka 2 och avslut skapades utan token och skickades aldrig. Utskicken är
+ * därför 0 och svarsfrekvensen saknas. Nöjdheten heter "Nöjdhet (andel 4–6)" i avtalet; testdatats svar är på den äldre
+ * enkäten (4–5) och räknas som förut. Allt annat jämförs oförändrat.
+ */
+function afterDecisions20261125(name: string, expected: unknown): unknown {
+  if (name === "puls" && expected && typeof expected === "object") {
+    return Object.fromEntries(Object.entries(expected as Record<string, object>).map(([k, v]) => [k, { ...v, invites: 0, responseRate: null }]));
+  }
+  if (name === "beställarrapport" && expected && typeof expected === "object") {
+    return Object.fromEntries(
+      Object.entries(expected as Record<string, { pulse: object }>).map(([k, v]) => [k, { ...v, pulse: { ...v.pulse, invites: 0, responseRate: null } }]),
+    );
+  }
+  if (name === "KPI:er" && expected && typeof expected === "object") {
+    return Object.fromEntries(
+      Object.entries(expected as Record<string, { key: string; label?: string }[]>).map(([k, rows]) => [
+        k, rows.map((r) => (r.key === "nojdhet" ? { ...r, label: "Nöjdhet (andel 4–6)" } : r)),
+      ]),
+    );
+  }
+  return expected;
+}
+
+/** pulseStats i den gamla prototypens form – bara den äldre enkäten (v1) fanns där. */
+const legacyPulse = (s: PulseStats) => ({
+  invites: s.invites, responses: s.responses, responseRate: s.responseRate,
+  q1: s.old.overall.counts, q2: s.old.closer.counts, q3: s.old.support.counts,
+  satisfaction: s.satisfaction, closer: s.old.closer.share, support: s.old.support.share,
+  priorities: s.old.priorities, enough: s.enough, minN: s.minN,
+});
+
 /** Alla jämförelser. `db` är hela datat (t.ex. createSeed()), `env` avtalet Botkyrka vid facits klocka. */
 export function paritySections(db: Db, env: DomainEnv, facit: Facit): ParitySection[] {
   const f = facit as Record<string, Record<string, unknown>>;
@@ -106,7 +140,7 @@ export function paritySections(db: Db, env: DomainEnv, facit: Facit): ParitySect
   const lastMon = addDays(monday(today), -7);
   const lastSun = addDays(lastMon, 6);
   const active = db.cases.filter((c) => c.status === "active");
-  const S = (name: string, expected: unknown, actual: () => unknown): ParitySection => ({ name, expected: afterDecisions20261007(name, expected), actual });
+  const S = (name: string, expected: unknown, actual: () => unknown): ParitySection => ({ name, expected: afterDecisions20261125(name, afterDecisions20261007(name, expected)), actual });
 
   return [
     S("resultatgrad", f.resultRate, () => ({
@@ -126,10 +160,10 @@ export function paritySections(db: Db, env: DomainEnv, facit: Facit): ParitySect
       "u-amira": kpis(db, { coachId: "u-amira" }, env).map(normKpi),
     })),
     S("puls", f.pulse, () => ({
-      default: pulseStats(db, {}, env),
-      "u-amira": pulseStats(db, { coachId: "u-amira" }, env),
-      januari: pulseStats(db, { from: "2027-01-01", to: "2027-01-31" }, env),
-      sedanStart: pulseStats(db, { from: "2026-09-10" }, env),
+      default: legacyPulse(pulseStats(db, {}, env)),
+      "u-amira": legacyPulse(pulseStats(db, { coachId: "u-amira" }, env)),
+      januari: legacyPulse(pulseStats(db, { from: "2027-01-01", to: "2027-01-31" }, env)),
+      sedanStart: legacyPulse(pulseStats(db, { from: "2026-09-10" }, env)),
     })),
     ...keys("billing").map((mk) => S(`fakturering ${mk}`, f.billing[mk], () => J(billingLinesFor(db, mk, env)))),
     S("ofakturerade veckor", f.unbilledOld, () => J(unbilledOld(db, env).map((x) => ({ caseId: x.case.id, week: x.week, age: x.age, status: x.status, amountOre: x.amountOre })))),
@@ -178,7 +212,10 @@ export function paritySections(db: Db, env: DomainEnv, facit: Facit): ParitySect
       const [recipient, week] = k.split(":");
       return [k, J(normWeekly(weeklyReport(db, recipient, week, env)))];
     }))),
-    S("beställarrapport", f.customerSummary, () => Object.fromEntries(keys("customerSummary").map((mk) => [mk, J(customerSummary(db, mk, env))]))),
+    S("beställarrapport", f.customerSummary, () => Object.fromEntries(keys("customerSummary").map((mk) => {
+      const cs = customerSummary(db, mk, env);
+      return [mk, J({ ...cs, pulse: legacyPulse(cs.pulse) })];
+    }))),
     S("färre än 5", facit.customerSummarySmall, () => [0, 1, 4, 5, 12].map((n) => smallCount(n, env.cfg.pulse.minNForAggregate))),
     S("svar på avrop", f.avropDue, () => byCase(keys("avropDue"), (c) => avropDue(c, env.cfg))),
     S("första möte", f.firstMeetingDue, () => byCase(keys("firstMeetingDue"), (c) => firstMeetingDue(c, env.cfg))),

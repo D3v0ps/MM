@@ -718,7 +718,8 @@ test("Händelse och avslut: bonusunderlag, verifierat resultat, slutrapport och 
   await page.getByText("Insatsen är avslutad").first().waitFor({ timeout: 3000 });
   await expect(main(page)).toContainText("Arbete · 1 feb 2027. Resultatklass: resultat (verifierat).");
   await expect(page.getByRole("link", { name: "Öppna slutrapportutkastet" })).toBeVisible();
-  await expect(card(page, "Pulsmätning vid avslut")).toContainText(/Skickad 1 feb kl\. \d\d\.\d\d via SMS\. Länken gäller till 8 feb 2027\./);
+  // Puls & kvalitetsmätningen skickas inte vid avslut (Karims beslut 2026-11-25) – inget kort om den.
+  await expect(card(page, "Pulsmätning vid avslut")).toHaveCount(0);
   await expect(card(page, "Utkast till slutrapport")).toContainText("Förslag 5 arbetsdagar – ej fastställt");
   await expect(group(page, "Välj uppgift")).toHaveCount(0);
   expect(errors).toEqual([]);

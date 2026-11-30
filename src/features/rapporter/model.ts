@@ -8,10 +8,11 @@
 //
 // Modellen innehåller inga namn på deltagare och inga personnummer – bara ärendenummer och id:n. Namnet läggs till per
 // läsare i vy-modellen (behörigheten avgör om det är namnet eller "Skyddade personuppgifter").
-import { levelIsClear, progressionFlags, type OperationalConfig } from "@/core/config";
+import { levelIsClear, progressionFlags, pulseScale, type OperationalConfig } from "@/core/config";
 import { activitiesOf, attendanceFor, byId, groupedBy } from "@/core/db-index";
 import { pct } from "@/core/format";
 import { kpiValue, type KpiDb } from "@/core/kpi";
+import { pulseAnswerView, satisfiedRangesText } from "@/core/pulse";
 import { areaName, endReasonLabel, eventLabel, isAbortEndReason, personName } from "@/core/labels";
 import { orderPeriodText } from "@/core/cases";
 import { areaForMonth, secondaryAreaForMonth, trackForMonth } from "@/core/area-changes";
@@ -107,7 +108,11 @@ export type SummaryModel = {
   noProgression?: number;
   /** Ärenden avslutade under månaden med en avslutsorsak som är avbrott och utan resultat (resultClass inte 'result'). Som ovan. */
   avbrottNoResult?: number;
-  pulse: { responses: number; satisfaction: number | null; enough: boolean; period: string };
+  /**
+   * satisfiedRange: intervallet som andelen nöjda räknar ("4–6", Karims beslut 2026-11-25 – ur avtalets skala, eller "4–5 och 4–6"
+   * när svar på den äldre enkäten ingår). Saknas i ögonblicksbilder från före beslutet – de visar "4–5" (den äldre enkätens skala).
+   */
+  pulse: { responses: number; satisfaction: number | null; enough: boolean; period: string; satisfiedRange?: string };
   contractorName: string; sla: Kv[] | null; summary: string | null;
 };
 export type ReportModel = MonthlyModel | FinalModel | WeeklyModel | OrderModel | SummaryModel;
@@ -661,6 +666,7 @@ function buildSummary(src: Src, env: ReportEnv, r: Report, frozen: boolean): Sum
   const att = attStats(src, null, start, end);
   const pFrom = maxS(`${addMonths(mk, -2)}-01`, `${monthKey(env.contract.startsOn)}-01`);
   const rs = src.db.pulse_responses.filter((x) => x.submittedAt >= pFrom && x.submittedAt <= `${end}T23:59` && src.ok(x.submittedAt));
+  const pulseViews = rs.map((x) => pulseAnswerView(x.answers));
   const k = cfg.kpis.find((x) => x.key === "resultatgrad");
   const rate = (from: LocalDate, to: LocalDate): RateModel => {
     const cs = src.db.cases.filter((c) => src.closed(c) && c.endDate != null && c.endDate >= from && c.endDate <= to);
@@ -689,8 +695,10 @@ function buildSummary(src: Src, env: ReportEnv, r: Report, frozen: boolean): Sum
     noProgression: new Set(mas.filter((m) => !progressionFlags(cfg, m.areas).any).map((m) => m.caseId)).size,
     avbrottNoResult: closedInMonth.filter((c) => isAbortEndReason(c.endReason) && c.resultClass !== "result").length,
     pulse: {
-      responses: rs.length, satisfaction: rs.length ? rs.filter((x) => x.answers.q1 >= 4).length / rs.length : null, enough: rs.length >= minN,
+      // Varje svar på sin egen skala (pulseAnswerView, Karims beslut 2026-11-25).
+      responses: rs.length, satisfaction: rs.length ? pulseViews.filter((v) => v.satisfied).length / rs.length : null, enough: rs.length >= minN,
       period: pm === mk ? monthName(mk) : pm.slice(0, 4) === mk.slice(0, 4) ? `${MONTHS[Number(pm.slice(5)) - 1]}–${monthName(mk)}` : `${monthName(pm)} – ${monthName(mk)}`,
+      satisfiedRange: satisfiedRangesText(pulseViews, pulseScale(cfg)),
     },
     contractorName: env.contract.supplierName,
     sla: cfg.customerVisibility.seesSlaStats
@@ -812,8 +820,9 @@ export function canonicalJson(v: unknown): string {
 }
 
 /**
- * Beställarrapportens fält från Karims beslut 2026-11-25 (avbrott, noProgression, avbrottNoResult) finns inte i ögonblicksbilder
- * från före beslutet. Den ombyggda modellen jämförs då utan dem – annars ser varje sådan rapport ut att ha ändrats.
+ * Beställarrapportens fält från Karims beslut 2026-11-25 (avbrott, noProgression, avbrottNoResult och nöjdhetens intervall
+ * pulse.satisfiedRange) finns inte i ögonblicksbilder från före besluten. Den ombyggda modellen jämförs då utan dem – annars ser
+ * varje sådan rapport ut att ha ändrats ("Underlaget har ändrats efter leveransen").
  */
 function likeSnapshot(built: ReportModel, frozen: ReportModel): ReportModel {
   if (built.kind !== "customer_summary" || frozen.kind !== "customer_summary") return built;
@@ -830,6 +839,11 @@ function likeSnapshot(built: ReportModel, frozen: ReportModel): ReportModel {
   };
   if (f.noProgression === undefined) delete m.noProgression;
   if (f.avbrottNoResult === undefined) delete m.avbrottNoResult;
+  if (f.pulse && f.pulse.satisfiedRange === undefined && m.pulse) {
+    const { satisfiedRange, ...pulse } = m.pulse;
+    void satisfiedRange;
+    m.pulse = pulse;
+  }
   return m;
 }
 

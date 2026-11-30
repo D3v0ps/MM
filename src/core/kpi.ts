@@ -6,6 +6,7 @@ import { attendanceStats } from "./attendance";
 import { groupedBy } from "./db-index";
 import { windowStart, type DomainEnv } from "./env";
 import { firstBookedMeetingAt } from "./first-meeting";
+import { pulseAnswerView } from "./pulse";
 import { avropDue, firstMeetingDue } from "./sla";
 import { addMonths, dayOf, monthEnd, monthKey, type LocalDate, type MonthKey } from "./time";
 
@@ -203,7 +204,8 @@ export function kpiValue(db: KpiDb, key: string, opts: KpiOpts, env: KpiEnv): Kp
     case "nojdhet": {
       const from = windowStart("rolling_3m", env);
       const rs = db.pulse_responses.filter((x) => x.submittedAt >= from && (!coachId || x.coachId === coachId));
-      return wrap(rs.filter((x) => x.answers.q1 >= 4).length, rs.length, { minN: env.cfg.pulse.minNForAggregate });
+      // Varje svar på sin egen skala (pulseAnswerView): den äldre enkäten 4–5, Puls & kvalitetsmätningen från den sparade satisfiedFrom.
+      return wrap(rs.filter((x) => pulseAnswerView(x.answers).satisfied).length, rs.length, { minN: env.cfg.pulse.minNForAggregate });
     }
     case RESULT_KEY: {
       const r = resultRate(db, { window: "rolling_6m", coachId }, env);
