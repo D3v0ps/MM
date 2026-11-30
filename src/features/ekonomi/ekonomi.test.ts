@@ -270,7 +270,8 @@ describe("ekonomi.run, ekonomi.line, ekonomi.preview och ekonomi.case", () => {
     expect(await qry(ekoCase, { caseId: "finns-inte" })).toBeNull();
     const list = await qry(ekoCaseList, {});
     expect(list.cases.length).toBeGreaterThan(100);
-    expect(list.cases.every((c) => c.startDate)).toBe(true);
+    // Startade ärenden – och BOT-27-0043, som inte har startat men faktureras från planerat startdatum (Karims beslut 2026-11-25).
+    expect(list.cases.filter((c) => !c.startDate).map((c) => c.caseNumber)).toEqual(["BOT-27-0043"]);
     expectNoPersonalData(list);
   });
 
@@ -547,5 +548,50 @@ describe("exempelpris, pris 0 kr eller inget pris stoppar fakturan", () => {
     await cmd(invoiceSetBuyerRef, { month: "2027-01", invoiceId: JAN, reference: "55102938" });
     await approveZeroWeeks();
     expect(await cmd(billingMarkManual, { month: "2027-01", invoiceId: JAN, invoiceNo: "20417" })).toMatchObject({ ok: true });
+  });
+});
+
+// ================================================================ Fakturera från planerat startdatum (Karims beslut 2026-11-25)
+// BOT-27-0043 är bekräftat utan startdatum, planerat startdatum fredag 29 januari: v. 4 i januari och v. 5 i februari.
+describe("Ej startad – fakturerat från planerat startdatum (Karims beslut 2026-11-25)", () => {
+  const NS = "case-270043";
+
+  it("ärendets sida: Planerad start, upplysningen och veckorna märkta Ej startad – ärendet finns i sökningen", async () => {
+    const v = (await qry(ekoCase, { caseId: NS }))!;
+    expect(v).toMatchObject({
+      status: "confirmed", startDate: null, plannedStart: "2027-01-29",
+      notStarted: { label: "Ej startad – från planerat startdatum", text: "Planerat startdatum 29 jan 2027. Deltagaren har inte startat." },
+    });
+    expect(v.weeks.map((w) => [w.key, w.notStarted, w.partial])).toEqual([["2027-W04", true, true], ["2027-W05", true, false]]);
+    expect(v.months.map((m) => [m.mk, m.qty])).toEqual([["2027-01", 1], ["2027-02", 1]]);
+    expect(v.accrued.qty).toBe(2);
+    const list = await qry(ekoCaseList, {});
+    expect(list.cases.find((c) => c.caseId === NS)).toMatchObject({ caseNumber: "BOT-27-0043", startDate: null, status: "confirmed" });
+    // Bekräftat men utan planerat startdatum (inget första möte bokat): inte i listan.
+    expect(list.cases.some((c) => c.caseNumber === "BOT-27-0039")).toBe(false);
+    expectNoPersonalData(v);
+  });
+
+  it("körningen, radens dialog, startsidan och CSV-filen: Ingen närvaro med egen text, upplysningen Ej startad – godkänns som andra veckor", async () => {
+    const run = await qry(ekoRun, { month: "2027-01" });
+    const line = run.invoices[0].lines.find((l) => l.caseId === NS)!;
+    expect(line.lineText).toBe("BOT-27-0043 · v. 4 2027");
+    expect(line.checks.map((c) => [c.kind, c.severity, c.label])).toEqual([
+      ["zero_week", "needs_approval", "Ingen närvaro v. 4 2027"],
+      ["partial", "info", "Delvis vecka"],
+      ["not_started", "info", "Ej startad – från planerat startdatum"],
+    ]);
+    expect(line.checks[0].text).toMatch(/^Deltagaren hade inte startat\./);
+    const d = (await qry(ekoLine, { month: "2027-01", caseId: NS }))!;
+    expect(d.line.checks.find((c) => c.kind === "not_started")?.text).toBe("Planerat startdatum 29 jan 2027. Deltagaren har inte startat.");
+    const start = await qry(ekoStart, {});
+    expect(start.zero.find((z) => z.caseId === NS)).toMatchObject({ weekKey: "2027-W04", planned: 0, approved: false, notStarted: true });
+    expect(start.zero.filter((z) => z.caseId !== NS).every((z) => !z.notStarted)).toBe(true);
+    const csv = (await qry(ekoCsv, { month: "2027-01" })).csv.split("\r\n").find((l) => l.includes(";BOT-27-0043;"))!;
+    expect(csv).toContain("Ej startad – från planerat startdatum");
+    // Godkänns med samma kommando som andra veckor utan närvaro.
+    expect(await cmd(billingApproveZeroWeek, { month: "2027-01", caseId: NS, weekKey: "2027-W04", note: "Beställd och bekräftad." })).toMatchObject({ ok: true });
+    const after = (await qry(ekoRun, { month: "2027-01" })).invoices[0].lines.find((l) => l.caseId === NS)!;
+    expect([after.needsApproval, after.checks[0].severity]).toEqual([false, "approved"]);
   });
 });

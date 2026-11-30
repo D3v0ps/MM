@@ -145,6 +145,9 @@ describe("Excel-filen med fakturaunderlaget", () => {
     expect(remarks.some((x) => /^Ingen närvaro v\. \d+ 2027/.test(x))).toBe(true);
     expect(remarks.some((x) => x.includes("Närvaro saknas"))).toBe(true);
     expect(data.find((r) => String(r[4]).startsWith("BOT-26-0143 "))).toBeTruthy();
+    // BOT-27-0043 har inte startat och faktureras från planerat startdatum (Karims beslut 2026-11-25).
+    const notStarted = data.find((r) => String(r[4]).startsWith("BOT-27-0043 · v. 4 2027"));
+    expect(String(notStarted?.[11])).toBe("Ingen närvaro v. 4 2027; Delvis vecka; Ej startad – från planerat startdatum");
 
     // Bonusfakturans rader sist: ett bonussteg per rad (Antal 1, Enhet st), artikeln ur prislistan och anmärkningen (BT-127) med
     // bonussteget och beslutsdagen – inga veckor och inga namn.

@@ -604,6 +604,8 @@ const CARDS: Record<string, CardDef> = {
             ["Debiterbar vecka", b.billableWeekRule === "every_iso_week_with_at_least_one_enrolled_day_excluding_paused_weeks" ? "Alla ISO-veckor med minst en inskriven dag, utom pausade veckor" : b.billableWeekRule],
             ["Veckans månad", b.weekToMonthRule === "iso_thursday" ? "Den månad där veckans torsdag infaller" : b.weekToMonthRule],
             ["Veckor utan närvaro", b.flagZeroAttendanceWeeks ? "Flaggas för kontroll före fakturering" : "Flaggas inte"],
+            // Karims beslut 2026-11-25: bekräftade beställningar faktureras från planerat startdatum.
+            ["Före starten", b.billFromPlannedStart ? "Faktureras från planerat startdatum i orderbekräftelsen" : "Faktureras inte"],
             ["Fakturor", b.invoicePer === "case_and_month" ? "En faktura per ärende och månad" : b.invoicePer === "contract_and_month" ? "En faktura per avtal och månad med en rad per ärende" : b.invoicePer],
             ["Samlingsfaktura", <YesNo key="v" v={!!b.collectiveInvoiceAllowed} yes="Tillåten" no="Inte tillåten" />],
             ["Beställarreferens", `${b.buyerReference.required ? "Krävs" : "Frivillig"} – ${humanPattern(b.buyerReference.pattern)}`],
