@@ -78,10 +78,18 @@ test("Övrig avvikelse i månadsbedömningen: sparas i januari och står i måna
   const box = page.locator("#cm-ovrig");
   await expect(box).toBeVisible();
   await expect(page.locator("#cm-ovrig-text")).toHaveCount(0);
+  // Ett osparat utkast i bedömningen ligger kvar när avvikelsen sparas – och kan sparas utan konflikt efteråt.
+  const summary = "Deltagaren har varit på alla tillfällen i januari.";
+  await page.fill("#cm-summary", summary);
   await box.click();
   await page.fill("#cm-ovrig-text", "Deltagaren vill inte ta del av insatsen.");
   await btn(page, "Spara avvikelsen").click();
   await expect(toasts(page).filter({ hasText: "Avvikelsen är sparad." })).toBeVisible();
+  await expect(page.locator("#cm-summary")).toHaveValue(summary);
+  await expect(page.locator("#cm-ovrig-text")).toHaveValue("Deltagaren vill inte ta del av insatsen.");
+  await btn(page, "Spara utkast").click();
+  await expect(toasts(page).filter({ hasText: "Utkastet är sparat." })).toBeVisible();
+  await expect(page.locator("#cm-summary")).toHaveValue(summary);
 
   // Månadsrapportens avsnitt 6 (utkastet för januari).
   await go(page, info, `/rapporter/${NADIA_JAN_REPORT}`);

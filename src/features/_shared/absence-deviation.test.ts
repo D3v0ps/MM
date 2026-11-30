@@ -150,7 +150,9 @@ describe("coach.attendanceSet", () => {
     expect(countOf(CASE, JAN).absentInvalid).toBe(0);
     expect(devs()).toHaveLength(1);
     // Coachen stänger den med en åtgärd. Ny ogiltig frånvaro över gränsen öppnar den inte igen och skapar ingen ny.
-    expect(await cmd(deviationSave.key, { id: absenceDeviationId(CASE, JAN), caseId: CASE, data: { action: "Samtal om närvaron.", status: "closed" } }, erik())).toMatchObject({ ok: true });
+    // Systemets text ändras inte – också om en beskrivning skickas med.
+    expect(await cmd(deviationSave.key, { id: absenceDeviationId(CASE, JAN), caseId: CASE, data: { description: "Ändrad text", action: "Samtal om närvaron.", status: "closed" } }, erik())).toMatchObject({ ok: true });
+    expect(devs()[0].description).toBe("Ogiltig frånvaro över 20 % i januari 2027.");
     for (const a of monthActs(CASE, JAN).slice(0, 3)) expect(await set(a.id, I)).toMatchObject({ ok: true });
     expect(devs()).toHaveLength(1);
     expect(devs()[0]).toMatchObject({ status: "closed", action: "Samtal om närvaron.", kind: "absence" });

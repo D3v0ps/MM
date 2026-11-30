@@ -341,6 +341,8 @@ handleCommand(deviationSave, { roles: CASE_EDITORS }, async (ctx, p) => {
   if (p.id && !p.month && (!existing || existing.caseId !== c.id)) return fail("not_found", "Avvikelsen finns inte.");
   if (existing && existing.caseId !== c.id) return fail("not_found", "Avvikelsen finns inte.");
   const data = defined(p.data);
+  // Den automatiska avvikelsens text är systemets (utan antal – kommunen läser den i avsnitt 6) och ändras inte.
+  if (existing?.kind === "absence") delete data.description;
   for (const k of ["description", "assessment", "action"] as const) if (typeof data[k] === "string") data[k] = data[k].trim();
   // Samma personnummerkontroll på avvikelsens alla textfält som mötesrapportens avvikelse.
   if (deviationHasPnr(data)) return fail("pnr", DEVIATION_PNR_TEXT);
