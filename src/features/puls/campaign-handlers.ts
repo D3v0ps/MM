@@ -9,10 +9,8 @@ import { campaignAt, isOperational, pulseCampaigns, type PulseCampaign } from "@
 import { isPulseSend } from "@/core/pulse";
 import type { Contract, OutboundMessage, PulseInvite } from "@/data/schema";
 import { EMAIL_NOT_ALLOWED_REASON } from "@/features/_shared/messaging-port";
-import { pulseCampaignList, type CampaignMailCounts, type CampaignView } from "./api";
+import { CAMPAIGN_READERS, pulseCampaignList, type CampaignMailCounts, type CampaignView } from "./api";
 import { campaignMessageId, campaignOccasion, campaignStatus, CAMPAIGN_TEMPLATE, type CampaignMailKind } from "./campaign";
-
-export const CAMPAIGN_READERS = ["samordnare", "avtalsansvarig", "chef"] as const;
 
 /** Avtalet som sidan gäller: användarens första aktiva avtal där ärenden hanteras (som ledningsvyn). */
 async function actorContract(ctx: Ctx): Promise<Contract> {

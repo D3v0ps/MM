@@ -72,4 +72,6 @@ export type CampaignView = {
   reminder: CampaignMailCounts | null;
 };
 export type PulseCampaignsView = { campaigns: CampaignView[] };
+/** Rollerna som läser sidan Puls & kvalitetsmätning (rutten, menyn och hanteraren). */
+export const CAMPAIGN_READERS = ["samordnare", "avtalsansvarig", "chef"] as const;
 export const pulseCampaignList = query("puls.campaigns", z.object({})).returns<PulseCampaignsView>();
