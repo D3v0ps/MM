@@ -288,6 +288,46 @@ select (c ->> 'phone') ~ '^\+46[1-9][0-9]{6,8}$' as phone_ok,
 - Ta bort med SQL: `update public.contracts set config = config - 'customerContact' where contract_number = '332026110';`
 - Prova i appen: avtalssidan visar namnet, numret som 070-123 45 67 och adressen som text (inga länkar), och **Revisionslogg** visar "Ändrade kommunens avtalsansvarig" med "Fält: namn, telefon, e-post" – aldrig värdena.
 
+### Puls & kvalitetsmätning – decemberutskicket (Karims beslut 2026-11-25) – ingen migration, koden FÖRE SQL:en
+
+Decemberutskicket ska vara på plats **senast fredag 11 december**; mejlen går **måndag 14 december kl. 09.00** (påminnelse måndag 21 december 09.00, länken gäller till och med söndag 3 januari). Jobbet `pulse_campaign` läggs av jobbkörningen (cron varje minut) och skickar bara vardagar 08–20 som inte är helgdagar – en missad körning tas igen vid nästa tillåtna. Ingen migration: kolumnerna `pulse_invites.channel` och `occasion` är text, och svaren (jsonb) sparar skalan.
+
+**Driftordning:**
+
+1. **Koden** med Puls & kvalitetsmätningen driftsätts.
+2. **SQL:en** `supabase/manual/2026-12-puls-kvalitet-botkyrka.sql` körs en gång i *SQL Editor* (senast 11 december). Den sätter skalan 1–6 (nöjd 4–6), utskicket `2026-12` och etiketten "Nöjdhet (andel 4–6)", vägrar om ett annat utskick överlappar 14 december – 3 januari och tål att köras igen. **Inte före koden:** den äldre koden validerar avsnittet `pulse` strikt, och med de nya nycklarna slutar bland annat självregistreringen att fungera.
+3. **Karim tar bort `MM_EMAIL_ALLOWLIST`** i Vercel (produktion) före måndag 14 december och **driftsätter igen** (*Deployments → Redeploy*) – en ändrad miljövariabel gäller bara nya driftsättningar. **Det öppnar ALLA mejl**, inte bara Puls & kvalitetsmätningen: deltagarnas kallelser och inbjudningar till deras egna adresser, och kommunens notiser till alla adresser på kommunens domän. Mejl som spärrlistan redan har stoppat i utskicket läggs i kön igen av nästa körning (var tionde minut) – ingen behöver göra något.
+4. **Kontrollera `MM_APP_URL`** (`https://www.miljonmatch.se`). Utan den skickas ingenting – jobbet misslyckas med orsaken "MM_APP_URL saknas – länken i Puls & kvalitetsmätningen kan inte skickas".
+
+**Ny miljövariabel (valfri):** `MM_EMAIL_PARTICIPANT_REPLY_TO` – svarsadress för mejl till deltagare. Saknas den har deltagarens mejl ingen svarsadress (aldrig `avrop@`); foten säger "Det går inte att svara på det."
+
+**Länkens token** räknas fram ur `MM_PNR_HMAC_KEY` (en egen undernyckel, `PnrCrypto.linkToken`) – bara SHA-256 sparas. **Byts `MM_PNR_HMAC_KEY` slutar alla länkar som är ute att fungera** (deltagaren ser "Länken fungerar inte."). Byt inte nyckeln medan ett utskick pågår.
+
+Kontroll efteråt (i SQL Editor):
+
+```sql
+-- Avtalet har skalan och utskicket
+select config->'pulse'->'scaleMax' as max, config->'pulse'->'satisfiedFrom' as nojd, config->'pulse'->'campaigns' as utskick
+  from public.contracts where contract_number = '332026110';
+-- Ett misslyckat utskicksjobb (orsaken står i last_error – inga personuppgifter)
+select id, status, attempts, last_error, finished_at from public.jobs
+ where kind = 'pulse_campaign' and status = 'failed' order by created_at desc limit 5;
+-- Mejlen per läge (efter 09.00 den 14 december)
+select template, status, status_reason, count(*) from public.outbound_messages
+ where template in ('puls_kampanj', 'puls_paminnelse') group by 1, 2, 3 order by 1, 2;
+```
+
+Samma siffror finns i appen: **Puls & kvalitetsmätning** i Min vardag (samordnare, avtalsansvarig och chef).
+
+**Återställning:** ta bort nycklarna **innan** koden rullas tillbaka – den äldre koden stoppar annars avtalet (bland annat självregistreringen):
+
+```sql
+update public.contracts set config = config #- '{pulse,scaleMax}' #- '{pulse,satisfiedFrom}' #- '{pulse,campaigns}'
+ where contract_number = '332026110';
+```
+
+Etiketten "Nöjdhet (andel 4–6)" kan stå kvar (den äldre koden godtar den). Länkar och svar som redan finns ligger kvar; den äldre koden visar svaren på den nya enkäten som okända.
+
 ### Så läggs kollegor till (ingen SQL)
 
 1. Logga in som systemadministratör (Karim eller Ali) → **Användare och roller** (`/admin/anvandare`) → **Lägg till kollega**.
@@ -551,6 +591,7 @@ Inga hemligheter i tabellen – exempelvärdena är påhittade eller publika. **
 | `MM_EMAIL_REDIRECT_TO` | | **Bara testmiljön:** testarens adress som får mejlen till testpersoner, med raden "Testmiljö – det här mejlet skulle ha gått till …" (roll och organisation). Måste finnas i `MM_EMAIL_ALLOWLIST`. Gäller aldrig inloggningskoder – koden går bara till den som loggar in. Ignoreras i produktion – lämna tom där | `karim.khalil@miljonbemanning.se` | En testares adress |
 | `RESEND_API_KEY` | **ja** | Resends API-nyckel (bara sändrätt) för appens mejl **och inloggningskoderna** (appen skickar koden själv, avsnitt 2.1). Saknas den kan ingen logga in | `re_…` | Resend → *API Keys* (`miljonmatch-app`) |
 | `MM_EMAIL_FROM` | | Avsändare för notiserna och inloggningskoderna. Domänen måste vara verifierad i Resend | `Miljonmatch <notis@miljonmatch.se>` | Fast värde (beslut 2026-10-01) |
+| `MM_EMAIL_PARTICIPANT_REPLY_TO` | | Valfri. Svarsadress för mejl till deltagare (Puls & kvalitetsmätningen, kallelsen). Tom = ingen svarsadress – deltagarens mejl får aldrig `avrop@` (Karims beslut 2026-11-25) | *(tom)* | – |
 | `MM_EMAIL_REPLY_TO` | | Svarsadress för notiserna – foten säger då vart svar går. Produktion: `avrop@miljonbemanning.se` (svar på ordererkännandet hamnar i avropsflödet). Tom i testmiljön. Kodmejlet har aldrig någon svarsadress | *(tomt)* · produktion `avrop@miljonbemanning.se` | Fast värde |
 | `MM_JOBS_SECRET` | **ja** | Nyckel för `/api/jobs/run` (`Authorization: Bearer …`), **minst 16 tecken**. Samma värde i Supabase Vault (`docs/UTSKICK.md`) | *(32 slumpbyte)* | Skapa: `openssl rand -base64 32` |
 | `MM_AI_PROVIDER` | | AI-stödet (avsnitt 10): `vertex` (Gemini via Vertex AI, EU), `simulated` (påhittade svar – bara testmiljön) eller `off`. Tomt = `simulated` i testmiljön och `off` i produktion. Produktion kör aldrig `simulated` | *(tomt)* · när kontot finns `vertex` | Fast värde |
@@ -582,6 +623,7 @@ Saknas någon av de fyra första Graph-variablerna gör jobbet ingenting, och `/
 - Testmiljön och produktion har **egna** nycklar. Testdatat krypteras med testmiljöns nycklar när det läses in.
 - **Nycklarna kan inte bytas utan omkryptering.** Med en ny `MM_PNR_KEY` går inga sparade personnummer att läsa, och med en ny `MM_PNR_HMAC_KEY` hittar dubblettkontrollen inga gamla personer. Byte kräver ett skript som dekrypterar med den gamla nyckeln, krypterar med den nya och räknar om alla hashar. I testmiljön räcker det att läsa in testdatat på nytt efter bytet.
 - Saknas nycklarna fungerar appen, men allt som rör personnummer (beställning, "Visa", dubblettkontrollen) ger fel, och "Läs in testdata på nytt" stoppas innan något töms.
+- **`MM_PNR_HMAC_KEY` ger också engångslänkarnas token** i Puls & kvalitetsmätningen (en egen undernyckel, `linkToken` i `src/server/crypto.ts`). Byts nyckeln slutar alla länkar som är ute att fungera.
 
 ---
 
