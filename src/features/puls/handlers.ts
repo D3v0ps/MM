@@ -1,5 +1,5 @@
-// Hanterare för området puls (frågor och kommandon). Registreras via src/api/handlers.ts – importeras aldrig av skärmar.
-// Källa: prototyp/src/views/admin.js (puls.svar och pulse.submit).
+// Hanterare för området puls: deltagarens länk och svar i Puls & kvalitetsmätningen (före 2026-11-25: pulsmätningen).
+// Registreras via src/api/handlers.ts – importeras aldrig av skärmar. Källa: prototyp/src/views/admin.js (puls.svar och pulse.submit).
 //
 // Deltagaren har ingen användare – engångslänken är behörigheten. Länken slås upp med ctx.system (systemsteg: pulslänkens
 // token, se src/data/policy.ts), och bara länkens läge lämnas ut. I supabase-läget är deltagaren databasrollen anon, som
@@ -8,13 +8,14 @@
 // och som bara körs efter att token kontrollerats (hash, giltighet, oanvänd, inte skyddat ärende). Lågt betyg till chefen är
 // en härledd flagga (src/core/alerts.ts) som chefen läser ur pulse_responses med sin egen behörighet.
 // Coachen ser aldrig enskilda svar (bara aggregat från avtalets minsta antal).
+// Svaren sparas som v2 (Karims beslut 2026-11-25): sex frågor, skalan ur avtalet (pulseScale) sparad i svaret.
 import { fail, ok } from "@/api/contract";
 import { handleCommand, handleQuery, type Ctx } from "@/api/server";
-import { diffDays, fmtDate } from "@/core/time";
-import { PULSE_PRIORITIES, type PulseInvite, type PulsePriority, type PulseScore } from "@/data/schema";
+import { pulseScale, type PulseScale } from "@/core/config";
+import { dayOf, fmtDate } from "@/core/time";
+import type { PulseInvite } from "@/data/schema";
 import { sha256Hex } from "@/features/rost/sha256";
 import { pulseLink, pulseSubmit, type PulseLinkState } from "./api";
-import { PULSE_LANGS, type PulseLang } from "./texts";
 
 /**
  * SHA-256 av token (hex) – samma som pulse_invites.tokenHash. Web Crypto när det finns, annars samma beräkning i ren
@@ -33,7 +34,7 @@ export async function pulseTokenHash(token: string): Promise<string> {
  * Utan token: prototypens exempellänk (demo_tags "pi-demo", bara testdata). Länkar till ärenden med skyddade
  * personuppgifter räknas som saknade – de ska aldrig finnas (CLAUDE.md punkt 8).
  */
-async function inviteFor(ctx: Ctx, token: string | undefined): Promise<(PulseInvite & { location: string }) | null> {
+async function inviteFor(ctx: Ctx, token: string | undefined): Promise<(PulseInvite & { location: string; scale: PulseScale; contractId: string }) | null> {
   let inv: PulseInvite | null = null;
   if (token !== undefined) {
     if (!/^[A-Za-z0-9_-]{8,200}$/.test(token)) return null;
@@ -47,20 +48,21 @@ async function inviteFor(ctx: Ctx, token: string | undefined): Promise<(PulseInv
   const c = await ctx.system.table("cases").get(inv.caseId);
   const person = c ? await ctx.system.table("persons").get(c.personId) : null;
   if (!c || !person || person.protectedIdentity) return null;
-  return { ...inv, location: c.location };
+  // ctx.system: avtalets skala (pulse.scaleMax) – bara siffrorna lämnas ut.
+  const contract = await ctx.system.table("contracts").get(c.contractId);
+  return { ...inv, location: c.location, scale: pulseScale(contract?.config), contractId: c.contractId };
 }
 
 const stateOf = (inv: PulseInvite | null, now: string): PulseLinkState => (!inv ? "missing" : inv.usedAt ? "used" : now > inv.expiresAt ? "expired" : "open");
-const langOf = (l: string | null | undefined): PulseLang => ((PULSE_LANGS as readonly string[]).includes(l ?? "") ? (l as PulseLang) : "sv");
 
 handleQuery(pulseLink, { roles: ["deltagare"] }, async (ctx, p) => {
   const inv = await inviteFor(ctx, p.token);
-  return { state: stateOf(inv, ctx.now()), language: langOf(inv?.language), days: inv ? diffDays(inv.sentAt, inv.expiresAt) : 7, location: inv?.location || "Alby" };
+  return { state: stateOf(inv, ctx.now()), max: inv?.scale.max ?? pulseScale(null).max, validThrough: inv ? dayOf(inv.expiresAt) : null, location: inv?.location || "Alby" };
 });
 
-const isScore = (v: unknown): v is PulseScore => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 5;
+const isScore = (v: unknown, max: number): v is number => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= max;
 
-/** Pulssvar via engångslänk. "Ja" på fråga 5 blir en uppgift till samordnaren. */
+/** Svar via engångslänk. "Ja" på fråga 5 blir en uppgift till samordnaren. */
 handleCommand(pulseSubmit, { roles: ["deltagare"] }, async (ctx, p) => {
   const inv = await inviteFor(ctx, p.token);
   if (!inv) return fail("not_found", "Länken fungerar inte.");
@@ -68,7 +70,8 @@ handleCommand(pulseSubmit, { roles: ["deltagare"] }, async (ctx, p) => {
   const now = ctx.now();
   if (now > inv.expiresAt) return fail("expired", "Länken har gått ut.");
   const a = p.answers;
-  if (!isScore(a.q1) || !isScore(a.q2) || !isScore(a.q3) || !(PULSE_PRIORITIES as readonly string[]).includes(a.q4 ?? "") || (a.q5 !== "ja" && a.q5 !== "nej")) {
+  const { max, satisfiedFrom } = inv.scale;
+  if (!isScore(a.q1, max) || !isScore(a.q2, max) || !isScore(a.q3, max) || !isScore(a.q4, max) || (a.q5 !== "ja" && a.q5 !== "nej")) {
     return fail("incomplete", "Svara på alla frågor.");
   }
   // ctx.system: ärendets coach och nummer behövs för svaret och uppgiften – inget av det visas för deltagaren.
@@ -81,8 +84,9 @@ handleCommand(pulseSubmit, { roles: ["deltagare"] }, async (ctx, p) => {
   // den länkens ärende, med värden som kontrollerats här – deltagaren kan inte välja ärende, coach eller tidpunkt.
   try {
     await ctx.system.table("pulse_responses").insert({
-      id, inviteId: inv.id, caseId: inv.caseId, coachId: c?.leadCoachId ?? null, occasion: inv.occasion, language: p.language,
-      answers: { q1: a.q1, q2: a.q2, q3: a.q3, q4: a.q4 as PulsePriority, q5: a.q5 }, text: String(p.text || "").trim().slice(0, 500), contactRequested: contact, submittedAt: now,
+      // Skalan sparas i svaret (Karims beslut 2026-11-25), så att en senare ändring i avtalet aldrig tolkar om svaret.
+      id, inviteId: inv.id, caseId: inv.caseId, coachId: c?.leadCoachId ?? null, occasion: inv.occasion, language: "sv",
+      answers: { v: 2, max, satisfiedFrom, q1: a.q1, q2: a.q2, q3: a.q3, q4: a.q4, q5: a.q5 }, text: String(p.text || "").trim().slice(0, 500), contactRequested: contact, submittedAt: now,
     });
   } catch (e) {
     // Ett svar per länk (unik nyckel på invite_id, migration 0016): två samtidiga svar på samma länk – det andra stoppas
@@ -92,15 +96,15 @@ handleCommand(pulseSubmit, { roles: ["deltagare"] }, async (ctx, p) => {
   }
   // ctx.system: länken förbrukas (systemsteg – deltagaren får inte ändra utskicket). Därefter svarar puls.link "used"
   // och ett nytt svar stoppas av kontrollen ovan.
-  await ctx.system.table("pulse_invites").update(inv.id, { usedAt: now, language: p.language });
+  await ctx.system.table("pulse_invites").update(inv.id, { usedAt: now });
   if (contact) {
     // ctx.system: uppgiften går till samordnaren (en annan roll) – bara ärendenumret, inga svar och inga namn.
     await ctx.system.table("tasks").insert({
       id: ctx.newId("task"), toRole: "samordnare", toId: null, fromId: "system", createdAt: now, status: "open", kind: "pulse_contact", caseIds: [inv.caseId],
       deviationId: null, emailId: null, responseId: id, month: null, doneAt: null, doneBy: null, doneNote: null,
-      text: `En deltagare vill bli kontaktad (pulsmätning ${fmtDate(now)}, ärende ${c ? c.caseNumber : "–"}). Avgör vem som tar kontakten.`,
+      text: `En deltagare vill bli kontaktad (Puls & kvalitetsmätning ${fmtDate(now)}, ärende ${c ? c.caseNumber : "–"}). Avgör vem som tar kontakten.`,
     });
   }
-  await ctx.audit({ action: "pulse.submitted", entity: "pulse_response", entityId: id, contractId: c?.contractId ?? null, details: { caseId: inv.caseId, language: p.language, contactRequested: contact } });
+  await ctx.audit({ action: "pulse.submitted", entity: "pulse_response", entityId: id, contractId: c?.contractId ?? null, details: { caseId: inv.caseId, language: "sv", contactRequested: contact, version: 2 } });
   return ok({});
 });
