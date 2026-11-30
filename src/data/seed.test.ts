@@ -14,6 +14,7 @@ import { holidaysOf } from "@/core/holidays";
 import { createProtoState, createSeed, DEMO_START } from "./seed";
 import { decodeTestPnr, encodeTestPnr, fnv1a64, normalizePnr, testPnrHash } from "./seed/pnr";
 import type { Tables } from "./schema";
+import { SEED_ABSENCE_DEVIATION } from "./seed/decisions-2026-11-25";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const PROTO_SRC = path.join(ROOT, "prototyp/src");
@@ -87,8 +88,11 @@ describe("antal rader per tabell", () => {
     // Deltagarnas rader i nivåaktiviteterna och yrkesområdesträffarna (Karims beslut 2026-10-22) finns inte i prototypen –
     // de räknas för sig nedan.
     // Bonusstegens prisrader (Karims beslut 2026-11-04, seed/decisions-2026-11-04.ts) finns inte heller i prototypen.
+    // Avvikelsen vid ogiltig frånvaro över 20 % i BOT-26-0030 (Karims beslut 2026-11-25, seed/decisions-2026-11-25.ts) finns inte i prototypen.
+    expect(seed.deviations.filter((d) => d.id === SEED_ABSENCE_DEVIATION)).toHaveLength(1);
     const n = (name: keyof Tables) =>
       name === "activities" ? seed.activities.filter((a) => a.groupActivityId == null).length :
+      name === "deviations" ? seed.deviations.filter((d) => d.id !== SEED_ABSENCE_DEVIATION).length :
       name === "price_items" ? seed.price_items.filter((p) => p.unit !== "bonus_step").length : (seed[name] as unknown[]).length;
     const samples = fs.existsSync(SAMPLES_FILE) ? (JSON.parse(fs.readFileSync(SAMPLES_FILE, "utf8")) as { counts: Record<string, number> }).counts : null;
     // [nytt tabellnamn, prototypens namn, antal i nuvarande prototyp]. Avvikelse: prototypen har två avtal – Miljonmatch har

@@ -1903,6 +1903,7 @@ const AUDIT_TEXT: Record<string, string> = {
   "person.contact_changed": "Kontaktvägen ändrades", "case.area_changed": "Yrkesområdet byttes", "case.start_date_changed": "Startdatumet ändrades",
   "case.first_meeting_no_show": "Deltagaren kom inte till första mötet",
   "message.sent": "Säkert meddelande skickades", "deviation.customer_called": "Kommunen kallades till uppföljning", "deviation.saved": "Avvikelse sparades", "deviation.created": "Avvikelse skapades",
+  "deviation.auto_created": "Avvikelse skapades automatiskt: ogiltig frånvaro över avtalets gräns",
   "consent.given": "Samtycke registrerades", "consent.declined": "Deltagaren avböjde samtycke", "consent.revoked": "Samtycket återkallades",
   "check_in.saved": "Avstämning sparades som utkast", "check_in.approved": "Avstämning godkändes", "assessment.saved": "Månadsbedömning sparades", "assessment.approved": "Månadsbedömning godkändes",
   "assessment.prefilled": "Månadsbedömningen fylldes i automatiskt", "assessment.ai_accepted": "AI-förslag till nivå godtogs",

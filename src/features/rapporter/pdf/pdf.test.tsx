@@ -12,6 +12,7 @@ import { listPersonas } from "@/data/actors";
 import { createMemoryRuntime, demoClock, type MemoryRuntime } from "@/data/memory-runtime";
 import { createSeed, DEMO_START } from "@/data/seed";
 import { decodeTestPnr } from "@/data/seed/pnr";
+import { SEED_ABSENCE_CASE } from "@/data/seed/decisions-2026-11-25";
 import { reportDocument, type ReportDocResult, type ReportDocView } from "../api";
 import { customerFinalModel, customerMonthlyModel } from "../model";
 import { ReportDocument } from "../components/report-document";
@@ -674,4 +675,59 @@ describe("beställarrapporten (Karims beslut 2026-11-25): HTML och PDF", () => {
       rt.store.updateRow("reports", id, { snapshot: row.snapshot });
     }
   }, 30_000);
+});
+
+// ---------------------------------------------------------------- Karims beslut 2026-11-25: avvikelse vid ogiltig frånvaro över 20 %
+describe("avvikelse vid ogiltig frånvaro över 20 % i avsnitt 6 – utan antal, likadan för kommunen och Miljonbemanning (Karims beslut 2026-11-25)", () => {
+  const PHRASE = "Ogiltig frånvaro över 20 % i november 2026.";
+  const COUNTS = /\d+\s*av\s*\d+\s*registrerade/i;
+  /** Ett antal direkt efter frasen ("3 av 12", "Ogiltig frånvaro: …"). */
+  const COUNT_AFTER = /^\s*(\d+\s*av\s*\d+|Ogiltig\s*frånvaro:)/i;
+  /** Texten från rubriken för avsnitt 6 till nästa avsnitt (blocken i ordning), ihopsatt. */
+  const section6 = (blocks: string[]) => {
+    const from = blocks.findIndex((t) => /^6\.\s*Avvikelse, risk och åtgärd$/i.test(t.trim()));
+    const to = blocks.findIndex((t, i) => i > from && /^7\.\s/.test(t.trim()));
+    expect(from).toBeGreaterThanOrEqual(0);
+    return blocks.slice(from, to < 0 ? undefined : to).join("\n");
+  };
+  /** Frasen står i texten, inget antal direkt efter den och inga antal någonstans. */
+  const noCounts = (text: string, tag: string) => {
+    const at = text.indexOf(PHRASE);
+    expect(at, tag).toBeGreaterThanOrEqual(0);
+    expect(text.slice(at + PHRASE.length), tag).not.toMatch(COUNT_AFTER);
+    expect(COUNTS.test(text), tag).toBe(false);
+  };
+
+  it("novembers månadsrapport och slutrapporten för BOT-26-0030: HTML-pappret, PDF-trädet och den renderade PDF:en", async () => {
+    // En egen körning med färskt testdata – testet beror inte på vad andra tester har ändrat i den delade körningen.
+    const fresh = createMemoryRuntime({ data: createSeed(), clock: demoClock(DEMO_START) });
+    const actor = (userId: string, role: Role) => listPersonas(fresh.raw()).find((p) => p.actor.userId === userId && p.actor.role === role)!.actor;
+    const doc = async (reportId: string, a: Actor) => {
+      const res = (await fresh.run("query", reportDocument.key, { reportId }, a)) as ReportDocResult;
+      if (!res.ok) throw new Error(`${reportId}: ${res.reason}`);
+      return res.doc;
+    };
+    const reps = fresh.store.rows("reports").filter((r) => r.caseId === SEED_ABSENCE_CASE && !!r.deliveredAt && !r.superseded && ((r.kind === "monthly" && r.month === "2026-11") || r.kind === "final"));
+    expect(reps.map((r) => r.kind).sort()).toEqual(["final", "monthly"]);
+    for (const r of reps) {
+      const kom = await doc(r.id, actor(r.deliveredTo.find((u) => u.startsWith("k-"))!, "kommun_handlaggare"));
+      const mb = await doc(r.id, actor("u-sara", "samordnare"));
+      for (const [who, d] of [["kommunen", kom], ["Miljonbemanning", mb]] as const) {
+        const tag = `${r.id} ${who}`;
+        // HTML-pappret: frasen står i avsnitt 6, och inga antal.
+        noCounts(htmlSection(d, "6.").textContent ?? "", `${tag} HTML`);
+        // PDF-trädet (react-pdf): samma.
+        noCounts(section6(pdfText(<ReportPdf doc={d} />)), `${tag} PDF-trädet`);
+        // Den renderade PDF:en: raderna i innehållet (utan sidfoten och vattenstämpeln), ihopskrivna utan mellanslag.
+        const body = squash(bodyLines(pdfPages(await render(d))).map((l) => l.text).join(""));
+        const at = body.indexOf(squash(PHRASE));
+        expect(at, tag).toBeGreaterThan(body.search(/6\.Avvikelse,riskochåtgärd/i));
+        expect(body.slice(at + squash(PHRASE).length), tag).not.toMatch(/^(\d+av\d+|Ogiltigfrånvaro:)/);
+        expect(COUNTS.test(body), tag).toBe(false);
+      }
+      // Kommunens dokument och Miljonbemannings är identiska (Karims beslut 2026-11-25, PR #44).
+      expect(htmlBlocks(kom), r.id).toEqual(htmlBlocks(mb));
+      expect(pdfText(<ReportPdf doc={kom} />), r.id).toEqual(pdfText(<ReportPdf doc={mb} />));
+    }
+  }, 120_000);
 });
