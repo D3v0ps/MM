@@ -1,6 +1,6 @@
-// Interaktionstest för pulsmätningen (/puls, deltagarens engångslänk – prototypens puls.svar).
-// Port av stegen "puls.svar – deltagaren svarar via engångslänk" i prototyp/tools/test-admin.mjs. Det som prototypen
-// kontrollerade i sitt tillstånd (svaret, länken, uppgiften, flaggorna) kontrolleras här i vyerna.
+// Interaktionstest för Puls & kvalitetsmätningen (/puls, deltagarens engångslänk – prototypens puls.svar; Karims beslut 2026-11-25).
+// Sex frågor (fyra på skalan 1–6), bara svenska, inga hjälptexter. Det som prototypen kontrollerade i sitt tillstånd (svaret, länken,
+// uppgiften, flaggorna) kontrolleras här i vyerna.
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { isDemo, open, switchPersona } from "./helpers";
 
@@ -8,9 +8,10 @@ type Who = { userId: string; role: string };
 const DELTAGARE: Who = { userId: "deltagare", role: "deltagare" };
 const main = (page: Page) => page.locator("#main");
 const phone = (page: Page) => page.locator(".pulse-phone");
-const text = (page: Page) => main(page).evaluate((el) => (el.textContent ?? "").replace(/ /g, " "));
+const text = (page: Page) => main(page).evaluate((el) => (el.textContent ?? "").replace(/ /g, " "));
 const relevant = (errors: string[]) => errors.filter((e) => !/Failed to load resource/.test(e));
 const btn = (page: Page, name: string | RegExp) => page.getByRole("button", { name }).first();
+const radio = (page: Page, name: string) => phone(page).getByRole("radio", { name, exact: true });
 
 async function switchTo(page: Page, info: TestInfo, to: string, who: Who) {
   if (isDemo(info)) {
@@ -25,69 +26,114 @@ async function switchTo(page: Page, info: TestInfo, to: string, who: Who) {
   await expect(main(page)).toBeVisible();
 }
 
-test("pulsmätning: språk, fem frågor, svaret sparas och länken kan bara användas en gång", async ({ page }, info) => {
+test("Puls & kvalitetsmätning: sex frågor, svaret sparas och länken kan bara användas en gång", async ({ page }, info) => {
   const errors = await open(page, info, "/puls", DELTAGARE);
-  await expect(phone(page)).toContainText("Hur går det?");
-  await btn(page, "العربية").click();
-  await expect(phone(page)).toHaveAttribute("dir", "rtl");
-  await expect(main(page)).toContainText("Översättning – granskas av människa");
-  await btn(page, "Soomaali").click();
-  await expect(phone(page)).toHaveAttribute("lang", "so");
-  await btn(page, "Svenska").click();
+  await expect(phone(page)).toContainText("Vad tycker du om Miljonbemanning?");
+  // Startsidan: bara frivilligheten, att coachen inte ser svaren och länkens sista dag.
   const t = await text(page);
-  expect(t).toContain("Din coach ser inte vad du svarar");
-  expect(t).toContain("frivilligt");
-  expect(t).toContain("Länken gäller i 7 dagar och kan bara användas en gång.");
+  expect(t).toContain("Det är frivilligt att svara och det påverkar inte din insats.");
+  expect(t).toContain("Din coach ser inte vad du svarar.");
+  expect(t).toContain("Länken gäller till och med 8 februari 2027.");
+  expect(t).not.toMatch(/Sex korta frågor|kan bara användas en gång|Översättning – granskas av människa|Fem korta frågor/);
+  // Bara svenska: inget språkval.
+  await expect(page.getByRole("button", { name: "العربية" })).toHaveCount(0);
+  await expect(page.getByRole("radio", { name: "English" })).toHaveCount(0);
+  await expect(phone(page)).toHaveAttribute("lang", "sv");
+
   await btn(page, "Börja").click();
-  await expect(phone(page)).toContainText("Fråga 1 av 5");
+  // Stegräknaren finns bara för skärmläsare.
+  const counter = phone(page).getByText("Fråga 1 av 6");
+  await expect(counter).toHaveClass(/sr-only/);
+  await expect(phone(page)).toContainText("Hur nöjd är du med insatsen hos Miljonbemanning som helhet?");
   await expect(btn(page, "Nästa")).toBeDisabled();
-  await page.getByRole("button", { name: "4 – Bra" }).click();
-  await expect(phone(page)).toContainText("Du valde: Bra");
+  // Ändpunkterna har sina ord för skärmläsaren; valet visas med en bock, inte bara färg.
+  await expect(radio(page, "1 – Inte alls nöjd")).toHaveCount(1);
+  await expect(radio(page, "6 – Mycket nöjd")).toHaveCount(1);
+  await radio(page, "4").check();
+  await expect(radio(page, "4")).toBeChecked();
+  await expect(phone(page).locator("label", { has: radio(page, "4") }).locator("svg")).toHaveCount(1);
+  await expect(phone(page).locator("label", { has: radio(page, "5") }).locator("svg")).toHaveCount(0);
   await btn(page, "Nästa").click();
-  await page.getByRole("button", { name: "3 – Okej" }).click();
+  await expect(phone(page)).toContainText("Hur nöjd är du med kontakten med din coach?");
+  await radio(page, "2").check();
   await btn(page, "Nästa").click();
-  await page.getByRole("button", { name: "2 – Dåligt" }).click();
+  await expect(phone(page)).toContainText("Har aktiviteterna varit till nytta för dig?");
+  await expect(radio(page, "6 – Ja, mycket")).toHaveCount(1);
+  await radio(page, "5").check();
   await btn(page, "Nästa").click();
-  await btn(page, "Praktik").click();
+  await expect(phone(page)).toContainText("Har insatsen hjälpt dig att komma närmare arbete eller studier?");
+  await radio(page, "3").check();
   await btn(page, "Nästa").click();
-  await phone(page).getByRole("button", { name: "Ja", exact: true }).click();
+  await expect(phone(page)).toContainText("Vill du att någon kontaktar dig?");
+  await expect(btn(page, "Nästa")).toBeDisabled();
+  await radio(page, "Ja").check();
+  await btn(page, "Nästa").click();
   await page.locator("#pulse-text").fill("Jag vill prata om min praktik.");
   await btn(page, "Skicka svar").click();
   await expect(phone(page)).toContainText("Tack för dina svar!");
   await expect(phone(page)).toContainText("Någon från Miljonbemanning hör av sig till dig.");
+  expect(await text(page)).not.toMatch(/Du kan stänga sidan nu/);
 
   // Länken kan bara användas en gång
   await page.reload();
   await expect(phone(page)).toContainText("Länken är redan använd");
+  await expect(phone(page)).toContainText("Du har redan svarat.");
+  expect(await text(page)).not.toMatch(/Varje länk kan bara användas en gång|Tack!/);
   await expect(page.getByRole("button", { name: "Börja" })).toHaveCount(0);
   if (isDemo(info)) {
     await page.getByRole("button", { name: "Har gått ut" }).click();
     await expect(phone(page)).toContainText("Länken har gått ut");
-    await expect(phone(page)).toContainText("Länken gällde i 7 dagar. Du behöver inte göra något.");
+    await expect(phone(page)).toContainText("Länken gällde till och med 8 februari 2027.");
+    expect(await text(page)).not.toMatch(/Du behöver inte göra något/);
   }
 
-  // Svaret loggas utan namn; "Ja" på fråga 5 blir en flagga till samordnaren, lågt betyg på fråga 3 går till chefen
+  // Svaret loggas utan namn; "Ja" på fråga 5 blir en uppgift till samordnaren, 2 av 6 på kontakten med coachen går till chefen
   await switchTo(page, info, "/admin/logg", { userId: "u-karin", role: "chef" });
-  await expect(main(page)).toContainText("Pulssvar inskickat");
+  await expect(main(page)).toContainText("Svar i Puls & kvalitetsmätningen");
   await expect(main(page)).toContainText("Deltagare (engångslänk)");
   await expect(main(page)).toContainText("Språk: svenska · Vill bli kontaktad: Ja");
   await switchTo(page, info, "/ledning", { userId: "u-karin", role: "chef" });
-  await expect(main(page)).toContainText("Ett svar 1 feb 2027 gav 2 av 5 på frågan om stöd från coachen.");
+  await expect(main(page)).toContainText("Ett svar 1 feb 2027 gav 2 av 6 på frågan om kontakten med coachen.");
   await switchTo(page, info, "/min-vecka", { userId: "u-sara", role: "samordnare" });
-  await expect(main(page)).toContainText("En deltagare vill bli kontaktad (pulsmätning 1 feb 2027, ärende BOT-26-0143). Avgör vem som tar kontakten.");
+  await expect(main(page)).toContainText("En deltagare vill bli kontaktad (Puls & kvalitetsmätning 1 feb 2027, ärende BOT-26-0143). Avgör vem som tar kontakten.");
   expect(relevant(errors)).toEqual([]);
 });
 
-test("pulsmätning: förhandsvisning av länkens lägen och en länk som inte finns", async ({ page }, info) => {
+test("Puls & kvalitetsmätning: en länk som inte finns och förhandsvisning av länkens lägen", async ({ page }, info) => {
   const errors = await open(page, info, "/puls/okand-lank-12345", DELTAGARE);
-  await expect(phone(page)).toContainText("Länken fungerar inte");
-  await expect(phone(page)).toContainText("Kontrollera att du har hela länken.");
+  await expect(phone(page)).toContainText("Länken fungerar inte.");
+  expect(await text(page)).not.toMatch(/Kontrollera att du har hela länken/);
   if (isDemo(info)) {
     await switchTo(page, info, "/puls", DELTAGARE);
     await page.getByRole("button", { name: "Redan använd" }).click();
-    await expect(phone(page)).toContainText("Du har redan svarat. Varje länk kan bara användas en gång. Tack!");
+    await expect(phone(page)).toContainText("Du har redan svarat.");
     await page.getByRole("button", { name: "Aktuell länk" }).click();
-    await expect(phone(page)).toContainText("Hur går det?");
+    await expect(phone(page)).toContainText("Vad tycker du om Miljonbemanning?");
   }
   expect(relevant(errors)).toEqual([]);
+});
+
+test("Puls & kvalitetsmätning: sex rutor i rad, tre per rad under 360 px, minst 44 px och ingen vågrät rullning vid 320 px", async ({ page }, info) => {
+  const boxes = async () => {
+    const out = [];
+    for (const v of ["1", "2", "3", "4", "5", "6"]) {
+      const label = phone(page).locator("label").filter({ has: page.getByRole("radio", { name: new RegExp(`^${v}( –|$)`) }) });
+      out.push((await label.boundingBox())!);
+    }
+    return out;
+  };
+  for (const [width, perRow] of [[400, 6], [320, 3]] as const) {
+    await page.setViewportSize({ width, height: 760 });
+    await open(page, info, "/puls", DELTAGARE);
+    await btn(page, "Börja").click();
+    const b = await boxes();
+    for (const x of b) {
+      expect(x.height, `${width} höjd`).toBeGreaterThanOrEqual(44);
+      expect(x.width, `${width} bredd`).toBeGreaterThanOrEqual(44);
+    }
+    const rows = new Set(b.map((x) => Math.round(x.y)));
+    expect([width, rows.size]).toEqual([width, 6 / perRow]);
+    const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect([width, scroll]).toEqual([width, 0]);
+  }
 });

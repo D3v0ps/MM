@@ -209,16 +209,20 @@ test("ledningsvyn: per coach, per avtalsområde och deltagarnas röst", async ({
   expect(t).not.toMatch(/^Aktiva deltagare$/im);
   expect(t).toMatch(/91 just nu och 134 under januari 2027/);
 
-  await page.getByRole("tab", { name: /Deltagarnas röst/ }).click();
+  await page.getByRole("tab", { name: /Puls & kvalitetsmätning/ }).click();
   await expect(page).toHaveURL(/flik=puls/);
   await expect(main(page)).toContainText("Svarsfrekvens", { ignoreCase: true });
   t = await text(main(page));
   expect(await problems(page)).toEqual([]);
   expect(t).toMatch(/Svarsfrekvens/i);
-  expect(t).toMatch(/Nöjdhet/i);
-  expect(t).toMatch(/inte till coachen/);
-  expect(t).toContain("175 svar på 275 utskick");
-  const low = card(page, "Lågt betyg på stödet från coachen");
+  // Karims beslut 2026-11-25: decemberutskicket (1–6) och den äldre enkäten för sig; inga förklarande stycken.
+  expect(t).toContain("Andel nöjda (4–5 och 4–6)");
+  expect(t).toContain("Nytta av aktiviteterna");
+  expect(t).toContain("6 – Mycket nöjd");
+  expect(t).toContain("Den äldre enkäten");
+  expect(t).not.toMatch(/inte till coachen|vecka 2 och vid avslut|svar på 275 utskick|Det skyddar deltagarna/);
+  await expect(main(page).getByRole("link", { name: "Utskick" })).toHaveAttribute("href", /puls-och-kvalitet/);
+  const low = card(page, "Lågt betyg på kontakten med coachen");
   await expect(low).toContainText("1 att kvittera");
   await low.getByRole("button", { name: "Kvittera", exact: true }).first().click();
   await page.fill("#ldg-ack-plan", "Samordnaren ringer deltagaren i dag.");
@@ -228,7 +232,7 @@ test("ledningsvyn: per coach, per avtalsområde och deltagarnas röst", async ({
 
   // Direktlänk med fliken i adressen
   await openLedning(page, info, "/ledning?flik=puls");
-  await expect(page.getByRole("tab", { name: /Deltagarnas röst/ })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: /Puls & kvalitetsmätning/ })).toHaveAttribute("aria-selected", "true");
   expect(relevant(errors)).toEqual([]);
 });
 

@@ -795,7 +795,7 @@ function PulseTab({ onAck }: { onAck: (a: AlertView) => void }) {
                 value={pct(d.responseRate)}
                 tone={rateOk ? undefined : "watch"}
                 statusText={rateOk ? undefined : "Under målet"}
-                sub={goal != null ? `Internt mål ${pct0(goal)}` : `Internt mål: ${TESTER_HIDDEN_TEXT.toLowerCase()}`}
+                sub={`internt mål ${goal != null ? pct0(goal) : TESTER_HIDDEN_TEXT.toLowerCase()}`}
               >
                 {goal != null && rateOk && d.responseRate != null && (
                   <div>
