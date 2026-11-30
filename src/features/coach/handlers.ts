@@ -24,6 +24,8 @@ import {
 import { publishWeeklyIfComplete, type WeeklyPublished } from "../_shared/weekly";
 import { trainFromAttendance } from "../_shared/progress-goals";
 import { checkAbsenceDeviations } from "../_shared/absence-deviation";
+import { otherDeviationLockFor } from "../_shared/other-deviation";
+import { DEVIATION_PNR_TEXT, deviationHasPnr, OTHER_DEVIATION_LOCK_TEXT, otherDeviationCreatedAt, otherDeviationId, otherDeviationMonth } from "@/core/deviations";
 // Frågorna för coachens skärmar (vy-modellerna).
 import "./query-handlers";
 // Röstinspelning: inspelad avstämning och AI-utkast till månadsbedömningen.
@@ -230,6 +232,8 @@ handleCommand(checkinSave, { roles: ["coach"] }, async (ctx, p) => {
   if (d.overallStatus === "red" && (!p.deviation || !p.deviation.description.trim() || !p.deviation.action.trim())) {
     return fail("deviation_required", "Röd status kräver en avvikelse med åtgärd, ansvarig och uppföljningsdatum.");
   }
+  // Samma personnummerkontroll som coach.deviationSave på avvikelsens alla textfält – innan något sparas.
+  if (d.overallStatus === "red" && p.deviation && deviationHasPnr(p.deviation)) return fail("pnr", DEVIATION_PNR_TEXT);
   const person = await ctx.repo.table("persons").get(c.personId);
   if (d.inputMethod && d.inputMethod !== "manual" && !aiAllowed(c, person)) return fail("ai_not_allowed", AI_BLOCKED);
 
@@ -331,11 +335,32 @@ handleCommand(deviationSave, { roles: CASE_EDITORS }, async (ctx, p) => {
   if (!c) return fail("not_found", NOT_FOUND);
   if (!(await canEditCase(ctx, c))) return fail("forbidden", NO_EDIT);
   const table = ctx.repo.table("deviations");
-  const existing = p.id ? await table.get(p.id) : null;
-  if (p.id && (!existing || existing.caseId !== c.id)) return fail("not_found", "Avvikelsen finns inte.");
+  // Övrig avvikelse i månadsbedömningen: det fasta id:t för ärendet och månaden (att spara igen ändrar samma avvikelse).
+  const id = p.month ? otherDeviationId(c.id, p.month) : p.id;
+  const existing = id ? await table.get(id) : null;
+  if (p.id && !p.month && (!existing || existing.caseId !== c.id)) return fail("not_found", "Avvikelsen finns inte.");
+  if (existing && existing.caseId !== c.id) return fail("not_found", "Avvikelsen finns inte.");
   const data = defined(p.data);
+  for (const k of ["description", "assessment", "action"] as const) if (typeof data[k] === "string") data[k] = data[k].trim();
+  // Samma personnummerkontroll på avvikelsens alla textfält som mötesrapportens avvikelse.
+  if (deviationHasPnr(data)) return fail("pnr", DEVIATION_PNR_TEXT);
+  // Övrig avvikelse: samma låsning som sidan – också när beskrivningen ändras från deltagarkortet.
+  const otherMonth = p.month ?? (existing ? otherDeviationMonth(existing.id) : null);
+  if (otherMonth && (p.month || (data.description !== undefined && data.description !== existing?.description))) {
+    const lock = await otherDeviationLockFor(ctx, c, otherMonth);
+    if (lock) return fail("locked", OTHER_DEVIATION_LOCK_TEXT[lock]);
+  }
+  if (p.month && !data.description) return fail("empty", "Skriv vad som har hänt.");
   let dv: Deviation;
-  if (existing) {
+  if (p.month && !existing) {
+    // Daterad i månaden (nu om månaden pågår, annars månadens sista minut) – den hör till månadens rapport. Typen "other".
+    const createdAt = otherDeviationCreatedAt(p.month, ctx.now());
+    dv = {
+      id: otherDeviationId(c.id, p.month), caseId: c.id, createdAt, description: data.description ?? "", assessment: "", action: "", ownerId: null, followUpOn: null,
+      needsCustomerDecision: false, followUpMeetingAt: null, status: "open", checkInId: null, kind: "other",
+    };
+    await table.insert(dv);
+  } else if (existing) {
     // När avvikelsen stängdes (resultatfilens avvikelser_oppna = öppna vid månadens slut). Öppnas den igen nollställs tiden.
     const closing = data.status === "closed" && existing.status !== "closed";
     const reopening = data.status === "open" && existing.status === "closed";
@@ -348,7 +373,10 @@ handleCommand(deviationSave, { roles: CASE_EDITORS }, async (ctx, p) => {
     };
     await table.insert(dv);
   }
-  await ctx.audit({ action: "deviation.saved", entity: "deviation", entityId: dv.id, contractId: c.contractId, details: { caseId: c.id, status: dv.status } });
+  await ctx.audit({
+    action: "deviation.saved", entity: "deviation", entityId: dv.id, contractId: c.contractId,
+    details: { caseId: c.id, status: dv.status, kind: dv.kind, ...(p.month ? { month: p.month } : {}) },
+  });
   if (dv.needsCustomerDecision) await customerDecisionTask(ctx, c, dv);
   return ok({ deviationId: dv.id });
 });

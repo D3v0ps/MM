@@ -1209,10 +1209,19 @@ export type CaseEvents = {
 export const caseEvents = query("arenden.kortHandelser", CaseParams).returns<CaseEvents | null>();
 
 export type CaseDeviationRow = {
-  id: string; createdAt: string; description: string; assessment: string; action: string; ownerName: string | null; followUpOn: string | null;
+  id: string; createdAt: string; description: string; assessment: string; action: string; ownerId: string | null; ownerName: string | null; followUpOn: string | null;
   needsCustomerDecision: boolean; followUpMeetingAt: string | null; open: boolean; fromCheckIn: boolean;
   /** Uppföljningens tidsgräns (öppna avvikelser). */
   due: { dueAt: string; sla: { label: string; tone: SlaTone } } | null;
+  /** Skapad av systemet: ogiltig frånvaro över avtalets gräns (Karims beslut 2026-11-25). */
+  automatic: boolean;
+  /**
+   * Den automatiska avvikelsens antal i månaden, räknade om vid varje visning: "Ogiltig frånvaro: 2 av 8 registrerade tillfällen".
+   * Bara på Miljonbemannings deltagarkort – aldrig i avvikelsens text, rapporterna eller hos kommunen.
+   */
+  counts: string | null;
+  /** Beskrivningen ändras inte här: systemets text, eller en övrig avvikelse vars månad är låst (samma regler som sparningen). */
+  descriptionLocked: boolean;
 };
 export type CaseDeviations = {
   deviations: CaseDeviationRow[];

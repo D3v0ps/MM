@@ -35,6 +35,8 @@ import { aiOff, internalNoteIds, RECORDING_BLOCK_TEXT, recordingBlock } from "..
 import { recordingOffered } from "../_shared/ai-types";
 import { aiRunError, type MonthlyDraftOutput } from "../_shared/voice-jobs";
 import { loadPrefill } from "../_shared/monthly-prefill";
+import { otherDeviationLockFor } from "../_shared/other-deviation";
+import { otherDeviationId } from "@/core/deviations";
 import { todaysGroupActivities } from "../aktiviteter/today";
 import {
   aiRunInfo, assessmentPage, casePicker, checkInAttendance, checkInPage, checkInReceipt, eventsPage, intakePage, minVecka, narvaroView,
@@ -735,6 +737,11 @@ handleQuery(assessmentPage, { roles: ["coach"] }, async (ctx, p) => {
     aiDraft: aiOk ? await latestMonthlyDraft(ctx, c.id, month, cis.map((x) => x.approvedAt ?? "").sort().pop() ?? null) : null,
     aiOff: aiOff(ctx),
     notes: await monthNotes(ctx, c.id, month),
+    // Övrig avvikelse (Karims beslut 2026-11-25): samma låsning som sparningen (coach.deviationSave med månad).
+    otherDeviation: {
+      description: (await ctx.repo.table("deviations").get(otherDeviationId(c.id, month)))?.description ?? null,
+      lock: await otherDeviationLockFor(ctx, c, month),
+    },
   };
 });
 

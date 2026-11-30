@@ -261,9 +261,13 @@ test("6. chefen ser kortet i läsläge och eskaleringen, men kan inte ändra", a
     await expect(action(page, name), `Chefen har ingen knapp "${name}"`).toHaveCount(0);
   }
   await openCardTab(page, "Avvikelser");
-  await expect(main(page)).toContainText("En avvikelse är alltid en åtgärd");
+  // Inga hjälptexter på fliken (Karims designregel): bara avvikelserna – och i läsläge inga knappar.
+  await expect(main(page)).toContainText(/Öppen avvikelse|Åtgärdad avvikelse|Inga avvikelser\./);
+  await expect(main(page)).not.toContainText("En avvikelse är alltid en åtgärd");
+  await expect(main(page)).not.toContainText("Läsläge – avvikelser");
   await expect(btn(page, "Kalla kommunen till uppföljning")).toHaveCount(0);
   await expect(btn(page, "Ny avvikelse")).toHaveCount(0);
+  await expect(btn(page, "Fyll i åtgärd")).toHaveCount(0);
   await openCardTab(page, "Meddelanden");
   await expect(main(page)).toContainText("Läsläge – du kan läsa tråden men inte skriva.");
   await expect(page.locator("#arn-msg-body")).toHaveCount(0);

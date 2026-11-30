@@ -35,7 +35,9 @@ import {
   addDays, addMonths, addWorkingDays, billableWeekCount, dayOf, fmtDate, fmtDateShort, fmtDateTime, fmtDateTimeLong, isoWeek, monday, monthKey, monthName,
   WEEKDAYS, type LocalDateTime,
 } from "@/core/time";
-import { by, groupBy } from "@/core/util";
+import { by, groupBy, uniq } from "@/core/util";
+import { absenceCount, absenceCountText, absenceDeviationMonth, otherDeviationMonth } from "@/core/deviations";
+import { otherDeviationLockFor } from "../_shared/other-deviation";
 import { START_CHANGERS, startChangeBlockedText } from "@/core/start-date";
 import {
   canRegisterNoShow, currentNoShow, firstMeetingBookingProblem, NO_SHOW_KIND_LABEL, NO_SHOW_REGISTRARS, noShowOpen, noShowSentence, noShowStartText,
@@ -1765,15 +1767,25 @@ handleQuery(caseDeviations, { roles: CASE_ROLES }, async (ctx, p): Promise<CaseD
   const rep = repeatedAbsence(db, c.id, env);
   const ownerRoles: readonly Role[] = ["coach", "samordnare", "avtalsansvarig", "handledare"];
   const ownerIds = new Set(db.memberships.filter((m) => ownerRoles.includes(m.role)).map((m) => m.userId));
+  const list = deviationsOf(db, c.id);
+  // Övriga avvikelser från månadsbedömningen: beskrivningen följer månadens låsning (samma regler som coach.deviationSave).
+  const lockedMonths = new Set<string>();
+  for (const m of uniq(list.map((dv) => otherDeviationMonth(dv.id)).filter((x): x is string => !!x))) if (await otherDeviationLockFor(ctx, c, m)) lockedMonths.add(m);
   return {
-    deviations: deviationsOf(db, c.id).map((dv) => {
+    deviations: list.map((dv) => {
       const open = dv.status === "open";
       const dueAt = dv.followUpOn ? `${dv.followUpOn}T${env.org.alerts.followUpDueTime}` : null;
+      const absenceMonth = dv.kind === "absence" ? absenceDeviationMonth(dv.id) : null;
+      const otherMonth = otherDeviationMonth(dv.id);
       return {
-        id: dv.id, createdAt: dv.createdAt, description: dv.description, assessment: dv.assessment, action: dv.action,
+        id: dv.id, createdAt: dv.createdAt, description: dv.description, assessment: dv.assessment, action: dv.action, ownerId: dv.ownerId,
         ownerName: dv.ownerId ? personName(db.profiles, dv.ownerId) : null, followUpOn: dv.followUpOn, needsCustomerDecision: dv.needsCustomerDecision,
         followUpMeetingAt: dv.followUpMeetingAt, open, fromCheckIn: !!dv.checkInId,
         due: open && dueAt ? { dueAt, sla: pickSla(slaStatus(dueAt, null, env)) } : null,
+        automatic: dv.kind === "absence",
+        // Antalen räknas om vid varje visning (Karims beslut 2026-11-25) – bara här, aldrig i texten till kommunen.
+        counts: absenceMonth ? absenceCountText(absenceCount(db.activities, db.attendance, absenceMonth, env.now)) : null,
+        descriptionLocked: dv.kind === "absence" || (!!otherMonth && lockedMonths.has(otherMonth)),
       };
     }),
     repeated: rep ? { count: rep.length, withinDays: cfg.attendance.repeatedAbsenceRule.withinDays } : null,
