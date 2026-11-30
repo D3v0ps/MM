@@ -214,7 +214,7 @@ describe("deltagarkortet, ombokningen och tidslinjen", () => {
     const c = rt.raw().get("cases", CASE)!;
     expect(c).toMatchObject({ status: "active", startDate: "2027-01-29" });
     // Veckan med mötet (v. 4) är debiterbar, som för vilken insats som helst som startar en fredag.
-    const weeks = billableWeeks(c, { activities: [...rows("activities")], attendance: [...rows("attendance")] }, { now: "2027-02-05T12:00" });
+    const weeks = billableWeeks(c, { activities: [...rows("activities")], attendance: [...rows("attendance")] }, { now: "2027-02-05T12:00", cfg: BOTKYRKA_CONFIG });
     expect(weeks.map((w) => w.key)).toEqual(["2027-W04", "2027-W05"]);
   });
 
@@ -274,7 +274,7 @@ describe("räknas aldrig – och kommunen ser ingenting", () => {
       runJan: await query("ekonomi.run", { month: "2027-01" }, lars), runFeb: await query("ekonomi.run", { month: "2027-02" }, lars),
       ekoCase: await query("ekonomi.case", { caseId: CASE }, lars), overview: await query("ledning.overview", {}, karin), reports: await query("rapporter.lista", {}, sara()),
       weekly: weeklyReport({ cases: [...rows("cases")], activities: [...rows("activities")], attendance: [...rows("attendance")], deviations: [...rows("deviations")] }, "k-omar", "2027-W04", { now: DEMO_START }),
-      billable: billableWeeks(rt.raw().get("cases", CASE)!, { activities: [...rows("activities")], attendance: [...rows("attendance")] }, { now: DEMO_START }),
+      billable: billableWeeks(rt.raw().get("cases", CASE)!, { activities: [...rows("activities")], attendance: [...rows("attendance")] }, { now: DEMO_START, cfg: BOTKYRKA_CONFIG }),
     });
     const before = await snapshot();
     expect((await register(erik(), { kind: "giltig", reason: "Sjuk enligt handläggaren." })).ok).toBe(true);

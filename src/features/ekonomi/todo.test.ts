@@ -30,8 +30,8 @@ describe("invoiceTodos – en rad per faktura", () => {
     // Januari: sista dag i Fortnox, referensen saknas och tre veckor utan närvaro – knappen fyller i referensen (stoppar fakturan).
     expect(jan.dueAt).toBe(v.current?.due);
     expect(jan.notes[0]).toMatch(/^Beställarreferens saknas/);
-    expect(jan.notes[1]).toBe("3 veckor utan närvaro att godkänna: BOT-26-0157 v. 3, BOT-26-0159 v. 2, BOT-27-0031 v. 4.");
-    expect(jan.notes[2]).toMatch(/^124 rader · 356 veckor · 511 332 kr exkl\. moms · stoppad/);
+    expect(jan.notes[1]).toBe("4 veckor utan närvaro att godkänna: BOT-26-0157 v. 3, BOT-26-0159 v. 2, BOT-27-0031 v. 4, BOT-27-0043 v. 4.");
+    expect(jan.notes[2]).toMatch(/^125 rader · 357 veckor · 512 744 kr exkl\. moms · stoppad/);
     expect(jan.action).toMatchObject({ kind: "ref", invoiceId: jan.invoiceId });
     // December: returnerad, spärrad referens och preskriptionsrisken för båda ärendena på fakturan – en rad.
     expect(dec.dueAt).toBe("2027-02-06");

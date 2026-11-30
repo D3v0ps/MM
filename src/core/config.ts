@@ -261,6 +261,14 @@ const BillingSchema = z.strictObject({
   unbilledWarningDays: PosInt,
   format: z.string().min(1),
   fallback: z.array(z.string().min(1)),
+  /**
+   * Fakturera från planerat startdatum (Karims beslut 2026-11-25: "vi kan fakturera för deltagare som är inskrivna hos oss även
+   * fast de inte har startats – vi har fått beställning så vi har rätt till det"). En bekräftad beställning faktureras med
+   * veckomodellen från planerat startdatum i orderbekräftelsen (cases.planned_start, annars första mötets dag) till starten eller
+   * avslutet – veckorna märks "Ej startad" (src/core/billing.ts). Saknas eller false = som förut: från startdatumet. Påslaget
+   * gäller också veckor bakåt i tiden som inte är fakturerade.
+   */
+  billFromPlannedStart: z.boolean().optional(),
 });
 
 // ---- Bonus: incitamentsmodellen (SPEC §7.17, beslut 2026-11-04 – Botkyrka har godtagit modellen)
@@ -945,6 +953,9 @@ export const BOTKYRKA_CONFIG: OperationalConfig = /*#__PURE__*/ deepFreeze(
       unbilledWarningDays: 45,
       format: "peppol_bis_3_via_fortnox",
       fallback: ["export_xlsx_pdf", "botkyrka_fakturaportal"],
+      // Karims beslut 2026-11-25: bekräftade beställningar faktureras från planerat startdatum, också före starten. Produktionen:
+      // supabase/manual/2026-11-fakturera-fran-planerad-start-botkyrka.sql.
+      billFromPlannedStart: true,
     },
     // Incitamentsmodellen (beslut 2026-11-04, Botkyrka har godtagit modellen): fem bonussteg som läggs ihop utan avräkning upp
     // till taket 12 000 kr per deltagare. Stegens belopp står i prislistan (price_items, unit bonus_step, artiklarna

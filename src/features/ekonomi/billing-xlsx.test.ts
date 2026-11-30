@@ -99,8 +99,8 @@ describe("Excel-filen med fakturaunderlaget", () => {
     const f = await exportFile("2027-01");
     expect(f.filename).toBe("fakturaunderlag-2027-01.xlsx");
     expect(f.mime).toBe(XLSX_MIME);
-    // Månadens faktura (124 rader) och januaris bonusfaktura (Karims beslut 2026-11-04): BOT-26-0008 bonussteg 3 och 5.
-    expect([f.invoices, f.rows]).toEqual([2, 126]);
+    // Månadens faktura (125 rader) och januaris bonusfaktura (Karims beslut 2026-11-04): BOT-26-0008 bonussteg 3 och 5.
+    expect([f.invoices, f.rows]).toEqual([2, 127]);
     const { names, sheets, all } = f.wb;
     expect(names).toEqual(["Faktura", "Fakturarader", "Om underlaget"]);
     // Ingen formel någonstans – text är alltid text.
@@ -114,10 +114,10 @@ describe("Excel-filen med fakturaunderlaget", () => {
       "Anmärkningar för ekonomen",
     ]);
     expect(lines.xml).toContain('<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>');
-    expect(lines.xml).toContain('<autoFilter ref="A1:L127"/>');
-    const all126 = lines.grid.slice(1);
-    expect(all126).toHaveLength(126);
-    const data = all126.slice(0, 124);
+    expect(lines.xml).toContain('<autoFilter ref="A1:L128"/>');
+    const all127 = lines.grid.slice(1);
+    expect(all127).toHaveLength(127);
+    const data = all127.slice(0, 125);
     const inv = run.invoices[0];
     // Raderna i samma ordning som fakturan, med artikel, benämning (radtext + avtalsområde), veckor, à-pris och belopp i kronor.
     data.forEach((r, i) => {
@@ -150,7 +150,7 @@ describe("Excel-filen med fakturaunderlaget", () => {
     // bonussteget och beslutsdagen – inga veckor och inga namn.
     const bonus = (await qry(ekoBonus, { month: "2027-01" })).invoices;
     expect(bonus).toHaveLength(1);
-    const bonusRows = all126.slice(124);
+    const bonusRows = all127.slice(125);
     expect(bonusRows.map((r) => [r[0], r[3], r[4], r[5], r[6], r[8]])).toEqual([
       ["Bonusfaktura januari 2027", "BOT-BONUS-3", "BOT-26-0008 · Bonussteg 3", 1, "st", 25],
       ["Bonusfaktura januari 2027", "BOT-BONUS-5", "BOT-26-0008 · Bonussteg 5", 1, "st", 25],
@@ -179,10 +179,10 @@ describe("Excel-filen med fakturaunderlaget", () => {
     expect(valueOf(g, "Kundnummer i Fortnox")).toBeNull();
     expect(g.some((r) => r?.[0] === "Kundnummer i Fortnox")).toBe(true);
     expect(valueOf(g, "Betalningsvillkor")).toBe("30 dagar");
-    expect(valueOf(g, "Antal rader")).toBe(124);
-    expect(valueOf(g, "Veckor")).toBe(356);
-    expect(valueOf(g, "Summa exkl. moms")).toBe(511332);
-    expect(run.totalOre).toBe(51133200);
+    expect(valueOf(g, "Antal rader")).toBe(125);
+    expect(valueOf(g, "Veckor")).toBe(357);
+    expect(valueOf(g, "Summa exkl. moms")).toBe(512744);
+    expect(run.totalOre).toBe(51274400);
     expect(valueOf(g, "Moms 25 %")).toBe(inv.vat[0].vatOre / 100);
     const preview = (await qry(ekoPreview, { month: "2027-01", invoiceId: JAN })).preview!;
     expect(valueOf(g, "Öresavrundning")).toBe(preview.roundingOre / 100);
@@ -210,7 +210,7 @@ describe("Excel-filen med fakturaunderlaget", () => {
     const log = rows("audit_log").slice(before);
     expect(log).toHaveLength(1);
     expect(log[0]).toMatchObject({ action: "export.billing", entity: "billing_run", entityId: "2027-01", actorId: "u-lars", contractId: "c-bot" });
-    expect(log[0].details).toEqual({ format: "xlsx", invoices: 2, rows: 126 });
+    expect(log[0].details).toEqual({ format: "xlsx", invoices: 2, rows: 127 });
   });
 
   it("bara ekonomen får exportera: alla andra roller nekas på servern och ingenting loggas", async () => {

@@ -247,11 +247,11 @@ describe("arenden.caseStart – deltagaren kom före det bokade första mötet",
     const CASE = "case-270043";
     expect((await cmd("arenden.caseBookFirstMeeting", { caseId: CASE, at: BOOKED }, sara())).ok).toBe(true);
     const db = () => ({ activities: [...rows("activities")], attendance: [...rows("attendance")] });
-    expect(billableWeeks(caseOf(CASE), db(), { now: "2027-02-12T12:00" })).toEqual([]);
+    expect(billableWeeks(caseOf(CASE), db(), { now: "2027-02-12T12:00", cfg: BOTKYRKA_CONFIG })).toEqual([]);
     const plan = defaultWeekPlan(BOTKYRKA_CONFIG, "2027-01-29T10:00");
     expect((await cmd("arenden.caseStart", { caseId: CASE, startDate: "2027-01-29", plan }, erik())).ok).toBe(true);
     // Fredag 29 januari är vecka 4: veckorna 4, 5 och 6 är debiterbara fredag 12 februari (med start på det bokade mötet: bara vecka 6).
-    expect(billableWeeks(caseOf(CASE), db(), { now: "2027-02-12T12:00" }).map((w) => w.key)).toEqual(["2027-W04", "2027-W05", "2027-W06"]);
+    expect(billableWeeks(caseOf(CASE), db(), { now: "2027-02-12T12:00", cfg: BOTKYRKA_CONFIG }).map((w) => w.key)).toEqual(["2027-W04", "2027-W05", "2027-W06"]);
     // Äldre beställning i veckor (tio veckor): planerat slut räknas om från startveckan – fredagen i vecka 13.
     expect(caseOf(CASE)).toMatchObject({ plannedStart: "2027-01-29", plannedEnd: "2027-04-02", plannedWeeks: 10 });
     // Ekonomens underlag för ärendet har veckorna från starten (bara ekonomen ser belopp – coachens svar hade inga).
