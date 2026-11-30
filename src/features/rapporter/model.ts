@@ -10,6 +10,7 @@
 // läsare i vy-modellen (behörigheten avgör om det är namnet eller "Skyddade personuppgifter").
 import { levelIsClear, progressionFlags, type OperationalConfig } from "@/core/config";
 import { activitiesOf, attendanceFor, byId, groupedBy } from "@/core/db-index";
+import { deviationsByKind, invalidAbsenceRule } from "@/core/deviations";
 import { pct } from "@/core/format";
 import { kpiValue, type KpiDb } from "@/core/kpi";
 import { areaName, endReasonLabel, eventLabel, isAbortEndReason, personName } from "@/core/labels";
@@ -107,6 +108,12 @@ export type SummaryModel = {
   noProgression?: number;
   /** Ärenden avslutade under månaden med en avslutsorsak som är avbrott och utan resultat (resultClass inte 'result'). Som ovan. */
   avbrottNoResult?: number;
+  /**
+   * Avvikelserna på deltagarnivå per typ (Karims beslut 2026-11-25, migration 0045): absence = ogiltig frånvaro över avtalets gräns,
+   * other = övriga (övriga och Röd samlad status). absencePercentAbove = avtalets gräns (null när regeln saknas – raden visas inte).
+   * deviations (summan) står kvar. Saknas i ögonblicksbilder från före beslutet – då visas den gamla raden med summan.
+   */
+  deviationsByKind?: { absence: number; other: number; absencePercentAbove: number | null };
   pulse: { responses: number; satisfaction: number | null; enough: boolean; period: string };
   contractorName: string; sla: Kv[] | null; summary: string | null;
 };
@@ -679,11 +686,14 @@ function buildSummary(src: Src, env: ReportEnv, r: Report, frozen: boolean): Sum
     first_meeting_no_shows: src.db.first_meeting_no_shows,
   };
   const kpiEnv = { cfg, now: env.now, contractStart: env.contract.startsOn };
+  const devsInMonth = src.db.deviations.filter((x) => dayOf(x.createdAt) >= start && dayOf(x.createdAt) <= end && src.ok(x.createdAt));
   const m: SummaryModel = {
     kind: "customer_summary", month: mk, minN, resultMinN: k?.minN ?? 0, active: active.length, started: started.size, closed: closed.size, byArea, byTrack,
     result: { month: rate(start, end), rolling: rate(`${addMonths(mk, -5)}-01`, end), sinceStart: rate(env.contract.startsOn, end), contractTarget: k?.contractTarget ?? 0 },
     progression: { assessed: mas.length, clear, areaDist }, attendance: att, attendanceRate: att.rate,
-    deviations: src.db.deviations.filter((x) => dayOf(x.createdAt) >= start && dayOf(x.createdAt) <= end && src.ok(x.createdAt)).length,
+    deviations: devsInMonth.length,
+    // Karims beslut 2026-11-25: ogiltig frånvaro över avtalets gräns för sig, övriga för sig (gränsen ur konfigurationen).
+    deviationsByKind: { ...deviationsByKind(devsInMonth), absencePercentAbove: invalidAbsenceRule(cfg)?.percentAbove ?? null },
     contractDeviations: src.db.contract_deviations.filter((x) => dayOf(x.raisedAt) >= start && dayOf(x.raisedAt) <= end && src.ok(x.raisedAt)).length,
     // Karims beslut 2026-11-25: bara godkända bedömningar (en per ärende och månad); de valfria områdena räknas aldrig.
     noProgression: new Set(mas.filter((m) => !progressionFlags(cfg, m.areas).any).map((m) => m.caseId)).size,
@@ -812,7 +822,7 @@ export function canonicalJson(v: unknown): string {
 }
 
 /**
- * Beställarrapportens fält från Karims beslut 2026-11-25 (avbrott, noProgression, avbrottNoResult) finns inte i ögonblicksbilder
+ * Beställarrapportens fält från Karims beslut 2026-11-25 (avbrott, noProgression, avbrottNoResult, deviationsByKind) finns inte i ögonblicksbilder
  * från före beslutet. Den ombyggda modellen jämförs då utan dem – annars ser varje sådan rapport ut att ha ändrats.
  */
 function likeSnapshot(built: ReportModel, frozen: ReportModel): ReportModel {
@@ -830,6 +840,8 @@ function likeSnapshot(built: ReportModel, frozen: ReportModel): ReportModel {
   };
   if (f.noProgression === undefined) delete m.noProgression;
   if (f.avbrottNoResult === undefined) delete m.avbrottNoResult;
+  // Typerna (Karims beslut 2026-11-25) finns inte i ögonblicksbilder från före beslutet – en verklig ändring syns ändå i summan.
+  if (f.deviationsByKind === undefined) delete m.deviationsByKind;
   return m;
 }
 

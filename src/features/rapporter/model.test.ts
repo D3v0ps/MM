@@ -66,9 +66,12 @@ function protoSummary(m: SummaryModel): string {
     .replace(/(\d+) avvikelser på deltagarnivå/, (_, a: string) => `${uc(sm(+a))} avvikelser på deltagarnivå`);
 }
 function summaryAsPrototype(m: SummaryModel): unknown {
-  const { noProgression, avbrottNoResult, ...rest } = m;
+  const { noProgression, avbrottNoResult, deviationsByKind, ...rest } = m;
   expect(noProgression, "noProgression").toEqual(expect.any(Number));
   expect(avbrottNoResult, "avbrottNoResult").toEqual(expect.any(Number));
+  // Avvikelserna per typ (Karims beslut 2026-11-25): summan står kvar och jämförs med facit.
+  expect(deviationsByKind, "deviationsByKind").toEqual({ absence: expect.any(Number), other: expect.any(Number), absencePercentAbove: 20 });
+  expect(deviationsByKind!.absence + deviationsByKind!.other).toBe(m.deviations);
   const rate = (x: SummaryModel["result"]["month"]) => {
     const { avbrott, ...r } = x;
     expect(avbrott, "avbrott").toEqual(expect.any(Number));

@@ -11,6 +11,7 @@
 //   deliveredOk(r)       levererad (eller kvitterad) och inte ersatt av en rättelse
 //   DENIED[reason]       rubrik och text när rapporten inte får visas
 // Datum skrivs utan förkortningar ("1 februari 2027") eftersom dokumenten också visas i kommunportalen.
+import { absenceThresholdLabel } from "@/core/deviations";
 import { num, pct } from "@/core/format";
 import { reportKindLabel, reportStatusLabel } from "@/core/labels";
 import { addDays, fmtDateFull, fmtDateTimeFull, MONTHS, monthEnd, monthKey, monthName, weekday, weekMonday, WEEKDAYS, type MonthKey, type WeekKey } from "@/core/time";
@@ -91,6 +92,17 @@ export type SummaryContent = {
 };
 
 /**
+ * Avvikelserna på deltagarnivå per typ (Karims beslut 2026-11-25): "Ogiltig frånvaro över 20 %" (gränsen ur avtalets konfiguration –
+ * raden visas inte när regeln saknas) och "Övriga avvikelser" (övriga och Röd samlad status). En ögonblicksbild från före beslutet
+ * (utan deviationsByKind) visar den gamla raden med summan.
+ */
+function participantDeviationRows(m: SummaryModel): Pair[] {
+  const k = m.deviationsByKind;
+  if (!k) return [["Avvikelser på deltagarnivå", num(m.deviations)]];
+  return [...(k.absencePercentAbove != null ? [[absenceThresholdLabel({ percentAbove: k.absencePercentAbove }), num(k.absence)] as Pair] : []), ["Övriga avvikelser", num(k.other)]];
+}
+
+/**
  * Beställarrapportens innehåll som text – samma för HTML-pappret och PDF:en, så att de inte kan glida isär. Bara fakta och
  * rubriker, inga hjälptexter (Karims designregel). Exakta antal överallt; bara nöjdhetens andel kräver minst minN svar.
  * Bara yrkesområdet (byTrack visas inte), inget avtalsmål och inget internt mål. Fält som saknas i en äldre ögonblicksbild
@@ -120,7 +132,7 @@ export function customerSummaryContent(m: SummaryModel): SummaryContent {
     },
     attendance: [["Närvarograd", pct(m.attendanceRate)], ["Giltig frånvaro", pct(att.valid)], ["Ogiltig frånvaro", pct(att.invalid)]],
     deviations: [
-      ["Avvikelser på deltagarnivå", num(m.deviations)], ["Avtalsavvikelser", num(m.contractDeviations)],
+      ...participantDeviationRows(m), ["Avtalsavvikelser", num(m.contractDeviations)],
       ["Deltagare utan progression", num(m.noProgression)], ["Avbrott utan resultat", num(m.avbrottNoResult)],
     ],
     pulse: [

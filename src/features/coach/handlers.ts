@@ -23,6 +23,7 @@ import {
 } from "./api";
 import { publishWeeklyIfComplete, type WeeklyPublished } from "../_shared/weekly";
 import { trainFromAttendance } from "../_shared/progress-goals";
+import { checkAbsenceDeviations } from "../_shared/absence-deviation";
 // Frågorna för coachens skärmar (vy-modellerna).
 import "./query-handlers";
 // Röstinspelning: inspelad avstämning och AI-utkast till månadsbedömningen.
@@ -84,6 +85,7 @@ function defined<T extends object>(o: T): Partial<T> {
 
 // ---------------------------------------------------------------- attendance.set (+ coach.attendanceSet)
 const ACTIVITY_NOT_FOUND = "Tillfället finns inte, eller så har du inte behörighet till det.";
+const NOT_STARTED = "Ett tillfälle som inte har startat kan inte registreras ännu.";
 type AttendanceReg = Pick<Attendance, "status" | "reason" | "registeredBy" | "registeredAt">;
 /**
  * Närvaroraden för ett tillfälle: uppdaterar den som finns, annars skapas den. Samma rad från enskild registrering och
@@ -118,6 +120,9 @@ handleCommand(attendanceSet, { roles: ATTENDANCE_ROLES }, async (ctx, p) => {
   const c = await ctx.repo.table("cases").get(act.caseId);
   if (!c) return fail("not_found", NOT_FOUND);
   const now = ctx.now();
+  // Samma vakt som "Markera alla som närvarande": ett tillfälle som inte har startat registreras inte (Karims beslut 2026-11-25 –
+  // andelen ogiltig frånvaro räknas bara på tillfällen som har startat).
+  if (act.startsAt >= now) return fail("not_started", NOT_STARTED);
   const existing = await ctx.repo.table("attendance").first({ activityId: act.id });
   const attendanceId = await writeAttendance(ctx, act, existing, { status: p.status, reason: p.reason || "", registeredBy: ctx.actor.userId, registeredAt: now });
   // wasAuto: en automatiskt registrerad rad som ändrades (blir manuell) – bara id:n och källan i loggen.
@@ -132,6 +137,8 @@ handleCommand(attendanceSet, { roles: ATTENDANCE_ROLES }, async (ctx, p) => {
   await refreshPrefillAfterAttendance(ctx, [{ caseId: c.id, contractId: c.contractId, startsAt: act.startsAt }]);
   // Delmålen (Karims beslut 2026-11-11): närvaro på ett tillfälle som tränar delmål ger Tränar automatiskt – bästa försök, systemsteg.
   if (p.status === "present" || p.status === "late") await trainFromAttendance(ctx, [act.id]);
+  // Ogiltig frånvaro över avtalets gräns i tillfällets månad ger en avvikelse (Karims beslut 2026-11-25) – bästa försök, systemsteg.
+  await checkAbsenceDeviations(ctx, [{ caseId: act.caseId, startsAt: act.startsAt }]);
   return ok({ attendanceId, published });
 });
 
@@ -144,7 +151,7 @@ handleCommand(attendanceSetAll, { roles: ATTENDANCE_ROLES }, async (ctx, p) => {
   if (acts.length !== ids.length) return fail("not_found", "Något tillfälle finns inte längre eller får inte registreras av dig. Ladda om sidan.");
   const now = ctx.now();
   if (acts.some((a) => dayOf(a.startsAt) !== p.day)) return fail("wrong_day", "Alla tillfällen måste ligga på samma dag. Ladda om sidan.");
-  if (acts.some((a) => a.startsAt >= now)) return fail("not_started", "Ett tillfälle som inte har startat kan inte registreras ännu.");
+  if (acts.some((a) => a.startsAt >= now)) return fail("not_started", NOT_STARTED);
   const caseIds = uniq(acts.map((a) => a.caseId));
   const cases = await ctx.repo.table("cases").list({ id: { in: caseIds } });
   if (cases.length !== caseIds.length) return fail("not_found", NOT_FOUND);
@@ -195,6 +202,8 @@ handleCommand(attendanceSetAll, { roles: ATTENDANCE_ROLES }, async (ctx, p) => {
   await refreshPrefillAfterAttendance(ctx, acts.filter((a) => marked.includes(a.id)).map((a) => ({ caseId: a.caseId, contractId: contractOfAct(a), startsAt: a.startsAt })));
   // Delmålen: de markerade tillfällena som tränar delmål ger Tränar automatiskt (bästa försök, systemsteg).
   await trainFromAttendance(ctx, marked);
+  // Fler registrerade tillfällen kan ge avtalets minsta antal – kontrollen av ogiltig frånvaro (bästa försök, systemsteg).
+  await checkAbsenceDeviations(ctx, acts.filter((a) => marked.includes(a.id)).map((a) => ({ caseId: a.caseId, startsAt: a.startsAt })));
   return ok({ marked, skipped, published, registeredAt: now });
 });
 

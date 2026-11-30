@@ -29,6 +29,8 @@ export type { WeeklyPublished } from "../_shared/weekly";
  * Registrera närvaro (prototypens attendance.set och coach.attendanceSet). Veckorapporten till handläggaren publiceras
  * automatiskt när all närvaro för hennes deltagare är registrerad – kontrollen görs mot färska data i samma kommando.
  * published = rapporten som publicerades (för meddelandet "Veckorapporten för v. 4 2027 till … publicerades automatiskt.").
+ * Ett tillfälle som inte har startat registreras inte (not_started – samma vakt som attendanceSetAll). Efter registreringen
+ * kontrolleras ogiltig frånvaro över avtalets gräns (Karims beslut 2026-11-25, src/features/_shared/absence-deviation.ts).
  */
 // Omräkning CASE_FACTS (brett med flit): närvaron styr veckorapporter, fakturaunderlag, flaggor, sidopanelens räknare och KPI:er.
 export const attendanceSet = command("coach.attendanceSet", z.object({
@@ -37,7 +39,7 @@ export const attendanceSet = command("coach.attendanceSet", z.object({
   /** Frånvaroorsak (giltig frånvaro). */
   reason: ShortText.optional(),
 // Samordnaren registrerar också (aktivitetsvyn, beslut 2026-10-09): hennes orderbekräftelse i inkorgen läser rapporterna.
-}), { invalidates: [...CASE_FACTS, "inkorg.confirmation"] }).returns<Result<{ attendanceId: string; published: WeeklyPublished | null }, "not_found">>();
+}), { invalidates: [...CASE_FACTS, "inkorg.confirmation"] }).returns<Result<{ attendanceId: string; published: WeeklyPublished | null }, "not_found" | "not_started">>();
 
 /**
  * Markera alla oregistrerade tillfällen en dag som närvarande (beslut 2026-10-02, kommun-och-mobil-18). Samma regler som

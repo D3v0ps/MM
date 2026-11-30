@@ -373,12 +373,15 @@ describe("granskningen av rapporterna (2026-10-13)", () => {
     if (base.kind !== "customer_summary") throw new Error("rep-16698");
     // Avtalets text om resultatdefinitionen ("Preliminärt i prototypen: …") står inte längre i rapporten (inga hjälptexter).
     expect("resultNote" in base).toBe(false);
-    for (const [deviations, contractDeviations, wantDev, wantContract] of [[2, 3, "2", "3"], [0, 1, "0", "1"], [7, 0, "7", "0"]] as const) {
-      const doc = { ...base, m: { ...base.m, deviations, contractDeviations } } as ReportDocView;
+    // Avvikelserna per typ (Karims beslut 2026-11-25): ogiltig frånvaro över 20 % och övriga – summan bara i en äldre ögonblicksbild.
+    for (const [absence, other, contractDeviations, wantAbsence, wantOther, wantContract] of [[1, 2, 3, "1", "2", "3"], [0, 0, 1, "0", "0", "1"], [3, 4, 0, "3", "4", "0"]] as const) {
+      const doc = { ...base, m: { ...base.m, deviations: absence + other, deviationsByKind: { absence, other, absencePercentAbove: 20 }, contractDeviations } } as ReportDocView;
       const html = htmlBlocks(doc);
       const pdf = pdfText(<ReportPdf doc={doc} />);
       for (const texts of [html, pdf]) {
-        expect(valueAfter(texts, "Avvikelser på deltagarnivå")).toBe(wantDev);
+        expect(valueAfter(texts, "Ogiltig frånvaro över 20 %")).toBe(wantAbsence);
+        expect(valueAfter(texts, "Övriga avvikelser")).toBe(wantOther);
+        expect(texts).not.toContain("Avvikelser på deltagarnivå");
         expect(valueAfter(texts, "Avtalsavvikelser")).toBe(wantContract);
         expect(texts.filter((t) => /^Mottagare\b/.test(t))).toEqual([]);
         expect(texts.join("\n")).not.toMatch(/prototyp/i);
@@ -582,13 +585,36 @@ describe("beställarrapporten (Karims beslut 2026-11-25): HTML och PDF", () => {
     const base = await summaryDoc("rep-16699");
     expect(base.m.noProgression).toBe(0);
     expect(base.m.avbrottNoResult).toBeGreaterThan(0);
-    for (const [deviations, contractDeviations, noProgression, avbrottNoResult] of [[2, 1, 3, 4], [0, 0, 0, 0], [base.m.deviations, base.m.contractDeviations, base.m.noProgression, base.m.avbrottNoResult]] as const) {
-      const doc = withM(base, { deviations, contractDeviations, noProgression, avbrottNoResult });
-      const want = { "Avvikelser på deltagarnivå": String(deviations), Avtalsavvikelser: String(contractDeviations), "Deltagare utan progression": String(noProgression), "Avbrott utan resultat": String(avbrottNoResult) };
+    const k = base.m.deviationsByKind!;
+    for (const [absence, other, contractDeviations, noProgression, avbrottNoResult] of [[1, 2, 1, 3, 4], [0, 0, 0, 0, 0], [k.absence, k.other, base.m.contractDeviations, base.m.noProgression, base.m.avbrottNoResult]] as const) {
+      const doc = withM(base, { deviations: absence + other, deviationsByKind: { absence, other, absencePercentAbove: 20 }, contractDeviations, noProgression, avbrottNoResult });
+      const want = {
+        "Ogiltig frånvaro över 20 %": String(absence), "Övriga avvikelser": String(other), Avtalsavvikelser: String(contractDeviations),
+        "Deltagare utan progression": String(noProgression), "Avbrott utan resultat": String(avbrottNoResult),
+      };
       expect(htmlKv(doc, "5.")).toEqual(want);
       const pdf = pdfText(<ReportPdf doc={doc} />);
-      for (const [k, v] of Object.entries(want)) expect(valueAfter(pdf, k)).toBe(v);
+      for (const [key, v] of Object.entries(want)) expect(valueAfter(pdf, key)).toBe(v);
     }
+  }, 30_000);
+
+  it("avvikelser per typ (Karims beslut 2026-11-25): gränsen ur avtalet, ingen rad utan regeln, en äldre ögonblicksbild visar summan", async () => {
+    const base = await summaryDoc("rep-16699");
+    // Gränsen ur avtalets konfiguration (25 %).
+    const other25 = withM(base, { deviations: 5, deviationsByKind: { absence: 2, other: 3, absencePercentAbove: 25 } });
+    expect(htmlKv(other25, "5.")).toMatchObject({ "Ogiltig frånvaro över 25 %": "2", "Övriga avvikelser": "3" });
+    // Regeln saknas i avtalet: bara Övriga avvikelser.
+    const off = withM(base, { deviations: 3, deviationsByKind: { absence: 0, other: 3, absencePercentAbove: null } });
+    const offKv = htmlKv(off, "5.");
+    expect(Object.keys(offKv)).toEqual(["Övriga avvikelser", "Avtalsavvikelser", "Deltagare utan progression", "Avbrott utan resultat"]);
+    expect(pdfText(<ReportPdf doc={off} />).some((t) => /^Ogiltig frånvaro över/.test(t))).toBe(false);
+    // En ögonblicksbild från före beslutet (utan typerna): den gamla raden med summan.
+    const { deviationsByKind: _k, ...old } = base.m;
+    void _k;
+    const snap = withM({ ...base, m: old } as typeof base, { deviations: 4 });
+    expect(htmlKv(snap, "5.")).toMatchObject({ "Avvikelser på deltagarnivå": "4" });
+    expect(htmlKv(snap, "5.")).not.toHaveProperty("Övriga avvikelser");
+    expect(valueAfter(pdfText(<ReportPdf doc={snap} />), "Avvikelser på deltagarnivå")).toBe("4");
   }, 30_000);
 
   it("progression utan godkända bedömningar: siffrorna (0) och \"–\" – ingen mening", async () => {
