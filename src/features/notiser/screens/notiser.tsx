@@ -2,20 +2,22 @@
 // Personliga notiser (/notiser, prototypens vy notiser i 05-notiser.js): tilldelning, påminnelse, eskalering och meddelande.
 // Varje notis har exakt en mottagare. Coachen ser sina påminnelser men aldrig att ett ärende eskalerats till chefen –
 // det styrs av vilka notiser hanteraren räknar fram för rollen, inte av skärmen.
+// Karims designregel (2026-11-11, 2026-11-27): ingen överrubrik, ingress eller förklarande ruta ("Så fungerar påminnelserna").
+// När påminnelserna skickas och att eskaleringen inte syns för coachen står som rader (Kv) – det är regler, ingen förklaring.
 import { useState } from "react";
 import { fmtDateTime } from "@/core/time";
 import { useCommand, useQuery } from "@/shell/backend";
 import { DemoOnly } from "@/shell/runtime";
-import { useSession } from "@/shell/session";
 import {
-  Badge, Button, Card, DemoNote, Empty, focusPageHeading, focusSoon, Icon, List, ListItem, Notice, Page, PerspectiveLink, QueryView, Row, Seg, type BadgeTone, type IconName,
+  Badge, Button, Card, Empty, focusPageHeading, focusSoon, Icon, Kv, List, ListItem, Page, PerspectiveLink, QueryView, Row, Seg, type BadgeTone, type IconName,
 } from "@/ui";
 import { notifList, notifRead, type NotifList, type NotifView } from "../api";
 
 const KIND: Record<NotifView["kind"], { label: string; icon: IconName; tone: BadgeTone }> = {
   assignment: { label: "Tilldelning", icon: "user", tone: "bluetone" },
   progress_reminder: { label: "Påminnelse", icon: "bell", tone: "grey" },
-  progress_escalation: { label: "Eskalering", icon: "flag", tone: "red" },
+  // Röd flagga (ikonen) är radens enda röda – märket är konturmärke.
+  progress_escalation: { label: "Eskalering", icon: "flag", tone: "outline" },
   message: { label: "Meddelande", icon: "message", tone: "outline" },
   bonus_decision: { label: "Beslut om progression och resultat", icon: "award", tone: "bluetone" },
   // Intagsansvarig (Karims beslut 2026-11-09): en ny beställning att ta emot, och en deltagare som är mottagen. Bara i appen.
@@ -27,13 +29,10 @@ type Filter = "alla" | "olasta" | NotifView["kind"];
 export function NotiserScreen() {
   const q = useQuery(notifList, {});
   const read = useCommand(notifRead);
-  const { user } = useSession();
   const unread = q.data?.items.filter((n) => !n.readAt) ?? [];
   return (
     <Page
       title="Notiser"
-      eyebrow={user.name}
-      lead="Dina personliga notiser. De skickas i appen och som e-post utan personuppgifter. Ingen annan ser dina notiser."
       actions={
         unread.length > 0 ? (
           <Button
@@ -84,16 +83,14 @@ function NotiserContent({ d, onRead }: { d: NotifList; onRead: (ids: string[]) =
   };
   return (
     <>
-      {d.isCoach && (
-        <Notice tone="info" title="Så fungerar påminnelserna">
-          Du får en påminnelse när ett av dina ärenden saknar progression en vecka – veckomålet inte uppnått eller ingen godkänd mötesrapport. Påminnelsen skickas {d.reminderSchedule}.
-        </Notice>
-      )}
-      {d.isEscalationRole && (
-        <Notice tone="warn" title="Tidig uppmärksamhet">
-          Ärenden med {d.escalateAfterWeeks} veckor i rad utan progression eskaleras till dig. <b>Coachen ser sina påminnelser men inte att ärendet har eskalerats</b> – det styrs av
-          behörigheten.
-        </Notice>
+      {(d.isCoach || d.isEscalationRole) && (
+        <Kv
+          items={[
+            d.isCoach ? ["Påminnelser skickas", d.reminderSchedule] : null,
+            // Att coachen inte ser eskaleringen är en behörighetsregel som mottagaren behöver veta – en rad, ingen ruta.
+            d.isEscalationRole ? ["Eskaleras till dig", `Efter ${d.escalateAfterWeeks} veckor i rad utan progression – syns inte för coachen`] : null,
+          ]}
+        />
       )}
       <Row between>
         <Seg
@@ -114,9 +111,7 @@ function NotiserContent({ d, onRead }: { d: NotifList; onRead: (ids: string[]) =
       </Row>
       <Card flush>
         {list.length === 0 ? (
-          <Empty icon="bell" title="Inga notiser">
-            Nya uppgifter, påminnelser och besked som gäller dig visas här.
-          </Empty>
+          <Empty icon="bell" title="Inga notiser" />
         ) : (
           <List data-notif-list="">
             {list.map((n) => {
@@ -152,7 +147,7 @@ function NotiserContent({ d, onRead }: { d: NotifList; onRead: (ids: string[]) =
                   <span className="flex flex-wrap items-center gap-1.5">
                     <Badge tone={k.tone}>{k.label}</Badge>
                     {!n.readAt && <Badge tone="dark">Oläst</Badge>}
-                    <span className="text-small text-text-muted">{fmtDateTime(n.createdAt)}</span>
+                    <span>{fmtDateTime(n.createdAt)}</span>
                   </span>
                   <span className="block font-bold">{n.title}</span>
                   <span className="block">{n.body}</span>
@@ -166,7 +161,7 @@ function NotiserContent({ d, onRead }: { d: NotifList; onRead: (ids: string[]) =
                       </span>
                     ))}
                     {hasEmail && (
-                      <Button kind="ghost" className="px-1.5 py-0.5" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : n.id)}>
+                      <Button kind="ghost" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : n.id)}>
                         Visa e-postens text
                       </Button>
                     )}
@@ -185,12 +180,6 @@ function NotiserContent({ d, onRead }: { d: NotifList; onRead: (ids: string[]) =
           </List>
         )}
       </Card>
-      <DemoNote>
-        {d.isEscalationRole || d.isAdmin
-          ? "Påminnelser och eskaleringar räknas fram av reglerna i Admin → Användare och roller → Avtal och konfiguration → Interna regler."
-          : "Påminnelser räknas fram av reglerna i adminvyn."}{" "}
-        I den riktiga tjänsten skickas de av ett schemalagt jobb och lagras i en tabell där varje rad bara kan läsas av sin mottagare (radnivåsäkerhet).
-      </DemoNote>
     </>
   );
 }
