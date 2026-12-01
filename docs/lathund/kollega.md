@@ -121,7 +121,7 @@ Det här gäller dig som är avtalets **intagsansvarige**. Systemadministratöre
 2. Tryck på **Ta emot**. Samma knapp finns på deltagarkortet.
 3. Läs underlaget från handläggaren i dialogen.
 4. Välj **Avtalsområde**. Har kommunen angett ett yrkesområde är det redan ifyllt.
-5. Välj **Huvudcoach**. Du är förvald. Välj en annan coach om någon annan ska ha deltagaren.
+5. Under **Vem blir huvudcoach?** är du förvald. Välj en annan coach om någon annan ska ha deltagaren.
 6. Kontrollera **Första möte – datum** och **Första möte – tid**. Datumet är redan ifyllt med kommunens önskade start om den dagen går att boka. Ändra om det behövs.
 7. Tryck på **Ta emot**.
 

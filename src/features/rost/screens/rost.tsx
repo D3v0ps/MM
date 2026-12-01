@@ -88,7 +88,8 @@ function Rost({ link, token }: { link: RostLinkView; token: string | undefined }
       {children}
     </div>
   );
-  const bulletIcons: IconName[] = ["check-circle", "clock", "trash", "user", "calendar"];
+  // Sista punkten: säg inte personnumret – inspelningen har ingen kontroll som stoppar det (flyttad från tipsraden).
+  const bulletIcons: IconName[] = ["check-circle", "clock", "trash", "user", "calendar", "shield"];
 
   let content: ReactNode;
   if (step === "thanks") {

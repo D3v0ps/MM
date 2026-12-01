@@ -61,6 +61,7 @@ export const RT: Record<RostLang, RostTexts> = {
       "Inspelningen blir text. Ljudet raderas direkt efter det.",
       "Din coach läser texten och kan använda den när ni planerar.",
       "Länken gäller i {days} dagar och kan bara användas en gång.",
+      "Säg inte ditt personnummer. Du behöver inte säga ditt namn.",
     ],
     consentTitle: "Samtycke",
     consentText:
@@ -116,6 +117,7 @@ export const RT: Record<RostLang, RostTexts> = {
       "The recording becomes text. The sound is deleted right after that.",
       "Your coach reads the text and can use it when you plan together.",
       "The link is valid for {days} days and can only be used once.",
+      "Do not say your personal identity number. You do not need to say your name.",
     ],
     consentTitle: "Consent",
     consentText:
@@ -171,6 +173,7 @@ export const RT: Record<RostLang, RostTexts> = {
       "يتحول التسجيل إلى نص. ثم يُحذف الصوت فورًا.",
       "يقرأ مدربك النص ويمكنه استخدامه عندما تخططان معًا.",
       "الرابط صالح لمدة {days} أيام ويمكن استخدامه مرة واحدة فقط.",
+      "لا تذكر رقمك الشخصي. لا تحتاج إلى ذكر اسمك.",
     ],
     consentTitle: "الموافقة",
     consentText:
@@ -226,6 +229,7 @@ export const RT: Record<RostLang, RostTexts> = {
       "Duubistu waxay noqonaysaa qoraal. Codka isla markiiba waa la tirtirayaa.",
       "Tababarahaagu wuu akhriyayaa qoraalka, wuxuuna isticmaali karaa marka aad wax qorsheynaysaan.",
       "Linkigu wuxuu shaqaynayaa {days} maalmood, hal mar oo keliya ayaana la isticmaali karaa.",
+      "Ha sheegin lambarkaaga shakhsiga. Uma baahnid inaad magacaaga sheegto.",
     ],
     consentTitle: "Oggolaansho",
     consentText:

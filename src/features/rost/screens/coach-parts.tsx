@@ -307,6 +307,7 @@ function SendLinkModal({ v, onClose, onSent }: { v: CaseVoiceView; onClose: () =
             ],
             ["Längsta inspelning", `${v.send.maxMinutes} minuter`],
             ["Länken gäller", `${v.send.days} dagar och en gång`],
+            ["Personuppgifter i utskicket", "Inga – inget namn och inget ärendenummer"],
           ]}
         />
         <div className="flex flex-col gap-1">

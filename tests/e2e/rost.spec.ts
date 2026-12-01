@@ -186,7 +186,7 @@ test("coachen skickar inspelningslänk utan personuppgifter och granskar Nadias 
   const dialog = page.getByRole("dialog", { name: "Skicka inspelningslänk" });
   await expect(dialog).toContainText("SMS till deltagarens telefonnummer");
   await expect(dialog).toContainText("Länken gäller");
-  await expect(dialog).not.toContainText("Inga personuppgifter");
+  await expect(dialog).toContainText("Inga – inget namn och inget ärendenummer");
   await expect(dialog.locator("#vl-lang")).toHaveValue("so");
   await btn(dialog, "Skicka länken").click();
   await expect(page.getByText(/^Länken är skickad med SMS\. Den gäller till /)).toBeVisible();
