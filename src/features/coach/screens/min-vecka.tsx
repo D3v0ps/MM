@@ -12,6 +12,7 @@ import { todoRows, todoSummary, whenText, type TodoPart } from "@/core/todo";
 import { addDays, dayOf, fmtDateShort, fmtDateTime, fmtTime, fmtWeekKey, holidayName, isoWeek, monthName, relative, WEEKDAYS } from "@/core/time";
 import { useCommand, useQuery } from "@/shell/backend";
 import { Link, useNav } from "@/shell/nav";
+import { DemoOnly } from "@/shell/runtime";
 import {
   Badge, Button, Card, CaseName, cn, Field, focusSoon, Icon, Input, Row, Split, Stack, TitleLink, toast, TodoList, WeekMore, WeekPage, type IconName,
   type TodoItem, type TodoStatus,
@@ -458,10 +459,12 @@ function MinVecka({ v }: { v: MinVeckaView }) {
           <WeekCalendar mon={v.calendar.mon} acts={v.calendar.activities} now={now} />
         </Card>
       </WeekMore>
-      {/* Perspektivbytet finns bara i prototypen (PerspectiveLink visar inget i appen). */}
-      <div>
-        <Persp role="kommun_handlaggare" to="/portal/rapporter" label="Se vad handläggaren får" />
-      </div>
+      {/* Perspektivbytet finns bara i prototypen – i appen ritas inget (inget tomt element i sidan). */}
+      <DemoOnly>
+        <div>
+          <Persp role="kommun_handlaggare" to="/portal/rapporter" label="Se vad handläggaren får" />
+        </div>
+      </DemoOnly>
       {receive && <AcceptModal intake caseId={receive.caseId} caseNumber={receive.caseNumber} onClose={() => setReceive(null)} />}
     </WeekPage>
   );

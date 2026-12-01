@@ -454,7 +454,13 @@ test("Veckoavstämning: AI-förslag från inklistrade anteckningar (Hodan)", asy
   const errors = await open(page, info, `/avstamning/${SC.hodan}`, COACH);
   await btn(page, "Med AI-stöd").click();
   await btn(page, "Inklistrade anteckningar").click();
+  // För kort text: felet vid fältet i stället för en avstängd knapp med hjälptext (Karims designregel) – inget tolkas.
+  await page.locator("#ai-notes").fill("Sjuk.");
+  await btn(page, "Tolka anteckningarna").click();
+  await expect(page.locator("#ai-notes-error")).toHaveText(/Skriv minst 20 tecken\./);
+  await expect(page.getByRole("group", { name: /^AI-förslag för / })).toHaveCount(0);
   await page.locator("#ai-notes").fill("Deltagaren var sjuk hela veckan och deltog inte i något. Ingen arbetsgivarkontakt.");
+  await expect(page.locator("#ai-notes-error")).toHaveCount(0);
   await btn(page, "Tolka anteckningarna").click();
   await aiGroup(page, "veckomål uppnått").waitFor({ timeout: 5000 });
   await expect(aiGroup(page, "veckomål uppnått").getByTestId("ai-forslag-varde")).toHaveText("Nej");
