@@ -107,6 +107,10 @@
 //                 samordnaren eller avtalsansvarig · en beställning som aldrig togs emot (avböjd, eller avslutad utan
 //                 confirmedAt) tas aldrig emot i efterhand · confirmedAt ändras bara när beställningen tas emot · ärendets
 //                 avtal (contractId) ändras aldrig av en inloggad (caseAcceptGuard i caseWrite – triggern cases_accept_guard)
+//   Kommundel    deltagarens kommundel (cases.homeDistrict, 0046, Karims beslut 2026-11-25): ändras av samordnaren, avtalsansvarig
+//                 och coachen när som helst, av kommunens handläggare bara medan beställningen väntar på svar (received,
+//                 acknowledged), aldrig av andra – inte heller ekonomen (caseDistrictGuard i caseWrite – triggern
+//                 cases_district_guard) · null i läsvyn för åtkomsten restricted och billing (project – vyn cases_public)
 //   Delmål       delmål för progressionerna (progress_goals, case_progress_goals, 0043, Karims beslut 2026-11-11 – internt):
 //                 katalogen läses av Miljonbemanning i avtalet utom ekonomen och skrivs av avtalsansvarig och systemadministratören
 //                 i avtalet (i eget namn; avtal, område och skapare ändras aldrig; ett nytt delmål hör till avtalets
@@ -236,7 +240,7 @@ const workOn = (caseId: string, a: Actor, raw: Raw) => {
 /** Får ändra ärendet (och dess statushistorik och team). */
 function caseWrite(c: Case, a: Actor, raw: Raw): boolean {
   const cur = raw.get("cases", c.id);
-  if (cur && (!caseAreaGuard(cur, c, a) || !caseStartGuard(cur, c, a) || !caseAcceptGuard(cur, c, a, raw))) return false;
+  if (cur && (!caseAreaGuard(cur, c, a) || !caseDistrictGuard(cur, c, a) || !caseStartGuard(cur, c, a) || !caseAcceptGuard(cur, c, a, raw))) return false;
   // Ett nytt ärende har inget startdatum – det sätts när insatsen startar (triggern cases_start_date_guard, 0038).
   if (!cur && c.startDate != null) return false;
   const acc = accessOfCase(raw, a, c);
@@ -738,6 +742,31 @@ function caseAreaGuard(cur: Case, next: Case, a: Actor): boolean {
   if (next.primaryAreaCode !== cur.primaryAreaCode && AREA_LOCKED_STATUSES.includes(cur.status)) return false;
   if (isKom(a) && cur.status !== "received" && (next.primaryAreaCode !== cur.primaryAreaCode || (next.secondaryAreaCode ?? null) !== (cur.secondaryAreaCode ?? null))) return false;
   return true;
+}
+
+// ---------------------------------------------------------------- Kommundelen (0046, Karims beslut 2026-11-25)
+/** Rollerna som ändrar kommundelen när som helst (deltagarkortet). */
+const DISTRICT_EDITORS: readonly Role[] = ["samordnare", "avtalsansvarig", "coach"];
+/** Kommunens handläggare ändrar kommundelen medan beställningen väntar på svar. */
+const DISTRICT_CUSTOMER_STATUSES: readonly Case["status"][] = ["received", "acknowledged"];
+/**
+ * Deltagarens kommundel (triggern cases_district_guard, 0046 – bara inloggade): samordnaren, avtalsansvarig och coachen ändrar
+ * den när som helst; kommunens handläggare bara medan beställningen väntar på svar (gamla statusen received eller acknowledged –
+ * avsiktligt vidare än yrkesområdet, som bara gäller received); alla andra nekas, också ekonomen. En oförändrad kommundel prövas inte.
+ */
+export function caseDistrictGuard(cur: Pick<Case, "status" | "homeDistrict">, next: Pick<Case, "homeDistrict">, a: Pick<Actor, "role">): boolean {
+  if ((next.homeDistrict ?? null) === (cur.homeDistrict ?? null)) return true;
+  if (DISTRICT_EDITORS.includes(a.role)) return true;
+  return a.role === "kommun_handlaggare" && DISTRICT_CUSTOMER_STATUSES.includes(cur.status);
+}
+/** Kommundelens nyckel (kontrollen cases_home_district_format, 0046 – för alla, också systemet). Kommundelarna står i avtalet. */
+export const HOME_DISTRICT_KEY = /^[a-z][a-z0-9_]{0,39}$/;
+const caseDistrictFormat = (next: Case | null): boolean => !next || next.homeDistrict == null || HOME_DISTRICT_KEY.test(next.homeDistrict);
+/** Kommundelen i läsvyn (cases_public, 0046): null för åtkomsten restricted och billing – som bakgrunden och platsen. */
+function caseProject(c: Case, a: Actor, raw: Raw): Case {
+  if (c.homeDistrict == null) return c;
+  const acc = accessOfCase(raw, a, c);
+  return acc === "restricted" || acc === "billing" ? { ...c, homeDistrict: null } : c;
 }
 
 // ---------------------------------------------------------------- Intagsansvarig tar emot nya beställningar (0041)
@@ -1315,7 +1344,7 @@ const RULES: { [N in TableName]: RowPolicy<Tables, Tables[N]> } = {
       });
     },
   },
-  cases: { read: (c, a, raw) => accessOfCase(raw, a, c) !== "none", write: caseWrite, guard: caseNoShowStartGuard },
+  cases: { read: (c, a, raw) => accessOfCase(raw, a, c) !== "none", write: caseWrite, guard: (n, c, raw) => caseDistrictFormat(n) && caseNoShowStartGuard(n, c, raw), project: caseProject },
   case_status_history: { read: (h, a, raw) => canSeePerson(accessTo(raw, a, h.caseId)), write: (h, a, raw) => caseWriteById(h.caseId, a, raw) },
   case_counters: { read: (x, a) => isMB(a) && member(a, x.contractId), write: never }, // löpnummer: ctx.system
   case_team: {

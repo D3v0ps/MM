@@ -154,11 +154,11 @@ export function reportAccess(r: Pick<Report, "kind" | "status" | "deliveredTo" |
 const EMPTY: ReportDb = {
   cases: [], activities: [], attendance: [], check_ins: [], monthly_assessments: [], monthly_plans: [], outcome_events: [], deviations: [], tasks: [],
   audit_log: [], contract_deviations: [], pulse_responses: [], contract_areas: [], profiles: [], price_items: [], reports: [], case_area_changes: [],
-  first_meeting_no_shows: [],
+  first_meeting_no_shows: [], persons: [],
 };
 
 /** Underlaget för ett ärendes rapporter (månad, slut, orderbekräftelse). ctx.system: se överst i filen. */
-async function caseData(ctx: Ctx, caseIds: string[]): Promise<Omit<ReportDb, "contract_areas" | "profiles" | "price_items" | "contract_deviations" | "pulse_responses" | "reports" | "first_meeting_no_shows">> {
+async function caseData(ctx: Ctx, caseIds: string[]): Promise<Omit<ReportDb, "contract_areas" | "profiles" | "price_items" | "contract_deviations" | "pulse_responses" | "reports" | "first_meeting_no_shows" | "persons">> {
   const s = ctx.system;
   const inCases = { caseId: { in: caseIds } };
   const [cases, activities, attendance, check_ins, monthly_assessments, monthly_plans, outcome_events, deviations, case_area_changes] = await Promise.all([
@@ -233,7 +233,11 @@ export async function loadReportDb(ctx: Ctx, r: Report, info: ContractInfo): Pro
         // aldrig slaget eller orsaken.
         sla ? s.table("first_meeting_no_shows").pick(["caseId", "meetingAt"], { contractId: r.contractId }) : [],
       ]);
-      return { ...base, cases, activities, attendance, monthly_assessments, pulse_responses, deviations, contract_deviations, reports, case_area_changes, first_meeting_no_shows };
+      // Statistiken (Karims beslut 2026-11-25): bara de fyra sista siffrorna och födelseåret för avtalets personer – aldrig det
+      // krypterade numret eller namnet.
+      const personIds = [...new Set(cases.map((c) => c.personId))];
+      const persons = personIds.length ? await s.table("persons").pick(["personnummerLast4", "birthYear"], { id: { in: personIds } }) : [];
+      return { ...base, cases, activities, attendance, monthly_assessments, pulse_responses, deviations, contract_deviations, reports, case_area_changes, first_meeting_no_shows, persons };
     }
     default:
       return base;

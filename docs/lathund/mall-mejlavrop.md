@@ -17,6 +17,7 @@ Tips:
 - Under Omfattning skriver du **6 månader**, **12 månader** eller **annan tidsperiod**. Väljer du annan tidsperiod fyller du också i slutdatum och motivering.
 - Skriv deltagarens telefonnummer med riktnummer och, om deltagaren har en, e-postadressen. Vi skickar kallelsen med e-post eller SMS. Går det inte ringer vi deltagaren.
 - Under Yrkesområde skriver du det yrkesområde som deltagaren ska arbeta mot. Skriv namnet eller bokstaven från listan under mallen.
+- Under Kommundel skriver du var deltagaren bor. Skriv namnet från listan under mallen.
 - Under Kartläggning genomförd skriver du **ja** eller **nej**. Har du svarat ja kan du bifoga kartläggningen i mejlet.
 - Under Bakgrundsinformation kan du skriva flera rader. Texten slutar vid första tomma raden.
 - Skriv inga diagnoser och inga uppgifter om hälsa.
@@ -42,6 +43,7 @@ Personnummer (ÅÅÅÅMMDD-NNNN):
 Deltagarens telefonnummer:
 Deltagarens e-postadress:
 Yrkesområde (se listan under mallen):
+Kommundel (se listan under mallen):
 
 3. Bakgrundsinformation om deltagaren
 Kartläggning genomförd (ja eller nej):
@@ -54,6 +56,12 @@ Bakgrundsinformation:
 Yrkesområdena är avtalsområdena i avtalet. Skriv namnet eller bokstaven.
 
 <!-- yrkesområden: listan fylls i från avtalets avtalsområden när hjälpsidan visas -->
+
+## Kommundelar
+
+Skriv namnet på kommundelen.
+
+<!-- kommundelar: listan fylls i från avtalets kommundelar när hjälpsidan visas -->
 
 ## Ifyllt exempel
 
@@ -77,6 +85,7 @@ Personnummer (ÅÅÅÅMMDD-NNNN): 19900101-1234
 Deltagarens telefonnummer: 070-000 00 00
 Deltagarens e-postadress: test.testsson@example.invalid
 Yrkesområde (se listan under mallen): Lager och logistik
+Kommundel (se listan under mallen): Fittja
 
 3. Bakgrundsinformation om deltagaren
 Kartläggning genomförd (ja eller nej): Ja

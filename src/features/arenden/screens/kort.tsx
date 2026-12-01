@@ -31,6 +31,7 @@ import { TabTidslinje } from "./kort-tidslinje";
 import { TabAnteckningar } from "./kort-anteckningar";
 import { TabAvvikelser, TabHandelser, TabPraktik } from "./kort-arbete";
 import { ContactModal } from "./kort-kontakt";
+import { DistrictModal } from "./kort-kommundel";
 import { ActivityModal, StartModal, TeamModal } from "./kort-start";
 import { TabHistorik, TabMeddelanden, TabRapporter } from "./kort-kommunikation";
 import { AcceptModal } from "@/features/inkorg/screens/modals";
@@ -51,7 +52,7 @@ export type TabProps = {
   openTab: (t: CaseTab, o?: { mal?: string | null; manad?: string | null }) => void;
   openModal: (m: ModalKind) => void;
 };
-type ModalKind = "coach" | "meeting" | "rebook" | "noshow" | "consent" | "start" | "plan" | "activity" | "team" | "contact" | "receive";
+type ModalKind = "coach" | "meeting" | "rebook" | "noshow" | "consent" | "start" | "plan" | "activity" | "team" | "contact" | "district" | "receive";
 
 function useCrumbs() {
   return [{ label: "Ärenden", to: "/arenden" }];
@@ -350,6 +351,7 @@ function CaseView({ card, crumbs, flik, manad, mal, visa, starta, uteblev, boka,
       )}
       {modal === "team" && <TeamModal card={card} onClose={() => setModal(null)} />}
       {modal === "contact" && card.contact && <ContactModal card={card} onClose={() => setModal(null)} />}
+      {modal === "district" && card.homeDistrict?.options && <DistrictModal card={card} onClose={() => setModal(null)} />}
       {/* Ta emot (Karims beslut 2026-11-09): inkorgens acceptdialog, delad – för avtalets intagsansvarige. Dialogen öppnas bara med
           canReceive (knappen, rutan och ?taemot=1) men står kvar när beställningen är mottagen, så att kvittensen hinner läsas. */}
       {modal === "receive" && <AcceptModal intake caseId={card.caseId} caseNumber={card.caseNumber} onClose={() => setModal(null)} />}
@@ -434,17 +436,16 @@ function CaseSummary({ card: c, openModal }: { card: CaseCard; openModal: (m: Mo
         <Button kind="ghost" icon={all ? "chevron-up" : "chevron-down"} aria-expanded={all} aria-controls="arende-uppgifter" onClick={toggle}>
           {all ? "Dölj uppgifterna" : "Visa alla uppgifter"}
         </Button>
-        {!all && <span className="text-small text-text-muted max-[620px]:hidden">Insatsen, deltagaren, kommunen och teamet</span>}
       </div>
       <div id="arende-uppgifter" hidden={!all}>
-        <CaseFacts card={c} onRegister={() => openModal("consent")} onEditContact={() => openModal("contact")} />
+        <CaseFacts card={c} onRegister={() => openModal("consent")} onEditContact={() => openModal("contact")} onEditDistrict={() => openModal("district")} />
       </div>
     </div>
   );
 }
 
 /** Alla uppgifter i huvudet: insatsen, deltagaren, kommunen och teamet – och vad kommunen ser. */
-function CaseFacts({ card: c, onRegister, onEditContact }: { card: CaseCard; onRegister: () => void; onEditContact: () => void }) {
+function CaseFacts({ card: c, onRegister, onEditContact, onEditDistrict }: { card: CaseCard; onRegister: () => void; onEditContact: () => void; onEditDistrict: () => void }) {
   const reveal = useCommand(caseRevealPnr);
   const team = c.access === "team";
   const insats: ([string, ReactNode] | null)[] = [
@@ -508,6 +509,20 @@ function CaseFacts({ card: c, onRegister, onEditContact }: { card: CaseCard; onR
         c.contactText
       ),
     ],
+    // Kommundelen (Karims beslut 2026-11-25) – bara när avtalet har kommundelar.
+    ...(c.homeDistrict
+      ? [[
+          "Kommundel",
+          c.homeDistrict.options ? (
+            <span key="kommundel" className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span>{c.homeDistrict.label}</span>
+              <Button kind="ghost" icon="edit" ariaLabel="Ändra kommundel" onClick={onEditDistrict}>Ändra</Button>
+            </span>
+          ) : (
+            c.homeDistrict.label
+          ),
+        ] as [string, ReactNode]]
+      : []),
     ["Språk", c.languageText],
     ["Anpassning", c.accessibilityNeeds],
   ];
@@ -577,12 +592,6 @@ function CaseFacts({ card: c, onRegister, onEditContact }: { card: CaseCard; onR
           <Facts items={kommun} />
         </div>
       </div>
-      {c.manage && c.status !== "closed" && c.status !== "declined" && c.leadCoach && (
-        <p className="text-text-muted">
-          Byte av huvudcoach kräver orsak. {k ? k.name : "Handläggaren"} och nya coachen får notis.
-          {c.keyPersonnelChangeRequiresApproval ? " Avtalet kräver kommunens godkännande vid byte av nyckelpersonal." : ""}
-        </p>
-      )}
       {/* Smal skärm: samtyckets förklaring och knappar ligger här (huvudet visar bara läget) så att flikarna syns utan att skrolla. */}
       {!team && c.consent && (
         <div className="flex flex-col gap-2 min-[621px]:hidden">
@@ -590,15 +599,6 @@ function CaseFacts({ card: c, onRegister, onEditContact }: { card: CaseCard; onR
             <span className="font-bold">Samtycke till inspelning och AI:</span> <ConsentText card={c} />
           </p>
           <ConsentButtons card={c} onRegister={onRegister} />
-        </div>
-      )}
-      {!team && (
-        <div className="flex items-start gap-2.5 rounded-mb border-[1.5px] border-dashed border-line-strong bg-vit px-3 py-2.5 text-small text-text-muted">
-          <Icon name="building" className="mt-px" />
-          <div>
-            <b className="font-bold text-antracit">Det här ser kommunen:</b> status, fas, huvudcoach, närvaro, levererade rapporter och meddelanden.
-            {!c.customerSeesCoachNotes ? " Inte coachens anteckningar." : ""}
-          </div>
         </div>
       )}
     </Stack>

@@ -301,18 +301,24 @@ test("3. beställning i tre steg och en granskning: omfattning i månader, yrkes
   await btn(page, /^Nästa/).click();
   await expect(main(page), "telefon eller e-post krävs för kallelsen").toContainText("Skriv deltagarens telefonnummer. Har deltagaren ingen telefon? Skriv e-postadressen i stället.");
   await expect(main(page), "yrkesområdet krävs").toContainText("Välj ett yrkesområde.");
-  // Listan är avtalets avtalsområden (samma källa som acceptdialogen) – hjälptexten nämner Övrigt.
+  // Kommundelen (Karims beslut 2026-11-25): obligatorisk, avtalets kommundelar per område, bara etiketten.
+  await expect(main(page), "kommundelen krävs").toContainText("Välj deltagarens kommundel.");
+  await expect(page.locator("#kom-o-district optgroup")).toHaveCount(3);
+  await expect(page.locator("#kom-o-district optgroup").first()).toHaveAttribute("label", "Norra Botkyrka");
+  // Listan är avtalets avtalsområden (samma källa som acceptdialogen). Bara etiketter – inga hjälptexter (Karims designregel).
   await expect(page.locator("#kom-o-area option"), "Välj yrkesområde och avtalets tolv avtalsområden").toHaveCount(13);
   await expect(page.locator("#kom-o-area option").nth(7)).toHaveText("Lager och logistik");
-  await expect(main(page)).toContainText("Det yrkesområde deltagaren ska arbeta mot. Välj Övrigt om inget passar.");
+  t = await mainText(page);
+  expect(t).not.toMatch(/Det yrkesområde deltagaren ska arbeta mot|Som i folkbokföringen|Tolv siffror|Går det inte ringer vi/);
   await page.fill("#kom-o-dphone", "070-000 1");
   await page.selectOption("#kom-o-area", "G");
+  await page.selectOption("#kom-o-district", "fittja");
   await btn(page, /^Nästa/).click();
   await expect(main(page), "ett för kort telefonnummer").toContainText("Skriv hela telefonnumret");
   await page.fill("#kom-o-dphone", "070-000 11 22");
   await btn(page, /^Nästa/).click();
   await expect(main(page).getByRole("heading", { level: 2, name: "Bakgrundsinformation om deltagaren" })).toHaveCount(1);
-  await expect(main(page)).toContainText("Var så detaljerad som möjligt – det är en bra utgångspunkt för oss.");
+  await expect(main(page)).not.toContainText("Var så detaljerad som möjligt");
   await btn(page, /^Nästa/).click();
   await expect(main(page), "frågan om kartläggning krävs").toContainText("Svara om en kartläggning har genomförts.");
   const prior = page.getByRole("group", { name: "Har en kartläggning genomförts?" });
@@ -354,6 +360,7 @@ test("3. beställning i tre steg och en granskning: omfattning i månader, yrkes
   expect(t).not.toMatch(/19880412-3456/);
   expect(t).toMatch(/Omfattning\s+6 månader/);
   expect(t).toMatch(/Yrkesområde\s+Lager och logistik/);
+  expect(t).toMatch(/Kommundel\s+Fittja/);
   expect(t, "inga borttagna fält i granskningen").not.toMatch(/Bostadsort|Kontaktväg|Adress/);
   expect(t).toMatch(/Kartläggning genomförd\s+Ja/);
   expect(t).toMatch(/Bifogade filer\s+1 fil/);
@@ -389,6 +396,7 @@ test("3. beställning i tre steg och en granskning: omfattning i månader, yrkes
   expect(t).toMatch(/Väntar på bekräftelse/);
   expect(t).toMatch(/Beställningen kom in via portalen/);
   expect(t).toMatch(/Yrkesområde\s+G Lager och logistik/);
+  expect(t).toMatch(/Kommundel\s+Fittja/);
   expect(t).not.toMatch(/Kontaktväg|Bostadsort|Yrkesspår|Bakgrundsinformation från beställningen|Kartläggning genomförd/);
   await expect(main(page).getByRole("list", { name: "Bilagor" }), "bilagorna visas inte i portalen").toHaveCount(0);
   // Avbrott görs med mejl (beslut 2026-10-09) – adressen och ärendenumret står på sidan.
@@ -633,7 +641,7 @@ test("5b. uppgift från Miljonbemanning, avböjd beställning, orderbekräftelse
     {
       key: "arenden.caseCreate",
       input: {
-        source: "portal", firstName: "Samira", lastName: "Testsson", pnr: "19880412-3456", phone: "070-000 11 22", primaryArea: "G",
+        source: "portal", firstName: "Samira", lastName: "Testsson", pnr: "19880412-3456", phone: "070-000 11 22", primaryArea: "G", homeDistrict: "fittja",
         referrerUnit: "Arbetsmarknadsenheten Alby", desiredStart: "2027-02-15", orderPeriodMonths: 6, priorAssessment: "yes",
       },
       as: MARIA,
@@ -747,6 +755,7 @@ test("7. inga belopp, priser eller ordervärden på någon sida i portalen", asy
   await page.fill("#kom-o-pnr", "19900101-1234");
   await page.fill("#kom-o-dphone", "070-000 22 33");
   await page.selectOption("#kom-o-area", "F");
+  await page.selectOption("#kom-o-district", "tumba");
   await btn(page, /^Nästa/).click();
   expect(await mainText(page), "steg 3").not.toMatch(MONEY);
   await page.getByRole("group", { name: "Har en kartläggning genomförts?" }).getByRole("button", { name: "Nej" }).click();

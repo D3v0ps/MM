@@ -182,9 +182,12 @@ describe("rapporter.dokument läser rätt underlag", () => {
       } else if (d.doc.kind === "customer_summary") {
         // Dokumenterad avvikelse (Karims beslut 2026-11-25): avbrott per resultatrad, deltagare utan progression och avbrott
         // utan resultat är nya, och sammanfattningens förslag har exakta antal i stället för "färre än 5".
+        // Statistiken (Karims beslut 2026-11-25) är ny: deltagarna är de aktiva under månaden och varje tabell går ihop med dem.
         // Avvikelserna per typ (Karims beslut 2026-11-25) är nya – summan står kvar och jämförs med facit.
         // Nöjdhetens intervall (Karims beslut 2026-11-25) är också nytt – testdatats svar är på den äldre enkäten (4–5).
-        const { noProgression, avbrottNoResult, result, summary, deviationsByKind, pulse: { satisfiedRange, ...pulse }, ...rest } = d.doc.m;
+        const { noProgression, avbrottNoResult, result, summary, statistics, deviationsByKind, pulse: { satisfiedRange, ...pulse }, ...rest } = d.doc.m;
+        expect(statistics?.participants).toBe(rest.active);
+        for (const t of statistics!.tables) expect(t.rows.find((r) => r.kind === "total")?.count, t.key).toBe(rest.active);
         expect([noProgression, avbrottNoResult, result.month.avbrott, result.rolling.avbrott, result.sinceStart.avbrott]).toEqual(Array(5).fill(expect.any(Number)));
         expect(deviationsByKind).toEqual({ absence: expect.any(Number), other: expect.any(Number), absencePercentAbove: 20 });
         expect(deviationsByKind!.absence + deviationsByKind!.other).toBe(rest.deviations);

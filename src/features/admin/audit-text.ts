@@ -20,6 +20,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "case.buyer_reference_changed": "Ändrade beställarreferens", "case.first_meeting_booked": "Bokade första möte", "case.coach_changed": "Bytte huvudcoach", "case.area_changed": "Bytte yrkesområde", "case.start_date_changed": "Ändrade startdatum", "case.closed": "Avslutade ärende",
   "case.first_meeting_no_show": "Registrerade att deltagaren inte kom till första mötet",
   "person.contact_changed": "Ändrade kontaktväg",
+  "person.birth_year_backfilled": "Fyllde i födelseår ur personnumret",
   "email.received": "Tog emot mejl", "email.handled": "Hanterade mejl", "email.linked": "Kopplade mejl till ärende", "email.supplement_applied": "Förde in komplettering",
   "attendance.registered": "Registrerade närvaro", "attendance.registered_all": "Registrerade närvaro för flera tillfällen", "report.published": "Publicerade veckorapport", "report.approved": "Godkände rapport", "report.delivered": "Levererade rapport", "report.corrected": "Rättade rapport",
   "check_in.saved": "Sparade avstämning", "check_in.approved": "Godkände avstämning", "deviation.created": "Skapade avvikelse", "deviation.saved": "Sparade avvikelse", "deviation.customer_called": "Kallade kommunen till uppföljning",
@@ -168,6 +169,11 @@ const DETAIL_KEY: Record<string, string> = {
   // Delmålen (Karims beslut 2026-11-11): id:n, områdets nyckel, punkterna och datum – aldrig delmålets namn.
   goalId: "Delmål", goalIds: "Delmål", ids: "Rader", achievedOn: "Uppnått", evidenceKind: "Underlag", evidenceId: "Underlagets id", areaKey: "Område", stepItems: "Räknas mot",
   progressGoalIds: "Delmål", direction: "Riktning", order: "Ny ordning",
+  // Jobb som lagts i kön för hand (supabase/manual/2026-11-fodelsear.sql, Karims beslut 2026-11-25): jobbens id. Lagda tillbaka
+  // i kön heter requeued, samma som i Puls & kvalitetsmätningens utskick ovan ("Lagda i kön igen").
+  queued: "Lagda i kön",
+  // Avtalets kommundelar och åldersgrupper (supabase/manual/2026-11-kommundelar-botkyrka.sql): bara antal.
+  regions: "Områden", items: "Poster", ageGroups: "Åldersgrupper",
 };
 /** Kodvärden i loggen som läsbar svenska. Nyckelberoende först, sedan generella ord. */
 const FIELD_WORD: Record<string, string> = {
@@ -318,11 +324,15 @@ const COUNTED: Record<string, [string, string]> = {
   removedActivityIds: ["tillfälle", "tillfällen"], removedAutoAttendanceIds: ["närvaropost", "närvaroposter"], keptActivityIds: ["tillfälle", "tillfällen"],
   removedReportIds: ["rapport", "rapporter"], removedAssessmentIds: ["bedömning", "bedömningar"], removedPlanIds: ["plan", "planer"], correctionReportIds: ["rapport", "rapporter"],
   ids: ["rad", "rader"], goalIds: ["delmål", "delmål"], order: ["delmål", "delmål"],
+  personIds: ["person", "personer"],
 };
+/** Detaljernas namn för födelseåren (Karims beslut 2026-11-25) – bara för den åtgärden: id:n och antal, aldrig år eller nummer. */
+const BIRTH_YEAR_DETAIL: Record<string, string> = { personIds: "Personer", count: "Ifyllda", skipped: "Kunde inte läsas" };
 /** Gruppaktiviteternas målgrupp (audience) – samma nyckel som rapportbyggarens visning, så ordet beror på objektet. */
 const GROUP_ENTITIES = new Set(["group_activity", "group_activity_series"]);
 const AUDIENCE_WORD: Record<string, string> = { level: "nivå", area: "yrkesområde", manual: "inbjudna för hand" };
 const keyLabel = (k: string, a: AuditEntryLike): string =>
+  a.action === "person.birth_year_backfilled" && BIRTH_YEAR_DETAIL[k] ? BIRTH_YEAR_DETAIL[k] :
   k === "audience" && GROUP_ENTITIES.has(a.entity) ? "Målgrupp" : k === "changeId" && a.action === "case.start_date_changed" ? "Ändring" :
   k === "source" && a.entity === "bonus_claim" ? "Skapat" : DETAIL_KEY[k] ?? cap(FIELD_WORD[k] ?? k);
 

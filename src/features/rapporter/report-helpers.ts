@@ -18,6 +18,7 @@ import { addDays, fmtDateFull, fmtDateTimeFull, MONTHS, monthEnd, monthKey, mont
 import type { BadgeTone, IconName } from "@/ui";
 import type { Report, ReportKind, ReportStatus } from "@/data/schema";
 import type { AttStats, RateModel, SummaryModel } from "./model";
+import type { StatRowKind, Statistics } from "@/core/statistics";
 
 /** Fälten i en rapport som hjälparna behöver (vy-modellerna skickar bara dessa). */
 export type ReportHead = Pick<Report, "kind" | "status" | "month" | "week" | "periodStart" | "periodEnd"> & { openedAt?: string | null };
@@ -142,6 +143,34 @@ export function customerSummaryContent(m: SummaryModel): SummaryContent {
       [`Andel nöjda (${m.pulse.satisfiedRange ?? "4–5"})`, m.pulse.responses >= m.minN ? pct(m.pulse.satisfaction, 0) : "–"],
     ],
   };
+}
+
+// ---------------------------------------------------------------- Statistik (Karims beslut 2026-11-25)
+/** En rad i en statistiktabell: namnet, antalet som text och slaget (område och Totalt i fetstil, kommundelarna indragna). */
+export type StatRowView = { key: string; label: string; count: string; kind: StatRowKind };
+/** En statistiktabell: rubriken (tabellens första kolumn och dess dolda beskrivning för skärmläsare) och raderna. */
+export type StatTableView = { key: string; title: string; caption: string; rows: StatRowView[] };
+
+/**
+ * Statistiktabellerna som text – samma för beställarrapporten (HTML och PDF) och den interna månadsrapporten. Exakta antal; varje
+ * tabell slutar med Totalt. Beskrivningen (caption) läses bara av skärmläsare.
+ */
+export function statisticsTables(s: Statistics): StatTableView[] {
+  return s.tables.map((t) => ({
+    key: t.key, title: t.title, caption: `${t.title}, antal deltagare`,
+    rows: t.rows.map((r) => ({ key: r.key, label: r.label, count: num(r.count), kind: r.kind })),
+  }));
+}
+
+/**
+ * Beställarrapportens avsnitt och deras nummer: Statistik är avsnitt 2 efter Deltagare (Karims beslut 2026-11-25), och de
+ * följande flyttar ett steg. En ögonblicksbild från före beslutet (utan statistics) visas med den gamla numreringen. Svarstider
+ * finns bara när avtalet säger det. En plats för numreringen – pappret, PDF:en och texterna använder den.
+ */
+export type SummarySection = "participants" | "statistics" | "results" | "progression" | "attendance" | "deviations" | "pulse" | "sla" | "summary";
+export function summarySections(m: Pick<SummaryModel, "statistics" | "sla">): Partial<Record<SummarySection, string>> {
+  const order: SummarySection[] = ["participants", ...(m.statistics ? ["statistics" as const] : []), "results", "progression", "attendance", "deviations", "pulse", ...(m.sla ? ["sla" as const] : []), "summary"];
+  return Object.fromEntries(order.map((k, i) => [k, String(i + 1)]));
 }
 
 // ---------------------------------------------------------------- Datum utan förkortningar

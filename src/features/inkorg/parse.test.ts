@@ -2,9 +2,10 @@
 import { describe, expect, it } from "vitest";
 import { AREAS } from "@/data/seed/constants";
 import {
-  canCreateCase, extractLabelled, findCaseNumber, looksLikeCancellation, ownText, parseArea, parseInboundMail, parseOrderPeriod, parsePnr, parseSvDate, priorFromExtract,
-  REQUIRED_ORDER_FIELDS, unclearFields,
+  canCreateCase, DISTRICT_PREFIX_CONFIDENCE, DISTRICT_PREFIX_MIN, extractLabelled, findCaseNumber, looksLikeCancellation, ownText, parseArea, parseDistrict, parseInboundMail,
+  parseOrderPeriod, parsePnr, parseSvDate, priorFromExtract, REQUIRED_ORDER_FIELDS, requiredOrderFields, unclearFields,
 } from "./parse";
+import { BOTKYRKA_CONFIG } from "@/core/config";
 
 const PREFIX = { casePrefix: "BOT" };
 /** Avtalets avtalsområden (testdatat: Botkyrka A–L) – yrkesområdet tolkas mot dem. */
@@ -220,5 +221,56 @@ describe("värden", () => {
     expect(prior("Genomförd")).toBe("yes");
     expect(prior("Inte genomförd")).toBe("no");
     expect(prior("Nej")).toBe("no");
+  });
+});
+
+describe("kommundelen (Karims beslut 2026-11-25)", () => {
+  const DISTRICTS = BOTKYRKA_CONFIG.districts!.items.map((x) => ({ key: x.key, label: x.label }));
+  const opts = { ...WITH_AREAS, districts: DISTRICTS };
+  const mail = (line: string) => parseInboundMail({ subject: "Avrop", bodyText: `Förnamn: Test\nEfternamn: Testsson\nPersonnummer: 19900101-1234\n${line}` }, opts);
+
+  it("Kommundel: Fittja – skiftläge och accenter spelar ingen roll, kolon, tabb och tankstreck skiljer etiketten från värdet", () => {
+    for (const line of ["Kommundel: Fittja", "kommundel: FITTJA", "KOMMUNDEL:fittja", "Kommundel\tFittja", "Kommundel – Fittja", "Deltagarens kommundel: Fittja", "Kommundel (se listan under mallen): Fittja"]) {
+      const r = mail(line);
+      expect([r.extracted.homeDistrict, r.confidence.homeDistrict], line).toEqual(["fittja", 1]);
+      expect(r.missingFields, line).not.toContain("homeDistrict");
+    }
+    expect(mail("Kommundel: Grodinge").extracted.homeDistrict).toBe("grodinge");
+    expect(mail("Kommundel: VÅRSTA").extracted.homeDistrict).toBe("varsta");
+    expect(mail("Kommundel: utanför botkyrka").extracted.homeDistrict).toBe("utanfor_botkyrka");
+  });
+
+  it("ett bindestreck är inget skiljetecken: raden blir ingen etikett", () => {
+    const r = mail("Kommundel - Fittja");
+    expect(r.extracted.homeDistrict).toBeUndefined();
+    expect(r.missingFields).toContain("homeDistrict");
+  });
+
+  it("början av ett namn: minst tre tecken och bara en kommundel som passar – osäker (högst 0,6), så att inkorgen märker den", () => {
+    expect(parseDistrict("Fit", DISTRICTS)).toEqual({ key: "fittja", exact: false });
+    expect(parseDistrict("Storv", DISTRICTS)).toEqual({ key: "storvreten", exact: false });
+    for (const v of ["G", "Gr", "T", "Tu", "", "  "]) expect(parseDistrict(v, DISTRICTS), v).toEqual({ key: "", exact: false });
+    // "Tul" passar bara Tullinge; "Tu" är för kort (och passar både Tullinge och Tumba).
+    expect(parseDistrict("Tul", DISTRICTS)).toEqual({ key: "tullinge", exact: false });
+    expect(DISTRICT_PREFIX_MIN).toBe(3);
+    const r = mail("Kommundel: Norsb");
+    expect([r.extracted.homeDistrict, r.confidence.homeDistrict]).toEqual(["norsborg", DISTRICT_PREFIX_CONFIDENCE]);
+    expect(DISTRICT_PREFIX_CONFIDENCE).toBeLessThanOrEqual(0.6);
+    for (const v of ["G", "Gr", "T"]) expect(mail(`Kommundel: ${v}`).extracted.homeDistrict, v).toBe("");
+  });
+
+  it("en kommundel som inte finns i avtalet: tom med säkerheten 0 – saknas, och ordererkännandet säger att den inte gick att koppla", () => {
+    const r = mail("Kommundel: Rinkeby");
+    expect([r.extracted.homeDistrict, r.confidence.homeDistrict]).toEqual(["", 0]);
+    expect(r.missingFields).toContain("homeDistrict");
+    expect(unclearFields(r.extracted, r.confidence)).toContain("homeDistrict");
+  });
+
+  it("ett avtal utan kommundelar: raden tolkas inte och kommundelen frågas inte efter", () => {
+    const r = parseInboundMail({ subject: "Avrop", bodyText: "Förnamn: Test\nEfternamn: Testsson\nPersonnummer: 19900101-1234\nKommundel: Fittja" }, WITH_AREAS);
+    expect(r.extracted).not.toHaveProperty("homeDistrict");
+    expect(r.missingFields).not.toContain("homeDistrict");
+    expect(requiredOrderFields(undefined)).toEqual([...REQUIRED_ORDER_FIELDS]);
+    expect(requiredOrderFields(DISTRICTS)).toEqual([...REQUIRED_ORDER_FIELDS, "homeDistrict"]);
   });
 });

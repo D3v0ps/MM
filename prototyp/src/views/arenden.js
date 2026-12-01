@@ -579,7 +579,6 @@
       <div class="stack-sm">
         ${btns.length > 0 ? btns : html`<p class="small muted">${readOnly ? 'Läsläge – du kan inte ändra i ärendet.' : team ? 'Du registrerar närvaro och praktik via Närvaro och Arbetsgivare och praktik.' : 'Inga åtgärder för din roll just nu.'}</p>`}
         ${manage && active && c.leadCoachId && html`<p class="small muted">Byte av huvudcoach kräver orsak. ${k ? k.name : 'Handläggaren'} och nya coachen får notis.${MM.cfg().keyPersonnelChangeRequiresApproval ? ' Avtalet kräver kommunens godkännande vid byte av nyckelpersonal.' : ''}</p>`}
-        ${!team && html`<div class="demo-note" style="margin-top:4px"><${I} name="building" /><div><b>Det här ser kommunen:</b> status, fas, huvudcoach, närvaro, levererade rapporter och meddelanden.${MM.cfg().customerVisibility.seesCoachNotes === false ? ' Inte coachens anteckningar.' : ''}${prot && !custRole(c) ? ` Skyddade personuppgifter: i portalen ser bara beställande handläggare (${k ? k.name : 'handläggaren'}) ärendet. Den rollen finns inte i prototypen, så du kan inte byta till kommunens vy här.` : ''}</div></div>`}
       </div>
     <//>`;
   };

@@ -42,6 +42,15 @@ export const REQUIRED_ORDER_FIELDS: readonly OrderField[] = ["desiredStart", "or
 
 /** Ett avtalsområde som yrkesområdet tolkas mot (contract_areas: kod och namn). */
 export type AreaRef = { code: string; name: string };
+/** En kommundel som kommundelen tolkas mot (contracts.config.districts.items: nyckel och namn). */
+export type DistrictRef = { key: string; label: string };
+
+/**
+ * Uppgifter som ordererkännandet frågar efter i det här avtalet: REQUIRED_ORDER_FIELDS, och kommundelen när avtalet har
+ * kommundelar (Karims beslut 2026-11-25).
+ */
+export const requiredOrderFields = (districts?: readonly DistrictRef[] | null): OrderField[] =>
+  districts?.length ? [...REQUIRED_ORDER_FIELDS, "homeDistrict"] : [...REQUIRED_ORDER_FIELDS];
 
 /**
  * Uppgifter som stod i mejlet men inte gick att tolka: tomma med säkerheten 0 (ett datum som inte går att läsa, ett
@@ -87,6 +96,8 @@ const LABELS: Record<string, LabelTarget> = {
   "avtalsområde": "primaryArea", "avtalsområde (primärt)": "primaryArea", "primärt avtalsområde": "primaryArea",
   "avtalsområde (alternativt)": "secondaryArea", "alternativt avtalsområde": "secondaryArea",
   "yrkesspår": "vocationalTrack", "yrkesinriktning": "vocationalTrack",
+  // Kommundelen (Karims beslut 2026-11-25).
+  "kommundel": "homeDistrict", "deltagarens kommundel": "homeDistrict", "stadsdel": "homeDistrict", "bostadsområde": "homeDistrict",
 };
 /** Fält som kan sträcka sig över flera rader (till nästa etikett eller en tom rad). */
 const MULTILINE: readonly OrderField[] = ["background", "orderPeriodReason"];
@@ -204,6 +215,29 @@ export function parseArea(raw: string, areas?: readonly AreaRef[]): { code: stri
   return starts.length === 1 ? { code: starts[0].code, exact: false } : none;
 }
 
+/** Minsta antal tecken för att början av ett namn ska räcka ("Fit" → Fittja). "G", "Gr" och "T" ger ingenting. */
+export const DISTRICT_PREFIX_MIN = 3;
+/** Säkerheten för en kommundel som bara kopplades via början av namnet – under LOW (0,8), så att inkorgen märker den som osäker. */
+export const DISTRICT_PREFIX_CONFIDENCE = 0.6;
+/** Namn jämförs utan skiftläge, accenter, skiljetecken och extra mellanslag ("GRÖDINGE" ≈ "grodinge"). */
+const districtKey = (s: string): string =>
+  s.toLowerCase().normalize("NFKD").replace(/\p{M}+/gu, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+/**
+ * Kommundelen → nyckeln i avtalets lista. Namnet ("Fittja", "fittja", "Grodinge") eller nyckeln ger en säker träff; början av ett
+ * namn som bara passar en kommundel (minst DISTRICT_PREFIX_MIN tecken) ger en osäker. Tom nyckel när svaret inte går att koppla.
+ */
+export function parseDistrict(raw: string, districts: readonly DistrictRef[]): { key: string; exact: boolean } {
+  const none = { key: "", exact: false };
+  const k = districtKey(raw);
+  if (!k || !districts.length) return none;
+  const exact = districts.find((d) => districtKey(d.label) === k || d.key === k.replace(/ /g, "_"));
+  if (exact) return { key: exact.key, exact: true };
+  if (k.length < DISTRICT_PREFIX_MIN) return none;
+  const starts = districts.filter((d) => districtKey(d.label).startsWith(k));
+  return starts.length === 1 ? { key: starts[0].key, exact: false } : none;
+}
+
 // ---------------------------------------------------------------- Texten
 /** Mejltexten före ett citerat tidigare mejl (svar på ordererkännandet innehåller ordererkännandet under). */
 export function ownText(body: string): string {
@@ -303,7 +337,7 @@ export function looksLikeCancellation(subject: string, bodyText: string): boolea
  */
 export function parseInboundMail(
   mail: { subject: string; bodyText: string; attachmentText?: string | null },
-  o: { casePrefix: string; areas?: readonly AreaRef[] },
+  o: { casePrefix: string; areas?: readonly AreaRef[]; districts?: readonly DistrictRef[] },
 ): ParsedMail {
   const subject = String(mail.subject ?? "");
   const own = ownText(String(mail.bodyText ?? ""));
@@ -357,6 +391,18 @@ export function parseInboundMail(
       case "buyerReference":
         set("buyerReference", f.value.replace(/\D/g, ""), base);
         break;
+      case "homeDistrict": {
+        // Kommundelen (Karims beslut 2026-11-25) bara när avtalet har kommundelar. En träff på början av namnet är osäker.
+        if (!o.districts?.length) break;
+        const d = parseDistrict(f.value, o.districts);
+        set("homeDistrict", d.key, d.exact ? base : Math.min(base, DISTRICT_PREFIX_CONFIDENCE));
+        // En kommundel som inte går att koppla till avtalets lista: tom med säkerheten 0, som yrkesområdet.
+        if (!d.key && ex.homeDistrict == null) {
+          ex.homeDistrict = "";
+          confidence.homeDistrict = 0;
+        }
+        break;
+      }
       case "plannedWeeks":
       case "protectedIdentity":
         break;
@@ -384,7 +430,7 @@ export function parseInboundMail(
     const pnr = m ? parsePnr(`${m[1]}-${m[2]}`) : "";
     if (pnr) set("pnr", pnr, 0.5);
   }
-  const missingFields = REQUIRED_ORDER_FIELDS.filter((k) => ex[k] == null || ex[k] === "");
+  const missingFields = requiredOrderFields(o.districts).filter((k) => ex[k] == null || ex[k] === "");
   return { kind: "order", parseMethod: labelled >= 2 ? "template" : "manual", caseNumber: null, linkedBy: null, extracted: ex, confidence, missingFields };
 }
 

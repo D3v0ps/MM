@@ -145,6 +145,8 @@ const WRITES: Record<string, string[]> = {
   "arenden.activityMove": ["activities", "outbound_messages", "tasks", "case_progress_goals", AUDIT_CASE, AUDIT],
   "arenden.caseSetTeam": ["case_team", "user_notifications", "outbound_messages", AUDIT_CASE, AUDIT],
   "arenden.caseSetContact": ["persons", AUDIT_CASE, AUDIT],
+  // Kommundelen på deltagarkortet (Karims beslut 2026-11-25).
+  "arenden.kommundel": ["cases", AUDIT_CASE, AUDIT],
   "arenden.messageRead": ["messages"], "arenden.consentSet": ["consents", "cases", AUDIT_CASE, AUDIT], "arenden.noteSave": ["case_notes", AUDIT_CASE, AUDIT],
   "arenden.noteRemove": ["case_notes", AUDIT_CASE, AUDIT], "arenden.visaPersonnummer": [AUDIT_CASE, AUDIT],
   // Närvaro på ett tillfälle som tränar delmål ger Tränar automatiskt (Karims beslut 2026-11-11). Ogiltig frånvaro över avtalets
