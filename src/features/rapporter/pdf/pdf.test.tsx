@@ -12,6 +12,7 @@ import { listPersonas } from "@/data/actors";
 import { createMemoryRuntime, demoClock, type MemoryRuntime } from "@/data/memory-runtime";
 import { createSeed, DEMO_START } from "@/data/seed";
 import { decodeTestPnr } from "@/data/seed/pnr";
+import { SEED_ABSENCE_CASE } from "@/data/seed/decisions-2026-11-25";
 import { reportDocument, type ReportDocResult, type ReportDocView } from "../api";
 import { customerFinalModel, customerMonthlyModel } from "../model";
 import { ReportDocument } from "../components/report-document";
@@ -373,12 +374,15 @@ describe("granskningen av rapporterna (2026-10-13)", () => {
     if (base.kind !== "customer_summary") throw new Error("rep-16698");
     // Avtalets text om resultatdefinitionen ("Preliminärt i prototypen: …") står inte längre i rapporten (inga hjälptexter).
     expect("resultNote" in base).toBe(false);
-    for (const [deviations, contractDeviations, wantDev, wantContract] of [[2, 3, "2", "3"], [0, 1, "0", "1"], [7, 0, "7", "0"]] as const) {
-      const doc = { ...base, m: { ...base.m, deviations, contractDeviations } } as ReportDocView;
+    // Avvikelserna per typ (Karims beslut 2026-11-25): ogiltig frånvaro över 20 % och övriga – summan bara i en äldre ögonblicksbild.
+    for (const [absence, other, contractDeviations, wantAbsence, wantOther, wantContract] of [[1, 2, 3, "1", "2", "3"], [0, 0, 1, "0", "0", "1"], [3, 4, 0, "3", "4", "0"]] as const) {
+      const doc = { ...base, m: { ...base.m, deviations: absence + other, deviationsByKind: { absence, other, absencePercentAbove: 20 }, contractDeviations } } as ReportDocView;
       const html = htmlBlocks(doc);
       const pdf = pdfText(<ReportPdf doc={doc} />);
       for (const texts of [html, pdf]) {
-        expect(valueAfter(texts, "Avvikelser på deltagarnivå")).toBe(wantDev);
+        expect(valueAfter(texts, "Ogiltig frånvaro över 20 %")).toBe(wantAbsence);
+        expect(valueAfter(texts, "Övriga avvikelser")).toBe(wantOther);
+        expect(texts).not.toContain("Avvikelser på deltagarnivå");
         expect(valueAfter(texts, "Avtalsavvikelser")).toBe(wantContract);
         expect(texts.filter((t) => /^Mottagare\b/.test(t))).toEqual([]);
         expect(texts.join("\n")).not.toMatch(/prototyp/i);
@@ -537,20 +541,27 @@ describe("beställarrapporten (Karims beslut 2026-11-25): HTML och PDF", () => {
     expect(renderedText(await render(doc))).not.toMatch(/32\s?%|Avslut som räknas|avtalsmål|Resultatgrad/i);
   }, 30_000);
 
-  it("nöjdhet: antalet svar står alltid; andelen 4–5 bara från pulse.minNForAggregate (5) svar – annars \"–\"", async () => {
+  it("nöjdhet: antalet svar står alltid; andelen nöjda (intervallet ur avtalet, 4–6) bara från pulse.minNForAggregate (5) svar – annars \"–\"", async () => {
     const base = await summaryDoc("rep-16699");
     expect(base.m.minN).toBe(5);
-    for (const [responses, satisfaction, want] of [[3, 2 / 3, "–"], [4, 1, "–"], [5, 0.6, "60 %"], [6, 4 / 6, "67 %"], [0, null, "–"]] as const) {
-      const doc = withM(base, { pulse: { ...base.m.pulse, responses, satisfaction, enough: responses >= 5 } });
-      const kv = htmlKv(doc, "7.");
-      expect(Object.keys(kv)).toEqual(["Svarsperiod", "Antal svar", "Andel nöjda (4–5)"]);
-      expect(kv["Antal svar"]).toBe(String(responses));
-      expect(kv["Andel nöjda (4–5)"]?.replace(/\s/g, " ")).toBe(want);
-      expect(kv["Svarsperiod"]).toBe(base.m.pulse.period);
-      const pdf = pdfText(<ReportPdf doc={doc} />);
-      expect(valueAfter(pdf, "Antal svar")).toBe(String(responses));
-      expect(valueAfter(pdf, "Andel nöjda (4–5)").replace(/\s/g, " ")).toBe(want);
-      expect(pdfBetween(pdf, "7. Nöjdhet", "8. Sammanfattning")).toHaveLength(7);
+    // Januari har svar på båda enkäterna (decemberutskicket och den äldre pulsmätningen) – intervallen står båda.
+    expect(base.m.pulse.satisfiedRange).toBe("4–5 och 4–6");
+    // Karims beslut 2026-11-25: intervallet ur avtalets skala (4–6); en frysta rapport utan fältet har den äldre enkätens 4–5.
+    for (const [range, label] of [["4–6", "Andel nöjda (4–6)"], [undefined, "Andel nöjda (4–5)"]] as const) {
+      for (const [responses, satisfaction, want] of [[3, 2 / 3, "–"], [4, 1, "–"], [5, 0.6, "60 %"], [6, 4 / 6, "67 %"], [0, null, "–"]] as const) {
+        const { satisfiedRange: _r, ...pulse } = base.m.pulse;
+        void _r;
+        const doc = withM(base, { pulse: { ...pulse, responses, satisfaction, enough: responses >= 5, ...(range ? { satisfiedRange: range } : {}) } });
+        const kv = htmlKv(doc, "7.");
+        expect(Object.keys(kv)).toEqual(["Svarsperiod", "Antal svar", label]);
+        expect(kv["Antal svar"]).toBe(String(responses));
+        expect(kv[label]?.replace(/\s/g, " ")).toBe(want);
+        expect(kv["Svarsperiod"]).toBe(base.m.pulse.period);
+        const pdf = pdfText(<ReportPdf doc={doc} />);
+        expect(valueAfter(pdf, "Antal svar")).toBe(String(responses));
+        expect(valueAfter(pdf, label).replace(/\s/g, " ")).toBe(want);
+        expect(pdfBetween(pdf, "7. Nöjdhet", "8. Sammanfattning")).toHaveLength(7);
+      }
     }
   }, 30_000);
 
@@ -582,13 +593,36 @@ describe("beställarrapporten (Karims beslut 2026-11-25): HTML och PDF", () => {
     const base = await summaryDoc("rep-16699");
     expect(base.m.noProgression).toBe(0);
     expect(base.m.avbrottNoResult).toBeGreaterThan(0);
-    for (const [deviations, contractDeviations, noProgression, avbrottNoResult] of [[2, 1, 3, 4], [0, 0, 0, 0], [base.m.deviations, base.m.contractDeviations, base.m.noProgression, base.m.avbrottNoResult]] as const) {
-      const doc = withM(base, { deviations, contractDeviations, noProgression, avbrottNoResult });
-      const want = { "Avvikelser på deltagarnivå": String(deviations), Avtalsavvikelser: String(contractDeviations), "Deltagare utan progression": String(noProgression), "Avbrott utan resultat": String(avbrottNoResult) };
+    const k = base.m.deviationsByKind!;
+    for (const [absence, other, contractDeviations, noProgression, avbrottNoResult] of [[1, 2, 1, 3, 4], [0, 0, 0, 0, 0], [k.absence, k.other, base.m.contractDeviations, base.m.noProgression, base.m.avbrottNoResult]] as const) {
+      const doc = withM(base, { deviations: absence + other, deviationsByKind: { absence, other, absencePercentAbove: 20 }, contractDeviations, noProgression, avbrottNoResult });
+      const want = {
+        "Ogiltig frånvaro över 20 %": String(absence), "Övriga avvikelser": String(other), Avtalsavvikelser: String(contractDeviations),
+        "Deltagare utan progression": String(noProgression), "Avbrott utan resultat": String(avbrottNoResult),
+      };
       expect(htmlKv(doc, "6.")).toEqual(want);
       const pdf = pdfText(<ReportPdf doc={doc} />);
-      for (const [k, v] of Object.entries(want)) expect(valueAfter(pdf, k)).toBe(v);
+      for (const [key, v] of Object.entries(want)) expect(valueAfter(pdf, key)).toBe(v);
     }
+  }, 30_000);
+
+  it("avvikelser per typ (Karims beslut 2026-11-25): gränsen ur avtalet, ingen rad utan regeln, en äldre ögonblicksbild visar summan", async () => {
+    const base = await summaryDoc("rep-16699");
+    // Gränsen ur avtalets konfiguration (25 %).
+    const other25 = withM(base, { deviations: 5, deviationsByKind: { absence: 2, other: 3, absencePercentAbove: 25 } });
+    expect(htmlKv(other25, "6.")).toMatchObject({ "Ogiltig frånvaro över 25 %": "2", "Övriga avvikelser": "3" });
+    // Regeln saknas i avtalet: bara Övriga avvikelser.
+    const off = withM(base, { deviations: 3, deviationsByKind: { absence: 0, other: 3, absencePercentAbove: null } });
+    const offKv = htmlKv(off, "6.");
+    expect(Object.keys(offKv)).toEqual(["Övriga avvikelser", "Avtalsavvikelser", "Deltagare utan progression", "Avbrott utan resultat"]);
+    expect(pdfText(<ReportPdf doc={off} />).some((t) => /^Ogiltig frånvaro över/.test(t))).toBe(false);
+    // En ögonblicksbild från före beslutet (utan typerna): den gamla raden med summan.
+    const { deviationsByKind: _k, ...old } = base.m;
+    void _k;
+    const snap = withM({ ...base, m: old } as typeof base, { deviations: 4 });
+    expect(htmlKv(snap, "6.")).toMatchObject({ "Avvikelser på deltagarnivå": "4" });
+    expect(htmlKv(snap, "6.")).not.toHaveProperty("Övriga avvikelser");
+    expect(valueAfter(pdfText(<ReportPdf doc={snap} />), "Avvikelser på deltagarnivå")).toBe("4");
   }, 30_000);
 
   it("progression utan godkända bedömningar: siffrorna (0) och \"–\" – ingen mening", async () => {
@@ -623,13 +657,15 @@ describe("beställarrapporten (Karims beslut 2026-11-25): HTML och PDF", () => {
     const id = "rep-16698";
     const row = rt.store.getRow("reports", id)!;
     const fresh = structuredClone((await summaryDoc(id)).m) as SummaryDoc["m"];
-    // Från före Karims beslut 2026-11-25: utan avbrott, de nya raderna och statistiken.
-    const { noProgression, avbrottNoResult, statistics, ...rest } = fresh;
+    // Från före Karims beslut 2026-11-25: utan avbrott, de nya raderna, avvikelserna per typ, nöjdhetens intervall och statistiken.
+    const { noProgression, avbrottNoResult, statistics, deviationsByKind, pulse: { satisfiedRange, ...pulse }, ...rest } = fresh;
     void noProgression;
     void avbrottNoResult;
+    void satisfiedRange;
     expect(statistics).toBeTruthy();
+    expect(deviationsByKind).toBeTruthy();
     const strip = (x: SummaryDoc["m"]["result"]["month"]) => ({ value: x.value, num: x.num, den: x.den, prelim: x.prelim });
-    const old = { ...rest, result: { ...rest.result, month: strip(rest.result.month), rolling: strip(rest.result.rolling), sinceStart: strip(rest.result.sinceStart) } };
+    const old = { ...rest, pulse, result: { ...rest.result, month: strip(rest.result.month), rolling: strip(rest.result.rolling), sinceStart: strip(rest.result.sinceStart) } };
     expect(old.byTrack.length).toBeGreaterThan(0);
     rt.store.updateRow("reports", id, { snapshot: { reportId: id, takenAt: "2027-01-12T10:05", deliveredAt: row.deliveredAt, model: old } });
     try {
@@ -639,6 +675,10 @@ describe("beställarrapporten (Karims beslut 2026-11-25): HTML och PDF", () => {
       const kv = htmlKv(doc, "5.");
       expect(kv["Deltagare utan progression"]).toBe("–");
       expect(kv["Avbrott utan resultat"]).toBe("–");
+      // Utan typerna: den gamla raden med summan. Utan intervallet: den äldre enkätens 4–5.
+      expect(kv["Avvikelser på deltagarnivå"]).toBe(String(old.deviations));
+      expect(kv).not.toHaveProperty("Övriga avvikelser");
+      expect(Object.keys(htmlKv(doc, "6."))).toEqual(["Svarsperiod", "Antal svar", "Andel nöjda (4–5)"]);
       // Utan statistiken: den gamla numreringen – Resultat är avsnitt 2 och inget avsnitt Statistik.
       expect(htmlSection(doc, "2.").querySelector("h2")?.textContent?.trim()).toBe("2. Resultat");
       const buf = await renderToBuffer(<ReportPdf doc={doc} />);
@@ -650,6 +690,30 @@ describe("beställarrapporten (Karims beslut 2026-11-25): HTML och PDF", () => {
       const flat = squash(pdf.join(""));
       expect(htmlBlocks(doc).filter((b) => !flat.includes(squash(b)))).toEqual([]);
       for (const text of [htmlBlocks(doc).join("\n"), pdf.join("\n"), renderedText(new Uint8Array(buf))]) expect(text).not.toMatch(/Yrkesspår|färre än/i);
+    } finally {
+      rt.store.updateRow("reports", id, { snapshot: row.snapshot });
+    }
+  }, 30_000);
+
+  it("en ögonblicksbild med avvikelserna per typ men från före statistiken: den gamla numreringen, raderna per typ i avsnitt 5", async () => {
+    const id = "rep-16698";
+    const row = rt.store.getRow("reports", id)!;
+    const fresh = structuredClone((await summaryDoc(id)).m) as SummaryDoc["m"];
+    const { statistics, ...old } = fresh;
+    expect(statistics).toBeTruthy();
+    const k = old.deviationsByKind!;
+    rt.store.updateRow("reports", id, { snapshot: { reportId: id, takenAt: "2027-01-12T10:05", deliveredAt: row.deliveredAt, model: old } });
+    try {
+      const doc = await summaryDoc(id);
+      expect(doc.m).toEqual(old);
+      expect(htmlSection(doc, "2.").querySelector("h2")?.textContent?.trim()).toBe("2. Resultat");
+      const want = { "Ogiltig frånvaro över 20 %": String(k.absence), "Övriga avvikelser": String(k.other) };
+      expect(htmlKv(doc, "5.")).toMatchObject(want);
+      expect(htmlKv(doc, "5.")).not.toHaveProperty("Avvikelser på deltagarnivå");
+      const pdf = pdfText(<ReportPdf doc={doc} />);
+      expect(pdfBetween(pdf, "5. Avvikelser", "6. Nöjdhet")).toEqual(expect.arrayContaining(Object.keys(want)));
+      for (const [key, v] of Object.entries(want)) expect(valueAfter(pdf, key)).toBe(v);
+      for (const text of [htmlBlocks(doc).join("\n"), pdf.join("\n")]) expect(text).not.toMatch(/Statistik|Kommundel|Anvisande enhet/);
     } finally {
       rt.store.updateRow("reports", id, { snapshot: row.snapshot });
     }
@@ -678,4 +742,59 @@ describe("beställarrapporten (Karims beslut 2026-11-25): HTML och PDF", () => {
     // Inga personnummer, födelseår eller namn.
     expect(JSON.stringify(doc.m.statistics)).not.toMatch(/\d{6}-\d{4}|19[4-9]\d|200\d/);
   }, 30_000);
+});
+
+// ---------------------------------------------------------------- Karims beslut 2026-11-25: avvikelse vid ogiltig frånvaro över 20 %
+describe("avvikelse vid ogiltig frånvaro över 20 % i avsnitt 6 – utan antal, likadan för kommunen och Miljonbemanning (Karims beslut 2026-11-25)", () => {
+  const PHRASE = "Ogiltig frånvaro över 20 % i november 2026.";
+  const COUNTS = /\d+\s*av\s*\d+\s*registrerade/i;
+  /** Ett antal direkt efter frasen ("3 av 12", "Ogiltig frånvaro: …"). */
+  const COUNT_AFTER = /^\s*(\d+\s*av\s*\d+|Ogiltig\s*frånvaro:)/i;
+  /** Texten från rubriken för avsnitt 6 till nästa avsnitt (blocken i ordning), ihopsatt. */
+  const section6 = (blocks: string[]) => {
+    const from = blocks.findIndex((t) => /^6\.\s*Avvikelse, risk och åtgärd$/i.test(t.trim()));
+    const to = blocks.findIndex((t, i) => i > from && /^7\.\s/.test(t.trim()));
+    expect(from).toBeGreaterThanOrEqual(0);
+    return blocks.slice(from, to < 0 ? undefined : to).join("\n");
+  };
+  /** Frasen står i texten, inget antal direkt efter den och inga antal någonstans. */
+  const noCounts = (text: string, tag: string) => {
+    const at = text.indexOf(PHRASE);
+    expect(at, tag).toBeGreaterThanOrEqual(0);
+    expect(text.slice(at + PHRASE.length), tag).not.toMatch(COUNT_AFTER);
+    expect(COUNTS.test(text), tag).toBe(false);
+  };
+
+  it("novembers månadsrapport och slutrapporten för BOT-26-0030: HTML-pappret, PDF-trädet och den renderade PDF:en", async () => {
+    // En egen körning med färskt testdata – testet beror inte på vad andra tester har ändrat i den delade körningen.
+    const fresh = createMemoryRuntime({ data: createSeed(), clock: demoClock(DEMO_START) });
+    const actor = (userId: string, role: Role) => listPersonas(fresh.raw()).find((p) => p.actor.userId === userId && p.actor.role === role)!.actor;
+    const doc = async (reportId: string, a: Actor) => {
+      const res = (await fresh.run("query", reportDocument.key, { reportId }, a)) as ReportDocResult;
+      if (!res.ok) throw new Error(`${reportId}: ${res.reason}`);
+      return res.doc;
+    };
+    const reps = fresh.store.rows("reports").filter((r) => r.caseId === SEED_ABSENCE_CASE && !!r.deliveredAt && !r.superseded && ((r.kind === "monthly" && r.month === "2026-11") || r.kind === "final"));
+    expect(reps.map((r) => r.kind).sort()).toEqual(["final", "monthly"]);
+    for (const r of reps) {
+      const kom = await doc(r.id, actor(r.deliveredTo.find((u) => u.startsWith("k-"))!, "kommun_handlaggare"));
+      const mb = await doc(r.id, actor("u-sara", "samordnare"));
+      for (const [who, d] of [["kommunen", kom], ["Miljonbemanning", mb]] as const) {
+        const tag = `${r.id} ${who}`;
+        // HTML-pappret: frasen står i avsnitt 6, och inga antal.
+        noCounts(htmlSection(d, "6.").textContent ?? "", `${tag} HTML`);
+        // PDF-trädet (react-pdf): samma.
+        noCounts(section6(pdfText(<ReportPdf doc={d} />)), `${tag} PDF-trädet`);
+        // Den renderade PDF:en: raderna i innehållet (utan sidfoten och vattenstämpeln), ihopskrivna utan mellanslag.
+        const body = squash(bodyLines(pdfPages(await render(d))).map((l) => l.text).join(""));
+        const at = body.indexOf(squash(PHRASE));
+        expect(at, tag).toBeGreaterThan(body.search(/6\.Avvikelse,riskochåtgärd/i));
+        expect(body.slice(at + squash(PHRASE).length), tag).not.toMatch(/^(\d+av\d+|Ogiltigfrånvaro:)/);
+        expect(COUNTS.test(body), tag).toBe(false);
+      }
+      // Kommunens dokument och Miljonbemannings är identiska (Karims beslut 2026-11-25, PR #44).
+      expect(htmlBlocks(kom), r.id).toEqual(htmlBlocks(mb));
+      expect(pdfText(<ReportPdf doc={kom} />), r.id).toEqual(pdfText(<ReportPdf doc={mb} />));
+    }
+  }, 120_000);
 });

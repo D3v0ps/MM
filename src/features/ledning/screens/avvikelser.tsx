@@ -4,6 +4,7 @@
 import { useState, useSyncExternalStore } from "react";
 import { TESTER_HIDDEN_TEXT } from "@/api/tester-access";
 import { plural } from "@/core/format";
+import { deviationKindRows } from "@/core/deviations";
 import { fmtDate, fmtDateShort, fmtDateTime, monthName } from "@/core/time";
 import { useCommand, useQuery } from "@/shell/backend";
 import { useDraft, useUnsavedGuard } from "@/shell/guard";
@@ -429,6 +430,8 @@ function MonthSummary({ months, initial }: { months: string[]; initial: string }
   const download = useDownload();
   const logExport = useCommand(auditView);
   const s = q.data;
+  // Avvikelserna på deltagarnivå per typ (Karims beslut 2026-11-25) – samma rader som texten att kopiera och beställarrapporten.
+  const kindRows = s ? deviationKindRows(s.participantDeviationsByKind) : null;
   const doExport = async () => {
     if (!s) return;
     // Exporter loggas i revisionsloggen (CLAUDE.md punkt 3). Bara månad – texten innehåller inga personuppgifter.
@@ -464,7 +467,8 @@ function MonthSummary({ months, initial }: { months: string[]; initial: string }
               <Kpi label="Nya under månaden" value={String(s.createdCount)} sub={`varav ${s.complaints} klagomål`} />
               <Kpi label="Öppna vid månadens slut" value={String(s.openAtEnd)} />
               <Kpi label="Avslutade" value={String(s.closed)} />
-              <Kpi label="Avvikelser på deltagarnivå" value={String(s.participantDeviations)} sub="Från mötesrapporter med röd status" />
+              {kindRows?.absence && <Kpi label={kindRows.absence.label} value={String(kindRows.absence.count)} />}
+              <Kpi label="Övriga avvikelser på deltagarnivå" value={String(kindRows?.other ?? s.participantDeviations)} />
             </Tiles>
             <h3>Nya och öppna</h3>
             {s.items.length === 0 ? (

@@ -425,12 +425,14 @@ export type StartView = {
    * Insatser att starta (beslut 2026-10-08): bekräftade ärenden vars första möte är i dag eller har passerat. Deltagaren kom inte
    * till första mötet (Karims beslut 2026-11-09): noShow = registreringen för ärendets nuvarande första möte – raden blir "Boka nytt
    * första möte" (rebook = underlaget för bokningen); canRegisterNoShow = mötets tid har varit och inget är registrerat (raden får
-   * "Deltagaren kom inte").
+   * "Deltagaren kom inte"). Giltig frånvaro går när som helst efter bokningen (Karims beslut 2026-11-27): canRegisterNoShow gäller
+   * också före mötets tid, och noShowBeforeMeeting = mötets tid har inte kommit (raden får "Deltagaren kan inte komma" och säger inte att mötet har hållits).
    */
   toStart: {
     caseId: string; caseNumber: string; firstMeetingAt: string; coachName: string; sub: string;
     noShow: { text: string } | null;
     canRegisterNoShow: boolean;
+    noShowBeforeMeeting: boolean;
     rebook: FirstMeetingBooking;
   }[];
   /** Dagens gruppaktiviteter i avtalet (coachmötet 2026-10-09) med länk till aktivitetsvyn. */

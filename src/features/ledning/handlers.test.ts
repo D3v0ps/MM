@@ -106,8 +106,14 @@ describe("ledningsvyn", () => {
     expect([a.total, a.monthActive, a.all.num]).toEqual([{ active: 91, closed: 134 }, 134, 43]);
     expect(a.rows.filter((r) => r.rr.den < a.minN).length).toBe(6);
     const p = await rt.query(ledningPulse, {}, karin());
-    expect(p.stats).toMatchObject({ invites: 275, responses: 175, q1: [3, 11, 26, 69, 66] });
-    expect(p.stats?.priorities[0]).toEqual(["praktik", 45]);
+    // De äldre länkarna (vecka 2 och avslut) skapades utan token och skickades aldrig – de räknas inte som utskick (isPulseSend).
+    // Utskicken är decemberutskickets 81 mejl (Karims beslut 2026-11-25, seed/decisions-2026-11-25-puls.ts), med 49 svar; svaren
+    // är 175 på den äldre enkäten och 49 på Puls & kvalitetsmätningen (rullande tre månader).
+    expect(p).toMatchObject({ invites: 81, responses: 224, satisfiedRange: "4–5 och 4–6" });
+    expect(p.responseRate).toBeCloseTo(49 / 81);
+    expect(p.current).toMatchObject({ max: 6, satisfiedFrom: 4, n: 49, overall: { n: 49, counts: [0, 4, 5, 12, 15, 13] } });
+    expect(p.old).toMatchObject({ n: 175, overall: { n: 175, counts: [3, 11, 26, 69, 66] } });
+    expect(p.old.priorities?.[0]).toEqual(["praktik", 45]);
     expect([p.lowOpen, p.contactRequested, p.perCoach.length]).toEqual([1, 3, 8]); // åtta coacher sedan 2026-10-09 (tre utan ärenden)
   });
 
@@ -117,9 +123,14 @@ describe("ledningsvyn", () => {
     const keep = rs.filter((x) => x.submittedAt >= "2026-11-01").slice(0, 4);
     rs.splice(0, rs.length, ...keep);
     const p = await rt.query(ledningPulse, {}, karin());
-    expect(p.enough).toBe(false);
-    expect(p.stats).toBeNull();
-    expect(p.perCoach.every((x) => x.satisfaction === null && x.support === null && x.responseRate === null)).toBe(true);
+    expect(p.satisfaction).toBeNull();
+    // Fem-svarsregeln gäller varje fördelning för sig.
+    for (const d of [p.old.overall, p.old.closer, p.old.support, p.current.overall, p.current.coach, p.current.activities, p.current.closer]) {
+      expect(d.counts).toBeNull();
+      expect(d.share).toBeNull();
+    }
+    expect(p.old.priorities).toBeNull();
+    expect(p.perCoach.every((x) => x.satisfaction === null && x.coach === null && x.responseRate === null)).toBe(true);
   });
 
   it("bara chef/controller får läsa ledningsvyn", async () => {
@@ -238,7 +249,13 @@ describe("avtalsavvikelser", () => {
     ]);
     expect(d).not.toHaveProperty("customerChefName");
     const m = await rt.query(cdevMonth, { month: "2027-01" }, karin());
-    expect([m.createdCount, m.complaints, m.openAtEnd, m.closed, m.participantDeviations, m.warnings, m.penalties]).toEqual([2, 1, 2, 0, 2, 0, 0]);
+    expect([m.createdCount, m.complaints, m.openAtEnd, m.closed, m.participantDeviations, m.warnings, m.penalties]).toEqual([2, 1, 2, 0, 4, 0, 0]);
+    // Avvikelserna på deltagarnivå per typ (Karims beslut 2026-11-25): gränsen ur avtalet, summan står kvar. Januari har testdatats
+    // två automatiska avvikelser (BOT-26-0148 och BOT-26-0159).
+    expect(m.participantDeviationsByKind).toEqual({ absence: 2, other: 2, absencePercentAbove: 20 });
+    expect(m.text).toMatch(/^Ogiltig frånvaro över 20 %: 2$/m);
+    expect(m.text).toMatch(/^Övriga avvikelser på deltagarnivå: 2$/m);
+    expect(m.text).not.toContain("från veckoavstämningar");
     expect(m.text).toContain("Viten hittills: 0");
     expect(m.text).not.toMatch(/\bkr\b/);
     expect(m.items.map((x) => [x.id, x.isNew])).toEqual([["cd-2", true], ["cd-3", true]]);
@@ -252,6 +269,26 @@ describe("avtalsavvikelser", () => {
     expect(m.text).toMatch(/^Viten hittills: 0$/m);
     const nov = await rt.query(cdevMonth, { month: "2026-11" }, karin());
     expect([nov.createdCount, nov.closed, nov.lessons.map((x) => x.lessons)]).toEqual([1, 1, ["Automatisk eskalering infördes."]]);
+  });
+
+  it("APT: utan regeln räknas de automatiska avvikelserna med i Övriga – raderna blir summan (Karims beslut 2026-11-25)", async () => {
+    // En av januaris övriga avvikelser blir automatisk (typen absence).
+    const jan = rt.rows("deviations").find((x) => x.createdAt.startsWith("2027-01") && x.kind !== "absence")!;
+    rt.store.updateRow("deviations", jan.id, { kind: "absence" });
+    const before = await rt.query(cdevMonth, { month: "2027-01" }, karin());
+    const { absence, other } = before.participantDeviationsByKind;
+    expect(absence).toBeGreaterThan(0);
+    expect(absence + other).toBe(before.participantDeviations);
+    expect(before.text).toMatch(new RegExp(`^Ogiltig frånvaro över 20 %: ${absence}$`, "m"));
+    const c = rt.store.raw().get("contracts", "c-bot")!;
+    const cfg = c.config as unknown as { attendance: Record<string, unknown> };
+    const { invalidAbsenceDeviation: _r, ...attendance } = cfg.attendance;
+    void _r;
+    rt.store.updateRow("contracts", c.id, { config: { ...c.config, attendance } as unknown as typeof c.config });
+    const m = await rt.query(cdevMonth, { month: "2027-01" }, karin());
+    expect(m.participantDeviationsByKind).toEqual({ absence, other, absencePercentAbove: null });
+    expect(m.text).not.toMatch(/^Ogiltig frånvaro över/m);
+    expect(m.text).toMatch(new RegExp(`^Övriga avvikelser på deltagarnivå: ${absence + other}$`, "m"));
   });
 
   it("kommunens godkännande registreras av avtalsansvarig: datum, hur och vem – loggas utan personuppgifter", async () => {

@@ -36,6 +36,8 @@ const MANADSRAPPORT: NavItem = { to: "/manadsrapport", label: "Intern månadsrap
 /** Rapportbyggaren (rapporter steg 4) – samordnare, avtalsansvarig och chef. */
 const BYGG: NavItem = { to: "/rapportbyggare", label: "Bygg rapport", icon: "chart" };
 const PRAKTIK: NavItem = { to: "/praktik", label: "Arbetsgivare och praktik", icon: "briefcase" };
+/** Puls & kvalitetsmätningens utskick (Karims beslut 2026-11-25) – samordnare, avtalsansvarig och chef. */
+const PULS: NavItem = { to: "/puls-och-kvalitet", label: "Puls & kvalitetsmätning", icon: "smile" };
 const AVVIKELSER: NavItem = { to: "/avtalsavvikelser", label: "Avtalsavvikelser", icon: "flag" };
 const LOGG: NavItem = { to: "/admin/logg", label: "Revisionslogg", icon: "book" };
 /** Massanteckningar (coachmötet 2026-10-09). */
@@ -74,6 +76,8 @@ export const COMMON_NAV: { roles: readonly SupplierRole[]; item: (role: Supplier
   { roles: ["samordnare", "avtalsansvarig", "coach", "chef"], item: () => RAPPORTER },
   // Samma roller som rutten (MANAD_ROLES i rapporter/manad/api.ts).
   { roles: ["samordnare", "avtalsansvarig", "coach", "chef"], item: () => MANADSRAPPORT },
+  // Samma roller som rutten (CAMPAIGN_READERS i puls/api.ts).
+  { roles: ["samordnare", "avtalsansvarig", "chef"], item: () => PULS },
   { roles: ["samordnare", "avtalsansvarig", "coach"], item: () => PRAKTIK },
 ];
 export const COMMON_GROUP_LABEL = "Min vardag";

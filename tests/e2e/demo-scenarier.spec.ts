@@ -89,7 +89,7 @@ test("scenario 11 och 13: deltagaren, ledningen och avtalet som konfiguration", 
   const errors = await open(page, info, "/om");
   await startScenario(page, 11);
   await expectAt(page, "/puls", null, "Deltagare");
-  await expect(bar(page)).toContainText("Deltagare: Deltagare (pulslänk)");
+  await expect(bar(page)).toContainText("Deltagare: Deltagare (Puls & kvalitetsmätning)");
   await next(page);
   await expectAt(page, "/ledning?flik=puls", "chef", "Leverantör");
 

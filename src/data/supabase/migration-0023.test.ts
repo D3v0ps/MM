@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
 import { billableWeeks, invoiceLookup, unbilledOld } from "@/core/billing";
-import { requireOperational } from "@/core/config";
+import { BOTKYRKA_CONFIG, requireOperational } from "@/core/config";
 import { NOW } from "@/data/seed/constants";
 import { COLUMNS, quoteIdent, snakeCase, type SqlType } from "../../../scripts/db/columns";
 import { seedData, sqlLiteral } from "../../../scripts/db/seed-sql";
@@ -46,7 +46,7 @@ async function insertExisting(t: TableName, rows: readonly object[]) {
 }
 
 // Debiterbara ärenden per månad som appen räknar dem (billableWeeks: pausade veckor räknas inte) – facit för migrationen.
-const env = { now: NOW };
+const env = { now: NOW, cfg: BOTKYRKA_CONFIG };
 const billableIn = (month: string) =>
   data.cases.filter((c) => c.contractId === "c-bot" && billableWeeks(c, data, env).some((w) => w.monthKey === month && !w.paused)).map((c) => c.id).sort();
 const MONTHS = ["2026-10", "2026-11", "2026-12"];

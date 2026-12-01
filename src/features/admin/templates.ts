@@ -3,7 +3,7 @@
 // förhandsvisning medan man skriver). Grundtexterna ligger i koden; sparade versioner i tabellen template_versions.
 // Texterna är exakt den gamla prototypens (prototyp/src/views/admin.js, TEMPLATES).
 import type { ContractConfig, OrgSettings, Within } from "@/core/config";
-import { isUnset } from "@/core/config";
+import { campaignAt, isUnset, pulseCampaigns } from "@/core/config";
 import { plural } from "@/core/format";
 import { fmtDateTimeLong } from "@/core/time";
 import { uniq } from "@/core/util";
@@ -58,6 +58,17 @@ function pulseWhen(cfg: TemplateEnv["cfg"]): string {
 }
 
 /**
+ * När Puls & kvalitetsmätningens mejl går (Karims beslut 2026-11-25) – ur avtalets utskick (pulse.campaigns, campaignAt), t.ex.
+ * "måndag 14 dec 2026 kl. 09.00". Påminnelsen bara till dem som fått mejlet och inte svarat.
+ */
+function campaignWhen(cfg: TemplateEnv["cfg"], kind: "invite" | "reminder"): string {
+  const cs = pulseCampaigns(cfg);
+  const at = cs.flatMap((c) => (kind === "invite" ? [campaignAt(c, c.sendOn)] : c.remindOn ? [campaignAt(c, c.remindOn)] : [])).map(fmtDateTimeLong);
+  if (!at.length) return kind === "invite" ? "Inget utskick i avtalet" : "Ingen påminnelse i avtalet";
+  return kind === "invite" ? at.join(" · ") : `${at.join(" · ")}, till dem som inte har svarat`;
+}
+
+/**
  * Hjälpsidornas adresser i inbjudningsmejlen (docs/lathund/*.md visas på /hjalp och /portal/hjalp). Appens adress är
  * www.miljonmatch.se (docs/MILJOER.md) – inte ett avtalsvärde. Mejlen innehåller inga personuppgifter – bara länken.
  */
@@ -84,7 +95,13 @@ export const TEMPLATES: readonly TemplateDef[] = [
   // markerar det som skickat – texten byggs av servern (weeklyScheduleMessage i src/features/_shared/participant-notify.ts).
   { key: "veckoschema", name: "Veckans tider", channel: "sms", from: "Coachens telefon (SMS som coachen skickar själv)", to: "Deltagaren – pågående och pausade insatser med tillfällen veckan (inte en pausad vecka)", when: "Från fredag för nästa vecka, på coachens Min vecka under SMS att skicka. Coachen markerar SMS:et som skickat.", body: "Hej! Dina tider hos Miljonbemanning nästa vecka: {datum} kl. {tid}, {plats}. Frågor? Ring {telefon}.", version: 1, updatedAt: "2026-11-11T12:00" },
   { key: "motespaminnelse", name: "Mötespåminnelse", channel: "sms", from: "Miljonbemanning (SMS)", to: "Deltagaren", when: "Dagen före ett möte kl. 18.00", body: "Påminnelse: möte i morgon kl. {tid} hos Miljonbemanning i {plats}. Frågor? Ring {telefon}.", version: 1, updatedAt: "2026-09-08T11:00" },
-  { key: "pulslank", name: "Pulslänk", channel: "sms", from: "Miljonbemanning (SMS)", to: "Deltagaren", when: (e) => pulseWhen(e.cfg), body: "Hej! Hur går det hos oss? Svara på fem korta frågor: {lank} Länken gäller i 7 dagar. Det är frivilligt att svara.", version: 2, updatedAt: "2026-11-18T10:40" },
+  // Den äldre pulsmätningens SMS (vecka 2, avslut) skickades aldrig av något jobb – Puls & kvalitetsmätningen går med e-post i utskick
+  // (Karims beslut 2026-11-25). Mallen finns kvar för gamla utskick i loggen.
+  { key: "pulslank", name: "Pulslänk", channel: "sms", from: "Miljonbemanning (SMS)", to: "Deltagaren", when: (e) => `Skickas inte. Tidigare: ${pulseWhen(e.cfg).toLowerCase()}`, body: "Hej! Hur går det hos oss? Svara på fem korta frågor: {lank} Länken gäller i 7 dagar. Det är frivilligt att svara.", version: 2, updatedAt: "2026-11-18T10:40" },
+  // Puls & kvalitetsmätningen (Karims beslut 2026-11-25): samma text som jobbet skickar (campaignMailBody i
+  // src/features/puls/campaign.ts) – bara frågan, länken, sista dagen och telefonnumret. Fast text: byggs av servern.
+  { key: "puls_kampanj", name: "Puls & kvalitetsmätning", channel: "email", from: "notis@miljonmatch.se (ingen svarsadress)", to: "Deltagaren – e-post. Utan e-postadress går inget mejl.", when: (e) => campaignWhen(e.cfg, "invite"), subject: "Vad tycker du om Miljonbemanning?", body: "Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.\n\nSvara här: {lank}\n\nLänken gäller till och med {datum}.\n\nFrågor? Ring {telefon}.", version: 1, updatedAt: "2026-11-25T12:00", fixed: true },
+  { key: "puls_paminnelse", name: "Påminnelse om Puls & kvalitetsmätning", channel: "email", from: "notis@miljonmatch.se (ingen svarsadress)", to: "Deltagaren – bara den som har fått mejlet, inte har svarat och vars insats pågår.", when: (e) => campaignWhen(e.cfg, "reminder"), subject: "Påminnelse: Vad tycker du om Miljonbemanning?", body: "Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.\n\nSvara här: {lank}\n\nLänken gäller till och med {datum}.\n\nFrågor? Ring {telefon}.", version: 1, updatedAt: "2026-11-25T12:00", fixed: true },
   { key: "tilldelning_coach", name: "Tilldelning till coach", channel: "email", from: "notis@miljonmatch.se", to: "Huvudcoach och team", when: "När ett ärende tilldelas eller coach byts", subject: "Nytt ärende i Miljonmatch", body: "Du har fått ett nytt ärende i Miljonmatch: {arendenummer}. Logga in för att se detaljerna.", version: 1, updatedAt: "2027-01-11T08:30" },
   { key: "paminnelse_progression", name: "Påminnelse om progression", channel: "email", from: "notis@miljonmatch.se", to: "Huvudcoachen", when: (e) => `Enligt interna regler: ${e.org.notifications.progressionWatch.reminderSchedule}`, subject: "Påminnelse från Miljonmatch", body: "Påminnelse från Miljonmatch: ett av dina ärenden ({arendenummer}) saknar dokumenterad progression. Logga in för att se vilket steg som behövs.", version: 1, updatedAt: "2027-01-11T08:30" },
   { key: "eskalering_chef", name: "Eskalering till chef", channel: "email", from: "notis@miljonmatch.se", to: "Chef och controller – syns aldrig för coachen", when: (e) => `När ett ärende saknar progression ${e.org.notifications.progressionWatch.escalateAfterConsecutiveWeeks} veckor i rad`, subject: "Eskalering i Miljonmatch", body: "Eskalering i Miljonmatch: ett ärende ({arendenummer}) har {antal_veckor} veckor i rad utan progression. Logga in för att se detaljerna.", version: 1, updatedAt: "2027-01-11T08:30" },

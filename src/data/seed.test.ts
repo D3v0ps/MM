@@ -13,7 +13,11 @@ import { describe, expect, it } from "vitest";
 import { holidaysOf } from "@/core/holidays";
 import { createProtoState, createSeed, DEMO_START } from "./seed";
 import { decodeTestPnr, encodeTestPnr, fnv1a64, normalizePnr, testPnrHash } from "./seed/pnr";
-import type { Tables } from "./schema";
+import type { Db, Tables } from "./schema";
+import { absenceCount, absenceDeviationId, ABSENCE_DEVIATION_PREFIX, invalidAbsenceRule, overAbsenceThreshold } from "@/core/deviations";
+import { dayOf, monthKey } from "@/core/time";
+import { SEED_ABSENCE_DEVIATION, SEED_ABSENCE_DEVIATIONS } from "./seed/decisions-2026-11-25";
+import { withoutPulseCampaign } from "./seed/decisions-2026-11-25-puls";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const PROTO_SRC = path.join(ROOT, "prototyp/src");
@@ -87,9 +91,17 @@ describe("antal rader per tabell", () => {
     // Deltagarnas rader i nivåaktiviteterna och yrkesområdesträffarna (Karims beslut 2026-10-22) finns inte i prototypen –
     // de räknas för sig nedan.
     // Bonusstegens prisrader (Karims beslut 2026-11-04, seed/decisions-2026-11-04.ts) finns inte heller i prototypen.
+    // Avvikelserna vid ogiltig frånvaro över 20 % (Karims beslut 2026-11-25, seed/decisions-2026-11-25.ts) finns inte i prototypen.
+    expect(seed.deviations.filter((d) => SEED_ABSENCE_DEVIATIONS.includes(d.id))).toHaveLength(4);
+    expect(SEED_ABSENCE_DEVIATIONS).toContain(SEED_ABSENCE_DEVIATION);
+    // Puls & kvalitetsmätningens decemberutskick (Karims beslut 2026-11-25, seed/decisions-2026-11-25-puls.ts) finns inte i
+    // prototypen: 82 länkar, 49 svar, 129 mejl och 2 rader i revisionsloggen räknas bort (withoutPulseCampaign) – se testet nedan.
+    const proto = withoutPulseCampaign(seed as unknown as Db);
     const n = (name: keyof Tables) =>
       name === "activities" ? seed.activities.filter((a) => a.groupActivityId == null).length :
-      name === "price_items" ? seed.price_items.filter((p) => p.unit !== "bonus_step").length : (seed[name] as unknown[]).length;
+      name === "deviations" ? seed.deviations.filter((d) => !SEED_ABSENCE_DEVIATIONS.includes(d.id)).length :
+      name === "price_items" ? seed.price_items.filter((p) => p.unit !== "bonus_step").length :
+      name === "pulse_invites" || name === "pulse_responses" || name === "outbound_messages" || name === "audit_log" ? (proto[name] as unknown[]).length : (seed[name] as unknown[]).length;
     const samples = fs.existsSync(SAMPLES_FILE) ? (JSON.parse(fs.readFileSync(SAMPLES_FILE, "utf8")) as { counts: Record<string, number> }).counts : null;
     // [nytt tabellnamn, prototypens namn, antal i nuvarande prototyp]. Avvikelse: prototypen har två avtal – Miljonmatch har
     // bara kommunavtal, och det andra avtalet (med dess organisation och medlemskap) är borttaget ur testdatat (beslut 2026-10-06).
@@ -135,6 +147,36 @@ describe("antal rader per tabell", () => {
     expect(seed.activities.filter((a) => a.groupActivityId != null).length).toBe(247);
     // Prototypens tillfällen utan BOT-27-0043:s två före start (Karims beslut 2026-11-09) och raderna i gruppaktiviteterna.
     expect(seed.activities.length).toBe(3861 - 2 + 247);
+  });
+});
+
+describe("avvikelse vid ogiltig frånvaro över 20 % (Karims beslut 2026-11-25)", () => {
+  // Månader som bara tillfälligt var över gränsen och slutade på högst 20 % (till exempel BOT-26-0120 i januari 2027, 2 av 7 den
+  // 20 januari och 2 av 11 vid månadens slut) har ingen avvikelse i testdatat – de är testernas fall under gränsen.
+  it("testdatat följer regeln: exakt en avvikelse per ärende och månad som är över gränsen, daterad när andelen gick över medan insatsen pågick", () => {
+    const contract = seed.contracts.find((c) => c.id === "c-bot")!;
+    const rule = invalidAbsenceRule(contract.config as Parameters<typeof invalidAbsenceRule>[0])!;
+    expect(rule).toEqual({ percentAbove: 20, minSessions: 5 });
+    const attByAct = new Map(seed.attendance.map((a) => [a.activityId, a]));
+    const want = new Map<string, string>();
+    for (const c of seed.cases) {
+      const acts = seed.activities.filter((a) => a.caseId === c.id && a.startsAt < DEMO_START);
+      for (const month of new Set(acts.map((a) => monthKey(dayOf(a.startsAt))))) {
+        const inMonth = acts.filter((a) => monthKey(dayOf(a.startsAt)) === month);
+        // Registreringarna i tidsordning: när gick andelen första gången över gränsen?
+        const regs = inMonth.flatMap((a) => attByAct.get(a.id) ?? []).sort((a, b) => (a.registeredAt < b.registeredAt ? -1 : a.registeredAt > b.registeredAt ? 1 : 0));
+        if (!overAbsenceThreshold(absenceCount(inMonth, regs, month, DEMO_START), rule)) continue;
+        const crossed = regs.find((r) => overAbsenceThreshold(absenceCount(inMonth, regs.filter((x) => x.registeredAt <= r.registeredAt), month, r.registeredAt), rule));
+        // Avslutade ärenden hoppas över av kontrollen.
+        if (crossed && !(c.status === "closed" && c.endDate != null && c.endDate < dayOf(crossed.registeredAt))) want.set(absenceDeviationId(c.id, month), crossed.registeredAt);
+      }
+    }
+    const auto = seed.deviations.filter((d) => d.id.startsWith(ABSENCE_DEVIATION_PREFIX));
+    expect(Object.fromEntries(auto.map((d) => [d.id, d.createdAt]))).toEqual(Object.fromEntries(want));
+    expect(auto.every((d) => d.kind === "absence")).toBe(true);
+    expect([...want.keys()].sort()).toEqual([...SEED_ABSENCE_DEVIATIONS].sort());
+    // Åtgärdade av huvudcoachen utom en, som är öppen utan åtgärd (flaggan Avvikelse att åtgärda).
+    expect(auto.filter((d) => d.status === "open").map((d) => [d.id, d.action, d.ownerId])).toEqual([["dev-franvaro-case-260159-2027-01", "", null]]);
   });
 });
 
@@ -380,5 +422,31 @@ describe("determinism och hastighet", () => {
     expect(fnv1a64("a")).toBe("af63dc4c8601ec8c");
     expect(fnv1a64("foobar")).toBe("85944171f73967e8");
     expect(testPnrHash("abc")).toBe(""); // inga siffror -> tom hash
+  });
+});
+
+describe("Puls & kvalitetsmätningens decemberutskick (Karims beslut 2026-11-25, seed/decisions-2026-11-25-puls.ts)", () => {
+  const seed = createSeed();
+  const ofCampaign = <T extends { id: string }>(rows: T[], prefix: string) => rows.filter((r) => r.id.startsWith(prefix));
+  it("82 deltagare (en utan e-postadress), 81 mejl, 48 påminnelser och 49 svar – som jobbet hade skickat det", () => {
+    const invites = ofCampaign(seed.pulse_invites, "pi-2026-12-");
+    expect([invites.length, invites.filter((i) => i.channel === "none").length]).toEqual([82, 1]);
+    expect(invites.every((i) => i.occasion === "campaign:2026-12" && i.expiresAt === "2027-01-03T23:59" && (i.channel === "none") === (i.tokenHash === null))).toBe(true);
+    const out = ofCampaign(seed.outbound_messages, "out-pi-2026-12-");
+    expect([out.filter((m) => m.template === "puls_kampanj").length, out.filter((m) => m.template === "puls_paminnelse").length]).toEqual([81, 48]);
+    expect(out.every((m) => m.status === "sent" && m.to === "deltagare (e-post)" && m.body.includes("/puls/•••••"))).toBe(true);
+    const rs = ofCampaign(seed.pulse_responses, "pr-2026-12-");
+    expect(rs).toHaveLength(49);
+    // Svaren är v2 och neutrala: ingen vill bli kontaktad, inget lågt betyg på kontakten med coachen.
+    expect(rs.every((r) => r.answers.v === 2 && r.answers.max === 6 && r.answers.q2 >= 4 && !r.contactRequested && r.text === "")).toBe(true);
+    expect(rs.every((r) => invites.find((i) => i.id === r.inviteId)?.usedAt === r.submittedAt)).toBe(true);
+    // Inga namn, adresser eller token i det som sparas.
+    expect(JSON.stringify([invites, out, rs])).not.toMatch(/@|test-[0-9a-f]{32}/);
+  });
+  it("utan utskicket är testdatat prototypens (withoutPulseCampaign)", () => {
+    const without = withoutPulseCampaign(seed as unknown as Db);
+    expect([without.pulse_invites.length, without.pulse_responses.length, without.outbound_messages.length, without.audit_log.length]).toEqual([341, 217, 6, 51]);
+    expect(without.pulse_invites.find((i) => i.id === "pi-demo")?.expiresAt).toBe("2027-02-08T08:00");
+    expect(seed.pulse_invites.find((i) => i.id === "pi-demo")?.expiresAt).toBe("2027-02-08T23:59");
   });
 });

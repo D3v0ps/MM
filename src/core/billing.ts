@@ -26,7 +26,7 @@ import { activitiesOf, attendanceFor, groupedBy } from "./db-index";
 import type { DomainEnv } from "./env";
 import { plural } from "./format";
 import {
-  addDays, addMonths, dayOf, diffDays, fmtWeekKey, isoWeek, isWorkingDay, monday, monthKey, weekday, weekMonday, weekMonthKey, type LocalDate, type LocalDateTime, type MonthKey,
+  addDays, addMonths, dayOf, diffDays, fmtDate, fmtWeekKey, isoWeek, isWorkingDay, monday, monthKey, weekday, weekMonday, weekMonthKey, type LocalDate, type LocalDateTime, type MonthKey,
   type WeekKey,
 } from "./time";
 import { by, sum } from "./util";
@@ -50,18 +50,89 @@ export type BillableWeek = {
   /** Debiterbar vecka där alla tillfällen är registrerade men deltagaren inte varit närvarande något tillfälle. */
   zeroAttendance: boolean;
   missingRegistration: boolean;
+  /**
+   * Veckan är före starten: faktureras från planerat startdatum (billing.billFromPlannedStart, Karims beslut 2026-11-25).
+   * Saknas för veckor från startveckan.
+   */
+  notStarted?: true;
 };
+
+/** Miljön som faktureringen räknar med: klockan och avtalets konfiguration (billing.billFromPlannedStart). */
+export type BillingEnv = Pick<DomainEnv, "now" | "cfg">;
+
+/** Statusar där beställningen är bekräftad (orderbekräftelsen är lämnad) – före, under och efter insatsen. */
+const CONFIRMED_STATUSES: readonly Case["status"][] = ["confirmed", "active", "paused", "closed"];
+
+/** Planerat startdatum enligt orderbekräftelsen: cases.planned_start, annars första mötets dag – aldrig önskad start. */
+export const plannedStartOf = (c: Pick<Case, "plannedStart" | "firstMeetingAt">): LocalDate | null => c.plannedStart ?? (c.firstMeetingAt ? dayOf(c.firstMeetingAt) : null);
+
+/**
+ * Ärendet faktureras från planerat startdatum före starten (Karims beslut 2026-11-25): avtalet har billing.billFromPlannedStart,
+ * beställningen är bekräftad (confirmedAt och status bekräftad, pågår, pausad eller avslutad) och har ett planerat startdatum.
+ * Ger dagen faktureringen börjar och sista inskrivna dagen före starten (dagen före startdatumet eller slut-/avslutsdagen,
+ * null = pågår) – eller null när inga veckor före starten faktureras (också vid en tidig start: startdatumet före det planerade).
+ */
+export function notStartedSpan(
+  c: Pick<Case, "status" | "confirmedAt" | "plannedStart" | "firstMeetingAt" | "startDate" | "endDate" | "closedAt">, env: BillingEnv,
+): { from: LocalDate; last: LocalDate | null } | null {
+  if (!env.cfg.billing.billFromPlannedStart || !c.confirmedAt || !CONFIRMED_STATUSES.includes(c.status)) return null;
+  const from = plannedStartOf(c);
+  if (!from) return null;
+  const ends = [c.startDate ? addDays(c.startDate, -1) : null, c.endDate ?? (c.closedAt ? dayOf(c.closedAt) : null)].filter((d): d is LocalDate => !!d).sort();
+  const last = ends[0] ?? null;
+  if ((last && last < from) || from > dayOf(env.now)) return null;
+  return { from, last };
+}
+
+/** Veckans räkning av tillfällen och närvaro (passerade tillfällen). */
+function weekStats(db: Pick<Db, "activities" | "attendance">, acts: readonly Activity[], mon: LocalDate, now: LocalDateTime) {
+  const next = addDays(mon, 7);
+  const weekActs = acts.filter((a) => a.startsAt >= mon && a.startsAt < next && a.startsAt < now);
+  const atts = weekActs.map((a) => attendanceFor(db, a.id));
+  return { weekActs, attended: atts.filter((x) => x && (x.status === "present" || x.status === "late")).length, registered: atts.filter(Boolean).length };
+}
+
+/**
+ * Veckorna före starten (billing.billFromPlannedStart, Karims beslut 2026-11-25): varje ISO-vecka från planerat startdatum till
+ * och med den tidigaste av dagen före starten, slut-/avslutsdagen och i dag. Startveckan är aldrig en sådan vecka – den räknas
+ * som förut från startdatumet, så att varje vecka faktureras en gång. Pausade veckor finns med men är markerade (debiteras inte).
+ * Deltagaren har inte varit med: veckan har ingen närvaro (zeroAttendance) och får alltid kontrollen Ingen närvaro (billingLines).
+ */
+function notStartedWeeks(c: Case, db: Pick<Db, "activities" | "attendance">, env: BillingEnv, acts: readonly Activity[]): BillableWeek[] {
+  const span = notStartedSpan(c, env);
+  if (!span) return [];
+  const today = dayOf(env.now);
+  const startWeek = c.startDate ? monday(c.startDate) : null;
+  const out: BillableWeek[] = [];
+  for (let mon = monday(span.from); mon <= today && (!span.last || mon <= span.last); mon = addDays(mon, 7)) {
+    if (startWeek && mon >= startWeek) break;
+    const w = isoWeek(mon);
+    const sun = addDays(mon, 6);
+    const paused = c.pausedWeeks.includes(w.key);
+    const firstDay = span.from > mon ? span.from : mon;
+    const lastDay = span.last && span.last < sun ? span.last : sun;
+    const s = weekStats(db, acts, mon, env.now);
+    out.push({
+      key: w.key, week: w.week, year: w.year, monday: mon, monthKey: weekMonthKey(mon), paused, partial: diffDays(firstDay, lastDay) < 6,
+      enrolledDays: diffDays(firstDay, lastDay) + 1, planned: s.weekActs.length, attended: s.attended, registered: s.registered,
+      zeroAttendance: !paused && s.attended === 0, missingRegistration: s.registered < s.weekActs.length, notStarted: true,
+    });
+  }
+  return out;
+}
 
 /**
  * Alla debiterbara ISO-veckor för ärendet: varje vecka med minst en inskriven dag mellan start och avslut
  * (eller till och med innevarande vecka för pågående ärenden). Pausade veckor finns med men är markerade.
+ * Med billing.billFromPlannedStart (Karims beslut 2026-11-25) först veckorna från planerat startdatum till starten (notStarted).
  */
-export function billableWeeks(c: Case, db: Pick<Db, "activities" | "attendance">, env: Pick<DomainEnv, "now">): BillableWeek[] {
+export function billableWeeks(c: Case, db: Pick<Db, "activities" | "attendance">, env: BillingEnv): BillableWeek[] {
   const today = dayOf(env.now);
-  if (!c.startDate || c.startDate > today) return [];
-  const end = c.endDate || addDays(monday(today), 6);
   const acts = activitiesOf(db, c.id);
-  const out: BillableWeek[] = [];
+  const before = notStartedWeeks(c, db, env, acts);
+  if (!c.startDate || c.startDate > today) return before;
+  const end = c.endDate || addDays(monday(today), 6);
+  const out: BillableWeek[] = before;
   for (let mon = monday(c.startDate); mon <= end; mon = addDays(mon, 7)) {
     const w = isoWeek(mon);
     const paused = c.pausedWeeks.includes(w.key);
@@ -69,10 +140,7 @@ export function billableWeeks(c: Case, db: Pick<Db, "activities" | "attendance">
     const next = addDays(mon, 7);
     const firstDay = c.startDate > mon ? c.startDate : mon;
     const lastDay = c.endDate && c.endDate < sun ? c.endDate : sun;
-    const weekActs = acts.filter((a) => a.startsAt >= mon && a.startsAt < next && a.startsAt < env.now);
-    const atts = weekActs.map((a) => attendanceFor(db, a.id));
-    const attended = atts.filter((x) => x && (x.status === "present" || x.status === "late")).length;
-    const registered = atts.filter(Boolean).length;
+    const { weekActs, attended, registered } = weekStats(db, acts, mon, env.now);
     const partial = diffDays(firstDay, lastDay) < 6;
     // En hel vecka som är slut utan ett enda tillfälle (t.ex. veckorna före ett startdatum som flyttats bakåt – inga tillfällen
     // skapas bakåt, Karims beslut 2026-10-29) är debiterbar utan närvaro: samma kontroll som när inget tillfälle hade närvaro.
@@ -247,7 +315,9 @@ export function invoiceRefProblem(ref: string | null | undefined, db: Pick<Db, "
 export type BillingCheckKind =
   | "buyer_ref" | "po" | "po_mixed" | "price" | "zero_week" | "missing_reg" | "too_many" | "over_order" | "overlap" | "paused" | "partial" | "not_billable"
   // Bonusfakturan: beloppet är sänkt av taket per deltagare (src/core/bonus-billing.ts).
-  | "bonus_cap";
+  | "bonus_cap"
+  // Veckor före starten, fakturerade från planerat startdatum (billing.billFromPlannedStart, Karims beslut 2026-11-25).
+  | "not_started";
 export type BillingCheckSeverity = "blocking" | "needs_approval" | "approved" | "warning" | "info";
 export type ZeroWeekApproval = { by: UserId; at: LocalDateTime; note: string };
 export type BillingCheck = {
@@ -349,6 +419,30 @@ export function priceStopCheck(lines: readonly Pick<BillingLine, "priceProblem" 
   };
 }
 
+// ---------------------------------------------------------------- Före starten (billing.billFromPlannedStart, Karims beslut 2026-11-25)
+/** Etiketten på raden, i körningens lista, i radens dialog, i CSV- och Excel-filen och på ekonomens startsida. */
+export const NOT_STARTED_LABEL = "Ej startad – från planerat startdatum";
+/** Kontrollen Ingen närvaro för en vecka före starten. */
+export const NOT_STARTED_WEEK_TEXT =
+  "Deltagaren hade inte startat. Veckan faktureras från planerat startdatum enligt orderbekräftelsen. Kontrollera med coachen och godkänn innan fakturering.";
+
+/** Planerat startdatum och om deltagaren har startat – radens upplysning om veckorna före starten. */
+export function notStartedText(c: Pick<Case, "plannedStart" | "firstMeetingAt" | "startDate" | "status">): string {
+  const started = c.startDate ? `Deltagaren startade ${fmtDate(c.startDate)}.` : c.status === "closed" ? "Deltagaren startade aldrig." : "Deltagaren har inte startat.";
+  return `Planerat startdatum ${fmtDate(plannedStartOf(c))}. ${started}`;
+}
+
+/**
+ * Radens upplysning när den har veckor före starten. Följer bara med de veckorna när raden delas på två fakturor (restrictLine)
+ * och när raden är fryst (frozenLine).
+ */
+export function notStartedCheck(c: Pick<Case, "plannedStart" | "firstMeetingAt" | "startDate" | "status">): BillingCheck {
+  return { kind: "not_started", severity: "info", label: NOT_STARTED_LABEL, text: notStartedText(c) };
+}
+/** Kontrollerna för veckorna som står kvar: upplysningen om veckorna före starten bara om någon av dem står kvar. */
+const keepNotStarted = (checks: readonly BillingCheck[], weeks: readonly Pick<BillableWeek, "notStarted">[]): BillingCheck[] =>
+  weeks.some((w) => w.notStarted) ? [...checks] : checks.filter((x) => x.kind !== "not_started");
+
 /** Veckotext med luckor för pausade veckor: "v. 1, 3–4 2027". */
 export function weekText(weeks: readonly Pick<BillableWeek, "key" | "week" | "year" | "monday">[]): string {
   if (!weeks.length) return "";
@@ -366,7 +460,7 @@ export function weekText(weeks: readonly Pick<BillableWeek, "key" | "week" | "ye
  * Fakturaraderna för en månad: en rad per ärende med debiterbara veckor (samma räkning som prototypens billingForMonth –
  * veckor, pris och momssats per artikel, kontroller). Sorterade på ärendenummer.
  */
-export function billingLines(db: Omit<BillingDb, "invoice_drafts" | "invoice_lines" | "billing_runs" | "buyer_references">, month: MonthKey, env: Pick<DomainEnv, "now" | "cfg">): BillingLine[] {
+export function billingLines(db: Omit<BillingDb, "invoice_drafts" | "invoice_lines" | "billing_runs" | "buyer_references">, month: MonthKey, env: BillingEnv): BillingLine[] {
   const cfg = env.cfg.billing;
   const zeroApprovals = new Map<string, BillingWeekApproval>();
   for (const x of db.billing_week_approvals) if (x.month === month) zeroApprovals.set(`${x.caseId}:${x.weekKey}`, x);
@@ -381,7 +475,7 @@ export function billingLines(db: Omit<BillingDb, "invoice_drafts" | "invoice_lin
 
   const lines: BillingLine[] = [];
   for (const c of db.cases) {
-    if (!c.startDate) continue;
+    // Utan startdatum: bara veckorna före starten när avtalet fakturerar från planerat startdatum (billableWeeks).
     const all = billable(c);
     const weeks = all.filter((w) => w.monthKey === month && !w.paused);
     const pausedInMonth = all.filter((w) => w.monthKey === month && w.paused);
@@ -394,18 +488,20 @@ export function billingLines(db: Omit<BillingDb, "invoice_drafts" | "invoice_lin
     const accruedWeeks = all.filter((w) => !w.paused && w.monthKey <= month).length;
 
     const checks: BillingCheck[] = [];
-    if (cfg.flagZeroAttendanceWeeks) {
-      for (const w of weeks.filter((x) => x.zeroAttendance)) {
-        const a = zeroApprovals.get(`${c.id}:${w.key}`);
-        const approval = a ? { by: a.approvedBy, at: a.approvedAt, note: a.note } : null;
-        checks.push({
-          kind: "zero_week", severity: approval ? "approved" : "needs_approval", label: `Ingen närvaro ${fmtWeekKey(w.key)}`,
-          text: w.planned
+    // Veckor före starten (Karims beslut 2026-11-25) får alltid kontrollen – också innevarande och delvisa veckor och när avtalet
+    // inte flaggar veckor utan närvaro. Godkänns som andra veckor utan närvaro (billing.approveZeroWeek).
+    for (const w of weeks.filter((x) => x.notStarted || (cfg.flagZeroAttendanceWeeks && x.zeroAttendance))) {
+      const a = zeroApprovals.get(`${c.id}:${w.key}`);
+      const approval = a ? { by: a.approvedBy, at: a.approvedAt, note: a.note } : null;
+      checks.push({
+        kind: "zero_week", severity: approval ? "approved" : "needs_approval", label: `Ingen närvaro ${fmtWeekKey(w.key)}`,
+        text: w.notStarted
+          ? NOT_STARTED_WEEK_TEXT
+          : w.planned
             ? "Veckan är debiterbar men deltagaren har inte varit närvarande något tillfälle. Kontrollera och godkänn innan fakturering."
             : "Veckan är debiterbar men har inga tillfällen, till exempel efter ett startdatum som flyttats bakåt. Kontrollera med coachen och godkänn innan fakturering.",
-          weekKey: w.key, approval,
-        });
-      }
+        weekKey: w.key, approval,
+      });
     }
     for (const w of weeks.filter((x) => x.missingRegistration)) {
       checks.push({ kind: "missing_reg", severity: "warning", label: `Närvaro saknas ${fmtWeekKey(w.key)}`, text: "Alla tillfällen är inte registrerade.", weekKey: w.key });
@@ -418,7 +514,8 @@ export function billingLines(db: Omit<BillingDb, "invoice_drafts" | "invoice_lin
       });
     }
     for (const o of byPerson.get(c.personId) ?? []) {
-      if (o.id === c.id || !o.startDate) continue;
+      // Också ett ärende som inte har startat: dess veckor före starten kan faktureras (billFromPlannedStart).
+      if (o.id === c.id) continue;
       const ow = new Set(billable(o).filter((w) => w.monthKey === month && !w.paused).map((w) => w.key));
       const overlap = weeks.filter((w) => ow.has(w.key));
       if (overlap.length) {
@@ -434,6 +531,7 @@ export function billingLines(db: Omit<BillingDb, "invoice_drafts" | "invoice_lin
     if (weeks.some((w) => w.partial)) {
       checks.push({ kind: "partial", severity: "info", label: "Delvis vecka", text: "Start- eller slutveckan är bara delvis, men räknas som debiterbar vecka enligt Botkyrkas besked." });
     }
+    if (weeks.some((w) => w.notStarted)) checks.push(notStartedCheck(c));
 
     const item = priceItem(db.price_items, area, first.monday, c.contractId);
     // Priset först: det stoppar hela fakturan (priceStopCheck) – raden visar varför.
@@ -528,7 +626,7 @@ const weekFromKey = (key: WeekKey): BillableWeek => {
 function restrictLine(l: BillingLine, keep: ReadonlySet<WeekKey>): BillingLine {
   if (l.weeks.every((w) => keep.has(w.key))) return l;
   const weeks = l.weeks.filter((w) => keep.has(w.key));
-  const checks = l.checks.filter((c) => !c.weekKey || keep.has(c.weekKey));
+  const checks = keepNotStarted(l.checks.filter((c) => !c.weekKey || keep.has(c.weekKey)), weeks);
   return {
     ...l, weeks, quantity: weeks.length, amountOre: weeks.length * l.unitPriceOre, checks, needsApproval: checks.some((x) => x.severity === "needs_approval"),
     lineText: `${l.caseNumber} · ${weekText(weeks)}`,
@@ -552,7 +650,7 @@ function frozenLine(r: InvoiceLine, live: BillingLine | undefined, month: MonthK
   // Underlagets veckor är de debiterbara (pausade räknas inte): en fryst vecka som saknas där är inte längre debiterbar.
   const stale = r.isoWeeks.filter((k) => !liveWeeks.has(k));
   // Priset på en fryst rad är det som fakturerades – dagens priskontroll gäller inte raden.
-  const checks = (live?.checks ?? []).filter((c) => (!c.weekKey || keys.has(c.weekKey)) && !(stale.length && c.kind === "paused") && c.kind !== "price");
+  const checks = keepNotStarted((live?.checks ?? []).filter((c) => (!c.weekKey || keys.has(c.weekKey)) && !(stale.length && c.kind === "paused") && c.kind !== "price"), weeks);
   if (stale.length) checks.unshift(notBillableCheck(stale));
   return {
     month, contractId, caseId: r.caseId, caseNumber, areaCode: live?.areaCode ?? null, weeks, quantity: r.quantity, unitPriceOre: r.unitPriceOre,
@@ -602,7 +700,7 @@ function invoicePo(draft: InvoiceDraft | null, lines: readonly BillingLine[]): {
  * Skapade fakturor visar sina frysta rader; veckor som inte står på någon skapad faktura samlas på den öppna fakturan
  * (huvudfakturan, eller en tilläggsfaktura om huvudfakturan redan är skapad).
  */
-export function monthInvoices(db: BillingDb, month: MonthKey, env: Pick<DomainEnv, "now" | "cfg">): BillingMonth {
+export function monthInvoices(db: BillingDb, month: MonthKey, env: BillingEnv): BillingMonth {
   const cfg = env.cfg.billing;
   const lookup = invoiceLookup(db);
   const all = billingLines(db, month, env);
@@ -789,14 +887,16 @@ export function missingBillingRuns(
   db: Pick<Db, "cases" | "invoice_drafts"> & { billing_runs: readonly Pick<BillingRun, "contractId" | "month">[] },
   now: LocalDateTime,
   floor: LocalDateTime | null,
+  /** Avtalets konfiguration: veckorna före starten räknas med billing.billFromPlannedStart (Karims beslut 2026-11-25). */
+  cfg: OperationalConfig,
 ): MonthKey[] {
   const has = new Set(db.billing_runs.filter((r) => r.contractId === contract.id).map((r) => r.month));
   const months = new Set<MonthKey>();
   // Bara månadens tillhörighet behövs (torsdagsregeln) – inte närvaron.
   const none = { activities: [], attendance: [] };
   for (const c of db.cases) {
-    if (c.contractId !== contract.id || !c.startDate) continue;
-    for (const w of billableWeeks(c, none, { now })) if (!w.paused) months.add(w.monthKey);
+    if (c.contractId !== contract.id) continue;
+    for (const w of billableWeeks(c, none, { now, cfg })) if (!w.paused) months.add(w.monthKey);
   }
   for (const d of db.invoice_drafts) if (d.contractId === contract.id && periodic(d)) months.add(d.month);
   const first = monthKey(contract.startsOn);
@@ -813,7 +913,7 @@ export type UnbilledWeek = { case: Case; week: BillableWeek; age: number; status
  * Debiterbara veckor i tidigare månader som inte fakturerats och är äldre än avtalets varningsgräns
  * (Botkyrka: 45 dagar – preskription två månader efter utfört arbete). Åldern räknas från veckans söndag.
  */
-export function unbilledOld(db: BillingDb, env: Pick<DomainEnv, "now" | "cfg">): UnbilledWeek[] {
+export function unbilledOld(db: BillingDb, env: BillingEnv): UnbilledWeek[] {
   const limit = env.cfg.billing.unbilledWarningDays;
   const today = dayOf(env.now);
   const current = monthKey(today);
@@ -821,7 +921,6 @@ export function unbilledOld(db: BillingDb, env: Pick<DomainEnv, "now" | "cfg">):
   const changesOf = areaChangesByCase(db.case_area_changes);
   const out: UnbilledWeek[] = [];
   for (const c of db.cases) {
-    if (!c.startDate) continue;
     for (const w of billableWeeks(c, db, env)) {
       if (w.paused || w.monthKey >= current) continue;
       const st = lookup.statusOf(c, w.monthKey, w.key);

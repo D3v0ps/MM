@@ -116,7 +116,9 @@ describe("runAutoAttendance", () => {
     expect(autoAttendanceTime(rt.store.rows("org_settings"))).toBeNull();
     rt.clock.set("2027-02-01T18:05");
     const res = await runAutoAttendance(systemCtx());
-    expect(res).toEqual({ contracts: [], registered: 0, published: 0 });
+    // Omkontrollen av ogiltig frånvaro (Karims beslut 2026-11-25) gäller avtalets regel, inte organisationens närvaroinställning –
+    // den prövas i absence-deviation.test.ts.
+    expect(res).toMatchObject({ contracts: [], registered: 0, published: 0 });
     expect(runs()).toEqual([]);
   });
 

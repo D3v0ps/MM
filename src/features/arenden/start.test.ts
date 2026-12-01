@@ -7,7 +7,7 @@ import type { Actor, Role } from "@/api/roles";
 import { BOTKYRKA_CONFIG } from "@/core/config";
 import { holidayName } from "@/core/holidays";
 import { defaultWeekPlan } from "@/core/schedule";
-import { dayOf, isWorkingDay, weekday } from "@/core/time";
+import { addMinutes, dayOf, isWorkingDay, weekday } from "@/core/time";
 import { listPersonas } from "@/data/actors";
 import type { MemoryData } from "@/data/memory";
 import { createMemoryRuntime, demoClock, type MemoryRuntime } from "@/data/memory-runtime";
@@ -141,6 +141,8 @@ describe("arenden.caseScheduleChange, activityAdd och activityRemove", () => {
   it("ändrad veckoplan ersätter framtida tillfällen utan närvaro – registrerad närvaro rörs aldrig", async () => {
     const { caseId } = await startMaria();
     const first = activitiesOf(caseId)[0];
+    // Närvaro registreras först när tillfället har startat (not_started, Karims beslut 2026-11-25).
+    rt.clock.set(addMinutes(first.startsAt, 1));
     const reg = await cmd("coach.attendanceSet", { activityId: first.id, status: "present", reason: "" }, amira());
     expect(reg.ok, reg.message).toBe(true);
     // Ny plan: bara ett yrkesmoment på onsdagar.
@@ -162,7 +164,8 @@ describe("arenden.caseScheduleChange, activityAdd och activityRemove", () => {
   it("enstaka tillfällen läggs till och tas bort – inte med registrerad närvaro, inte dubbletter, inte före startdatumet", async () => {
     const { caseId } = await startMaria();
     const first = activitiesOf(caseId)[0];
-    await cmd("coach.attendanceSet", { activityId: first.id, status: "late", reason: "" }, amira());
+    rt.clock.set(addMinutes(first.startsAt, 1));
+    expect(await cmd("coach.attendanceSet", { activityId: first.id, status: "late", reason: "" }, amira())).toMatchObject({ ok: true });
     const add = await cmd("arenden.activityAdd", { caseId, kind: "arbetsgivarbesök", startsAt: "2027-02-05T13:00", durationMin: 90, location: "Tumba Städ AB" }, amira());
     expect(add.ok, add.message).toBe(true);
     expect(activitiesOf(caseId)).toHaveLength(77);

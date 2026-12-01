@@ -318,7 +318,7 @@ describe("Min vecka per roll", () => {
     expect(rows).toHaveLength(4);
     expect(rows[0]).toContain("Faktura januari 2027");
     expect(rows[0]).toContain("Beställarreferens saknas");
-    expect(rows[0]).toContain("3 veckor utan närvaro att godkänna");
+    expect(rows[0]).toContain("4 veckor utan närvaro att godkänna");
     expect(rows[1]).toContain("Tilläggsfaktura 2 · december 2026");
     expect(rows[1]).toContain("Returnerad av kommunen");
     expect(rows[1]).toContain("Preskriptionsrisk BOT-26-0117");

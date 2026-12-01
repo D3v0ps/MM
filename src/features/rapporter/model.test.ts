@@ -10,11 +10,15 @@ import { dayOf } from "@/core/time";
 import { createSeed } from "@/data/seed";
 import { withoutAreaChanges } from "@/data/seed/decisions-2026-10-22";
 import { withoutFirstMeetingDemo } from "@/data/seed/decisions-2026-11-09";
+import { withoutAbsenceDeviationDemo } from "@/data/seed/decisions-2026-11-25";
+import { withoutPulseCampaign } from "@/data/seed/decisions-2026-11-25-puls";
 import { ACTIVITY_TYPES } from "@/data/seed/constants";
 import { emptyDb, type Db, type Report } from "@/data/schema";
-import { canonicalJson, driftedSinceDelivery, frozenModel, reportModel, summaryFromNumbers, type OrderModel, type ReportEnv, type SummaryModel } from "./model";
+import {
+  canonicalJson, customerMonthlyModel, driftedSinceDelivery, frozenModel, reportModel, summaryFromNumbers, type MonthlyModel, type OrderModel, type ReportEnv, type SummaryModel,
+} from "./model";
 import { parseDocText } from "./facts";
-import { effStatus, goalSentence, periodText, reportTitle, statusLabel } from "./report-helpers";
+import { customerSummaryContent, effStatus, goalSentence, periodText, reportTitle, statusLabel } from "./report-helpers";
 
 type FacitRow = { model: string; title: string; period: string; eff: string; statusLabel: string; next: string; overdue: boolean; week: boolean };
 type Facit = { meta: { now: string; count: number }; sample: Record<string, { id: string; model: unknown }>; reports: Record<string, FacitRow> };
@@ -23,7 +27,9 @@ const facit = JSON.parse(readFileSync(new URL("./parity/facit.json", import.meta
 // Facit är från före bytet av yrkesområde i testdatat (Karims beslut 2026-10-22) och före BOT-27-0043:s första möte i januari
 // (Karims beslut 2026-11-09) – rapporterna visar ärendets nuvarande yrkesområde, första möte och planerade slut, så jämförelsen
 // görs på testdatat utan dem (som src/core/parity.test.ts).
-const db = withoutFirstMeetingDemo(withoutAreaChanges({ ...emptyDb(), ...(createSeed() as unknown as Partial<Db>) } as Db));
+// Avvikelsen vid ogiltig frånvaro över 20 % i BOT-26-0030 (Karims beslut 2026-11-25) finns inte heller i den gamla prototypen.
+// Puls & kvalitetsmätningens decemberutskick (Karims beslut 2026-11-25) finns inte i facit – jämförelsen görs utan det.
+const db = withoutAbsenceDeviationDemo(withoutPulseCampaign(withoutFirstMeetingDemo(withoutAreaChanges({ ...emptyDb(), ...(createSeed() as unknown as Partial<Db>) } as Db))));
 const contract = db.contracts.find((c) => c.id === "c-bot")!;
 const supplier = db.organizations.find((o) => o.id === contract.supplierId)!;
 const env: ReportEnv = { cfg: requireOperational(contract.config), contract: { id: contract.id, startsOn: contract.startsOn, supplierName: supplier.name }, now: facit.meta.now, activityTypes: ACTIVITY_TYPES };
@@ -56,6 +62,8 @@ function protoDocText(t: string): string {
  * Dokumenterad avvikelse (Karims beslut 2026-11-25): beställarrapporten har exakta antal och tre nya fält – avbrott per
  * resultatrad, deltagare utan progression och avbrott utan resultat. Jämförelsen kontrollerar dem för sig (se nedan), tar
  * bort dem och skriver sammanfattningen med prototypens "färre än 5" – så att resten av modellen fortfarande jämförs med facit.
+ * Avvikelsemeningen säger bara att avvikelserna registrerades (den automatiska vid ogiltig frånvaro och Övrig avvikelse skapas
+ * utan åtgärd) – jämförelsen skriver tillbaka prototypens "har hanterats med åtgärd".
  */
 function protoSummary(m: SummaryModel): string {
   const sm = (n: number) => (n > 0 && n < m.minN ? `färre än ${m.minN}` : String(n));
@@ -63,14 +71,20 @@ function protoSummary(m: SummaryModel): string {
   return summaryFromNumbers(m)
     .replace(/var (\d+) deltagare aktiva och (\d+) nya/, (_, a: string, b: string) => `var ${sm(+a)} deltagare aktiva och ${sm(+b)} nya`)
     .replace(/startade\. (\d+) insatser avslutades, varav (\d+) till/, (_, a: string, b: string) => `startade. ${uc(sm(+a))} insatser avslutades, varav ${sm(+b)} till`)
-    .replace(/(\d+) avvikelser på deltagarnivå/, (_, a: string) => `${uc(sm(+a))} avvikelser på deltagarnivå`);
+    .replace(/(\d+) avvikelser? på deltagarnivå registrerades\./, (_, a: string) => `${uc(sm(+a))} avvikelser på deltagarnivå har hanterats med åtgärd.`);
 }
 function summaryAsPrototype(m: SummaryModel): unknown {
   // Statistiken (Karims beslut 2026-11-25) finns inte i den gamla prototypen: deltagarna är de aktiva under månaden.
-  const { noProgression, avbrottNoResult, statistics, ...rest } = m;
+  const { noProgression, avbrottNoResult, statistics, deviationsByKind, ...rest } = m;
   if (statistics) expect(statistics.participants, "statistics.participants").toBe(m.active);
   expect(noProgression, "noProgression").toEqual(expect.any(Number));
   expect(avbrottNoResult, "avbrottNoResult").toEqual(expect.any(Number));
+  // Avvikelserna per typ (Karims beslut 2026-11-25): summan står kvar och jämförs med facit.
+  expect(deviationsByKind, "deviationsByKind").toEqual({ absence: expect.any(Number), other: expect.any(Number), absencePercentAbove: 20 });
+  expect(deviationsByKind!.absence + deviationsByKind!.other).toBe(m.deviations);
+  // Nöjdhetens intervall (Karims beslut 2026-11-25): testdatats svar är på den äldre enkäten (4–5).
+  const { satisfiedRange, ...pulse } = m.pulse;
+  expect(satisfiedRange, "satisfiedRange").toBe("4–5");
   const rate = (x: SummaryModel["result"]["month"]) => {
     const { avbrott, ...r } = x;
     expect(avbrott, "avbrott").toEqual(expect.any(Number));
@@ -78,7 +92,7 @@ function summaryAsPrototype(m: SummaryModel): unknown {
   };
   if (m.summary != null) expect(m.summary).toBe(summaryFromNumbers(m));
   return {
-    ...rest, summary: m.summary == null ? null : protoSummary(m),
+    ...rest, pulse, summary: m.summary == null ? null : protoSummary(m),
     result: { ...m.result, month: rate(m.result.month), rolling: rate(m.result.rolling), sinceStart: rate(m.result.sinceStart) },
   };
 }
@@ -88,7 +102,9 @@ function asPrototype(r: Report, m: unknown): unknown {
     return { ...(m as object), docText: protoDocText((m as { docText: string }).docText) };
   }
   if (r.kind !== "order_confirmation" || !m) return m;
-  const { period, ...rest } = m as OrderModel;
+  // Det första mötets datum och tid (Karims beslut 2026-11-27) finns inte i den gamla prototypen.
+  const { period, firstMeetingAt, ...rest } = m as OrderModel;
+  void firstMeetingAt;
   const c = db.cases.find((x) => x.id === r.caseId)!;
   expect(period).toBe(orderPeriodText(c));
   expect(canonicalJson(m)).not.toMatch(/price/i);
@@ -180,8 +196,12 @@ describe("beställarrapporten: Karims beslut 2026-11-25 (exakta antal, avbrott, 
     const small = { ...m, active: 3, started: 1, closed: 4, deviations: 2, result: { ...m.result, month: { ...m.result.month, num: 1 } } };
     const text = summaryFromNumbers(small);
     expect(text).toMatch(/^Under januari 2027 var 3 deltagare aktiva och 1 nya insatser startade\. 4 insatser avslutades, varav 1 till arbete eller studier\./);
-    expect(text).toContain("2 avvikelser på deltagarnivå har hanterats med åtgärd.");
+    expect(text).toContain("2 avvikelser på deltagarnivå registrerades.");
     expect(text).not.toMatch(/färre än/i);
+    // Den automatiska avvikelsen och Övrig avvikelse skapas utan åtgärd – meningen säger inte att de har hanterats med åtgärd.
+    expect(text).not.toMatch(/hanterats/);
+    expect(summaryFromNumbers({ ...small, deviations: 1 })).toContain(" 1 avvikelse på deltagarnivå registrerades.");
+    expect(summaryFromNumbers({ ...small, deviations: 0 })).toMatch(/ Inga avvikelser på deltagarnivå registrerades\.$/);
   });
 
   it("Avbrott per resultatrad: alla avslut i perioden med en avbrottsorsak – också flytt och kommunens beslut, som inte räknas i nämnaren", () => {
@@ -244,11 +264,17 @@ describe("beställarrapporten: Karims beslut 2026-11-25 (exakta antal, avbrott, 
       void avbrott;
       return r;
     };
-    const oldModel = { ...old, result: { ...old.result, month: strip(old.result.month), rolling: strip(old.result.rolling), sinceStart: strip(old.result.sinceStart) } };
+    // Ögonblicksbilden från före besluten har inte heller nöjdhetens intervall (pulse.satisfiedRange).
+    const { satisfiedRange, ...oldPulse } = old.pulse;
+    expect(satisfiedRange).toBe("4–5");
+    const oldModel = { ...old, pulse: oldPulse, result: { ...old.result, month: strip(old.result.month), rolling: strip(old.result.rolling), sinceStart: strip(old.result.sinceStart) } };
+    expect(oldModel.pulse).not.toHaveProperty("satisfiedRange");
     expect(oldModel.byTrack.length).toBeGreaterThan(0);
     const snap: Report = { ...dec, snapshot: { reportId: dec.id, takenAt: "2027-01-12T10:05", deliveredAt: dec.deliveredAt, model: oldModel } };
     expect(J(reportModel(db, snap, env))).toEqual(oldModel);
     expect(driftedSinceDelivery(db, snap, env)).toBe(false);
+    // Den frysta rapporten visar den äldre enkätens intervall.
+    expect(customerSummaryContent(oldModel as SummaryModel).pulse.map(([k]) => k)).toContain("Andel nöjda (4–5)");
     // En verklig ändring av underlaget upptäcks fortfarande: ett verifierat resultat i december blir inget resultat.
     const c = db.cases.find((x) => x.status === "closed" && x.endDate?.startsWith("2026-12") && x.resultClass === "result" && x.resultVerifiedAt)!;
     expect(driftedSinceDelivery({ ...db, cases: db.cases.map((x) => (x.id === c.id ? { ...x, resultClass: "no_result" as const } : x)) }, snap, env)).toBe(true);
@@ -269,5 +295,111 @@ describe("beställarrapporten: Karims beslut 2026-11-25 (exakta antal, avbrott, 
     };
     expect(J(frozenModel(changed, dec, env) as SummaryModel).statistics).not.toEqual(fresh.statistics);
     expect(driftedSinceDelivery(changed, snap, env)).toBe(false);
+  });
+});
+
+describe("beställarrapporten: avvikelserna per typ (Karims beslut 2026-11-25)", () => {
+  const summary = (d: Db) => reportModel(d, rep("rep-16699"), env) as SummaryModel;
+  const inJan = (t: string) => t >= "2027-01-01" && t <= "2027-01-31T23:59";
+
+  it("ogiltig frånvaro över gränsen för sig, övriga och Röd samlad status tillsammans – summan står kvar, gränsen ur avtalet", () => {
+    const m = summary(db);
+    const jan = db.deviations.filter((x) => inJan(x.createdAt));
+    expect(m.deviationsByKind).toEqual({ absence: 0, other: jan.length, absencePercentAbove: 20 });
+    const [a, b] = jan;
+    const changed = summary({ ...db, deviations: db.deviations.map((x) => (x.id === a.id ? { ...x, kind: "absence" as const } : x.id === b.id ? { ...x, kind: "red_status" as const } : x)) });
+    expect(changed.deviationsByKind).toEqual({ absence: 1, other: jan.length - 1, absencePercentAbove: 20 });
+    expect(changed.deviations).toBe(m.deviations);
+    // Regeln saknas i avtalet: ingen gräns (raden visas inte), antalen står kvar.
+    const { invalidAbsenceDeviation: _r, ...attendance } = env.cfg.attendance;
+    void _r;
+    const off = reportModel(db, rep("rep-16699"), { ...env, cfg: { ...env.cfg, attendance } }) as SummaryModel;
+    expect(off.deviationsByKind).toEqual({ absence: 0, other: jan.length, absencePercentAbove: null });
+  });
+
+  it("raderna i avsnittet Avvikelser: med regeln två rader – utan regeln räknas en automatisk avvikelse med i Övriga avvikelser", () => {
+    const jan = db.deviations.filter((x) => inJan(x.createdAt));
+    const withAbsence = { ...db, deviations: db.deviations.map((x) => (x.id === jan[0].id ? { ...x, kind: "absence" as const } : x)) };
+    const rows = (m: SummaryModel) => customerSummaryContent(m).deviations.slice(0, -3);
+    expect(rows(summary(withAbsence))).toEqual([["Ogiltig frånvaro över 20 %", "1"], ["Övriga avvikelser", String(jan.length - 1)]]);
+    const { invalidAbsenceDeviation: _r, ...attendance } = env.cfg.attendance;
+    void _r;
+    const off = reportModel(withAbsence, rep("rep-16699"), { ...env, cfg: { ...env.cfg, attendance } }) as SummaryModel;
+    expect(off.deviationsByKind).toEqual({ absence: 1, other: jan.length - 1, absencePercentAbove: null });
+    // Regeln avstängd (eller nyckeln borttagen vid en återställning): avvikelsen försvinner inte ur dokumentet till kommunen.
+    expect(rows(off)).toEqual([["Övriga avvikelser", String(jan.length)]]);
+    expect(customerSummaryContent(off).deviations.slice(-3).map(([k]) => k)).toEqual(["Avtalsavvikelser", "Deltagare utan progression", "Avbrott utan resultat"]);
+    // En ögonblicksbild från före beslutet: den gamla raden med summan.
+    const { deviationsByKind: _k, ...old } = off;
+    void _k;
+    expect(rows(old as SummaryModel)).toEqual([["Avvikelser på deltagarnivå", String(jan.length)]]);
+  });
+
+  it("en ögonblicksbild utan typerna ser inte ut att ha ändrats – en verklig ändring upptäcks fortfarande", () => {
+    const dec = rep("rep-16698");
+    const fresh = J(frozenModel(db, dec, env) as SummaryModel);
+    expect(fresh.deviationsByKind).toEqual({ absence: 0, other: fresh.deviations, absencePercentAbove: 20 });
+    const { deviationsByKind: _k, ...old } = fresh;
+    void _k;
+    const snap: Report = { ...dec, snapshot: { reportId: dec.id, takenAt: "2027-01-12T10:05", deliveredAt: dec.deliveredAt, model: old } };
+    expect(J(reportModel(db, snap, env))).toEqual(old);
+    expect(driftedSinceDelivery(db, snap, env)).toBe(false);
+    // En verklig ändring: ett verifierat resultat i december blir inget resultat.
+    const c = db.cases.find((x) => x.status === "closed" && x.endDate?.startsWith("2026-12") && x.resultClass === "result" && x.resultVerifiedAt)!;
+    expect(driftedSinceDelivery({ ...db, cases: db.cases.map((x) => (x.id === c.id ? { ...x, resultClass: "no_result" as const } : x)) }, snap, env)).toBe(true);
+    // En ögonblicksbild med typerna: en ändrad typ i december upptäcks.
+    const withKinds: Report = { ...snap, snapshot: { ...snap.snapshot!, model: fresh } };
+    expect(driftedSinceDelivery(db, withKinds, env)).toBe(false);
+    const decDev = db.deviations.find((x) => x.createdAt.startsWith("2026-12"))!;
+    expect(driftedSinceDelivery({ ...db, deviations: db.deviations.map((x) => (x.id === decDev.id ? { ...x, kind: "absence" as const } : x)) }, withKinds, env)).toBe(true);
+  });
+
+  it("gränsen är avtalets konfiguration vid leveransen: regeln på eller av efteråt ger ingen falsk ändring – antalen jämförs fortfarande", () => {
+    const dec = rep("rep-16698");
+    const { invalidAbsenceDeviation: _r, ...attendance } = env.cfg.attendance;
+    void _r;
+    const envOff: ReportEnv = { ...env, cfg: { ...env.cfg, attendance } };
+    // Levererad innan den manuella filen satt nyckeln (koden driftsatt först): ögonblicksbilden har ingen gräns.
+    const frozenOff = J(frozenModel(db, dec, envOff) as SummaryModel);
+    expect(frozenOff.deviationsByKind?.absencePercentAbove).toBeNull();
+    const snapOff: Report = { ...dec, snapshot: { reportId: dec.id, takenAt: "2027-01-12T10:05", deliveredAt: dec.deliveredAt, model: frozenOff } };
+    expect(driftedSinceDelivery(db, snapOff, envOff)).toBe(false);
+    // Nyckeln sätts (den manuella filen): ingen ändring – och rapporten visar fortfarande det som lämnades.
+    expect(driftedSinceDelivery(db, snapOff, env)).toBe(false);
+    expect((reportModel(db, snapOff, env) as SummaryModel).deviationsByKind?.absencePercentAbove).toBeNull();
+    // Spegelfallet: levererad med regeln, nyckeln tas bort (återställningens första steg).
+    const snapOn: Report = { ...snapOff, snapshot: { ...snapOff.snapshot!, model: J(frozenModel(db, dec, env) as SummaryModel) } };
+    expect(driftedSinceDelivery(db, snapOn, env)).toBe(false);
+    expect(driftedSinceDelivery(db, snapOn, envOff)).toBe(false);
+    // En verklig ändring av typen upptäcks fortfarande, med regeln på eller av.
+    const decDev = db.deviations.find((x) => x.createdAt.startsWith("2026-12") && x.kind !== "absence")!;
+    const changed = { ...db, deviations: db.deviations.map((x) => (x.id === decDev.id ? { ...x, kind: "absence" as const } : x)) };
+    expect(driftedSinceDelivery(changed, snapOff, env)).toBe(true);
+    expect(driftedSinceDelivery(changed, snapOn, envOff)).toBe(true);
+  });
+});
+
+describe("testdatats avvikelser vid ogiltig frånvaro i dokumenten (Karims beslut 2026-11-25)", () => {
+  // Hela testdatat – utan withoutAbsenceDeviationDemo (som jämförelsen med facit ovan använder).
+  const full = withoutFirstMeetingDemo(withoutAreaChanges({ ...emptyDb(), ...(createSeed() as unknown as Partial<Db>) } as Db));
+  const fullRep = (id: string) => full.reports.find((r) => r.id === id)!;
+
+  it("beställarrapporten: december (lämnad) räknar BOT-26-0107, januari (utkast) BOT-26-0148 och BOT-26-0159", () => {
+    const dec = reportModel(full, fullRep("rep-16698"), env) as SummaryModel;
+    const jan = reportModel(full, fullRep("rep-16699"), env) as SummaryModel;
+    expect(dec.deviationsByKind).toMatchObject({ absence: 1, absencePercentAbove: 20 });
+    expect(jan.deviationsByKind).toMatchObject({ absence: 2, absencePercentAbove: 20 });
+    expect(customerSummaryContent(dec).deviations[0]).toEqual(["Ogiltig frånvaro över 20 %", "1"]);
+    expect(customerSummaryContent(jan).deviations[0]).toEqual(["Ogiltig frånvaro över 20 %", "2"]);
+  });
+
+  it("BOT-26-0107:s lämnade månadsrapport för december: avvikelsen i avsnitt 6, likadant för kommunen, utan antal", () => {
+    const r = fullRep("rep-15819");
+    expect([r.caseId, r.kind, r.month, !!r.deliveredAt]).toEqual(["case-260107", "monthly", "2026-12", true]);
+    const m = reportModel(full, r, env) as MonthlyModel;
+    const item = m.deviations.items.find((x) => x.id === "dev-franvaro-case-260107-2026-12");
+    expect(item).toMatchObject({ description: "Ogiltig frånvaro över 20 % i december 2026.", status: "Avslutad" });
+    expect(customerMonthlyModel(m).deviations).toEqual(m.deviations);
+    expect(canonicalJson(m.deviations)).not.toMatch(/\d+ av \d+/);
   });
 });

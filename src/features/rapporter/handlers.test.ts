@@ -14,6 +14,8 @@ import { MemoryRepo, type MemoryData } from "@/data/memory";
 import { POLICIES } from "@/data/policy";
 import { createSeed, DEMO_START, TEST_PNR_CRYPTO } from "@/data/seed";
 import { withoutAreaChanges } from "@/data/seed/decisions-2026-10-22";
+import { SEED_ABSENCE_DEVIATIONS } from "@/data/seed/decisions-2026-11-25";
+import { withoutPulseCampaign } from "@/data/seed/decisions-2026-11-25-puls";
 import type { AppRepo, Db, Report, TableName, Tables } from "@/data/schema";
 import { ensureFacts } from "./freeze";
 import { parseDocText } from "./facts";
@@ -30,7 +32,8 @@ import {
 
 // Facit (parity/facit.json) är från före bytet av yrkesområde i testdatat (Karims beslut 2026-10-22) – rapporterna visar
 // ärendets nuvarande yrkesområde, så testerna körs på testdatat utan bytet (som src/core/parity.test.ts).
-const SEED = withoutAreaChanges(createSeed() as unknown as Db) as unknown as MemoryData<Tables>;
+// Puls & kvalitetsmätningens decemberutskick (Karims beslut 2026-11-25) finns inte i facit – jämförelsen görs utan det.
+const SEED = withoutPulseCampaign(withoutAreaChanges(createSeed() as unknown as Db)) as unknown as MemoryData<Tables>;
 let rt: MemoryRuntime;
 beforeEach(() => {
   rt = createMemoryRuntime({ data: structuredClone(SEED), clock: demoClock(DEMO_START) });
@@ -152,6 +155,11 @@ function withGoalSentence(docText: string): string {
   return docText.replace(old, goalSentence(p.goals));
 }
 describe("rapporter.dokument läser rätt underlag", () => {
+  // Testdatats avvikelser vid ogiltig frånvaro över 20 % (Karims beslut 2026-11-25) finns inte i facit (den gamla prototypen) –
+  // jämförelsen görs utan dem, som src/core/parity.test.ts och model.test.ts (withoutAbsenceDeviationDemo).
+  beforeEach(() => {
+    for (const id of SEED_ABSENCE_DEVIATIONS) if (rt.raw().get("deviations", id)) rt.store.removeRow("deviations", id);
+  });
   type Sample = Record<string, { id: string; model: Record<string, unknown> & { sections?: unknown[] } }>;
   const sample = (JSON.parse(readFileSync(new URL("./parity/facit.json", import.meta.url), "utf8")) as { sample: Sample }).sample;
   for (const [name, s] of Object.entries(sample)) {
@@ -175,12 +183,17 @@ describe("rapporter.dokument läser rätt underlag", () => {
         // Dokumenterad avvikelse (Karims beslut 2026-11-25): avbrott per resultatrad, deltagare utan progression och avbrott
         // utan resultat är nya, och sammanfattningens förslag har exakta antal i stället för "färre än 5".
         // Statistiken (Karims beslut 2026-11-25) är ny: deltagarna är de aktiva under månaden och varje tabell går ihop med dem.
-        const { noProgression, avbrottNoResult, result, summary, statistics, ...rest } = d.doc.m;
+        // Avvikelserna per typ (Karims beslut 2026-11-25) är nya – summan står kvar och jämförs med facit.
+        // Nöjdhetens intervall (Karims beslut 2026-11-25) är också nytt – testdatats svar är på den äldre enkäten (4–5).
+        const { noProgression, avbrottNoResult, result, summary, statistics, deviationsByKind, pulse: { satisfiedRange, ...pulse }, ...rest } = d.doc.m;
         expect(statistics?.participants).toBe(rest.active);
         for (const t of statistics!.tables) expect(t.rows.find((r) => r.kind === "total")?.count, t.key).toBe(rest.active);
         expect([noProgression, avbrottNoResult, result.month.avbrott, result.rolling.avbrott, result.sinceStart.avbrott]).toEqual(Array(5).fill(expect.any(Number)));
+        expect(deviationsByKind).toEqual({ absence: expect.any(Number), other: expect.any(Number), absencePercentAbove: 20 });
+        expect(deviationsByKind!.absence + deviationsByKind!.other).toBe(rest.deviations);
+        expect(satisfiedRange).toBe("4–5");
         const rate = ({ avbrott: _a, ...x }: typeof result.month) => (void _a, x);
-        expect({ ...rest, result: { ...result, month: rate(result.month), rolling: rate(result.rolling), sinceStart: rate(result.sinceStart) }, summary: s.model.summary }).toEqual(s.model);
+        expect({ ...rest, pulse, result: { ...result, month: rate(result.month), rolling: rate(result.rolling), sinceStart: rate(result.sinceStart) }, summary: s.model.summary }).toEqual(s.model);
         if (s.model.summary != null) expect(summary).toBe(summaryFromNumbers(d.doc.m));
         expect(summary ?? "").not.toMatch(/färre än/i);
       } else expect(d.doc.m).toEqual(s.model);

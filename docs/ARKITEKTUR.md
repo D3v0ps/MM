@@ -208,7 +208,8 @@ URL:er innehåller bara id:n – aldrig namn, personnummer eller andra personupp
 | admin.mallar | `/admin/mallar` (`?flik=logg`) | admin |
 | admin.logg | `/admin/logg` | admin |
 | praktik.arbetsgivare | `/praktik/:employerId?` | praktik |
-| puls.svar | `/puls/:token?` (publik) | puls |
+| puls.svar | `/puls/:token?` (publik) – Puls & kvalitetsmätningen | puls |
+| puls.kvalitet | `/puls-och-kvalitet` – utskicken med antal (samordnare, avtalsansvarig, chef; Min vardag, Karims beslut 2026-11-25) | puls |
 | notiser | `/notiser` | notiser |
 | kom.login | `/portal/logga-in` (publik) | kommun |
 | kom.start | `/portal` | kommun |

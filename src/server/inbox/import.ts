@@ -17,6 +17,7 @@ import { buyerRefValid, looksLikePnr, pnrFormatValid } from "@/core/validation";
 import type { Case, Contract, EmailAttachment, InboundEmail, OrderExtract, PreferredContact } from "@/data/schema";
 import { fromTimestamptz } from "@/data/supabase/columns";
 import { attachmentMime, cleanFileName } from "@/core/attachments";
+import { maskLinkTokens } from "@/core/link-tokens";
 import { createOrder } from "@/features/arenden/order";
 import { canCreateCase, parseInboundMail, priorFromExtract, unclearFields } from "@/features/inkorg/parse";
 import { JobError } from "../jobs/errors";
@@ -126,7 +127,9 @@ export async function importInbox(d: ImportDeps): Promise<ImportSummary> {
 
     const row: InboundEmail = {
       id: emailId, graphMessageId: gid, receivedAt, fromAddress: m.fromAddress, fromName: m.fromName || m.fromAddress, subject: m.subject || "(utan ämne)",
-      bodyText: m.bodyText.slice(0, BODY_MAX), attachments, parseMethod: parsed.parseMethod, classification: "other", extracted: parsed.extracted, confidence: parsed.confidence,
+      // Engångslänkarnas token sparas aldrig (src/core/link-tokens.ts): en deltagare som svarar på mejlet från Puls &
+      // kvalitetsmätningen citerar länken – den maskeras innan texten sparas.
+      bodyText: maskLinkTokens(m.bodyText).slice(0, BODY_MAX), attachments, parseMethod: parsed.parseMethod, classification: "other", extracted: parsed.extracted, confidence: parsed.confidence,
       missingFields: parsed.missingFields, corrections: {}, status: "other", caseId: null, ackSentAt: null, ackKind: null, aiRunId: null, linkedBy: parsed.linkedBy,
       registeredBy: null, registeredAt: null, handledBy: null, handledAt: null,
     };

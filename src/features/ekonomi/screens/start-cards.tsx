@@ -7,6 +7,7 @@ import { useState, type ReactNode } from "react";
 import { useCommand } from "@/shell/backend";
 import { Link, useNav } from "@/shell/nav";
 import { useRuntime } from "@/shell/runtime";
+import { NOT_STARTED_LABEL } from "@/core/billing";
 import { fmtDate, fmtDateTime, fmtWeekKey, fmtWeekRange, monthName } from "@/core/time";
 import { kr } from "@/core/format";
 import { Badge, BuildPhase, Button, Card, CaseLink, cn, DoneLine, Icon, Stepper, useConfirm, toast, type IconName } from "@/ui";
@@ -353,7 +354,8 @@ export function ZeroCard({ v }: { v: BillingStartView }) {
               <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
                 <span className="font-bold tabular-nums">{z.caseNumber}</span>
                 <span className="text-small text-text-muted">
-                  {fmtWeekKey(z.weekKey)} ({fmtWeekRange(z.weekKey)}) · {z.planned != null ? `0 av ${plural(z.planned, "tillfälle", "tillfällen")} med närvaro` : ""}
+                  {fmtWeekKey(z.weekKey)} ({fmtWeekRange(z.weekKey)}) ·{" "}
+                  {z.notStarted ? NOT_STARTED_LABEL : z.planned != null ? `0 av ${plural(z.planned, "tillfälle", "tillfällen")} med närvaro` : ""}
                 </span>
               </span>
               <span className="flex flex-none flex-col items-end gap-1">

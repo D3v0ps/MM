@@ -1,8 +1,8 @@
 // Kör bakgrundsjobben mot Supabase (service role). Används av POST /api/jobs/run och av after() efter ett utskick eller
 // ett röstjobb (schedule.ts). Före varje körning läggs timmens gallringsjobb (ljud och råtranskript), timmens jobb för
 // bilagorna och kontostädningen (attachments.ts), dagens automatiska närvaro efter dagens slut (attendance.ts – före
-// rapportutkasten), tiominutersperiodens jobb för rapportutkasten (reports.ts) och tvåminutersperiodens mejlinläsning från
-// avrop@ (inbox.ts) om de saknas.
+// rapportutkasten), tiominutersperiodens jobb för rapportutkasten (reports.ts), tvåminutersperiodens mejlinläsning från
+// avrop@ (inbox.ts) och – när ett utskick får skicka – Puls & kvalitetsmätningens utskick (pulse-campaign.ts) om de saknas.
 import "server-only";
 import type { Ctx } from "@/api/server";
 import { appRepo } from "@/data/supabase";
@@ -17,7 +17,7 @@ import { jobCtx, type JobCtxBase } from "./system-ctx";
 import { phoneGate, recipientGate } from "../notify/decision";
 import { notifyEnv, participantMessaging, phoneEnv } from "../notify/config";
 import type { ElksFetch } from "../notify/elks";
-import { queueMessage } from "../notify/queue";
+import { campaignMailer, queueMessage } from "../notify/queue";
 import type { FetchLike } from "../notify/resend";
 import type { NotifyRepo, NotifyTables } from "../notify/types";
 import { clockMode } from "../config";
@@ -32,6 +32,7 @@ import { supabaseJobStore, type RpcClient } from "./store";
 import { ensureRetentionJobs } from "./voice";
 import { deleteOrphanAuthUsers, ensureHourlyJobs, type AuthAdminLike } from "./attachments";
 import { ensureInboxImportJob, runInboxImport } from "./inbox";
+import { ensurePulseCampaignJob } from "./pulse-campaign";
 import { docxText } from "../inbox/docx-text";
 import type { GraphFetch } from "../inbox/graph";
 
@@ -131,6 +132,13 @@ export async function runDueJobs(opts: { limit?: number } = {}): Promise<RunSumm
     // Mejlinläsningen läggs vid nästa körning (inom en minut). Övriga jobb körs ändå.
     console.error("jobb: mejlinläsningen kunde inte läggas", safeErrorText(e));
   }
+  try {
+    // Golvet i testmiljön: testklockans start (utskick som börjar före den har testdatat).
+    await ensurePulseCampaignJob(system, now, settings.clock.mode === "test" ? settings.clock.demoEpoch : null);
+  } catch (e) {
+    // Utskicket läggs vid nästa körning (inom en minut). Övriga jobb körs ändå.
+    console.error("jobb: Puls & kvalitetsmätningen kunde inte läggas", safeErrorText(e));
+  }
   const deps: JobDeps = {
     notify: {
       repo: new SupabaseRepo<NotifyTables>(client),
@@ -157,6 +165,18 @@ export async function runDueJobs(opts: { limit?: number } = {}): Promise<RunSumm
     },
     // Födelseåret för befintliga personer (Karims beslut 2026-11-25): systemstegens Ctx (service role, servernyckeln för personnummer).
     birthYearCtx: voiceCtx,
+    // Puls & kvalitetsmätningen: systemstegens Ctx med färsk klocka (som rapportutkasten), golvet i testmiljön, MM_APP_URL och
+    // utskickskön med bestämda id:n (campaignMailer). Länkens token: ctx.crypto.linkToken (MM_PNR_HMAC_KEY).
+    pulseCampaign: async () => {
+      const rows = await freshSettingsRows(client);
+      const fresh = settingsFromRows(rows, clockMode());
+      const at = clockNow(fresh.clock, Date.now());
+      const ctx = jobCtx(base, { now: at });
+      return {
+        ctx, floor: fresh.clock.mode === "test" ? fresh.clock.demoEpoch : null, appUrl: cfg.appUrl,
+        mailer: campaignMailer(new SupabaseRepo<NotifyTables>(client), at, cfg.appUrl), jobs: system,
+      };
+    },
     // Mejlinläsningen från avrop@: systemstegens Ctx (service role, bilagor, krypto, utskickskön) och Graph via fetch.
     inboxImport: () => runInboxImport({ ctx: voiceCtx(), repo: system, now, fetchFn: globalThis.fetch as unknown as GraphFetch, docxText }),
   };

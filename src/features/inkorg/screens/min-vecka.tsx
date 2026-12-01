@@ -171,7 +171,7 @@ function Week({ v }: { v: StartView }) {
               <span className="font-bold">Boka nytt första möte –</span> <CaseLink caseId={c.caseId} caseNumber={c.caseNumber} className="-ml-1.5" />
             </>
           ),
-          notes: [`${c.noShow.text} Coach ${c.coachName}. Kommer deltagaren aldrig avslutar coachen insatsen. Kommunen har inte fått något besked.`],
+          notes: [`${c.noShow.text} Coach ${c.coachName}.`],
           action: (
             <Button kind="secondary" icon="calendar" onClick={() => setDialog({ kind: "book", c: c.rebook, rebook: true })}>
               Boka nytt första möte <span className="sr-only">för {c.caseNumber}</span>
@@ -182,16 +182,18 @@ function Week({ v }: { v: StartView }) {
       }
       parts.push({
         key: `starta:${c.caseId}`, group: c.caseId, dueAt: c.firstMeetingAt, weight: W.starta, icon: "play", title: caseTitle(c.caseId, c.caseNumber, "Insats att starta"),
-        notes: [`${c.sub}. Första mötet har hållits – coachen kan också starta insatsen.`],
+        // Före mötets tid (samma dag) har mötet inte hållits än.
+        notes: [c.noShowBeforeMeeting ? `${c.sub}.` : `${c.sub}. Första mötet har hållits.`],
         action: (
           <Button kind="secondary" icon="play" to={`/arenden/${encodeURIComponent(c.caseId)}?starta=1`}>
             Starta insatsen <span className="sr-only">{c.caseNumber}</span>
           </Button>
         ),
-        // Mötets tid har varit och inget är registrerat: "Deltagaren kom inte" som andra åtgärd.
+        // Inget är registrerat: "Deltagaren kom inte" som andra åtgärd – före mötets tid "Deltagaren kan inte komma" (giltig frånvaro,
+        // Karims beslut 2026-11-27).
         extra: c.canRegisterNoShow ? (
           <Button kind="ghost" icon="x-circle" to={`/arenden/${encodeURIComponent(c.caseId)}?uteblev=1`}>
-            Deltagaren kom inte <span className="sr-only">{c.caseNumber}</span>
+            {c.noShowBeforeMeeting ? "Deltagaren kan inte komma" : "Deltagaren kom inte"} <span className="sr-only">{c.caseNumber}</span>
           </Button>
         ) : undefined,
       });
@@ -633,10 +635,10 @@ function BookModal({ c, rebook, today, onClose }: { c: Booking; rebook?: boolean
       }
     >
       <p>
-        Huvudcoach: <b>{c.coachName}</b>.{rebook ? " Den nya tiden ersätter den gamla." : ""}
+        Huvudcoach: <b>{c.coachName}</b>.
       </p>
       <FormGrid>
-        <Field id="ink-b-date" label="Datum" required help="En vardag." error={tried ? err : null}>
+        <Field id="ink-b-date" label="Datum" required error={tried ? err : null}>
           <DateInput value={date} onValueChange={setDate} />
         </Field>
         <Field id="ink-b-time" label="Tid" required>
@@ -644,7 +646,6 @@ function BookModal({ c, rebook, today, onClose }: { c: Booking; rebook?: boolean
         </Field>
       </FormGrid>
       {/* Ingen varning för en tid efter avtalets gräns (Karims beslut 2026-11-11: "Det ska inte vara med"). */}
-      <div className="text-text-muted">Deltagaren får kallelsen med e-post och SMS när det går. Går det inte får samordnaren en uppgift att ringa deltagaren. Kallelsen innehåller bara tid och plats.</div>
     </Modal>
   );
 }

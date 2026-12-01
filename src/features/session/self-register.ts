@@ -55,6 +55,9 @@ export async function selfRegister(system: AppRepo, o: { email: string; now: Loc
 /**
  * Beställningar som Miljonbemanning registrerade åt handläggaren innan hen hade konto (beslut 4a, 2026-10-08): ärenden i
  * avtalen med samma e-postadress och utan beställare kopplas till det nya kontot, så att handläggaren ser dem i portalen.
+ * Orderbekräftelsen levererades då till ingen (deliveredTo tom – arenden.caseAccept utan beställare): den levererade, inte
+ * ersatta versionen får det nya kontot som mottagare, så att handläggaren kan läsa den (RLS och policy.ts läser deliveredTo)
+ * och portalen visar mötet ur den tills insatsen startar (confirmedMeetings, Karims beslut 2026-11-27).
  * Systemsteg (system). Returnerar antalet kopplade ärenden.
  */
 export async function linkCasesToProfile(system: AppRepo, o: { profileId: string; email: string; contractIds: readonly string[] }): Promise<number> {
@@ -62,6 +65,13 @@ export async function linkCasesToProfile(system: AppRepo, o: { profileId: string
   const email = o.email.trim().toLowerCase();
   const rows = await system.table("cases").list({ referrerEmail: email, referrerId: { isNull: true }, contractId: { in: [...o.contractIds] } });
   for (const c of rows) await system.table("cases").update(c.id, { referrerId: o.profileId });
+  if (rows.length) {
+    const confirmations = await system.table("reports").list({ caseId: { in: rows.map((c) => c.id) }, kind: "order_confirmation" });
+    for (const r of confirmations) {
+      if (!r.deliveredAt || r.superseded || r.deliveredTo.includes(o.profileId)) continue;
+      await system.table("reports").update(r.id, { deliveredTo: [...r.deliveredTo, o.profileId] });
+    }
+  }
   return rows.length;
 }
 

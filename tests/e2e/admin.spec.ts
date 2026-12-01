@@ -440,7 +440,7 @@ test("revisionslogg: läsbara värden, filter, export och markering", async ({ p
   // Det testaren gjort: interna regler ändrade två gånger, ett pulssvar och ett manuellt jobb
   await runAs(page, info, ROBIN, "admin.setOrgRule", { remindCoachAfterWeeks: 2, escalateAfterConsecutiveWeeks: 3, escalateTo: ["chef"], channels: ["app", "email"], assignmentChannels: ["app", "email"] });
   await runAs(page, info, ROBIN, "admin.setOrgRule", { remindCoachAfterWeeks: 1, escalateAfterConsecutiveWeeks: 2, escalateTo: ["chef"], channels: ["app", "email"], assignmentChannels: ["app", "email"] });
-  await runAs(page, info, { userId: "deltagare", role: "deltagare" }, "puls.submit", { language: "sv", answers: { q1: 4, q2: 3, q3: 2, q4: "praktik", q5: "ja" }, text: "" });
+  await runAs(page, info, { userId: "deltagare", role: "deltagare" }, "puls.submit", { answers: { q1: 4, q2: 3, q3: 2, q4: 5, q5: "ja" }, text: "" });
   await switchTo(page, info, "/admin/logg", ROBIN);
   const t = await text(page);
   // Mallen för den generiska bekräftelsen finns inte i loggen sedan 2026-10-07 (em-104 är en vanlig fråga).
@@ -449,7 +449,7 @@ test("revisionslogg: läsbara värden, filter, export och markering", async ({ p
   expect(t).not.toMatch(/\b(report\.view|case\.view|notify\.email|email\.received)\b/);
   expect(await page.locator('[title="Åtgärdskod: notify.email"]').count()).toBeGreaterThan(0);
   expect(t).toContain("Deltagare (engångslänk)");
-  expect(t).toContain("Pulssvar inskickat");
+  expect(t).toContain("Svar i Puls & kvalitetsmätningen");
   expect(t).toContain("Påminnelse efter 1 vecka → 2 veckor");
   if (isDemo(info)) expect(t).toContain("Gjort av dig i prototypen");
   await page.locator("#log-action").selectOption("org_rule.updated");
@@ -468,8 +468,9 @@ test("revisionslogg: läsbara värden, filter, export och markering", async ({ p
   // 23 poster: utskicket av den generiska bekräftelsen till em-104 finns inte sedan 2026-10-07, och testdatats ändring av
   // startdatum (Karims beslut 2026-10-29) har sin loggrad. Plus testdatats bonusanspråk och december månads bonusfaktura
   // (Karims beslut 2026-11-04): 21 rader – 44 poster. Plus testdatats delmål (Karims beslut 2026-11-11): startlistan, två
-  // automatiska Tränar och sju uppnådda – 54 poster.
-  await expect(main(page)).toContainText("Poster (54)");
+  // automatiska Tränar och sju uppnådda – 54 poster. Plus decemberutskicket i Puls & kvalitetsmätningen (Karims beslut
+  // 2026-11-25): det första mejlet och påminnelsen – 56 poster.
+  await expect(main(page)).toContainText("Poster (56)");
 
   // Exporten loggas och innehåller åtgärdskoden
   let csv = "";

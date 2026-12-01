@@ -10,6 +10,7 @@ import { attendanceStats as attendanceStatsFor } from "@/core/attendance";
 import { unbilledOld } from "@/core/billing";
 import { coaches } from "@/core/cases";
 import { isOperational, isUnset, kpiDef, requireOperational } from "@/core/config";
+import { deviationKindRows, deviationsByKind, invalidAbsenceRule } from "@/core/deviations";
 import { customerSummary } from "@/core/customer-summary";
 import { checkInsOf } from "@/core/db-index";
 import { deadlines } from "@/core/deadlines";
@@ -177,7 +178,7 @@ function kpiRow(v: KpiValue, hide = false): KpiRow {
       ? v.status === "below_internal" ? "ok" : v.status
       : v.status === "no_data" ? "no_data" : "target_hidden";
   return {
-    key: v.key, label: v.label, value: v.value, num: v.num, den: v.den, target: hide ? null : v.target, targetUnset: !hide && !!v.targetUnset,
+    key: v.key, label: v.label, value: v.value, num: v.suppressed ? null : v.num, den: v.den, target: hide ? null : v.target, targetUnset: !hide && !!v.targetUnset,
     contractTarget: v.contractTarget ?? null, status, provisional: !!v.provisional,
   };
 }
@@ -414,25 +415,28 @@ handleQuery(ledningPulse, { roles: CHEF }, async (ctx) => {
   const { contract, env, db } = await ledningData(ctx);
   const st = pulseStats(db, {}, env);
   const low = chefAlerts(db, ctx, env, true).filter((a) => a.kind === "pulse_low");
-  const prio = Object.entries(st.priorities).map(([k, n]) => [k, n ?? 0] as [string, number]).sort((a, b) => b[1] - a[1]);
+  const prio = st.old.priorities ? Object.entries(st.old.priorities).map(([k, n]) => [k, n ?? 0] as [string, number]).sort((a, b) => b[1] - a[1]) : null;
   return {
     minN: st.minN,
-    enough: st.enough,
-    periodicEveryDays: env.cfg.pulse.periodicEveryDays,
     // Begränsade testare (testmiljön): Miljonbemannings interna mål för svarsfrekvensen lämnas inte ut.
     ...(hidesCommercial(ctx.actor) ? {} : { responseGoal: INTERNAL_GOALS.pulseResponseRate }),
-    // Aggregaten lämnas bara ut från minsta antal svar – annars kan deltagare identifieras.
-    stats: st.enough
-      ? { invites: st.invites, responses: st.responses, responseRate: st.responseRate, satisfaction: st.satisfaction, closer: st.closer, support: st.support, q1: st.q1, q2: st.q2, q3: st.q3, priorities: prio }
-      : null,
+    invites: st.invites,
+    responses: st.responses,
+    responseRate: st.responseRate,
+    satisfaction: st.satisfaction,
+    satisfiedRange: st.satisfiedRange,
+    // Varje fördelning lämnas bara ut från minsta antal svar (pulseDistribution) – annars kan deltagare identifieras.
+    current: { max: st.current.scale.max, satisfiedFrom: st.current.scale.satisfiedFrom, n: st.current.n, overall: st.current.overall, coach: st.current.coach, activities: st.current.activities, closer: st.current.closer },
+    old: { n: st.old.n, overall: st.old.overall, closer: st.old.closer, support: st.old.support, priorities: prio },
     lowAlerts: low.map((a) => alertView(a, db, ctx.actor.role)),
     lowOpen: low.filter((a) => !a.ack).length,
     contactRequested: db.pulse_responses.filter((p) => p.contactRequested).length,
     perCoach: coaches(db, contract.id).map((u) => {
       const s = pulseStats(db, { coachId: u.id }, env);
       return {
-        id: u.id, name: u.fullName, responses: s.responses, enough: s.enough,
-        satisfaction: s.enough ? s.satisfaction : null, support: s.enough ? s.support : null, responseRate: s.enough ? s.responseRate : null,
+        id: u.id, name: u.fullName, responses: s.responses, satisfaction: s.satisfaction,
+        // Kontakten med coachen (Puls & kvalitetsmätningen) – null under minsta antal svar.
+        coach: s.current.coach.share, responseRate: s.enough ? s.responseRate : null,
       };
     }),
   };
@@ -568,7 +572,12 @@ handleQuery(cdevMonth, { roles: CDEV_ROLES }, async (ctx, p) => {
   // ctx.system: bara antalet avvikelser på deltagarnivå i avtalet under månaden (ett tal, inga rader) – även ärenden
   // med skyddade personuppgifter, som samordnaren inte får läsa anteckningar i, ska räknas med.
   const caseIds = (await ctx.system.table("cases").list({ contractId: contract.id })).map((c) => c.id);
-  const participantDevs = caseIds.length ? (await ctx.system.table("deviations").list({ caseId: { in: caseIds } })).filter((x) => inMonth(x.createdAt)).length : 0;
+  const devsInMonth = caseIds.length ? (await ctx.system.table("deviations").pick(["createdAt", "kind"], { caseId: { in: caseIds } })).filter((x) => inMonth(x.createdAt)) : [];
+  const participantDevs = devsInMonth.length;
+  // Karims beslut 2026-11-25: ogiltig frånvaro över avtalets gräns för sig, övriga för sig (samma typer som beställarrapporten).
+  const byKind = { ...deviationsByKind(devsInMonth), absencePercentAbove: invalidAbsenceRule(cfg)?.percentAbove ?? null };
+  // Utan regeln räknas de automatiska med i Övriga (samma rader som beställarrapporten – raderna blir summan).
+  const kindRows = deviationKindRows(byKind);
   const complaints = created.filter((x) => x.type === "klagomål").length;
   const warnings = all.filter((x) => x.warningIssued && (x.warningIssuedAt || x.raisedAt).slice(0, 10) <= end).length;
   const penalties = all.filter((x) => hasPenalty(x) && x.raisedAt.slice(0, 10) <= end).length;
@@ -599,7 +608,8 @@ handleQuery(cdevMonth, { roles: CDEV_ROLES }, async (ctx, p) => {
     "Lärdomar:",
     ...(lessons.length ? lessons.map((x) => `- ${x.lessons}`) : ["- Inga registrerade"]),
     "",
-    `Avvikelser på deltagarnivå (från veckoavstämningar): ${participantDevs}`,
+    ...(kindRows.absence ? [`${kindRows.absence.label}: ${kindRows.absence.count}`] : []),
+    `Övriga avvikelser på deltagarnivå: ${kindRows.other}`,
     `Skriftliga varningar hittills: ${warnings} av ${cfg.warningsBeforeTermination}`,
     // Antal viten, inga kronor (beslut 5). Begränsade testare: raden står inte i texten (Kopiera text och Exportera).
     ...(hide ? [] : [`Viten hittills: ${penalties}`]),
@@ -611,6 +621,7 @@ handleQuery(cdevMonth, { roles: CDEV_ROLES }, async (ctx, p) => {
     openAtEnd: openAtEnd.length,
     closed: closedN,
     participantDeviations: participantDevs,
+    participantDeviationsByKind: byKind,
     items,
     actions: actions.map((x) => ({ id: x.id, actionPlan: x.actionPlan, actionPlanDue: x.actionPlanDue, statusKey: cdStatusKey(x) })),
     lessons: lessons.map((x) => ({ id: x.id, lessons: x.lessons, type: x.type, raisedAt: x.raisedAt })),

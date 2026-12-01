@@ -236,6 +236,13 @@ export type OutcomeEventKind = (typeof OUTCOME_EVENT_KINDS)[number];
 
 export const DEVIATION_STATUSES = ["open", "closed"] as const;
 export type DeviationStatus = (typeof DEVIATION_STATUSES)[number];
+/**
+ * Avvikelsens typ (0045, Karims beslut 2026-11-25) – sätts bara av servern: "absence" = automatisk vid ogiltig frånvaro över
+ * avtalets gräns, "red_status" = från en mötesrapport med Röd samlad status, "other" = övriga (deltagarkortet och Övrig
+ * avvikelse i månadsbedömningen). Databasens standard är "other".
+ */
+export const DEVIATION_KINDS = ["absence", "red_status", "other"] as const;
+export type DeviationKind = (typeof DEVIATION_KINDS)[number];
 
 export const CONTRACT_DEVIATION_SOURCES = ["beställare", "intern", "deltagare", "arbetsgivare"] as const;
 export type ContractDeviationSource = (typeof CONTRACT_DEVIATION_SOURCES)[number];
@@ -259,12 +266,19 @@ export type ReportKind = (typeof REPORT_KINDS)[number];
 export const REPORT_STATUSES = ["draft", "reviewed", "approved", "delivered", "opened", "waiting"] as const;
 export type ReportStatus = (typeof REPORT_STATUSES)[number];
 
-export const PULSE_CHANNELS = ["sms", "email"] as const;
+/**
+ * Kanalen för pulslänken. none = Puls & kvalitetsmätningens utskick till en deltagare utan e-postadress (Karims beslut
+ * 2026-11-25): raden räknas som deltagare men har ingen länk och räknas inte i svarsfrekvensen.
+ */
+export const PULSE_CHANNELS = ["sms", "email", "none"] as const;
 export type PulseChannel = (typeof PULSE_CHANNELS)[number];
-/** Fråga 4: vad deltagaren vill prioritera. */
+/** Fråga 4 i den äldre enkäten (v1): vad deltagaren vill prioritera. */
 export const PULSE_PRIORITIES = ["jobb", "praktik", "utbildning", "svenska", "annat"] as const;
 export type PulsePriority = (typeof PULSE_PRIORITIES)[number];
+/** Betyg i den äldre enkäten (v1, skala 1–5). */
 export type PulseScore = 1 | 2 | 3 | 4 | 5;
+/** Tillfället för en pulslänk: vecka 2, avslut, periodisk – eller ett utskick i en kampanj ("campaign:2026-12"). */
+export type PulseInviteOccasion = PulseOccasion | `campaign:${string}`;
 
 export const INBOUND_EMAIL_STATUSES = ["received", "acknowledged", "linked", "protected", "other", "accepted", "declined", "applied", "handled"] as const;
 export type InboundEmailStatus = (typeof INBOUND_EMAIL_STATUSES)[number];
@@ -330,6 +344,8 @@ export const ALERT_KINDS = [
   "unbilled", "pulse_contact", "pulse_low", "protected_order", "ai_draft",
   // Rapportarbetet steg 1: inskrivet ärende utan handläggare med aktivt konto – ingen veckorapport tar med deltagaren.
   "no_report_recipient",
+  // Karims beslut 2026-11-25: en öppen avvikelse utan åtgärd (till exempel den automatiska vid ogiltig frånvaro över 20 %).
+  "deviation_action",
 ] as const;
 export type AlertKind = (typeof ALERT_KINDS)[number];
 export const ALERT_SEVERITIES = ["critical", "warning", "info"] as const;
@@ -1122,6 +1138,8 @@ export type Deviation = {
   /** Avstämningen där avvikelsen registrerades (vid Röd). */
   checkInId: string | null;
   closedAt?: LocalDateTime | null;
+  /** Typen (0045) – sätts bara av servern. */
+  kind: DeviationKind;
 };
 
 /** Avtalsavvikelser, varningar och klagomål (SPEC §7.16). */
@@ -1254,20 +1272,30 @@ export type PulseInvite = {
   tokenHash: string | null;
   channel: PulseChannel;
   language: string;
-  occasion: PulseOccasion;
+  occasion: PulseInviteOccasion;
+  /** När raden skapades (kampanjen: när mejlet lades i kön – skickat är det först när utskicket har status sent). */
   sentAt: LocalDateTime;
   expiresAt: LocalDateTime;
   usedAt: LocalDateTime | null;
 };
 
-export type PulseAnswers = { q1: PulseScore; q2: PulseScore; q3: PulseScore; q4: PulsePriority; q5: "ja" | "nej" };
+/** Den äldre enkäten (v1, fem frågor, skala 1–5): trivsel, närmare jobb eller studier, stöd från coachen, prioritet, kontakt. */
+export type PulseAnswersV1 = { v?: 1; q1: PulseScore; q2: PulseScore; q3: PulseScore; q4: PulsePriority; q5: "ja" | "nej" };
+/**
+ * Puls & kvalitetsmätningen (v2, Karims beslut 2026-11-25, som Kammarkollegiets nöjdhetsmätning): helheten, kontakten med
+ * coachen, nyttan av aktiviteterna, närmare arbete eller studier (1–max), kontakt (fritexten står i PulseResponse.text).
+ * Skalan sparas i svaret (max, satisfiedFrom), så att en senare ändring i avtalet aldrig tolkar om gamla svar.
+ */
+export type PulseAnswersV2 = { v: 2; max: number; satisfiedFrom: number; q1: number; q2: number; q3: number; q4: number; q5: "ja" | "nej" };
+/** Svaren läses bara via pulseAnswerView (src/core/pulse.ts), som tolkar varje svar på sin egen skala. */
+export type PulseAnswers = PulseAnswersV1 | PulseAnswersV2;
 /** Enskilda svar läses aldrig av coachen – bara aggregat från minNForAggregate svar. */
 export type PulseResponse = {
   id: string;
   inviteId: string;
   caseId: string;
   coachId: string | null;
-  occasion: PulseOccasion;
+  occasion: PulseInviteOccasion;
   language: string;
   answers: PulseAnswers;
   text: string;

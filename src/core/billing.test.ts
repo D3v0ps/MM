@@ -2,14 +2,16 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createSeed } from "@/data/seed";
 import { withoutAreaChanges } from "@/data/seed/decisions-2026-10-22";
-import type { Db, InvoiceDraft, InvoiceLine } from "@/data/schema";
+import { withoutFirstMeetingDemo } from "@/data/seed/decisions-2026-11-09";
+import type { Case, Db, InvoiceDraft, InvoiceLine } from "@/data/schema";
 import {
   billableWeeks, billingLines, billingRunIdOf, buyerRefProblem, CONTRACT_GROUP, groupingKeyOf, invoiceIdOf, invoiceLookup, invoiceRefProblem, invoiceStatus, missingBillingRuns,
-  monthEnded, monthInvoices, parseGroupingKey, planCouldMeet, priceProblemOf, priceStopCheck, unbilledOld, vatBreakdown, weekText,
+  monthEnded, monthInvoices, notStartedSpan, parseGroupingKey, planCouldMeet, plannedStartOf, priceProblemOf, priceStopCheck, unbilledOld, vatBreakdown, weekText,
 } from "./billing";
 import { DEFAULT_ORG_SETTINGS } from "./config";
 import { domainEnv } from "./env";
 import { planActivities } from "./schedule";
+import { startChangeLock, startChangeMonths } from "./start-date";
 import { cfgWith, mkActivity, mkAttendance, mkBillingRun, mkCase, mkInvoiceDraft, mkPriceItem, testDb, testEnv } from "./test-data";
 
 const env = testEnv();
@@ -371,10 +373,11 @@ describe("testdatat: fakturornas rader per månad = den gamla modellens fakturor
     meta: { now: string };
     billing: Record<string, { totalOre: number; count: number; weeks: number; invoices: { caseId: string; quantity: number; amountOre: number; unitPriceOre: number }[] }>;
   };
-  // Byt yrkesområde (Karims beslut 2026-10-22) finns inte i den gamla modellen: jämförelsen görs utan testdatats byte
-  // (withoutAreaChanges) – bytet prövas för sig nedan.
+  // Byt yrkesområde (Karims beslut 2026-10-22) och BOT-27-0043:s första möte före starten (Karims beslut 2026-11-09 och
+  // 2026-11-25: faktureras från planerat startdatum) finns inte i den gamla modellen: jämförelsen görs utan dem
+  // (withoutAreaChanges, withoutFirstMeetingDemo) – de prövas för sig nedan.
   const seeded = createSeed() as unknown as Db;
-  const db = withoutAreaChanges(seeded);
+  const db = withoutFirstMeetingDemo(withoutAreaChanges(seeded));
   const contract = db.contracts.find((c) => c.id === "c-bot")!;
   const seedEnv = domainEnv(contract, db.org_settings[0]?.settings ?? DEFAULT_ORG_SETTINGS, facit.meta.now);
   const months = Object.keys(facit.billing);
@@ -523,31 +526,267 @@ describe("månader som saknar fakturakörning", () => {
   const dbOf = (runs: ReturnType<typeof mkBillingRun>[] = [], cases = [oct], drafts: InvoiceDraft[] = []) => ({ cases, invoice_drafts: drafts, billing_runs: runs });
 
   it("ingen körning innan månaden är slut; oktober från 1 november kl. 00.00; september saknar debiterbara veckor och får ingen", () => {
-    expect(missingBillingRuns(contract, dbOf(), "2026-10-31T23:59", null)).toEqual([]);
-    expect(missingBillingRuns(contract, dbOf(), "2026-11-01T00:00", null)).toEqual(["2026-10"]);
-    expect(missingBillingRuns(contract, dbOf(), "2027-01-15T10:00", null)).toEqual(["2026-10", "2026-11", "2026-12"]);
+    expect(missingBillingRuns(contract, dbOf(), "2026-10-31T23:59", null, env.cfg)).toEqual([]);
+    expect(missingBillingRuns(contract, dbOf(), "2026-11-01T00:00", null, env.cfg)).toEqual(["2026-10"]);
+    expect(missingBillingRuns(contract, dbOf(), "2027-01-15T10:00", null, env.cfg)).toEqual(["2026-10", "2026-11", "2026-12"]);
   });
 
   it("idempotent: en månad som redan har en körning (oavsett id och status) får ingen ny", () => {
     const runs = [mkBillingRun({ month: "2026-10", id: "br-2026-10", status: "closed" }), mkBillingRun({ month: "2026-11", id: billingRunIdOf("c-bot", "2026-11"), status: "draft" })];
-    expect(missingBillingRuns(contract, dbOf(runs), "2027-01-15T10:00", null)).toEqual(["2026-12"]);
+    expect(missingBillingRuns(contract, dbOf(runs), "2027-01-15T10:00", null, env.cfg)).toEqual(["2026-12"]);
     // Ett annat avtals körning räknas inte.
-    expect(missingBillingRuns(contract, dbOf([mkBillingRun({ month: "2026-12", contractId: "c-x" }), ...runs]), "2027-01-15T10:00", null)).toEqual(["2026-12"]);
+    expect(missingBillingRuns(contract, dbOf([mkBillingRun({ month: "2026-12", contractId: "c-x" }), ...runs]), "2027-01-15T10:00", null, env.cfg)).toEqual(["2026-12"]);
   });
 
   it("golvet: månader som slutade senast vid testklockans start får ingen körning (testdatat har sina)", () => {
-    expect(missingBillingRuns(contract, dbOf(), "2027-02-01T09:12", "2027-02-01T09:12")).toEqual([]);
-    expect(missingBillingRuns(contract, dbOf(), "2027-03-01T00:05", "2027-02-01T09:12")).toEqual(["2027-02"]);
+    expect(missingBillingRuns(contract, dbOf(), "2027-02-01T09:12", "2027-02-01T09:12", env.cfg)).toEqual([]);
+    expect(missingBillingRuns(contract, dbOf(), "2027-03-01T00:05", "2027-02-01T09:12", env.cfg)).toEqual(["2027-02"]);
   });
 
   it("pausade veckor och ärenden utan startdatum ger ingen körning; en sparad faktura gör det", () => {
     const paused = mkCase({ id: "c6", startDate: "2026-11-02", endDate: "2026-11-27", pausedWeeks: ["2026-W45", "2026-W46", "2026-W47", "2026-W48"] });
     const notStarted = mkCase({ id: "c7", startDate: null });
-    expect(missingBillingRuns(contract, dbOf([], [paused, notStarted]), "2027-01-15T10:00", null)).toEqual([]);
-    expect(missingBillingRuns(contract, dbOf([], [paused], [draft("2026-11", { buyerReference: "55102938" })]), "2027-01-15T10:00", null)).toEqual(["2026-11"]);
+    expect(missingBillingRuns(contract, dbOf([], [paused, notStarted]), "2027-01-15T10:00", null, env.cfg)).toEqual([]);
+    expect(missingBillingRuns(contract, dbOf([], [paused], [draft("2026-11", { buyerReference: "55102938" })]), "2027-01-15T10:00", null, env.cfg)).toEqual(["2026-11"]);
   });
 
   it("körningens id är fast för avtalet och månaden", () => {
     expect(billingRunIdOf("c-bot", "2026-10")).toBe("br-c-bot-2026-10");
+  });
+});
+
+// ================================================================ Fakturera från planerat startdatum (Karims beslut 2026-11-25)
+// "vi kan fakturera för deltagare som är inskrivna hos oss även fast de inte har startats – vi har fått beställning så vi har rätt
+// till det": en bekräftad beställning faktureras med veckomodellen från planerat startdatum i orderbekräftelsen till starten eller
+// avslutet (billing.billFromPlannedStart). Klockan: måndag 1 februari 2027 kl. 09.12 (v. 5 pågår, torsdagen 4 februari).
+describe("fakturera från planerat startdatum (Karims beslut 2026-11-25)", () => {
+  const confirmed = (p: Partial<Case> & { id: string }) =>
+    mkCase({ status: "confirmed", confirmedAt: "2027-01-08T10:00", firstMeetingAt: "2027-01-13T10:00", plannedStart: "2027-01-13", orderValueWeeks: 26, ...p });
+  const keys = (c: Case, e = env) => billableWeeks(c, testDb(), e).map((w) => [w.key, w.monthKey, !!w.notStarted, w.paused, w.partial, w.enrolledDays]);
+  const off = cfgWith((c) => { c.billing.billFromPlannedStart = false; });
+  const missing = cfgWith((c) => { delete c.billing.billFromPlannedStart; });
+
+  it("inte startad: varje vecka från planerat startdatum till och med i dag, märkt Ej startad – utan närvaro", () => {
+    const c = confirmed({ id: "n1" });
+    expect(keys(c)).toEqual([
+      ["2027-W02", "2027-01", true, false, true, 5], // onsdag 13 januari: delvis vecka
+      ["2027-W03", "2027-01", true, false, false, 7],
+      ["2027-W04", "2027-01", true, false, false, 7],
+      ["2027-W05", "2027-02", true, false, false, 7], // innevarande vecka, torsdagen i februari
+    ]);
+    expect(billableWeeks(c, testDb(), env).every((w) => w.zeroAttendance && w.planned === 0)).toBe(true);
+    // Planerat startdatum, annars första mötets dag – aldrig önskad start.
+    expect(keys({ ...c, plannedStart: null, firstMeetingAt: "2027-01-20T10:00" })[0][0]).toBe("2027-W03");
+    expect(keys({ ...c, plannedStart: null, firstMeetingAt: null, desiredStart: "2027-01-04" })).toEqual([]);
+    // Planerat startdatum efter i dag: inget ännu.
+    expect(keys({ ...c, plannedStart: "2027-02-03" })).toEqual([]);
+  });
+
+  it("bara bekräftade beställningar: confirmedAt och status bekräftad, pågår, pausad eller avslutad", () => {
+    for (const status of ["received", "acknowledged", "declined"] as const) expect(keys(confirmed({ id: "n2", status })), status).toEqual([]);
+    expect(keys(confirmed({ id: "n2", confirmedAt: null }))).toEqual([]);
+    expect(keys(confirmed({ id: "n2", status: "paused" }))).toHaveLength(4);
+  });
+
+  it("avslutad utan start: till och med slutdagen", () => {
+    const c = confirmed({ id: "n3", status: "closed", endDate: "2027-01-20", closedAt: "2027-01-20T15:00" });
+    expect(keys(c)).toEqual([["2027-W02", "2027-01", true, false, true, 5], ["2027-W03", "2027-01", true, false, true, 3]]);
+    // Utan slutdatum: avslutsdagen.
+    expect(keys({ ...c, endDate: null }).map((x) => x[0])).toEqual(["2027-W02", "2027-W03"]);
+    const [l] = billingLines(testDb({ cases: [c], price_items: price }), "2027-01", env);
+    expect(l.checks.find((x) => x.kind === "not_started")).toEqual({
+      kind: "not_started", severity: "info", label: "Ej startad – från planerat startdatum", text: "Planerat startdatum 13 jan 2027. Deltagaren startade aldrig.",
+    });
+  });
+
+  it("sen start: veckorna mellan planerat startdatum och starten blir debiterbara – startveckan räknas en gång, som förut", () => {
+    const c = confirmed({ id: "n4", status: "active", plannedStart: "2027-01-11", firstMeetingAt: "2027-01-27T10:00", startDate: "2027-01-27" });
+    expect(keys(c)).toEqual([
+      ["2027-W02", "2027-01", true, false, false, 7],
+      ["2027-W03", "2027-01", true, false, false, 7],
+      ["2027-W04", "2027-01", false, false, true, 5], // startveckan (onsdag 27 januari) efter den vanliga regeln
+      ["2027-W05", "2027-02", false, false, false, 7],
+    ]);
+    const [l] = billingLines(testDb({ cases: [c], price_items: price }), "2027-01", env);
+    expect([l.quantity, l.lineText]).toEqual([3, "BOT-27-0004 · v. 2–4 2027"]);
+    expect(l.checks.filter((x) => x.kind === "zero_week").map((x) => [x.label, x.text])).toEqual([
+      ["Ingen närvaro v. 2 2027", "Deltagaren hade inte startat. Veckan faktureras från planerat startdatum enligt orderbekräftelsen. Kontrollera med coachen och godkänn innan fakturering."],
+      ["Ingen närvaro v. 3 2027", "Deltagaren hade inte startat. Veckan faktureras från planerat startdatum enligt orderbekräftelsen. Kontrollera med coachen och godkänn innan fakturering."],
+    ]);
+    expect(l.checks.find((x) => x.kind === "not_started")?.text).toBe("Planerat startdatum 11 jan 2027. Deltagaren startade 27 jan 2027.");
+    // Utan nyckeln: från startdatumet, som förut.
+    expect(keys(c, { ...env, cfg: off }).map((x) => x[0])).toEqual(["2027-W04", "2027-W05"]);
+  });
+
+  it("start samma vecka som det planerade startdatumet: inga veckor före starten", () => {
+    const c = confirmed({ id: "n5", status: "active", plannedStart: "2027-01-11", startDate: "2027-01-13" });
+    expect(keys(c)).toEqual(keys(c, { ...env, cfg: off }));
+    expect(keys(c)[0]).toEqual(["2027-W02", "2027-01", false, false, true, 5]);
+  });
+
+  it("tidig start: ingenting ändras", () => {
+    const c = confirmed({ id: "n6", status: "active", plannedStart: "2027-01-20", startDate: "2027-01-13" });
+    expect(keys(c)).toEqual(keys(c, { ...env, cfg: off }));
+    expect(billableWeeks(c, testDb(), env).some((w) => w.notStarted)).toBe(false);
+  });
+
+  it("pausade veckor före starten debiteras inte", () => {
+    const c = confirmed({ id: "n7", plannedStart: "2027-01-04", pausedWeeks: ["2027-W02"] });
+    expect(keys(c).map((x) => [x[0], x[3]])).toEqual([["2027-W01", false], ["2027-W02", true], ["2027-W03", false], ["2027-W04", false], ["2027-W05", false]]);
+    const [l] = billingLines(testDb({ cases: [c], price_items: price }), "2027-01", env);
+    expect(l.weeks.map((w) => w.key)).toEqual(["2027-W01", "2027-W03", "2027-W04"]);
+    expect(l.checks.filter((x) => x.kind === "zero_week").map((x) => x.weekKey)).toEqual(["2027-W01", "2027-W03", "2027-W04"]);
+    expect(l.checks.find((x) => x.kind === "paused")?.label).toBe("Pausad v. 2 2027");
+  });
+
+  it("nyckeln av eller saknas: som förut – inga veckor före startdatumet", () => {
+    const c = confirmed({ id: "n8" });
+    expect(keys(c, { ...env, cfg: off })).toEqual([]);
+    expect(keys(c, { ...env, cfg: missing })).toEqual([]);
+    expect(billingLines(testDb({ cases: [c], price_items: price }), "2027-01", { ...env, cfg: missing })).toEqual([]);
+  });
+
+  it("torsdagsregeln gäller också före starten: v. 40 2026 i oktober och v. 53 2026 i december", () => {
+    const w40 = confirmed({ id: "n9", status: "closed", confirmedAt: "2026-09-20T10:00", plannedStart: "2026-09-28", endDate: "2026-10-02" });
+    expect(keys(w40)).toEqual([["2026-W40", "2026-10", true, false, true, 5]]);
+    const db = testDb({ cases: [w40], price_items: price });
+    expect(billingLines(db, "2026-09", env)).toEqual([]);
+    expect(billingLines(db, "2026-10", env).map((l) => l.lineText)).toEqual(["BOT-27-0009 · v. 40 2026"]);
+    const w53 = confirmed({ id: "n10", status: "active", confirmedAt: "2026-12-20T10:00", plannedStart: "2026-12-28", startDate: "2027-01-04" });
+    expect(keys(w53)[0]).toEqual(["2026-W53", "2026-12", true, false, false, 7]);
+    expect(billingLines(testDb({ cases: [w53], price_items: price }), "2026-12", env).map((l) => l.quantity)).toEqual([1]);
+  });
+
+  it("byte av yrkesområde: veckorna före starten faktureras på yrkesområdet för veckans månad", () => {
+    const c = confirmed({ id: "n11", primaryAreaCode: "E" });
+    const change = {
+      id: "cac-n11", contractId: "c-bot", caseId: "n11", fromArea: "G", toArea: "E", effectiveMonth: "2027-02", changedBy: "u-amira", changedAt: "2027-01-20T10:00", noteId: "note-n11", seq: 1,
+      fromTrack: "", toTrack: "", fromSecondaryArea: null,
+    };
+    const db = testDb({ cases: [c], price_items: price, case_area_changes: [change] });
+    expect(billingLines(db, "2027-01", env).map((l) => [l.areaCode, l.unitPriceOre, l.quantity])).toEqual([["G", 139800, 3]]);
+    expect(billingLines(db, "2027-02", env).map((l) => [l.areaCode, l.unitPriceOre, l.quantity])).toEqual([["E", 156200, 1]]);
+  });
+
+  it("kontrollerna: Ingen närvaro för varje vecka före starten (också innevarande och delvis vecka) – godkänns som andra veckor", () => {
+    const c = confirmed({ id: "n12" });
+    const feb = billingLines(testDb({ cases: [c], price_items: price }), "2027-02", env)[0];
+    // Innevarande vecka (v. 5) får också kontrollen.
+    expect(feb.checks.map((x) => [x.kind, x.severity, x.label])).toEqual([
+      ["zero_week", "needs_approval", "Ingen närvaro v. 5 2027"],
+      ["not_started", "info", "Ej startad – från planerat startdatum"],
+    ]);
+    const jan = (approvals: Db["billing_week_approvals"]) => billingLines(testDb({ cases: [c], price_items: price, billing_week_approvals: approvals }), "2027-01", env)[0];
+    const l = jan([]);
+    expect(l.needsApproval).toBe(true);
+    expect(l.checks.map((x) => [x.kind, x.weekKey ?? null])).toEqual([
+      ["zero_week", "2027-W02"], ["zero_week", "2027-W03"], ["zero_week", "2027-W04"], ["partial", null], ["not_started", null],
+    ]);
+    const ok = (weekKey: string) => ({ id: `n12:${weekKey}`, contractId: "c-bot", month: "2027-01", caseId: "n12", weekKey, approvedBy: "u-lars", approvedAt: "2027-02-01T09:00", note: "Beställd" });
+    expect(jan([ok("2027-W02"), ok("2027-W03")]).needsApproval).toBe(true);
+    const all = jan([ok("2027-W02"), ok("2027-W03"), ok("2027-W04")]);
+    expect(all.needsApproval).toBe(false);
+    expect(all.checks.filter((x) => x.kind === "zero_week").every((x) => x.severity === "approved")).toBe(true);
+    // Radtexten är oförändrad: ärendenummer och veckor, inga namn.
+    expect(all.lineText).toBe("BOT-27-0012 · v. 2–4 2027");
+  });
+
+  it("utan flaggning i avtalet krävs ändå godkännande för veckorna före starten", () => {
+    const cfg = cfgWith((x) => { x.billing.flagZeroAttendanceWeeks = false; });
+    const [l] = billingLines(testDb({ cases: [confirmed({ id: "n13" })], price_items: price }), "2027-01", { ...env, cfg });
+    expect(l.needsApproval).toBe(true);
+    expect(l.checks.filter((x) => x.kind === "zero_week")).toHaveLength(3);
+    // En startad vecka utan närvaro flaggas inte (som förut).
+    expect(billingLines(base, "2027-01", { ...env, cfg })[0].checks.some((x) => x.kind === "zero_week")).toBe(false);
+  });
+
+  it("en månad som redan är fakturerad: veckorna före starten hamnar på en tilläggsfaktura (nyckeln gäller bakåt)", () => {
+    const started = mkCase({ id: "n14", caseNumber: "BOT-27-0014", status: "active", confirmedAt: "2026-12-20T10:00", startDate: "2027-01-04" });
+    const notYet = confirmed({ id: "n15" });
+    const main = draft("2027-01", { status: "fortnox_created", buyerReference: "55102938" });
+    const db = testDb({
+      cases: [started, notYet], price_items: price, invoice_drafts: [main],
+      invoice_lines: [frozen(main.id, "n14", ["2027-W01", "2027-W02", "2027-W03", "2027-W04"])],
+    });
+    const bm = monthInvoices(db, "2027-01", env);
+    expect(bm.invoices.map((x) => [x.groupingKey, x.status, x.lines.map((l) => `${l.caseNumber}:${l.weeks.map((w) => w.week).join(",")}`)])).toEqual([
+      ["avtal", "fortnox_created", ["BOT-27-0014:1,2,3,4"]],
+      ["avtal-tillagg-2", "blocked", ["BOT-27-0015:2,3,4"]],
+    ]);
+    expect(bm.invoices[1].needsApproval).toBe(true);
+  });
+
+  it("delad rad: upplysningen Ej startad följer bara med veckorna före starten", () => {
+    // Fakturan skapades med v. 3–4 (startad 18 januari) innan nyckeln slogs på; v. 1–2 före starten står på tilläggsfakturan.
+    const c = confirmed({ id: "n16", status: "active", plannedStart: "2027-01-04", startDate: "2027-01-18" });
+    const main = draft("2027-01", { status: "sent", buyerReference: "55102938" });
+    const db = testDb({ cases: [c], price_items: price, invoice_drafts: [main], invoice_lines: [frozen(main.id, "n16", ["2027-W03", "2027-W04"])] });
+    const [created, supp] = monthInvoices(db, "2027-01", env).invoices;
+    expect(created.lines[0].checks.some((x) => x.kind === "not_started")).toBe(false);
+    expect(supp.lines[0].weeks.map((w) => w.key)).toEqual(["2027-W01", "2027-W02"]);
+    expect(supp.lines[0].checks.map((x) => x.kind)).toEqual(["zero_week", "zero_week", "not_started"]);
+    // Omvänt: veckorna före starten på den skapade fakturan, startveckorna på tilläggsfakturan.
+    const early = testDb({ cases: [c], price_items: price, invoice_drafts: [main], invoice_lines: [frozen(main.id, "n16", ["2027-W01", "2027-W02"])] });
+    const [a, b] = monthInvoices(early, "2027-01", env).invoices;
+    expect(a.lines[0].checks.some((x) => x.kind === "not_started")).toBe(true);
+    expect(b.lines[0].checks.some((x) => x.kind === "not_started")).toBe(false);
+  });
+
+  it("varningen för ofakturerade veckor äldre än 45 dagar gäller också veckorna före starten", () => {
+    const c = confirmed({ id: "n17", plannedStart: "2027-01-04" });
+    const old = unbilledOld(testDb({ cases: [c], price_items: price }), testEnv({ now: "2027-03-01T09:00" }));
+    expect(old.map((x) => [x.week.key, x.week.notStarted, x.age])).toEqual([["2027-W01", true, 50]]);
+    expect(unbilledOld(testDb({ cases: [c], price_items: price }), { ...testEnv({ now: "2027-03-01T09:00" }), cfg: off })).toEqual([]);
+  });
+
+  it("överlapp: samma deltagare i ett startat ärende och ett ärende som inte har startat", () => {
+    const a = mkCase({ id: "n18", caseNumber: "BOT-26-0180", personId: "p-same", status: "closed", startDate: "2026-12-01", endDate: "2027-01-22" });
+    const b = confirmed({ id: "n19", caseNumber: "BOT-27-0019", personId: "p-same", plannedStart: "2027-01-18" });
+    const lines = billingLines(testDb({ cases: [a, b], price_items: price }), "2027-01", env);
+    expect(lines.map((l) => [l.caseNumber, l.checks.find((x) => x.kind === "overlap")?.label])).toEqual([
+      ["BOT-26-0180", "Överlappar BOT-27-0019"],
+      ["BOT-27-0019", "Överlappar BOT-26-0180"],
+    ]);
+  });
+
+  it("Ändra startdatum till en senare dag tar inte bort veckor från underlaget – de står kvar som Ej startad; spärren är oförändrad", () => {
+    const c = confirmed({ id: "n20", status: "active", plannedStart: "2027-01-04", startDate: "2027-01-04" });
+    const moved = { ...c, startDate: "2027-01-18" };
+    expect(keys(moved).map((x) => x[0])).toEqual(keys(c).map((x) => x[0]));
+    expect(keys(moved).map((x) => x[2])).toEqual([true, true, false, false, false]);
+    // Spärren för Ändra startdatum (startChangeLock) läser fakturorna som förut: en skapad januarifaktura spärrar.
+    const created = draft("2027-01", { status: "sent", buyerReference: "55102938" });
+    expect(startChangeLock(c, startChangeMonths("2027-01-04", "2027-01-18", []), { drafts: [created], lines: [], runs: [] })).toEqual({ month: "2027-01", kind: "invoiced" });
+  });
+
+  it("månader som saknar fakturakörning: veckorna före starten räknas – utan nyckeln inte", () => {
+    const contract = { id: "c-bot", startsOn: "2026-09-10" };
+    const c = confirmed({ id: "n21", confirmedAt: "2026-11-20T10:00", plannedStart: "2026-11-23" });
+    const dbOf = { cases: [c], invoice_drafts: [], billing_runs: [] };
+    expect(missingBillingRuns(contract, dbOf, "2027-01-15T10:00", null, env.cfg)).toEqual(["2026-11", "2026-12"]);
+    expect(missingBillingRuns(contract, dbOf, "2027-01-15T10:00", null, off)).toEqual([]);
+  });
+
+  it("notStartedSpan och plannedStartOf", () => {
+    expect(plannedStartOf({ plannedStart: null, firstMeetingAt: "2027-01-29T14:00" })).toBe("2027-01-29");
+    expect(notStartedSpan(confirmed({ id: "x", startDate: "2027-01-20", status: "active" }), env)).toEqual({ from: "2027-01-13", last: "2027-01-19" });
+    expect(notStartedSpan(confirmed({ id: "x" }), env)).toEqual({ from: "2027-01-13", last: null });
+    expect(notStartedSpan(confirmed({ id: "x", startDate: "2027-01-13", status: "active" }), env)).toBeNull();
+  });
+});
+
+describe("testdatat: BOT-27-0043 faktureras från planerat startdatum (Karims beslut 2026-11-25)", () => {
+  const seeded = createSeed() as unknown as Db;
+  const contract = seeded.contracts.find((c) => c.id === "c-bot")!;
+  const seedEnv = domainEnv(contract, seeded.org_settings[0]?.settings ?? DEFAULT_ORG_SETTINGS, "2027-02-01T09:12");
+  it("januari: v. 4 (delvis, fredag 29 januari) och februari: v. 5 – båda Ej startad och väntar på godkännande", () => {
+    const line = (mk: string) => monthInvoices(seeded, mk, seedEnv).lines.find((l) => l.caseId === "case-270043")!;
+    expect(seeded.cases.find((c) => c.id === "case-270043")).toMatchObject({ status: "confirmed", startDate: null, plannedStart: "2027-01-29" });
+    expect([line("2027-01").lineText, line("2027-01").needsApproval, line("2027-01").weeks[0].partial]).toEqual(["BOT-27-0043 · v. 4 2027", true, true]);
+    expect([line("2027-02").lineText, line("2027-02").needsApproval]).toEqual(["BOT-27-0043 · v. 5 2027", true]);
+    expect(line("2027-02").checks.map((x) => x.kind)).toEqual(["zero_week", "not_started"]);
+    // Exakt en rad mer i januari och februari än i den gamla modellen.
+    expect(monthInvoices(seeded, "2027-01", seedEnv).count).toBe(125);
+    expect(monthInvoices(seeded, "2027-02", seedEnv).count).toBe(92);
   });
 });

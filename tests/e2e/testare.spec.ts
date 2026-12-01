@@ -188,7 +188,7 @@ test.describe("begränsad testare (appen)", () => {
     expect(await pageText(page)).not.toMatch(AMOUNT);
     await expect(main(page).getByText("Visas inte för testare")).toHaveCount(0);
     await asTester(page, "/ekonomi", LARS, "tester-karim");
-    await expect(main(page)).toContainText("511 332 kr");
+    await expect(main(page)).toContainText("512 744 kr");
     await go(page, "/ekonomi/prislista");
     expect(await pageText(page)).toMatch(AMOUNT);
     // Avtalssidan ligger inte i menyn (beslut 2026-10-06) – Karim når den från Användare och roller.
@@ -222,7 +222,7 @@ test("prototypen och utvecklingsläget utan testare: inga testarspärrar – bel
   expect(await pageText(page)).not.toMatch(AMOUNT);
   await expect(main(page).getByText("Visas inte för testare")).toHaveCount(0);
   const e2 = await open(page, info, "/ekonomi", LARS);
-  await expect(main(page)).toContainText("511 332 kr");
+  await expect(main(page)).toContainText("512 744 kr");
   await expect(main(page).getByText("Visas inte för testare")).toHaveCount(0);
   expect(relevant([...errors, ...e2])).toEqual([]);
 });

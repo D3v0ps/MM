@@ -82,6 +82,7 @@ const SAMPLES: Record<string, Sample[]> = {
   "ledning.cdevRegister": one("u-karin"), "ledning.cdevDetail": one("u-karin", { id: "cd-2" }), "ledning.cdevMonth": one("u-karin", { month: "2027-01" }),
   "notiser.list": [...one("u-amira"), ...one("u-sara")], "praktik.list": one("u-amira"), "praktik.employer": one("u-amira", { employerId: "emp-1" }),
   "puls.link": one("deltagare", {}),
+  "puls.campaigns": [...one("u-sara"), ...one("u-karin")],
   "rapporter.lista": [...one("u-sara"), ...one("u-amira")], "rapporter.dokument": one("u-sara", { reportId: "rep-16008" }), "rapporter.visa": [...one("u-sara", { reportId: "rep-16008" }), ...one("u-sara", { reportId: "rep-16011" })],
   "rapporter.byggKatalog": one("u-sara"), "rapporter.sparadeLista": one("u-sara"), "rapporter.sparad": one("u-sara", { savedReportId: "sr-seed-privat" }),
   "rapporter.resultatfilForhandsvisning": one("u-johan", { from: "2026-12", to: "2027-01" }),
@@ -148,11 +149,12 @@ const WRITES: Record<string, string[]> = {
   "arenden.kommundel": ["cases", AUDIT_CASE, AUDIT],
   "arenden.messageRead": ["messages"], "arenden.consentSet": ["consents", "cases", AUDIT_CASE, AUDIT], "arenden.noteSave": ["case_notes", AUDIT_CASE, AUDIT],
   "arenden.noteRemove": ["case_notes", AUDIT_CASE, AUDIT], "arenden.visaPersonnummer": [AUDIT_CASE, AUDIT],
-  // Närvaro på ett tillfälle som tränar delmål ger Tränar automatiskt (Karims beslut 2026-11-11).
-  "coach.attendanceSet": ["attendance", "reports", "outbound_messages", "case_progress_goals", AUDIT_CASE, AUDIT],
+  // Närvaro på ett tillfälle som tränar delmål ger Tränar automatiskt (Karims beslut 2026-11-11). Ogiltig frånvaro över avtalets
+  // gräns ger en avvikelse i ett systemsteg (Karims beslut 2026-11-25).
+  "coach.attendanceSet": ["attendance", "reports", "outbound_messages", "case_progress_goals", "deviations", AUDIT_CASE, AUDIT],
   // SMS att skicka (Karims beslut 2026-11-11): raden i utskicksloggen och samordnarens uppgift att ringa deltagaren.
   "coach.smsMarkSent": ["outbound_messages", "tasks", AUDIT_CASE, AUDIT],
-  "coach.attendanceSetAll": ["attendance", "reports", "outbound_messages", "case_progress_goals", AUDIT_CASE, AUDIT],
+  "coach.attendanceSetAll": ["attendance", "reports", "outbound_messages", "case_progress_goals", "deviations", AUDIT_CASE, AUDIT],
   "coach.checkinSave": ["check_ins", "cases", "ai_field_decisions", "ai_runs", "deviations", "tasks", "monthly_assessments", "monthly_plans", AUDIT_CASE, AUDIT],
   "coach.deviationSave": ["deviations", "tasks", AUDIT_CASE, AUDIT], "coach.deviationCallCustomer": ["deviations", "messages", "outbound_messages", AUDIT_CASE, AUDIT],
   "coach.assessmentSave": ["monthly_assessments", "monthly_plans", "reports", AUDIT_CASE, AUDIT], "coach.intakeSave": ["intake_assessments", "cases", AUDIT_CASE, AUDIT],
@@ -213,7 +215,7 @@ const WRITES: Record<string, string[]> = {
   // nya datumet, utkasten till månadsrapport, månadsbedömning och plan för en månad som blir utan månadsrapport (och den förifyllda
   // bedömningens närvaro), uppgiften att rätta lämnade rapporter, uppgifterna om inbjudan och inbjudningarna (syncAudienceInvites).
   "arenden.andraStartdatum": [
-    "case_notes", "case_start_changes", "cases", "activities", "attendance", "reports", "monthly_assessments", "monthly_plans", "outbound_messages", "tasks", AUDIT_CASE, AUDIT,
+    "case_notes", "case_start_changes", "cases", "activities", "attendance", "reports", "monthly_assessments", "monthly_plans", "outbound_messages", "tasks", "deviations", AUDIT_CASE, AUDIT,
   ],
   // Bonusstegen (Karims beslut 2026-11-04): anspråket, kommunens beslut (som ändrar anspråket i samma transaktion), mejlet till
   // handläggaren och notisen till huvudcoachen.
@@ -286,6 +288,7 @@ const KNOWN: Known[] = [
   { command: "*", query: "admin.templates", table: "cases", reason: "utskickshistoriken visar ärendenumret" },
   { command: "*", query: "rost.pendingNotes", table: "cases", reason: "röstinkorgen filtrerar på huvudcoach – coachbytet räknar om rost." },
   { command: "*", query: "rapporter.resultatfilForhandsvisning", table: "cases", reason: "räknar bara levererade rapporter; ärendets fält läses när filen byggs" },
+  { command: "*", query: "puls.campaigns", table: "cases", reason: "bara avtalets ärende-id:n, för att avgränsa länkarna – antalen ändras bara av utskicket och svaren" },
   // Notiser som går till en annan användare: mottagarens lista hämtas i dennes session (appen: 20 s och vid fokus).
   // Notisen om en ny beställning går till avtalets intagsansvarige (0041) – aldrig till den som skapar beställningen.
   { command: "arenden.caseCreate", query: "notiser.list", table: "user_notifications", reason: "notisen går till avtalets intagsansvarige" },

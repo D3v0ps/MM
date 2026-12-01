@@ -3,6 +3,8 @@
 //   MM_APP_URL          appens adress – länken i mejlen            MM_EMAIL_ALLOWLIST  testmiljöns spärrlista
 //   MM_STAFF_EMAIL_DOMAINS  personalens domäner (länk till appen i stället för portalen)
 //   MM_EMAIL_REPLY_TO   svarsadress (produktion: avrop@miljonbemanning.se – svar hamnar i avropsflödet). Tom i testmiljön
+//   MM_EMAIL_PARTICIPANT_REPLY_TO  valfri svarsadress för mejl till deltagare (Puls & kvalitetsmätningen, kallelsen). Saknas: ingen
+//                       svarsadress – deltagarens mejl går aldrig till avrop@ (Karims beslut 2026-11-25)
 //   MM_EMAIL_REDIRECT_TO  bara testmiljön: mejl till testpersoner går i stället hit (måste finnas i MM_EMAIL_ALLOWLIST)
 // SMS och utringning via 46elks (beslut 2026-10-09) – phoneEnv() och messagingStatus():
 //   MM_SMS_PROVIDER=46elks  ELKS_API_USERNAME  ELKS_API_PASSWORD (hemlig)  MM_SMS_FROM (avsändarnamn, 3–11 tecken, standard Miljonbem)
@@ -31,8 +33,9 @@ export function notifyEnv(env: Record<string, string | undefined> = process.env)
   const appUrl = env.MM_APP_URL?.trim().replace(/\/+$/, "") || null;
   const staff = parseList(env.MM_STAFF_EMAIL_DOMAINS).map((d) => d.replace(/^@/, ""));
   const replyTo = env.MM_EMAIL_REPLY_TO?.trim() || null;
+  const participantReplyTo = env.MM_EMAIL_PARTICIPANT_REPLY_TO?.trim() || null;
   return {
-    resend: apiKey && from ? { apiKey, from, replyTo } : null,
+    resend: apiKey && from ? { apiKey, from, replyTo, ...(participantReplyTo ? { participantReplyTo } : {}) } : null,
     appUrl,
     allowlist: parseList(env.MM_EMAIL_ALLOWLIST),
     staffDomains: staff.length ? staff : ["miljonbemanning.se"],

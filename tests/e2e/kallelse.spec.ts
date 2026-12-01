@@ -35,7 +35,9 @@ test("kallelsen går med e-post när deltagaren har e-post – SMS och utringnin
   const m = main(page);
   await expect(m.getByRole("link", { name: "BOT-27-0039" })).toBeVisible();
   await m.getByRole("button", { name: "Boka första mötet för BOT-27-0039" }).click();
-  await expect(dialog(page)).toContainText("Deltagaren får kallelsen med e-post och SMS när det går. Går det inte får samordnaren en uppgift att ringa deltagaren.");
+  // Ingen hjälptext om kallelsen (Karims designregel) – bara huvudcoachen, datum och tid.
+  await expect(dialog(page)).toContainText("Huvudcoach:");
+  await expect(dialog(page)).not.toContainText("Deltagaren får kallelsen");
   await dialog(page).getByRole("button", { name: "Boka mötet" }).click();
   await expect(dialog(page)).toHaveCount(0);
   // Deltagaren har e-post (och har valt brev): e-posten går, brevet skickas för hand. SMS är inte kopplat.

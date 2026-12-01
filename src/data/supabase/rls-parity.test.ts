@@ -600,6 +600,55 @@ describe("kommunen läser inte tillfällen, närvaro eller mötesrapporter (0044
   });
 });
 
+// ================================================================ Avvikelsens typ (0045)
+describe("avvikelsens typ (0045, Karims beslut 2026-11-25): policyerna oförändrade – samma läsning i RLS och policy.ts", () => {
+  const ABSENCE = data.deviations.find((d) => d.id === "dev-franvaro-case-260030-2026-11");
+  const pgDevs = (userId: string) => asPersona(findPersona(userId), async (tx) => (await tx.query<{ id: string; kind: string }>("select id, kind from public.deviations order by id")).rows);
+  const memDevs = (userId: string) => data.deviations.filter((d) => canReadRow("deviations", d, actorOf(findPersona(userId)), raw)).map((d) => d.id).sort();
+
+  it("testdatat har automatiska avvikelser (typen absence) – kommunen läser inga avvikelser, Miljonbemanning läser dem med typen", async () => {
+    expect(ABSENCE?.kind).toBe("absence");
+    expect(data.deviations.filter((d) => d.kind === "absence").map((d) => d.id).sort()).toEqual([
+      "dev-franvaro-case-260030-2026-11", "dev-franvaro-case-260107-2026-12", "dev-franvaro-case-260148-2027-01", "dev-franvaro-case-260159-2027-01",
+    ]);
+    const referrer = data.cases.find((c) => c.id === ABSENCE!.caseId)!.referrerId!;
+    expect(referrer.startsWith("k-")).toBe(true);
+    for (const userId of ["k-maria", "k-ahmed", "k-linda", "k-omar"]) {
+      expect([userId, await pgDevs(userId)]).toEqual([userId, []]);
+      expect([userId, memDevs(userId)]).toEqual([userId, []]);
+    }
+    for (const userId of ["u-amira", "u-sara", "u-johan"]) {
+      const rows = await pgDevs(userId);
+      expect([userId, rows.map((r) => r.id)]).toEqual([userId, memDevs(userId)]);
+      expect([userId, rows.find((r) => r.id === ABSENCE!.id)?.kind]).toEqual([userId, "absence"]);
+    }
+    // Ekonomen läser inga avvikelser (som förut).
+    expect(await pgDevs("u-lars")).toEqual([]);
+    expect(memDevs("u-lars")).toEqual([]);
+  });
+
+  it("en ny avvikelse utan typ (kod från före 0045) får other; kontrollen stoppar en okänd typ", async () => {
+    const c = data.cases.find((x) => x.status === "active" && x.leadCoachId === "u-amira")!;
+    const res = await asPersona(findPersona("u-amira"), async (tx) => {
+      const ins = await attempt(tx, `insert into public.deviations (id, case_id, created_at, description, assessment, action, owner_id, follow_up_on, needs_customer_decision, follow_up_meeting_at, status, check_in_id, closed_at)
+        values ('dev-rls-0045', $1, now(), 'Hinder', '', 'Ny plan', null, null, false, null, 'open', null, null)`, [c.id], { keep: true });
+      const kind = (await tx.query<{ kind: string }>("select kind from public.deviations where id = 'dev-rls-0045'")).rows[0]?.kind ?? null;
+      const bad = await attempt(tx, "update public.deviations set kind = 'okand' where id = 'dev-rls-0045'");
+      return { ins: ins.ok, kind, bad: bad.ok ? "ok" : bad.code };
+    });
+    expect(res).toEqual({ ins: true, kind: "other", bad: "23514" });
+  });
+
+  it("policyerna för avvikelserna: Miljonbemanning med full eller team, aldrig ekonomen – oförändrade sedan 0005", async () => {
+    const r = await db.query<{ policyname: string; qual: string | null; with_check: string | null }>("select policyname, qual, with_check from pg_policies where tablename = 'deviations' order by policyname");
+    expect(r.rows.map((x) => x.policyname)).toEqual(["deviations_insert", "deviations_select", "deviations_update"]);
+    const sel = r.rows.find((x) => x.policyname === "deviations_select")!;
+    expect(sel.qual).toContain("{full,team}");
+    expect(sel.qual).toContain("ekonom");
+    expect(sel.qual ?? "").not.toContain("customer");
+  });
+});
+
 // ================================================================ Bilagor till beställningen (0024)
 describe("bilagor till beställningen (0024): läsning och skrivning – samma regler i RLS och policy.ts", () => {
   const pgAtt = (userId: string) => asPersona(findPersona(userId), async (tx) => (await tx.query<{ id: string }>("select id from public.case_attachments order by id")).rows.map((r) => r.id));
@@ -4228,6 +4277,34 @@ describe("deltagaren kom inte till första mötet (0040): läsning och skrivning
     const r = row("u-erik", { meetingAt: "2027-01-29T09:00" });
     expect({ pg: await pgInsert("u-erik", r, rebooked), mem: memInsert("u-erik", r, rebooked) }).toEqual({ pg: true, mem: true });
     expect((await serviceInsert(r, rebooked)).ok).toBe(true);
+  });
+
+  it("0047 (Karims beslut 2026-11-27): giltig frånvaro före mötets tid tillåts – uteblev bara när mötet har varit; för inloggade och servern", async () => {
+    // Mötet bokat om till i eftermiddag (efter klockan 09.12): före mötets tid.
+    const future: CasePrep = { sql: `update public.cases set first_meeting_at = '2027-02-01 14:00+01' where id = '${CASE}'`, patch: { firstMeetingAt: "2027-02-01T14:00" } };
+    const before: [string, Row, boolean][] = [
+      ["giltig före mötet", row("u-erik", { meetingAt: "2027-02-01T14:00", kind: "giltig", reason: "Ringde och kan inte komma." }), true],
+      ["uteblev före mötet", row("u-erik", { meetingAt: "2027-02-01T14:00", kind: "uteblev" }), false],
+      ["giltig före mötet utan orsak", row("u-erik", { meetingAt: "2027-02-01T14:00", kind: "giltig", reason: null }), false],
+      ["giltig för ett annat möte", row("u-erik", { meetingAt: "2027-02-02T14:00", kind: "giltig", reason: "Kan inte." }), false],
+    ];
+    for (const [label, r, want] of before) {
+      expect({ pg: await pgInsert("u-erik", r, future), mem: memInsert("u-erik", r, future) }, label).toEqual({ pg: want, mem: want });
+      const service = await serviceInsert(r, future);
+      expect({ ok: service.ok, mem: await memOk(system(memStore(future)).insert(r)) }, `${label} (servern)`).toEqual({ ok: want, mem: want });
+    }
+    // Efter mötets tid (fredag 29 januari kl. 14.00): båda slagen.
+    for (const kind of ["uteblev", "giltig"] as const) {
+      const r = row("u-erik", { kind, reason: kind === "giltig" ? "Sjuk enligt handläggaren." : null });
+      expect({ pg: await pgInsert("u-erik", r), mem: memInsert("u-erik", r) }, kind).toEqual({ pg: true, mem: true });
+      expect((await serviceInsert(r)).ok, `${kind} (servern)`).toBe(true);
+    }
+    // En giltig frånvaro före mötet spärrar startdatumet som förut (cases_start_date_no_show_guard): ärendet startar inte på mötet.
+    const blocked = await asUser(db, null, async (tx) => {
+      await tx.exec(ins(row("u-erik", { meetingAt: "2027-02-01T14:00", kind: "giltig", reason: "Kan inte komma." })));
+      return attempt(tx, `update public.cases set status = 'active', start_date = '2027-02-01' where id = '${CASE}'`);
+    }, { role: "service_role", before: prepare(future) });
+    expect(blocked).toMatchObject({ ok: false, code: "23514" });
   });
 
   it("ett möte en gång: en andra registrering nekas (unikt index) – också för servern och i minnet", async () => {

@@ -25,7 +25,7 @@ export const DEMO_ROLES: readonly DemoRoleDef[] = [
   { key: "ekonom", label: "Ekonom", org: "mb", personaId: "u-lars", desc: "Fakturaunderlag per ärende och månad – inga anteckningar eller rapporter.", icon: "card" },
   { key: "admin", label: "Systemadmin", org: "mb", personaId: "u-robin", desc: "Avtalskonfiguration, användare, underbiträden och logg.", icon: "settings" },
   { key: "kommun_handlaggare", label: "Kommunens handläggare", org: "customer", personaId: "k-maria", desc: "Beställer, läser rapporter och skickar meddelanden.", icon: "building" },
-  { key: "deltagare", label: "Deltagare (pulslänk)", org: "participant", personaId: null, desc: "Svarar på pulsmätningen via engångslänk – ingen inloggning.", icon: "smile" },
+  { key: "deltagare", label: "Deltagare (Puls & kvalitetsmätning)", org: "participant", personaId: null, desc: "Svarar på Puls & kvalitetsmätningen via engångslänk – ingen inloggning.", icon: "smile" },
 ];
 
 export const demoRole = (key: Role): DemoRoleDef => DEMO_ROLES.find((r) => r.key === key) ?? DEMO_ROLES[0];
