@@ -200,8 +200,8 @@ export const caseSetBuyerRef = command("arenden.caseSetBuyerRef", z.object({
  * orderbekräftelsen levererats skapas en ny version av den (den gamla märks ersatt) och kommunen får ett mejl utan
  * personuppgifter. Kallelse med e-post, SMS och utringning (notifyParticipant, beslut 2026-10-09) – finns ingen kanal får
  * samordnaren en uppgift att ringa deltagaren. Aldrig vid skyddade personuppgifter. Tiden ska vara en arbetsdag som inte har
- * passerat, inte före beställningens dag och inte samma som det bokade mötet (past, before_order, same_time, not_working_day –
- * firstMeetingBookingProblem, alla roller).
+ * passerat, inte före beställningens dag, inte samma som det bokade mötet och inte en tid som redan är registrerad som frånvaro i
+ * ärendet (past, before_order, same_time, registered, not_working_day – firstMeetingBookingProblem, alla roller).
  *
  * Efter en registrering av att deltagaren inte kom eller inte kan komma (Karims beslut 2026-11-27 – ett bekräftat ärende utan
  * startdatum med en registrering för något av sina första möten): bara mötet flyttas. Planerat startdatum, planerat slut,
@@ -216,7 +216,7 @@ export const caseBookFirstMeeting = command("arenden.caseBookFirstMeeting", z.ob
   at: LocalDateTimeSchema,
 }), { invalidates: [CASES, INBOX, PORTAL, COACH, REPORTS, MGMT, BILLING, "praktik.", ...CASE_STATS, NAV, GRUPPER, ...LOG] }).returns<
   /** invitation: hur kallelsen gick, i klarspråk – till bekräftelsen efter bokningen. */
-  Result<{ invitation: string }, "not_found" | "forbidden" | "order_period" | "past" | "before_order" | "same_time" | "not_working_day" | "after_end" | "confirmation">
+  Result<{ invitation: string }, "not_found" | "forbidden" | "order_period" | "past" | "before_order" | "same_time" | "registered" | "not_working_day" | "after_end" | "confirmation">
 >();
 
 /** Byt huvudcoach med orsak (prototypens case.changeCoach). Nya coachen och kommunen får notis utan personuppgifter. */
@@ -268,7 +268,7 @@ export const caseStart = command("arenden.caseStart", z.object({
 }), { invalidates: [CASES, COACH, PORTAL, INBOX, REPORTS, MGMT, BILLING, "praktik.", ...CASE_STATS, NAV, AKTIVITETER, GRUPPER, BONUS, ...LOG] }).returns<
   Result<
     { activities: number; firstActivityAt: string | null; movedMeetingAt: string | null; plannedEnd: string | null; confirmationUpdated: boolean },
-    | "not_found" | "forbidden" | "wrong_status" | "no_meeting" | "no_show" | "start_date" | "before_order" | "not_working_day" | "invoiced" | "order_period"
+    | "not_found" | "forbidden" | "wrong_status" | "no_meeting" | "no_show" | "registered" | "start_date" | "before_order" | "not_working_day" | "invoiced" | "order_period"
     | "no_end" | "plan" | "confirmation"
   >
 >();
@@ -889,6 +889,8 @@ export type CaseCard = {
     canRegister: boolean;
     kinds: FirstMeetingNoShowKind[];
     missedBefore: boolean;
+    /** Mötestiderna som är registrerade i ärendet: Boka nytt första möte nekar dem (firstMeetingBookingProblem – registered). */
+    registeredMeetings: LocalDateTime[];
     current: { id: string; meetingAt: LocalDateTime; kind: FirstMeetingNoShowKind; text: string; reason: string | null } | null;
     canRebook: boolean;
     canClose: boolean;

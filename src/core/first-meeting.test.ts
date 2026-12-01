@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Case, FirstMeetingNoShow } from "@/data/schema";
 import {
   acceptDefaultDate, FIRST_MEETING_DEFAULT_TIME,
-  canRegisterNoShow, currentNoShow, firstBookedMeetingAt, firstMeetingBookingProblem, firstMeetingPassed, hasNoShow, noShowKinds, noShowOpen, noShowProblem, noShowSentence,
+  canRegisterNoShow, currentNoShow, firstBookedMeetingAt, firstMeetingBookingProblem, firstMeetingPassed, hasNoShow, noShowKinds, noShowOpen, noShowProblem, noShowSentence, registeredMeetings,
   noShowStartText, noShowTitle, rebookAfterNoShow,
 } from "./first-meeting";
 
@@ -127,6 +127,22 @@ describe("bokningen av första mötet (alla roller)", () => {
     expect(code("2027-01-25T08:00", "2027-01-20T08:00")).toBeNull();
     // Inget bokat möte: ingen jämförelse med en tidigare tid.
     expect(code("2027-02-03T10:00", "2027-02-01T09:12", { referredAt: order.referredAt, firstMeetingAt: null })).toBeNull();
+  });
+
+  it("en tid som redan är registrerad i ärendet nekas (registered) – samma regel för samordnaren, coachen och dialogen", () => {
+    const rows = [
+      { caseId: "case-1", meetingAt: "2027-02-04T10:00" },
+      { caseId: "case-1", meetingAt: "2027-01-29T14:00" },
+      { caseId: "case-2", meetingAt: "2027-02-05T10:00" },
+    ];
+    const registered = registeredMeetings({ id: "case-1" }, rows);
+    expect(registered).toEqual(["2027-01-29T14:00", "2027-02-04T10:00"]);
+    expect(firstMeetingBookingProblem(order, "2027-02-04T10:00", "2027-02-01T09:12", registered)).toEqual({
+      code: "registered", text: "Den tiden är redan registrerad som frånvaro. Välj en annan tid.",
+    });
+    expect(firstMeetingBookingProblem(order, "2027-02-04T10:30", "2027-02-01T09:12", registered)).toBeNull();
+    // Ett annat ärendes registrering räknas inte.
+    expect(firstMeetingBookingProblem(order, "2027-02-05T10:00", "2027-02-01T09:12", registered)).toBeNull();
   });
 });
 

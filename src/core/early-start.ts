@@ -13,7 +13,7 @@
 // Följden (hanteraren arenden.caseStart): första mötet flyttas till startdagen med klockslaget ur dialogen, planerat slut räknas
 // om från den dagen, kommunen får en ny version av orderbekräftelsen – och deltagaren får ingen kallelse (hen har redan kommit).
 import type { Case, FirstMeetingNoShow } from "@/data/schema";
-import { registeredBeforeMeeting } from "./first-meeting";
+import { REGISTERED_TIME_TEXT, registeredBeforeMeeting } from "./first-meeting";
 import { startChangeLock, startChangeMonths, type StartChangeBilling } from "./start-date";
 import {
   addDays, dayOf, fmtDate, fmtDateTime, holidayName, isWorkingDay, monday, monthName, orderPeriodEnd, timeOf, type LocalDate, type LocalDateTime, type MonthKey,
@@ -60,7 +60,7 @@ export function plannedEndFrom(basis: OrderPeriodBasis, current: LocalDate | nul
 export const earlyStartMonths = (c: Pick<Case, "firstMeetingAt" | "pausedWeeks">, startDate: LocalDate): MonthKey[] =>
   c.firstMeetingAt ? startChangeMonths(startDate, dayOf(c.firstMeetingAt), c.pausedWeeks) : [];
 
-export type EarlyStartProblemCode = "start_date" | "before_order" | "not_working_day" | "invoiced" | "no_show";
+export type EarlyStartProblemCode = "start_date" | "before_order" | "not_working_day" | "invoiced" | "no_show" | "registered";
 export type EarlyStartProblem = { code: EarlyStartProblemCode; text: string; month?: MonthKey };
 
 /** Reglerna som dialogen kan pröva själv (utan faktureringen och registreringarna) – samma texter som servern. */
@@ -85,6 +85,8 @@ export function earlyStartDateProblem(c: Pick<Case, "referredAt" | "firstMeeting
  *   not_working_day  helg eller helgdag
  *   invoiced         en av månaderna för veckorna som blir debiterbara är fakturerad eller godkänd (startChangeLock)
  *   no_show          det flyttade mötet ligger inte efter ett möte som deltagaren enligt en registrering inte kom till
+ *   registered       det flyttade mötet är en tid som redan är registrerad i ärendet (en giltig frånvaro före mötet) – insatsen
+ *                    startar aldrig på ett registrerat möte (triggern cases_start_date_no_show_guard, 0040)
  */
 export function earlyStartProblem(o: {
   c: Pick<Case, "id" | "contractId" | "referredAt" | "firstMeetingAt" | "pausedWeeks">;
@@ -114,5 +116,6 @@ export function earlyStartProblem(o: {
       text: `Det är registrerat att deltagaren inte kom till första mötet ${fmtDateTime(missed)}. Insatsen kan inte starta före det – välj en senare dag eller ett senare klockslag för mötet.`,
     };
   }
+  if (o.noShows.some((x) => x.caseId === c.id && x.meetingAt === o.meetingAt)) return { code: "registered", text: REGISTERED_TIME_TEXT };
   return null;
 }

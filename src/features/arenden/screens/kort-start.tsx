@@ -6,6 +6,7 @@ import { useState } from "react";
 import type { WeekPlanKind } from "@/core/config";
 import { EARLY_START_HELP, earlyStartDateProblem, movedMeetingAt, plannedEndFrom } from "@/core/early-start";
 import { fmtDuration, plural } from "@/core/format";
+import { REGISTERED_TIME_TEXT } from "@/core/first-meeting";
 import { defaultWeekPlan, type WeekPlanRow } from "@/core/schedule";
 import { addWorkingDays, dayOf, fmtDate, fmtDateTimeLong, isWorkingDay, holidayName, timeOf, WEEKDAYS } from "@/core/time";
 import { useCommand, useQuery } from "@/shell/backend";
@@ -115,6 +116,8 @@ export function StartModal({ card: c, mode, onClose }: { card: CaseCard; mode: "
   const early = mode === "start" && !!s && !!meetingDay && DATE.test(startDate) && startDate < meetingDay;
   const earlyProblem = early && s ? earlyStartDateProblem({ referredAt: s.earliest, firstMeetingAt: s.firstMeetingAt }, startDate, today) : null;
   const movedAt = early && s && TIME.test(meetingTime) ? movedMeetingAt({ firstMeetingAt: s.firstMeetingAt }, startDate, meetingTime) : null;
+  // Det flyttade mötet får inte vara en tid som redan är registrerad som frånvaro (samma regel som servern, earlyStartProblem).
+  const registeredTime = !!movedAt && !!c.noShow?.registeredMeetings.includes(movedAt);
   // Efter att deltagaren inte kom (Karims beslut 2026-11-27) står planerat slut kvar som i orderbekräftelsen.
   const afterNoShow = !!c.noShow?.missedBefore;
   const end = early && s && !afterNoShow ? plannedEndFrom(s.period, c.plannedEnd, startDate) : (c.endDate ?? c.plannedEnd);
@@ -132,6 +135,7 @@ export function StartModal({ card: c, mode, onClose }: { card: CaseCard; mode: "
       else if (earlyProblem) e.date = earlyProblem.text;
       else if (end && startDate > end) e.date = `Startdatumet ligger efter planerat slut ${fmtDate(end)}.`;
       if (early && !TIME.test(meetingTime)) e.time = "Välj klockslag för mötet.";
+      else if (registeredTime) e.time = REGISTERED_TIME_TEXT;
     }
     const pe = dayErrors(days);
     if (pe) e.plan = pe;

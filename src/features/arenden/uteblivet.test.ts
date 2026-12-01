@@ -122,12 +122,12 @@ describe("arenden.caseFirstMeetingNoShow – registrera att deltagaren inte kom"
 describe("deltagarkortet, ombokningen och tidslinjen", () => {
   it("kortet: knappen före, rutan efter – med Boka nytt första möte (coachen) och Avsluta (coachen); samordnaren bokar men avslutar inte", async () => {
     const before = await card(erik());
-    expect(before.noShow).toEqual({ canRegister: true, kinds: ["uteblev", "giltig"], missedBefore: false, current: null, canRebook: false, canClose: true });
+    expect(before.noShow).toEqual({ canRegister: true, kinds: ["uteblev", "giltig"], missedBefore: false, registeredMeetings: [], current: null, canRebook: false, canClose: true });
     expect(before.start).toMatchObject({ firstMeetingAt: MEETING, startDate: "2027-01-29" });
     await register(erik());
     const after = await card(erik());
     expect(after.noShow).toMatchObject({
-      canRegister: false, missedBefore: true, canRebook: true, canClose: true,
+      canRegister: false, missedBefore: true, registeredMeetings: [MEETING], canRebook: true, canClose: true,
       current: { meetingAt: MEETING, kind: "uteblev", text: "Kom inte till första mötet 29 jan kl. 14.00 – uteblev utan att meddela.", reason: null },
     });
     // Starta insatsen finns inte längre: nästa steg är ett nytt första möte eller Avsluta.
@@ -252,6 +252,33 @@ describe("deltagarkortet, ombokningen och tidslinjen", () => {
     rt.clock.set("2027-02-02T15:00");
     const early = await cmd("arenden.caseStart", { caseId: CASE, startDate: "2027-02-02", meetingTime: "14:00", plan: defaultWeekPlan(BOTKYRKA_CONFIG, "2027-02-02T14:00") }, erik());
     expect(early).toMatchObject({ ok: true, movedMeetingAt: "2027-02-02T14:00", confirmationUpdated: false });
+  });
+
+  it("en ombokning tillbaka till en tid som redan är registrerad nekas – så att insatsen alltid går att starta eller registrera", async () => {
+    const a = "2027-02-03T10:00";
+    const b = "2027-02-04T10:00";
+    expect((await register(erik())).ok).toBe(true);
+    expect(await cmd("arenden.caseBookFirstMeeting", { caseId: CASE, at: a }, erik())).toMatchObject({ ok: true });
+    // Deltagaren ringer före mötet: giltig frånvaro för A, sedan ett nytt möte B.
+    expect(await register(erik(), { meetingAt: a, kind: "giltig", reason: "Ringde och kan inte komma." })).toMatchObject({ ok: true });
+    expect(await cmd("arenden.caseBookFirstMeeting", { caseId: CASE, at: b }, erik())).toMatchObject({ ok: true });
+    // Deltagaren kan komma vid A ändå – samordnaren försöker boka tillbaka: nekas, och ingen kallelse går ut.
+    const out0 = rows("outbound_messages").length;
+    const text = "Den tiden är redan registrerad som frånvaro. Välj en annan tid.";
+    expect(await cmd("arenden.caseBookFirstMeeting", { caseId: CASE, at: a }, sara())).toMatchObject({ ok: false, error: "registered", message: text });
+    expect(rt.raw().get("cases", CASE)).toMatchObject({ firstMeetingAt: b });
+    expect(rows("outbound_messages")).toHaveLength(out0);
+    // Kortet ger dialogen tiderna, så att den säger samma sak.
+    expect((await card(sara())).noShow?.registeredMeetings).toEqual([MEETING, a]);
+    // En annan tid samma dag går.
+    expect(await cmd("arenden.caseBookFirstMeeting", { caseId: CASE, at: "2027-02-03T10:30" }, sara())).toMatchObject({ ok: true });
+    // Tidig start på den registrerade tiden nekas också (samma regel som triggern cases_start_date_no_show_guard) – en annan tid går.
+    expect(await cmd("arenden.caseBookFirstMeeting", { caseId: CASE, at: b }, sara())).toMatchObject({ ok: true });
+    rt.clock.set("2027-02-03T10:45");
+    const plan = defaultWeekPlan(BOTKYRKA_CONFIG, a);
+    expect(await cmd("arenden.caseStart", { caseId: CASE, startDate: "2027-02-03", meetingTime: "10:00", plan }, erik())).toMatchObject({ ok: false, error: "registered", message: text });
+    expect(rt.raw().get("cases", CASE)).toMatchObject({ status: "confirmed", startDate: null, firstMeetingAt: b });
+    expect(await cmd("arenden.caseStart", { caseId: CASE, startDate: "2027-02-03", meetingTime: "10:30", plan }, erik())).toMatchObject({ ok: true, movedMeetingAt: "2027-02-03T10:30" });
   });
 
   it("tidig start efter en registrering: bara mötet flyttas till startdagen – planerat start och slut står kvar och kommunen får ingen ny version", async () => {

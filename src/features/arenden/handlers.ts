@@ -39,7 +39,7 @@ import { by, groupBy } from "@/core/util";
 import { START_CHANGERS, startChangeBlockedText } from "@/core/start-date";
 import {
   canRegisterNoShow, currentNoShow, firstMeetingBookingProblem, NO_SHOW_KIND_LABEL, NO_SHOW_REGISTRARS, noShowKinds, noShowOpen, noShowSentence, noShowStartText,
-  rebookAfterNoShow,
+  rebookAfterNoShow, registeredMeetings,
 } from "@/core/first-meeting";
 import { buyerRefError, buyerRefValid, hasValidPnr, poNumberError } from "@/core/validation";
 import { PROTOTYPE_ROLES } from "@/data/actors";
@@ -251,7 +251,8 @@ handleCommand(caseAccept, { roles: ACCEPT_ROLES }, async (ctx, p) => {
   // en tid som inte har passerat, inte före beställningens dag och en arbetsdag. Annars kunde planerat slut och faktureringen
   // räknas från ett möte före beställningen.
   const booking = firstMeetingBookingProblem({ referredAt: c.referredAt, firstMeetingAt: null }, p.firstMeetingAt, now);
-  if (booking && booking.code !== "same_time") return fail(booking.code, booking.text);
+  // Varken samma tid eller en registrerad tid: inget möte är bokat och inget är registrerat före accept.
+  if (booking && booking.code !== "same_time" && booking.code !== "registered") return fail(booking.code, booking.text);
   // Slutdatumet räknas från första mötets dag (beslut 7, 2026-10-08) – mötet är obligatoriskt vid accept.
   const plannedStart = dayOf(p.firstMeetingAt);
   // Omfattningen: ny i dialogen, annars beställningens (planerat slut räknas om från mötesdagen). Äldre beställningar i
@@ -479,7 +480,8 @@ async function deliverUpdatedConfirmation(ctx: Ctx, c: Case, previous: Report, n
 // startdatum, planerat slut och omfattningen står kvar som i orderbekräftelsen, och kommunen får ingenting – ingen ny version, inget
 // mejl, inget i portalen. Orderbekräftelsen fryses först (keepConfirmation), och mötet får inte ligga efter planerat slut.
 // För alla roller (firstMeetingBookingProblem – samma regel som dialogen): en tid som inte har passerat, inte före beställningens dag,
-// en annan tid än det bokade mötet och en arbetsdag. Annars skulle en ombokning till samma tid skicka orderbekräftelse och kallelse
+// en annan tid än det bokade mötet, inte en tid som redan är registrerad i ärendet (starten nekas på ett registrerat möte och samma
+// möte registreras en gång – annars gick insatsen varken att starta eller registrera) och en arbetsdag. Annars skulle en ombokning till samma tid skicka orderbekräftelse och kallelse
 // igen, och ett möte före beställningen flytta planerat slut och faktureringen bakåt.
 handleCommand(caseBookFirstMeeting, { roles: [...MANAGERS, "coach"] }, async (ctx, p) => {
   const c = await ctx.repo.table("cases").get(p.caseId);
@@ -491,7 +493,7 @@ handleCommand(caseBookFirstMeeting, { roles: [...MANAGERS, "coach"] }, async (ct
     return fail("forbidden", "Första mötet bokas av samordnaren. Kom deltagaren inte till mötet? Registrera det först med Deltagaren kom inte – sedan kan du boka ett nytt första möte.");
   }
   const now = ctx.now();
-  const booking = firstMeetingBookingProblem(c, p.at, now);
+  const booking = firstMeetingBookingProblem(c, p.at, now, registeredMeetings(c, noShows));
   if (booking) return fail(booking.code, booking.text);
   if (rebookAfterNoShow(c, noShows)) {
     if (c.plannedEnd && dayOf(p.at) > c.plannedEnd) return fail("after_end", "Mötet ligger efter planerat slut.");
@@ -1340,6 +1342,7 @@ function noShowFor(ctx: Ctx, c: Case, rows: readonly FirstMeetingNoShow[], o: { 
     // Giltig frånvaro när som helst efter bokningen, uteblev när mötets tid har varit (Karims beslut 2026-11-27).
     kinds: noShowKinds(c, o.now),
     missedBefore: rows.some((x) => x.caseId === c.id),
+    registeredMeetings: registeredMeetings(c, rows),
     current: cur ? { id: cur.id, meetingAt: cur.meetingAt, kind: cur.kind, text: noShowSentence(cur), reason: o.edit ? cur.reason : null } : null,
     // Samordnare och avtalsansvarig bokar som förut; coachen när mötet är registrerat (arenden.caseBookFirstMeeting).
     canRebook: o.manage || (!!cur && registrar && ctx.actor.role === "coach"),

@@ -901,8 +901,9 @@ function MeetingModal({ card: c, onClose, rebook }: { card: CaseCard; onClose: (
       setErr("Välj datum och tid för mötet.");
       return;
     }
-    // Samma regel som servern (arenden.caseBookFirstMeeting): inte passerad, inte före beställningen, en ny tid och en arbetsdag.
-    const problem = firstMeetingBookingProblem(c, at, c.now);
+    // Samma regel som servern (arenden.caseBookFirstMeeting): inte passerad, inte före beställningen, en ny tid, inte en registrerad
+    // tid och en arbetsdag.
+    const problem = firstMeetingBookingProblem(c, at, c.now, c.noShow?.registeredMeetings);
     if (problem) {
       setErr(problem.text);
       return;

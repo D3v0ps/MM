@@ -96,6 +96,15 @@ describe("earlyStartProblem – vad som stoppar en start före det bokade mötet
     expect(problem("2027-01-28", { noShows: [{ caseId: "case-2", meetingAt: "2027-01-29T14:00" }] })).toBeNull();
   });
 
+  it("det flyttade mötet är en tid som redan är registrerad (giltig frånvaro före mötet): nekas – en annan tid samma dag går", () => {
+    const noShows = [{ caseId: "case-1", meetingAt: "2027-02-03T10:00", registeredAt: "2027-02-01T09:00" }];
+    const text = "Den tiden är redan registrerad som frånvaro. Välj en annan tid.";
+    expect(problem("2027-02-03", { noShows })).toEqual({ code: "registered", text });
+    expect(problem("2027-02-03", { noShows, time: "10:00" })).toEqual({ code: "registered", text });
+    expect(problem("2027-02-03", { noShows, time: "10:30" })).toBeNull();
+    expect(problem("2027-02-03", { noShows: [{ ...noShows[0], caseId: "case-2" }] })).toBeNull();
+  });
+
   it("ordningen: kommande dag, före beställningen, arbetsdag, fakturerad månad, registreringen", () => {
     const closed: StartChangeBilling = { drafts: [], lines: [], runs: [{ contractId: "c-1", month: "2027-01", status: "closed" }] };
     const noShows = [{ caseId: "case-1", meetingAt: "2027-02-01T09:00" }];

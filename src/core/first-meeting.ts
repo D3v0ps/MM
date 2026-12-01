@@ -95,20 +95,32 @@ export function firstBookedMeetingAt(c: Pick<Case, "id" | "firstMeetingAt">, row
   return own[0] ?? c.firstMeetingAt ?? null;
 }
 
-export type BookingProblem = { code: "past" | "before_order" | "same_time" | "not_working_day"; text: string };
+export type BookingProblem = { code: "past" | "before_order" | "same_time" | "registered" | "not_working_day"; text: string };
+
+/** En tid som redan är registrerad som ett första möte som deltagaren inte kom eller inte kan komma till. */
+export const REGISTERED_TIME_TEXT = "Den tiden är redan registrerad som frånvaro. Välj en annan tid.";
 
 /**
  * Vad som stoppar en bokning eller ombokning av första mötet (arenden.caseBookFirstMeeting och arenden.caseAccept – alla roller),
  * eller null: tiden har redan passerat, dagen är före beställningen, samma tid som det bokade mötet (bara när ett möte är bokat –
- * accept skickar firstMeetingAt null), eller inte en arbetsdag (helg eller helgdag – samma regel som dialogerna).
+ * accept skickar firstMeetingAt null), en tid som redan är registrerad i ärendet (registered – mötestiderna i ärendets rader i
+ * first_meeting_no_shows: starten nekas på ett registrerat möte, triggern cases_start_date_no_show_guard i 0040, och samma möte
+ * registreras bara en gång), eller inte en arbetsdag (helg eller helgdag – samma regel som dialogerna).
  */
-export function firstMeetingBookingProblem(c: Pick<Case, "referredAt" | "firstMeetingAt">, at: LocalDateTime, now: LocalDateTime): BookingProblem | null {
+export function firstMeetingBookingProblem(
+  c: Pick<Case, "referredAt" | "firstMeetingAt">, at: LocalDateTime, now: LocalDateTime, registered: readonly LocalDateTime[] = [],
+): BookingProblem | null {
   if (at <= now) return { code: "past", text: "Tiden har redan passerat. Välj en senare tid." };
   if (dayOf(at) < dayOf(c.referredAt)) return { code: "before_order", text: `Första mötet kan inte vara före beställningen ${fmtDate(c.referredAt)}.` };
   if (c.firstMeetingAt && at === c.firstMeetingAt) return { code: "same_time", text: `Första mötet är redan bokat ${fmtDateTime(at)}. Välj en annan tid.` };
+  if (registered.includes(at)) return { code: "registered", text: REGISTERED_TIME_TEXT };
   if (!isWorkingDay(at)) return { code: "not_working_day", text: `${holidayName(at) || "Dagen"} är inte en arbetsdag. Välj en vardag.` };
   return null;
 }
+
+/** Mötestiderna som är registrerade i ärendet (alla dess rader i first_meeting_no_shows) – för firstMeetingBookingProblem. */
+export const registeredMeetings = (c: Pick<Case, "id">, rows: readonly Pick<FirstMeetingNoShow, "caseId" | "meetingAt">[]): LocalDateTime[] =>
+  rows.filter((x) => x.caseId === c.id).map((x) => x.meetingAt).sort();
 
 /** Förvalt klockslag för första mötet i acceptdialogen (samordnarens Acceptera och den intagsansvariges Ta emot). */
 export const FIRST_MEETING_DEFAULT_TIME = "10:00";
