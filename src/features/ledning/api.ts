@@ -63,7 +63,8 @@ export type KpiRow = {
   key: string;
   label: string;
   value: number | null;
-  num: number;
+  /** null: nöjdheten under minsta antal svar (src/core/kpi.ts, suppressed) – underlaget visas inte. */
+  num: number | null;
   den: number;
   /** Miljonbemannings interna mål. null när det inte är fastställt – och alltid för begränsade testare (src/api/tester-access.ts). */
   target: number | null;

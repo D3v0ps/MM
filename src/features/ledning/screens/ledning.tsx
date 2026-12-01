@@ -310,7 +310,7 @@ function KpiContent({ d, onAck }: { d: LedningOverview; onAck: (a: AckTarget) =>
               { key: "label", label: "KPI", render: (x) => <span className="font-bold">{x.label}</span> },
               { key: "period", label: "Period", render: (x) => (x.key === "resultatgrad" ? "Rullande 6 mån" : x.key === "nojdhet" ? "Rullande 3 mån" : monthName(d.lastMonth)) },
               { key: "value", label: "Utfall", num: true, nowrap: true, render: (x) => <span className="font-bold">{x.value == null ? "–" : pct(x.value)}</span> },
-              { key: "n", label: "Underlag", num: true, nowrap: true, render: (x) => `${x.num} av ${x.den}` },
+              { key: "n", label: "Underlag", num: true, nowrap: true, render: (x) => (x.num == null ? "–" : `${x.num} av ${x.den}`) },
               {
                 key: "target",
                 label: "Mål",

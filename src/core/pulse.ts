@@ -1,6 +1,7 @@
 // Puls & kvalitetsmätningen (före 2026-11-25: pulsmätningen): aggregat över svaren (prototypens sel.pulseStats). Enskilda svar
 // visas aldrig – varje fördelning och andel visas först från avtalets minsta antal svar (pulse.minNForAggregate), räknat för just
-// den fördelningen. Hanteraren räknar via ctx.system.
+// den fördelningen. En andel som blandar enkäter eller skalor kräver minsta antal i varje enkät och skala (mixedShareAllowed).
+// Hanteraren räknar via ctx.system.
 //
 // Två enkäter finns i datat (Karims beslut 2026-11-25):
 //   v1  den äldre pulsmätningen: fem frågor, skala 1–5, nöjd = 4–5. Lågt betyg på stödet från coachen = 1–2 på fråga 3.
@@ -72,6 +73,24 @@ export function satisfiedRangesText(views: readonly Pick<PulseAnswerView, "scale
   return ranges.length ? ranges.join(" och ") : satisfiedRangeText(fallback);
 }
 
+/** Gruppen ett svar räknas i när andelar blandar enkäter eller skalor: enkäten och den sparade skalan ("v2:6/4"). */
+const scaleGroup = (v: Pick<PulseAnswerView, "version" | "scale">): string => `v${v.version}:${v.scale.max}/${v.scale.satisfiedFrom}`;
+
+/**
+ * Blandar svaren enkäter eller skalor, med färre än minN svar i någon av dem? Då kan den lilla gruppen räknas fram ur en andel
+ * över alla svar och en fördelning som visas för sig (5 svar på 1–6 och 1 svar på 1–5: totalen × 6 − den nya enkätens andel × 5
+ * = det enda svaret på den äldre).
+ */
+export function mixedGroupTooSmall(views: readonly Pick<PulseAnswerView, "version" | "scale">[], minN: number): boolean {
+  const groups = new Map<string, number>();
+  for (const v of views) groups.set(scaleGroup(v), (groups.get(scaleGroup(v)) ?? 0) + 1);
+  return groups.size > 1 && [...groups.values()].some((n) => n < minN);
+}
+
+/** Får en andel över de här svaren visas? Minst minN svar totalt och minst minN i varje enkät och skala (mixedGroupTooSmall). */
+export const mixedShareAllowed = (views: readonly Pick<PulseAnswerView, "version" | "scale">[], minN: number): boolean =>
+  views.length > 0 && views.length >= minN && !mixedGroupTooSmall(views, minN);
+
 /** Ett utskick som räknas i svarsfrekvensen: länken har en token och gick till en kanal. */
 export const isPulseSend = (inv: Pick<PulseInvite, "tokenHash" | "channel">): boolean => inv.tokenHash != null && inv.channel !== "none";
 
@@ -85,7 +104,10 @@ export type PulseStats = {
   responses: number;
   /** Andel av utskicken i perioden som besvarats (null utan utskick). */
   responseRate: number | null;
-  /** Andel nöjda på helhetsfrågan, varje svar på sin egen skala (null under minN). */
+  /**
+   * Andel nöjda på helhetsfrågan, varje svar på sin egen skala – null under minN, och null när svaren blandar enkäter eller
+   * skalor och någon av dem har färre än minN svar (mixedShareAllowed).
+   */
   satisfaction: number | null;
   /** Intervallen som andelen räknar ("4–6", eller "4–5 och 4–6" med svar på den äldre enkäten). */
   satisfiedRange: string;
@@ -151,7 +173,8 @@ export function pulseStats(db: PulseDb, opts: PulseOpts, env: Pick<DomainEnv, "c
     invites: inv.length,
     responses: rs.length,
     responseRate: inv.length ? rs.filter((x) => invIds.has(x.inviteId)).length / inv.length : null,
-    satisfaction: rs.length >= minN ? views.filter((v) => v.satisfied).length / rs.length : null,
+    // Varje enkät och skala i andelen för sig från minN – annars går en liten grupp att räkna fram ur fördelningarna.
+    satisfaction: mixedShareAllowed(views, minN) ? views.filter((v) => v.satisfied).length / rs.length : null,
     satisfiedRange: satisfiedRangesText(views, scale),
     current: {
       scale,

@@ -177,7 +177,7 @@ function kpiRow(v: KpiValue, hide = false): KpiRow {
       ? v.status === "below_internal" ? "ok" : v.status
       : v.status === "no_data" ? "no_data" : "target_hidden";
   return {
-    key: v.key, label: v.label, value: v.value, num: v.num, den: v.den, target: hide ? null : v.target, targetUnset: !hide && !!v.targetUnset,
+    key: v.key, label: v.label, value: v.value, num: v.suppressed ? null : v.num, den: v.den, target: hide ? null : v.target, targetUnset: !hide && !!v.targetUnset,
     contractTarget: v.contractTarget ?? null, status, provisional: !!v.provisional,
   };
 }

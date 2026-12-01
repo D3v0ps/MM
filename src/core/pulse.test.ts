@@ -3,9 +3,9 @@
 import { describe, expect, it } from "vitest";
 import { alerts } from "./alerts";
 import { kpiValue } from "./kpi";
-import { isPulseSend, pulseAnswerView, pulseStats, satisfiedRangesText, PULSE_SCALE_V1 } from "./pulse";
+import { isPulseSend, mixedGroupTooSmall, mixedShareAllowed, pulseAnswerView, pulseStats, satisfiedRangesText, PULSE_SCALE_V1 } from "./pulse";
 import { mkCase, mkPulseInvite, mkPulseResponse, testDb, testEnv } from "./test-data";
-import type { PulseAnswersV2 } from "@/data/schema";
+import type { PulseAnswers, PulseAnswersV2, PulseResponse } from "@/data/schema";
 
 const env = testEnv();
 const v2 = (q1: number, q2 = 5, q3 = 5, q4 = 5, q5: "ja" | "nej" = "nej"): PulseAnswersV2 => ({ v: 2, max: 6, satisfiedFrom: 4, q1, q2, q3, q4, q5 });
@@ -84,8 +84,55 @@ describe("pulseStats", () => {
     expect(s.current.overall).toEqual({ n: 5, counts: [0, 0, 1, 1, 2, 1], share: 4 / 5 });
     expect(s.current.coach).toEqual({ n: 5, counts: [3, 1, 0, 0, 1, 0], share: 1 / 5 });
     expect(s.old.overall).toEqual({ n: 1, counts: null, share: null });
-    // Andelen nöjda räknar alla svar, varje på sin skala: v2 4,5,6,5 nöjda, 3 inte; v1 4 nöjd -> 5 av 6.
-    expect(s.satisfaction).toBeCloseTo(5 / 6);
+    // Andelen nöjda blandar enkäterna: den äldre har bara ett svar, så andelen visas inte (totalen × 6 − den nya enkätens andel × 5
+    // skulle ge det enda svaret på den äldre).
+    expect(s.satisfaction).toBeNull();
+  });
+
+  describe("andelen nöjda när svaren blandar enkäter eller skalor: minsta antal i varje (mixedShareAllowed)", () => {
+    const at = (i: number) => `2027-01-${String(10 + i).padStart(2, "0")}T12:00`;
+    const resp = (id: string, answers: PulseAnswers, i: number, coachId = "u-amira") => mkPulseResponse({ id, inviteId: id, caseId: "c1", submittedAt: at(i), answers, coachId });
+    const v2s = (n: number, prefix = "n", coachId?: string) => Array.from({ length: n }, (_, i) => resp(`${prefix}${i}`, v2(i % 2 ? 5 : 3), i, coachId));
+    const v1s = (n: number, q1: 1 | 2 | 3 | 4 | 5, coachId?: string) => Array.from({ length: n }, (_, i) => resp(`o${i}`, { q1, q2: 3, q3: 3, q4: "jobb", q5: "nej" }, i, coachId));
+    const stats = (rs: PulseResponse[], coachId: string | null = null) => pulseStats(testDb({ cases, pulse_responses: rs }), { coachId }, env);
+
+    it("5 svar på 1–6 och 1 svar på 1–5: ingen andel – det enda svaret på den äldre går inte att räkna fram, vad det än var", () => {
+      for (const q1 of [2, 5] as const) {
+        const s = stats([...v2s(5), ...v1s(1, q1)]);
+        expect([s.responses, s.current.overall.share, s.old.n, s.satisfaction]).toEqual([6, 2 / 5, 1, null]);
+      }
+    });
+
+    it("5 svar på varje enkät: andelen räknar alla svar, varje på sin skala", () => {
+      const s = stats([...v2s(5), ...v1s(5, 4)]);
+      // v2: 3,5,3,5,3 -> 2 nöjda; v1: 4 x 5 -> 5 nöjda.
+      expect(s.satisfaction).toBeCloseTo(7 / 10);
+      expect(s.satisfiedRange).toBe("4–5 och 4–6");
+    });
+
+    it("svar på en annan sparad skala (en senare ändring av skalan): samma regel, också utan svar på den äldre enkäten", () => {
+      const other = resp("x", { ...v2(5), max: 7, satisfiedFrom: 5 }, 9);
+      const s = stats([...v2s(5), other]);
+      // Svaret på den andra skalan finns inte i någon fördelning, men räknas i totalen.
+      expect([s.current.n, s.old.n, s.responses, s.satisfaction]).toEqual([5, 0, 6, null]);
+      expect(stats([...v2s(5), ...Array.from({ length: 5 }, (_, i) => resp(`x${i}`, { ...v2(6), max: 7, satisfiedFrom: 5 }, i))]).satisfaction).toBeCloseTo(7 / 10);
+    });
+
+    it("per coach: samma regel för coachens andel", () => {
+      const rs = [...v2s(5, "a", "u-amira"), ...v1s(1, 5, "u-amira"), ...v2s(5, "e", "u-erik")];
+      expect(stats(rs, "u-amira").satisfaction).toBeNull();
+      expect(stats(rs, "u-erik").satisfaction).toBeCloseTo(2 / 5);
+    });
+
+    it("mixedShareAllowed: minsta antal totalt och i varje enkät och skala", () => {
+      const view = (a: PulseAnswers) => pulseAnswerView(a);
+      const old = view({ q1: 4, q2: 4, q3: 4, q4: "jobb", q5: "nej" });
+      expect(mixedShareAllowed([], 5)).toBe(false);
+      expect(mixedShareAllowed(Array.from({ length: 4 }, () => view(v2(5))), 5)).toBe(false);
+      expect(mixedShareAllowed(Array.from({ length: 5 }, () => view(v2(5))), 5)).toBe(true);
+      expect(mixedShareAllowed([...Array.from({ length: 9 }, () => view(v2(5))), old], 5)).toBe(false);
+      expect([mixedGroupTooSmall(Array.from({ length: 2 }, () => view(v2(5))), 5), mixedGroupTooSmall([view(v2(5)), old], 5)]).toEqual([false, true]);
+    });
   });
 
   it("per coach och period", () => {
@@ -96,12 +143,25 @@ describe("pulseStats", () => {
 
 describe("nöjdheten (KPI) och lågt betyg till chefen – v1 och v2", () => {
   it("nöjdhetens KPI räknar varje svar på sin egen skala", () => {
+    // Den äldre enkäten 4,4,3,3,3 (2 nöjda på 1–5) och den nya 4,3,3,3,3 (1 nöjd på 1–6).
     const rs = [
-      mkPulseResponse({ id: "a", inviteId: "x", caseId: "c1", submittedAt: "2027-01-10T10:00", answers: { q1: 4, q2: 3, q3: 3, q4: "jobb", q5: "nej" } }),
-      mkPulseResponse({ id: "b", inviteId: "y", caseId: "c1", submittedAt: "2027-01-11T10:00", answers: v2(4) }),
-      mkPulseResponse({ id: "c", inviteId: "z", caseId: "c1", submittedAt: "2027-01-12T10:00", answers: v2(3) }),
+      ...([4, 4, 3, 3, 3] as const).map((q1, i) => mkPulseResponse({ id: `a${i}`, inviteId: `x${i}`, caseId: "c1", submittedAt: `2027-01-1${i}T10:00`, answers: { q1, q2: 3, q3: 3, q4: "jobb", q5: "nej" } })),
+      ...[4, 3, 3, 3, 3].map((q1, i) => mkPulseResponse({ id: `b${i}`, inviteId: `y${i}`, caseId: "c1", submittedAt: `2027-01-2${i}T10:00`, answers: v2(q1) })),
     ];
-    expect(kpiValue(testDb({ pulse_responses: rs }), "nojdhet", {}, env)).toMatchObject({ num: 2, den: 3, label: "Nöjdhet (andel 4–6)" });
+    expect(kpiValue(testDb({ pulse_responses: rs }), "nojdhet", {}, env)).toMatchObject({ num: 3, den: 10, value: 3 / 10, label: "Nöjdhet (andel 4–6)" });
+    expect(kpiValue(testDb({ pulse_responses: rs }), "nojdhet", {}, env)?.suppressed).toBeUndefined();
+  });
+
+  it("nöjdhetens KPI med färre än minsta antal svar i en av enkäterna: varken andel eller antal nöjda", () => {
+    const v1 = (i: number) => mkPulseResponse({ id: `a${i}`, inviteId: `x${i}`, caseId: "c1", submittedAt: `2027-01-1${i}T10:00`, answers: { q1: 5, q2: 3, q3: 3, q4: "jobb", q5: "nej" } });
+    const v2r = (i: number) => mkPulseResponse({ id: `b${i}`, inviteId: `y${i}`, caseId: "c1", submittedAt: `2027-01-2${i}T10:00`, answers: v2(4) });
+    // 5 + 1: det enda svaret på den äldre enkäten skulle gå att räkna fram ur antalet nöjda och fördelningen i fliken.
+    for (const rs of [[...[0, 1, 2, 3, 4].map(v2r), v1(0)], [v2r(0), v2r(1), v1(0)]]) {
+      expect(kpiValue(testDb({ pulse_responses: rs }), "nojdhet", {}, env)).toMatchObject({ value: null, num: 0, den: rs.length, status: "no_data", suppressed: true });
+    }
+    expect(kpiValue(testDb({ pulse_responses: [] }), "nojdhet", {}, env)).toMatchObject({ value: null, num: 0, den: 0, status: "no_data" });
+    // En enda enkät: som förut (src/core/kpi.test.ts) – ledningsvyns tabell visar antalet.
+    expect(kpiValue(testDb({ pulse_responses: [v2r(0), v2r(1)] }), "nojdhet", {}, env)).toMatchObject({ num: 2, den: 2, value: 1 });
   });
 
   it("chefen får lågt betyg: 2 av 6 på kontakten med coachen och 2 av 5 på stödet från coachen (den äldre enkäten)", () => {
