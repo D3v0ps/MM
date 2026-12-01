@@ -9,7 +9,7 @@ import { billableWeeks } from "@/core/billing";
 import { BOTKYRKA_CONFIG } from "@/core/config";
 import { defaultWeekPlan } from "@/core/schedule";
 import { weeklyReport } from "@/core/weekly-report";
-import { listPersonas } from "@/data/actors";
+import { actorFor, listPersonas } from "@/data/actors";
 import { MemoryRepo, type MemoryData } from "@/data/memory";
 import { POLICIES } from "@/data/policy";
 import { createMemoryRuntime, demoClock, type DemoClock, type MemoryRuntime } from "@/data/memory-runtime";
@@ -439,6 +439,33 @@ describe("räknas aldrig – och kommunen ser ingenting", () => {
     // Efter starten visar portalen startdatumet som vanligt.
     expect(await cmd("arenden.caseStart", { caseId: CASE, startDate: "2027-02-03", plan: defaultWeekPlan(BOTKYRKA_CONFIG, moved) }, erik())).toMatchObject({ ok: true });
     expect((await query<{ case: { startDate: string | null } }>("kommun.deltagare", { caseId: CASE }, omar)).case.startDate).toBe("2027-02-03");
+  });
+
+  it("handläggaren utan konto (mejlavrop, orderbekräftelsen till ingen) som skapar ett konto själv: portalen visar mötet ur orderbekräftelsen", async () => {
+    start(fixedClock());
+    const email = "ny.handlaggare@botkyrka.se";
+    const moved = "2027-02-03T10:00";
+    // Läget efter ett mejlavrop från en handläggare utan konto: ingen beställare och orderbekräftelsen levererad till ingen.
+    rt.store.updateRow("cases", CASE, { referrerId: null, referrerEmail: email });
+    const conf = rows("reports").find((r) => r.caseId === CASE && r.kind === "order_confirmation")!;
+    rt.store.updateRow("reports", conf.id, { deliveredTo: [] });
+    const res = await rt.selfRegister(email);
+    if (!res.ok) throw new Error(res.reason);
+    expect(res.linkedCases).toBe(1);
+    expect(rt.raw().get("cases", CASE)).toMatchObject({ referrerId: res.profileId });
+    // Det nya kontot är mottagare av orderbekräftelsen – och kan läsa den.
+    expect(rt.raw().get("reports", conf.id)!.deliveredTo).toEqual([res.profileId]);
+    const me = actorFor(rt.raw(), res.profileId)!;
+    expect(await new MemoryRepo<Tables>(rt.store, me, POLICIES).table("reports").get(conf.id)).toMatchObject({ id: conf.id });
+    // Revisionsloggen har bara id:n – ingen adress.
+    expect(JSON.stringify(rows("audit_log").at(-1))).not.toContain(email);
+    expect((await register(erik())).ok).toBe(true);
+    expect(await cmd("arenden.caseBookFirstMeeting", { caseId: CASE, at: moved }, erik())).toMatchObject({ ok: true });
+    const kc = await query<{ case: { firstMeetingAt: string | null } }>("kommun.deltagare", { caseId: CASE }, me);
+    expect(kc.case.firstMeetingAt).toBe(MEETING);
+    const list = await query<{ rows: { id: string; firstMeetingAt: string | null }[] }>("kommun.deltagareLista", {}, me);
+    expect(list.rows.find((r) => r.id === CASE)?.firstMeetingAt).toBe(MEETING);
+    expect(stable({ list, case: await query("kommun.deltagare", { caseId: CASE }, me), start: await query("kommun.start", {}, me) })).not.toContain(moved);
   });
 
   it("också en orderbekräftelse som frystes före beslutet (utan mötets tid i ögonblicksbilden): portalen visar det ursprungliga mötet", async () => {
