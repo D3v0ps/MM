@@ -9,7 +9,9 @@
 --
 -- Ordning (docs/DRIFT.md, "Teknisk kompetens i steg 2"):
 --   1. Migration 0048 (supabase/migrations/0048_teknisk_kompetens.sql) är applicerad – annars nekar databasen punkten.
---   2. Koden med punkten är driftsatt. Den äldre koden känner inte punkten: ändras delmålet i katalogen (Avtalet → Delmål) tas
+--   2. Koden med punkten är driftsatt – först när SPEC §13 fråga 40 är besvarad (Botkyrka godtar punkten, och underlaget som
+--      verifierar den står i regeltexten för steg 2), eftersom regeltexten i varje underlag om steg 2 som skickas räknar upp
+--      punkten från den driftsättningen. Den äldre koden känner inte punkten: ändras delmålet i katalogen (Avtalet → Delmål) tas
 --      punkten bort utan att någon märker det, och punkten räknas inte mot steg 2.
 --   3. Den här filen.
 --
