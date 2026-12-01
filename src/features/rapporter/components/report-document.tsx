@@ -51,6 +51,8 @@ const FLUID_TABLE = [
   "max-[620px]:block max-[620px]:[&_thead]:hidden max-[620px]:[&_tbody]:block max-[620px]:[&_tr]:block max-[620px]:[&_tr]:border-t max-[620px]:[&_tr]:border-ljusgra max-[620px]:[&_tr]:py-1.5",
   "max-[620px]:[&_td]:block max-[620px]:[&_td]:!border-0 max-[620px]:[&_td]:!px-0 max-[620px]:[&_td]:!py-1",
   "max-[620px]:[&_td]:before:block max-[620px]:[&_td]:before:text-label max-[620px]:[&_td]:before:font-extrabold max-[620px]:[&_td]:before:tracking-[0.08em] max-[620px]:[&_td]:before:text-text-muted max-[620px]:[&_td]:before:uppercase max-[620px]:[&_td]:before:content-[attr(data-label)]",
+  // Portalen: kolumnens namn över cellen står i 18 px, som tabellrubrikerna (th) på bred skärm.
+  "portal:max-[620px]:[&_td]:before:text-portal",
 ].join(" ");
 function FluidTable({ children }: { children: ReactNode }) {
   return <table className={FLUID_TABLE}>{children}</table>;

@@ -747,6 +747,10 @@ test("6. månadsrapporten visar bara närvarograden i avsnitt 2 och orderbekräf
   await expect(sec2).toContainText("Närvarograd = ");
   const t = await mainText(page);
   expect(t, "veckotabellen, orsakerna och upprepad frånvaro visas inte").not.toMatch(/Giltig frånvaro per orsak|Upprepad ogiltig frånvaro:|Planerade tillfällen|Närvaro och frånvaro/);
+  // Ingen text under 18 px i portalen – också rapportens tabellrubriker (Område, Nivå, Observation, Nästa steg).
+  const th = main(page).locator('[data-print="paper"] th').first();
+  await expect(th).toBeVisible();
+  expect(await th.evaluate((x) => getComputedStyle(x).fontSize), "tabellrubriken i 18 px").toBe("18px");
   // Orderbekräftelsen (dokumentet) – omfattningen, inga belopp.
   await go(page, info, `/portal/deltagare/${SC.nadia}`, MARIA);
   await linkOrBtn(page, "Öppna orderbekräftelsen").first().click();
