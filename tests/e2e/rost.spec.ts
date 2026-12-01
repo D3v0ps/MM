@@ -97,11 +97,13 @@ test("coachen spelar in avstämningen: paus, stopp, transkribering, ljudet rader
   expect(relevant(errors)).toEqual([]);
 });
 
-test("utan samtycke spelas inget in – förklaring och länk till samtycket (Elif)", async ({ page }, info) => {
+test("utan samtycke spelas inget in – samtycket registreras i rutan (Elif)", async ({ page }, info) => {
   const errors = await open(page, info, "/avstamning/case-270003", COACH);
   await btn(page, "Med AI-stöd").click();
   await expect(page.getByText("Samtycke saknas")).toBeVisible();
-  await expect(main(page).getByRole("link", { name: "deltagarkortet" })).toBeVisible();
+  // Ingen förklarande mening med länk (Karims designregel) – samtycket registreras i rutan.
+  await expect(main(page).getByRole("link", { name: "deltagarkortet" })).toHaveCount(0);
+  await expect(btn(page, "Deltagaren säger ja")).toBeVisible();
   await expect(btn(page, "Starta inspelning")).toHaveCount(0);
   await expect(btn(page, "Simulera en inspelning")).toHaveCount(0);
   expect(relevant(errors)).toEqual([]);
