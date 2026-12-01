@@ -12,7 +12,7 @@ import { autoAttendanceOf, bonusModel, isOperational, isUnset, progressionRuleTe
 import { assessmentFor, attendanceFor, checkInsOf, consentOf, eventsOf, intakeOf, latestCheckIn, planOf } from "@/core/db-index";
 import { deadlines, type DeadlineItem } from "@/core/deadlines";
 import { domainEnv, type DomainEnv } from "@/core/env";
-import { canRegisterNoShow, currentNoShow, noShowOpen, noShowSentence } from "@/core/first-meeting";
+import { canRegisterNoShow, currentNoShow, firstMeetingPassed, noShowOpen, noShowSentence } from "@/core/first-meeting";
 import {
   ABSENCE_REASONS, areaName, caseNoteKindLabel, END_REASONS, END_REASON_LABEL, EVENT_KINDS, EVENT_LABEL, eventLabel, personName, phaseLabel, phaseName, reportStatusLabel,
 } from "@/core/labels";
@@ -314,7 +314,10 @@ handleQuery(minVecka, { roles: ["coach"] }, async (ctx): Promise<MinVeckaView> =
     toStart: toStart.map((c) => {
       // Deltagaren kom inte till första mötet (Karims beslut 2026-11-09): registreringen för det nuvarande mötet, och om den kan göras nu.
       const cur = noShowOpen(c) ? currentNoShow(c, noShows) : null;
-      return { ...withLead(c), firstMeetingAt: c.firstMeetingAt as string, noShow: cur ? { text: noShowSentence(cur) } : null, canRegisterNoShow: canRegisterNoShow(c, now, noShows) };
+      return {
+        ...withLead(c), firstMeetingAt: c.firstMeetingAt as string, noShow: cur ? { text: noShowSentence(cur) } : null, canRegisterNoShow: canRegisterNoShow(c, now, noShows),
+        noShowBeforeMeeting: !firstMeetingPassed(c, now),
+      };
     }),
     toReceive,
     drafts: drafts.map((ci) => ({
@@ -816,13 +819,12 @@ handleQuery(eventsPage, { roles: ["coach"] }, async (ctx, p) => {
   if ("gate" in r) return { kind: "gate" as const, gate: r.gate };
   const { c, env, head, referrer } = r;
   const byCase = { caseId: c.id };
-  const db = await loadDb(ctx.repo, ["outcome_events", "employers", "reports", "pulse_invites"], {
-    outcome_events: byCase, reports: { caseId: c.id, kind: "final" }, pulse_invites: { caseId: c.id, occasion: "exit" },
+  const db = await loadDb(ctx.repo, ["outcome_events", "employers", "reports"], {
+    outcome_events: byCase, reports: { caseId: c.id, kind: "final" },
   });
   const res = env.cfg.result;
   const areas = [c.primaryAreaCode, c.secondaryAreaCode].filter(Boolean);
   const finalRep = db.reports.sort(by<Report>((x) => x.version, -1))[0] ?? null;
-  const pulse = db.pulse_invites.sort(by("sentAt", -1))[0] ?? null;
   const days = finalReportWorkingDays(env.cfg);
   // Begränsade testare (testmiljön): bonus är ett ekonomiskt villkor och visas inte (src/api/tester-access.ts).
   const hideBonus = hidesCommercial(ctx.actor);
@@ -845,7 +847,6 @@ handleQuery(eventsPage, { roles: ["coach"] }, async (ctx, p) => {
       definitionText: isUnset(res.definition) ? `Resultatdefinitionen är inte fastställd i avtalet. ${res.prototypeDefinition ?? ""}`.trim() : String(res.definition),
     },
     finalReport: finalRep ? { id: finalRep.id, dueAt: finalRep.dueAt, sla: finalRep.dueAt ? sla(finalRep.dueAt, env) : null } : null,
-    exitPulse: pulse ? { sentAt: pulse.sentAt, channel: pulse.channel, expiresAt: pulse.expiresAt } : null,
     finalDays: days ?? 0,
     finalProvisional: isUnset(slaRule(env.cfg, "slutrapport")?.within) || slaRule(env.cfg, "slutrapport")?.within == null,
     ...(hideBonus ? {} : { bonusOn: env.cfg.bonus?.enabled === true }),

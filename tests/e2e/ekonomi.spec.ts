@@ -75,12 +75,16 @@ async function approveZero(page: Page, number: string, week: string) {
   await closeDialog(page);
   await page.locator("#eko-search-avtal").fill("");
 }
-/** Referens och de tre veckorna utan närvaro – det som krävs innan januarifakturan kan godkännas och skapas. */
+/**
+ * Referens och de fyra veckorna utan närvaro – det som krävs innan januarifakturan kan godkännas och skapas. BOT-27-0043:s vecka 4
+ * är före starten (Ej startad – Karims beslut 2026-11-25).
+ */
 async function prepareJanuary(page: Page) {
   await fillRef(page);
   await approveZero(page, "BOT-26-0157", "v. 3 2027");
   await approveZero(page, "BOT-26-0159", "v. 2 2027");
   await approveZero(page, "BOT-27-0031", "v. 4 2027");
+  await approveZero(page, "BOT-27-0043", "v. 4 2027");
 }
 
 /**
@@ -97,10 +101,10 @@ async function go(page: Page, info: TestInfo, to: string) {
 }
 
 test("1. startsidan som ekonom: en faktura per månad, belopp och referenser per faktura", async ({ page }, info) => {
-  const errors = await openEko(page, info, "/ekonomi", EKONOM, "511 332 kr");
+  const errors = await openEko(page, info, "/ekonomi", EKONOM, "512 744 kr");
   const t = await mainText(page);
-  expect(t).toMatch(/511 332 kr/);
-  expect(t).toContain("1 faktura · 124 rader · 356 veckor");
+  expect(t).toMatch(/512 744 kr/);
+  expect(t).toContain("1 faktura · 125 rader · 357 veckor");
   expect(t.toLowerCase()).toContain("ofakturerade veckor äldre än 45 dagar");
   expect(t).toContain("Risk för preskription");
   expect(t.toLowerCase()).toContain("returnerade fakturor");
@@ -151,7 +155,7 @@ test("2. körningen januari: regler, beställarreferensen på fakturan och inkö
   expect(await lines(page).evaluate((x) => x.parentElement!.scrollWidth - x.parentElement!.clientWidth)).toBeLessThanOrEqual(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   await expect(janCard(page)).toContainText("Stoppad");
-  await expect(janCard(page)).toContainText("124 rader · 356 veckor · 511 332 kr exkl. moms");
+  await expect(janCard(page)).toContainText("125 rader · 357 veckor · 512 744 kr exkl. moms");
 
   // Referenskontrollen: spärrad referens och fel format stoppas – fakturan förblir stoppad.
   const ref = page.locator("#eko-ref-steg-avtal");
@@ -194,12 +198,13 @@ test("3. veckor utan närvaro godkänns med kommentar – sedan kan fakturan god
   await approveZero(page, "BOT-26-0157", "v. 3 2027");
   await approveZero(page, "BOT-26-0159", "v. 2 2027");
   await approveZero(page, "BOT-27-0031", "v. 4 2027");
+  await approveZero(page, "BOT-27-0043", "v. 4 2027");
   // Raderna med anmärkning (överlapp, närvaro saknas) bekräftas innan fakturan godkänns.
   const approve = page.getByRole("button", { name: `Godkänn ${JAN.toLowerCase()}` });
   await expect(approve).toBeDisabled();
   await page.locator("#eko-rem-avtal").check();
   await approve.click();
-  await expect(toasts(page)).toContainText(`${JAN} är godkänd (124 rader).`);
+  await expect(toasts(page)).toContainText(`${JAN} är godkänd (125 rader).`);
   await expect(janCard(page)).toContainText("Godkänd");
   await expect(main(page)).toContainText("Inga fakturor väntar på godkännande.");
   expect(errors).toEqual([]);
@@ -225,7 +230,7 @@ test("5. skapa i Fortnox: en faktura, idempotens, statussynk och stäng körning
   await prepareJanuary(page);
   await page.locator("#eko-rem-avtal").check();
   await page.getByRole("button", { name: `Godkänn ${JAN.toLowerCase()}` }).click();
-  await expect(toasts(page)).toContainText(`${JAN} är godkänd (124 rader).`);
+  await expect(toasts(page)).toContainText(`${JAN} är godkänd (125 rader).`);
 
   await page.getByRole("button", { name: "Skapa i Fortnox (1)" }).click();
   await dialog(page).getByRole("button", { name: "Skapa 1 faktura" }).click();
@@ -286,8 +291,10 @@ test("6 och 8. reservväg: Excel- och CSV-export och manuellt fakturerad (kräve
   const lineSheet = entryText(entries, "xl/worksheets/sheet2.xml");
   for (const h of ["Er referens", "Ert ordernummer", "Artikelnummer", "Benämning", "À-pris exkl. moms", "Belopp exkl. moms", "Anmärkningar för ekonomen"]) expect(lineSheet).toContain(h);
   expect(lineSheet).toContain("BOT-26-0143 · v. ");
-  // 124 rader på månadens faktura och två på januaris bonusfaktura (bonussteg 3 och 5, Karims beslut 2026-11-04).
-  expect(lineSheet).toContain('<autoFilter ref="A1:L127"/>');
+  // 125 rader på månadens faktura och två på januaris bonusfaktura (bonussteg 3 och 5, Karims beslut 2026-11-04).
+  expect(lineSheet).toContain('<autoFilter ref="A1:L128"/>');
+  // BOT-27-0043 har inte startat och faktureras från planerat startdatum (Karims beslut 2026-11-25).
+  expect(lineSheet).toContain("Ej startad – från planerat startdatum");
   expect(lineSheet).toContain("BOT-26-0008 · Bonussteg 3");
   expect(invoiceSheet).toContain("Bonusfaktura januari 2027");
   const xlsxText = entries.map((e) => new TextDecoder().decode(e.data)).join("\n");
@@ -361,7 +368,7 @@ test("7. fakturans förhandsvisning (Peppol): hela månadens faktura med raden m
   const t = await mainText(page);
   for (const s of ["BuyerReference", "OrderReference", "Er referens", "Ert ordernummer"]) expect(t).toContain(s);
   expect(t).toContain(JAN);
-  expect(t).toContain("124 ärenden, 356 deltagarveckor");
+  expect(t).toContain("125 ärenden, 357 deltagarveckor");
   expect(t).toContain("BOT-26-0132 · v. 1, 3–4 2027");
   expect(t).toContain("Att betala");
   expect(t).toContain("Moms 25 %");
@@ -483,5 +490,43 @@ test("10. beslut 5: prislistan och beloppen bara för ekonomen – chefen och sy
   await expect(page.getByRole("tab", { name: /Prislista/ })).toHaveCount(0);
   await expect(main(page)).toContainText("Per tillfälle enligt avtalet.");
   expect(await mainText(page)).not.toMatch(AMOUNT);
+  expect(errors).toEqual([]);
+});
+
+test("11. Ej startad: veckorna före starten faktureras från planerat startdatum – märket, radens dialog, startsidan och ärendets sida (Karims beslut 2026-11-25)", async ({ page }, info) => {
+  const errors = await openEko(page, info, "/ekonomi/2027-01", EKONOM, JAN);
+  // Märket i körningens lista.
+  await janCard(page).getByRole("tab", { name: /^Alla/ }).click();
+  await page.locator("#eko-search-avtal").fill("0043");
+  const row = lines(page).getByRole("row").filter({ hasText: "BOT-27-0043" }).first();
+  await expect(row).toContainText("Ej startad");
+  // Radens dialog: upplysningen och kontrollen Ingen närvaro med egen text – godkänns som andra veckor.
+  await row.click();
+  const d = dialog(page);
+  await expect(d.getByRole("heading", { name: "Rad BOT-27-0043" })).toBeVisible();
+  await expect(d).toContainText("Ej startad – från planerat startdatum");
+  await expect(d).toContainText("Planerat startdatum 29 jan 2027. Deltagaren har inte startat.");
+  await expect(d).toContainText("Deltagaren hade inte startat.");
+  await expect(d).toContainText("BOT-27-0043 · v. 4 2027");
+  await closeDialog(page);
+  await page.locator("#eko-search-avtal").fill("");
+  await approveZero(page, "BOT-27-0043", "v. 4 2027");
+  // Startsidan: veckan i listan över veckor utan närvaro, märkt Ej startad (godkänd nu).
+  await go(page, info, "/ekonomi");
+  await expect(main(page)).toContainText("Fakturering");
+  // Ärendets sida: Planerad start och upplysningen, veckorna märkta Ej startad.
+  await go(page, info, "/ekonomi/arende/case-270043");
+  await expect(main(page)).toContainText("Debiterbara veckor per månad");
+  const t = await mainText(page);
+  expect(t).toContain("Planerad start");
+  expect(t).toContain("29 jan 2027");
+  expect(t).toContain("Ej startad – från planerat startdatum");
+  expect(t).toContain("Planerat startdatum 29 jan 2027. Deltagaren har inte startat.");
+  await page.getByRole("button", { name: "Visa alla veckor" }).click();
+  await expect(page.getByRole("table", { name: "Alla veckor" })).toContainText("Ej startad");
+  // Sökningen visar ärendet fast det inte har startat.
+  await go(page, info, "/ekonomi/arende");
+  await page.locator("#eko-case-search").fill("BOT-27-0043");
+  await expect(page.getByRole("table", { name: "Ärenden" }).locator("tbody tr").filter({ hasText: "BOT-27-0043" })).toContainText("Ej startad");
   expect(errors).toEqual([]);
 });

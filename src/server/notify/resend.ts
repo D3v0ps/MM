@@ -14,8 +14,12 @@ export type FetchLike = (url: string, init: { method: string; headers: Record<st
   json(): Promise<unknown>;
 }>;
 
-/** replyTo: svarsadress (MM_EMAIL_REPLY_TO), t.ex. avrop@miljonbemanning.se i produktion. */
-export type ResendConfig = { apiKey: string; from: string; replyTo?: string | null };
+/**
+ * replyTo: svarsadress (MM_EMAIL_REPLY_TO), t.ex. avrop@miljonbemanning.se i produktion. participantReplyTo: svarsadressen för mejl
+ * till deltagare (MM_EMAIL_PARTICIPANT_REPLY_TO, valfri) – deltagarens mejl får aldrig avrop@ som svarsadress (Karims beslut
+ * 2026-11-25). Saknas den har mejlet ingen svarsadress.
+ */
+export type ResendConfig = { apiKey: string; from: string; replyTo?: string | null; participantReplyTo?: string | null };
 
 /** Resends felnamn (t.ex. "validation_error") – bara bokstäver och understreck, annars "okänt". */
 function errorName(body: unknown): string {

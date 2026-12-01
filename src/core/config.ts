@@ -274,6 +274,14 @@ const BillingSchema = z.strictObject({
   unbilledWarningDays: PosInt,
   format: z.string().min(1),
   fallback: z.array(z.string().min(1)),
+  /**
+   * Fakturera från planerat startdatum (Karims beslut 2026-11-25: "vi kan fakturera för deltagare som är inskrivna hos oss även
+   * fast de inte har startats – vi har fått beställning så vi har rätt till det"). En bekräftad beställning faktureras med
+   * veckomodellen från planerat startdatum i orderbekräftelsen (cases.planned_start, annars första mötets dag) till starten eller
+   * avslutet – veckorna märks "Ej startad" (src/core/billing.ts). Saknas eller false = som förut: från startdatumet. Påslaget
+   * gäller också veckor bakåt i tiden som inte är fakturerade.
+   */
+  billFromPlannedStart: z.boolean().optional(),
 });
 
 // ---- Bonus: incitamentsmodellen (SPEC §7.17, beslut 2026-11-04 – Botkyrka har godtagit modellen)
@@ -335,13 +343,62 @@ const BonusSchema = z
       if (new Set(b.steps.map((s) => s.priceItemCode)).size !== b.steps.length) ctx.addIssue({ code: "custom", message: "Prisradernas koder måste vara unika", path: ["steps"] });
     }
   });
-const PulseSchema = z.strictObject({
-  occasions: z.array(PulseOccasionSchema),
-  periodicEveryDays: PosInt,
-  languages: z.array(z.string().min(2)).min(1),
-  /** Aggregat visas först från så här många svar. */
-  minNForAggregate: PosInt,
+/**
+ * Ett utskick i Puls & kvalitetsmätningen (Karims beslut 2026-11-25): mejl till avtalets deltagare sendOn kl. sendAt
+ * (standard 09:00, campaignAt), en påminnelse remindOn till dem som inte svarat och samma länk till och med validThrough 23:59.
+ * Nyckeln ("2026-12") ingår i länkens id ("pi-<nyckel>-<ärende>") och är unik i avtalet.
+ */
+const PulseCampaignSchema = z.strictObject({
+  key: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/, "Nyckel: små bokstäver, siffror och bindestreck, t.ex. 2026-12"),
+  sendOn: LocalDateSchema,
+  /** Klockslaget sendOn (Stockholms tid). Saknas: 09:00 (campaignAt). */
+  sendAt: TimeSchema.optional(),
+  /** Påminnelsen (samma klockslag). Saknas: ingen påminnelse. */
+  remindOn: LocalDateSchema.optional(),
+  /** Sista dagen länken gäller (till och med 23:59). */
+  validThrough: LocalDateSchema,
 });
+export type PulseCampaign = z.infer<typeof PulseCampaignSchema>;
+
+const PulseSchema = z
+  .strictObject({
+    occasions: z.array(PulseOccasionSchema),
+    periodicEveryDays: PosInt,
+    languages: z.array(z.string().min(2)).min(1),
+    /** Aggregat visas först från så här många svar. */
+    minNForAggregate: PosInt,
+    /** Skalans högsta värde i Puls & kvalitetsmätningen (Botkyrka 6, som Kammarkollegiets nöjdhetsmätning). Läses via pulseScale. */
+    scaleMax: z.int().min(2).max(10).optional(),
+    /** Nöjd = från det här värdet till och med scaleMax (Botkyrka 4, alltså 4–6). Läses via pulseScale. */
+    satisfiedFrom: z.int().min(1).optional(),
+    /** Utskicken (Karims beslut 2026-11-25). Läses via pulseCampaigns. */
+    campaigns: z.array(PulseCampaignSchema).optional(),
+  })
+  .superRefine((p, ctx) => {
+    if ((p.scaleMax === undefined) !== (p.satisfiedFrom === undefined)) {
+      ctx.addIssue({ code: "custom", message: "Ange både scaleMax och satisfiedFrom, eller ingen av dem", path: [p.scaleMax === undefined ? "scaleMax" : "satisfiedFrom"] });
+    }
+    if (p.scaleMax !== undefined && p.satisfiedFrom !== undefined && p.satisfiedFrom > p.scaleMax) {
+      ctx.addIssue({ code: "custom", message: "satisfiedFrom kan inte vara större än scaleMax", path: ["satisfiedFrom"] });
+    }
+    const cs = p.campaigns ?? [];
+    // Utskick utan skala skulle tolka svaren på en gissad skala – stoppa i stället (pulseScale kastar också).
+    if (cs.length > 0 && p.scaleMax === undefined) ctx.addIssue({ code: "custom", message: "Utskick kräver skalan (scaleMax och satisfiedFrom)", path: ["scaleMax"] });
+    if (new Set(cs.map((c) => c.key)).size !== cs.length) ctx.addIssue({ code: "custom", message: "Utskickens nycklar måste vara unika", path: ["campaigns"] });
+    cs.forEach((c, i) => {
+      if (c.validThrough < c.sendOn) ctx.addIssue({ code: "custom", message: "validThrough kan inte vara före sendOn", path: ["campaigns", i, "validThrough"] });
+      if (c.remindOn !== undefined && (c.remindOn <= c.sendOn || c.remindOn > c.validThrough)) {
+        ctx.addIssue({ code: "custom", message: "remindOn ska vara efter sendOn och senast validThrough", path: ["campaigns", i, "remindOn"] });
+      }
+    });
+    // Två utskick samtidigt i samma avtal skulle ge två länkar till samma deltagare – perioderna får inte överlappa.
+    const sorted = [...cs].sort((a, b) => (a.sendOn < b.sendOn ? -1 : a.sendOn > b.sendOn ? 1 : 0));
+    for (let i = 1; i < sorted.length; i++) {
+      if (sorted[i].sendOn <= sorted[i - 1].validThrough) {
+        ctx.addIssue({ code: "custom", message: `Utskicken ${sorted[i - 1].key} och ${sorted[i].key} överlappar`, path: ["campaigns"] });
+      }
+    }
+  });
 const StatisticsSchema = z.strictObject({ onRequestMaxPerYear: PosInt, free: z.boolean() });
 const TerminationSchema = z.strictObject({ returnDataWithinDays: PosInt, deleteAfterReturn: z.boolean() });
 const EscalationStepSchema = z.strictObject({ step: z.int().min(0), level: EscalationLevelSchema, text: z.string().min(1) });
@@ -641,6 +698,32 @@ export function customerSafeConfig<C extends ContractConfig>(cfg: C): C {
   return out as C;
 }
 export type PulseConfig = OperationalConfig["pulse"];
+
+/** Skalan i Puls & kvalitetsmätningen: högsta värdet och var "nöjd" börjar. */
+export type PulseScale = { max: number; satisfiedFrom: number };
+/** Standardskalan (Kammarkollegiets nöjdhetsmätning: 1–6, nöjd 4–6) – bara för ett avtal utan utskick. */
+export const DEFAULT_PULSE_SCALE: PulseScale = Object.freeze({ max: 6, satisfiedFrom: 4 });
+/** Standardklockslaget för ett utskick (campaignAt). */
+const DEFAULT_CAMPAIGN_TIME = "09:00";
+
+/**
+ * Skalan för nya svar. Läses bara här. Avtal utan utskick: standardskalan. Ett avtal med utskick men utan skala är ett fel
+ * (zod-schemat stoppar det också) – hellre ett tydligt fel än svar på en gissad skala.
+ */
+export function pulseScale(cfg: Pick<ContractConfig, "pulse"> | null | undefined): PulseScale {
+  const p = cfg?.pulse;
+  if (p?.scaleMax !== undefined && p.satisfiedFrom !== undefined) return { max: p.scaleMax, satisfiedFrom: p.satisfiedFrom };
+  if ((p?.campaigns ?? []).length > 0) throw new Error("Avtalskonfigurationen har utskick i pulse.campaigns men saknar skalan (pulse.scaleMax och pulse.satisfiedFrom)");
+  return DEFAULT_PULSE_SCALE;
+}
+
+/** Avtalets utskick, sorterade på första dagen. Läses bara här. */
+export function pulseCampaigns(cfg: Pick<ContractConfig, "pulse"> | null | undefined): PulseCampaign[] {
+  return [...(cfg?.pulse?.campaigns ?? [])].sort((a, b) => (a.sendOn < b.sendOn ? -1 : a.sendOn > b.sendOn ? 1 : 0));
+}
+
+/** Tidpunkten för utskicket en dag (sendOn eller remindOn) – klockslaget sendAt, annars 09:00. */
+export const campaignAt = (c: Pick<PulseCampaign, "sendAt">, day: string): string => `${day}T${c.sendAt ?? DEFAULT_CAMPAIGN_TIME}`;
 export type EscalationStep = OperationalConfig["escalationLadder"][number];
 /** AI-avsnittet (leverantör, inspelningsflöden, maxlängd, språk, länkens giltighet). */
 export type AiConfig = OperationalConfig["ai"];
@@ -919,7 +1002,8 @@ export const BOTKYRKA_CONFIG: OperationalConfig = /*#__PURE__*/ deepFreeze(
       { key: "veckorapporter_i_tid", label: "Veckorapporter i tid", windows: ["month"], internalTarget: 1.0 },
       { key: "manadsrapporter_i_tid", label: "Månadsrapporter i tid", windows: ["month"], internalTarget: 1.0 },
       { key: "narvarograd", label: "Närvarograd", windows: ["month"], internalTarget: "ATT_FASTSTÄLLA" },
-      { key: "nojdhet", label: "Nöjdhet (andel 4–5)", windows: ["rolling_3m"], internalTarget: "ATT_FASTSTÄLLA" },
+      // Karims beslut 2026-11-25: skalan 1–6 som Kammarkollegiets nöjdhetsmätning (pulse.scaleMax, pulse.satisfiedFrom).
+      { key: "nojdhet", label: "Nöjdhet (andel 4–6)", windows: ["rolling_3m"], internalTarget: "ATT_FASTSTÄLLA" },
     ],
     sla: [
       { key: "ordererkannande", label: "Ordererkännande", from: "avrop_mottaget", within: { minutes: 5 }, automatic: true },
@@ -962,6 +1046,9 @@ export const BOTKYRKA_CONFIG: OperationalConfig = /*#__PURE__*/ deepFreeze(
       unbilledWarningDays: 45,
       format: "peppol_bis_3_via_fortnox",
       fallback: ["export_xlsx_pdf", "botkyrka_fakturaportal"],
+      // Karims beslut 2026-11-25: bekräftade beställningar faktureras från planerat startdatum, också före starten. Produktionen:
+      // supabase/manual/2026-11-fakturera-fran-planerad-start-botkyrka.sql.
+      billFromPlannedStart: true,
     },
     // Incitamentsmodellen (beslut 2026-11-04, Botkyrka har godtagit modellen): fem bonussteg som läggs ihop utan avräkning upp
     // till taket 12 000 kr per deltagare. Stegens belopp står i prislistan (price_items, unit bonus_step, artiklarna
@@ -989,7 +1076,13 @@ export const BOTKYRKA_CONFIG: OperationalConfig = /*#__PURE__*/ deepFreeze(
       // Produktionen: supabase/manual/2026-11-delmal-botkyrka.sql.
       stepItemMin: { ansokningshandlingar: 2 },
     },
-    pulse: { occasions: ["week2", "exit"], periodicEveryDays: 30, languages: ["sv", "en", "ar", "so"], minNForAggregate: 5 },
+    // Puls & kvalitetsmätningen (Karims beslut 2026-11-25): skalan 1–6 (nöjd 4–6) och decemberutskicket – mejl måndag 14 december
+    // 09.00, påminnelse 21 december, länken gäller till och med 3 januari. Produktionen: supabase/manual/2026-12-puls-kvalitet-botkyrka.sql.
+    pulse: {
+      occasions: ["week2", "exit"], periodicEveryDays: 30, languages: ["sv", "en", "ar", "so"], minNForAggregate: 5,
+      scaleMax: 6, satisfiedFrom: 4,
+      campaigns: [{ key: "2026-12", sendOn: "2026-12-14", sendAt: "09:00", remindOn: "2026-12-21", validThrough: "2027-01-03" }],
+    },
     statistics: { onRequestMaxPerYear: 2, free: true },
     termination: { returnDataWithinDays: 31, deleteAfterReturn: true },
     retention: "ATT_FASTSTÄLLA enligt PUB-avtalet",

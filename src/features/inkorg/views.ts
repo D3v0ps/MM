@@ -20,7 +20,7 @@ import { kpiValue } from "@/core/kpi";
 import { hasContactDetails } from "@/core/contact";
 import { areaName, contactLabel, outboundReasonLabel, participantContactLabel, personName, teamLabel } from "@/core/labels";
 import { avropDue, firstMeetingDue, slaStatus } from "@/core/sla";
-import { acceptDefaultDate, canRegisterNoShow, currentNoShow, noShowOpen, noShowSentence } from "@/core/first-meeting";
+import { acceptDefaultDate, canRegisterNoShow, currentNoShow, firstMeetingPassed, noShowOpen, noShowSentence } from "@/core/first-meeting";
 import {
   addDays, addMonths, dayOf, diffMinutes, fmtDate, fmtDateTimeLong, fmtTime, fmtWeek, fmtWeekday, monday, monthKey, monthName, timeOf, weekday, WEEKDAYS, type LocalDateTime,
 } from "@/core/time";
@@ -728,7 +728,7 @@ export async function buildStart(ctx: Ctx): Promise<StartView> {
       return {
         caseId: c.id, caseNumber: c.caseNumber, firstMeetingAt: c.firstMeetingAt as string, coachName: name(c.leadCoachId),
         sub: `Första mötet ${fmtDateTimeLong(c.firstMeetingAt as string)} · coach ${name(c.leadCoachId)}`,
-        noShow: cur ? { text: noShowSentence(cur) } : null, canRegisterNoShow: canRegisterNoShow(c, now, noShows),
+        noShow: cur ? { text: noShowSentence(cur) } : null, canRegisterNoShow: canRegisterNoShow(c, now, noShows), noShowBeforeMeeting: !firstMeetingPassed(c, now),
         rebook: {
           caseId: c.id, caseNumber: c.caseNumber, due: fmDue ? sla(fmDue, null, now) : null, coachName: name(c.leadCoachId), dueText: fmDue ? fmtWeekday(fmDue) : "–",
           afterNoShow: missedFirst.has(c.id),

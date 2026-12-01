@@ -8,11 +8,12 @@
 //
 // Modellen innehåller inga namn på deltagare och inga personnummer – bara ärendenummer och id:n. Namnet läggs till per
 // läsare i vy-modellen (behörigheten avgör om det är namnet eller "Skyddade personuppgifter").
-import { levelIsClear, progressionFlags, type OperationalConfig } from "@/core/config";
+import { levelIsClear, progressionFlags, pulseScale, type OperationalConfig } from "@/core/config";
 import { activitiesOf, attendanceFor, byId, groupedBy } from "@/core/db-index";
 import { deviationsByKind, invalidAbsenceRule } from "@/core/deviations";
 import { pct, plural } from "@/core/format";
 import { kpiValue, type KpiDb } from "@/core/kpi";
+import { pulseAnswerView, satisfiedRangesText } from "@/core/pulse";
 import { areaName, endReasonLabel, eventLabel, isAbortEndReason, personName } from "@/core/labels";
 import { orderPeriodText } from "@/core/cases";
 import { areaForMonth, secondaryAreaForMonth, trackForMonth } from "@/core/area-changes";
@@ -80,6 +81,12 @@ export type OrderModel = {
   kind: "order_confirmation"; caseId: string; caseNumber: string; area: string; track: string; start: string; coach: string; firstMeeting: string;
   /** Omfattningen ("6 månader", "Annan tidsperiod", "8 veckor"). Inget pris och inget ordervärde (beslut 2026-10-07, synpunkt #10). */
   weeks: number | null; plannedEnd: string | null; period: string; buyerReference: string | null; purchaseOrderNumber: string | null;
+  /**
+   * Första mötet som datum och tid (det som firstMeeting visar). Kommunens portal visar mötet ur orderbekräftelsen tills insatsen
+   * startar (Karims beslut 2026-11-27, confirmationMeetingAt) – också när mötet har bokats om efter att deltagaren inte kom.
+   * Saknas i ögonblicksbilder som frystes före beslutet.
+   */
+  firstMeetingAt?: LocalDateTime | null;
 };
 export type RateModel = {
   value: number | null; num: number; den: number; prelim: number;
@@ -114,7 +121,11 @@ export type SummaryModel = {
    * deviations (summan) står kvar. Saknas i ögonblicksbilder från före beslutet – då visas den gamla raden med summan.
    */
   deviationsByKind?: { absence: number; other: number; absencePercentAbove: number | null };
-  pulse: { responses: number; satisfaction: number | null; enough: boolean; period: string };
+  /**
+   * satisfiedRange: intervallet som andelen nöjda räknar ("4–6", Karims beslut 2026-11-25 – ur avtalets skala, eller "4–5 och 4–6"
+   * när svar på den äldre enkäten ingår). Saknas i ögonblicksbilder från före beslutet – de visar "4–5" (den äldre enkätens skala).
+   */
+  pulse: { responses: number; satisfaction: number | null; enough: boolean; period: string; satisfiedRange?: string };
   contractorName: string; sla: Kv[] | null; summary: string | null;
 };
 export type ReportModel = MonthlyModel | FinalModel | WeeklyModel | OrderModel | SummaryModel;
@@ -623,7 +634,7 @@ function buildOrder(src: Src, r: Report): OrderModel | null {
   return {
     kind: "order_confirmation", caseId: c.id, caseNumber: c.caseNumber, area: areaName(src.db.contract_areas, c.primaryAreaCode), track: c.vocationalTrack || "Bestäms vid kartläggningen",
     start: start ? dFull(start) : "Inte bestämt", coach: coach ? `${coach.fullName}${coach.phone ? `, telefon ${coach.phone}` : ""}` : "Inte utsedd",
-    firstMeeting: c.firstMeetingAt ? `${ucfirst(wdFull(c.firstMeetingAt))}, ${c.location || "Alby"}` : "Bokas inom en vecka",
+    firstMeeting: c.firstMeetingAt ? `${ucfirst(wdFull(c.firstMeetingAt))}, ${c.location || "Alby"}` : "Bokas inom en vecka", firstMeetingAt: c.firstMeetingAt,
     weeks, plannedEnd: c.plannedEnd ? dFull(c.plannedEnd) : null, period: orderPeriodText(c),
     buyerReference: c.buyerReference || null, purchaseOrderNumber: c.purchaseOrderNumber || null,
   };
@@ -672,6 +683,7 @@ function buildSummary(src: Src, env: ReportEnv, r: Report, frozen: boolean): Sum
   const att = attStats(src, null, start, end);
   const pFrom = maxS(`${addMonths(mk, -2)}-01`, `${monthKey(env.contract.startsOn)}-01`);
   const rs = src.db.pulse_responses.filter((x) => x.submittedAt >= pFrom && x.submittedAt <= `${end}T23:59` && src.ok(x.submittedAt));
+  const pulseViews = rs.map((x) => pulseAnswerView(x.answers));
   const k = cfg.kpis.find((x) => x.key === "resultatgrad");
   const rate = (from: LocalDate, to: LocalDate): RateModel => {
     const cs = src.db.cases.filter((c) => src.closed(c) && c.endDate != null && c.endDate >= from && c.endDate <= to);
@@ -703,8 +715,10 @@ function buildSummary(src: Src, env: ReportEnv, r: Report, frozen: boolean): Sum
     noProgression: new Set(mas.filter((m) => !progressionFlags(cfg, m.areas).any).map((m) => m.caseId)).size,
     avbrottNoResult: closedInMonth.filter((c) => isAbortEndReason(c.endReason) && c.resultClass !== "result").length,
     pulse: {
-      responses: rs.length, satisfaction: rs.length ? rs.filter((x) => x.answers.q1 >= 4).length / rs.length : null, enough: rs.length >= minN,
+      // Varje svar på sin egen skala (pulseAnswerView, Karims beslut 2026-11-25).
+      responses: rs.length, satisfaction: rs.length ? pulseViews.filter((v) => v.satisfied).length / rs.length : null, enough: rs.length >= minN,
       period: pm === mk ? monthName(mk) : pm.slice(0, 4) === mk.slice(0, 4) ? `${MONTHS[Number(pm.slice(5)) - 1]}–${monthName(mk)}` : `${monthName(pm)} – ${monthName(mk)}`,
+      satisfiedRange: satisfiedRangesText(pulseViews, pulseScale(cfg)),
     },
     contractorName: env.contract.supplierName,
     sla: cfg.customerVisibility.seesSlaStats
@@ -826,8 +840,9 @@ export function canonicalJson(v: unknown): string {
 }
 
 /**
- * Beställarrapportens fält från Karims beslut 2026-11-25 (avbrott, noProgression, avbrottNoResult, deviationsByKind) finns inte i ögonblicksbilder
- * från före beslutet. Den ombyggda modellen jämförs då utan dem – annars ser varje sådan rapport ut att ha ändrats.
+ * Beställarrapportens fält från Karims beslut 2026-11-25 (avbrott, noProgression, avbrottNoResult, deviationsByKind och nöjdhetens
+ * intervall pulse.satisfiedRange) finns inte i ögonblicksbilder från före besluten. Den ombyggda modellen jämförs då utan dem – annars
+ * ser varje sådan rapport ut att ha ändrats ("Underlaget har ändrats efter leveransen").
  */
 function likeSnapshot(built: ReportModel, frozen: ReportModel): ReportModel {
   if (built.kind !== "customer_summary" || frozen.kind !== "customer_summary") return built;
@@ -849,6 +864,11 @@ function likeSnapshot(built: ReportModel, frozen: ReportModel): ReportModel {
   // Gränsen är avtalets konfiguration vid leveransen, inte underlag: att regeln slås på eller av (den manuella filen, eller
   // återställningen i docs/DRIFT.md) är ingen ändring av rapporten. Antalen per typ jämförs fortfarande.
   else if (m.deviationsByKind) m.deviationsByKind = { ...m.deviationsByKind, absencePercentAbove: f.deviationsByKind.absencePercentAbove };
+  if (f.pulse && f.pulse.satisfiedRange === undefined && m.pulse) {
+    const { satisfiedRange, ...pulse } = m.pulse;
+    void satisfiedRange;
+    m.pulse = pulse;
+  }
   return m;
 }
 
@@ -863,8 +883,22 @@ export function driftedSinceDelivery(db: ReportDb, r: Report, env: ReportEnv): b
   const built = build(makeSrc(db, env, r.deliveredAt, r.snapshot!.takenAt), env, r, true);
   if (!a || !built) return false;
   const b = likeSnapshot(built, a);
-  const norm = (m: ReportModel) => canonicalJson({ ...m, now: null, summary: null, recommendation: null, sla: null, basics: null });
+  // Orderbekräftelsens första möte jämförs inte: efter att deltagaren inte kom flyttas bara mötet och kommunen behåller
+  // orderbekräftelsen med det ursprungliga mötet (Karims beslut 2026-11-27) – varje annan flytt av mötet ersätter versionen.
+  const meeting = (m: ReportModel) => (m.kind === "order_confirmation" ? { firstMeeting: null, firstMeetingAt: null } : {});
+  const norm = (m: ReportModel) => canonicalJson({ ...m, now: null, summary: null, recommendation: null, sla: null, basics: null, ...meeting(m) });
   return norm(a) !== norm(b);
+}
+
+/**
+ * Första mötet i en orderbekräftelse som kommunen har fått: mötet ur ögonblicksbilden (det rapporten visar), null om den säger
+ * att mötet inte är bokat – eller undefined när rapporten inte är fryst eller frystes före Karims beslut 2026-11-27 (då visar den
+ * ärendets möte, som portalen).
+ */
+export function confirmationMeetingAt(r: Pick<Report, "id" | "kind" | "snapshot">): LocalDateTime | null | undefined {
+  if (r.kind !== "order_confirmation" || !hasSnapshot(r)) return undefined;
+  const m = r.snapshot!.model as Partial<OrderModel>;
+  return "firstMeetingAt" in m ? (m.firstMeetingAt ?? null) : undefined;
 }
 
 /** Senaste godkända avstämningen i perioden (förslaget till kvarstående hinder i slutrapporten). */

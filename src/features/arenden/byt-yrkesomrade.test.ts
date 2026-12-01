@@ -288,7 +288,8 @@ describe("Ekonomen: avtalsområdet vid start och det som faktureras nu", () => {
 
   it("vid start = den första debiterbara veckans månad (torsdagsregeln), som fakturan – inte startdagens kalendermånad", async () => {
     // Start fredag 1 januari 2027: första veckan (28 dec–3 jan, torsdag 31 dec) hör till december. Bytet G → D gäller från januari.
-    rt.store.updateRow("cases", "case-260163", { startDate: "2027-01-01" });
+    // Första mötet samma dag – annars faktureras veckorna från det tidigare mötet som Ej startad (Karims beslut 2026-11-25).
+    rt.store.updateRow("cases", "case-260163", { startDate: "2027-01-01", firstMeetingAt: "2027-01-01T10:00", plannedStart: "2027-01-01" });
     rt.store.updateRow("case_area_changes", "cac-seed-linnea", { changedAt: "2026-12-20T10:00", effectiveMonth: "2027-01" });
     const v = (await q(ekoCase, { caseId: "case-260163" }, lars()))!;
     expect(v.weeks[0]).toMatchObject({ monday: "2026-12-28", monthKey: "2026-12" });

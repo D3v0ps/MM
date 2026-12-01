@@ -88,7 +88,7 @@ describe("Fortnox av (ctx.fortnox saknas): ingenting skapas, ändras eller logga
     expect(await memCmd(billingSendFortnox, { month: "2027-01", invoiceIds: [JAN] })).toMatchObject({ ok: true, created: [JAN], skipped: [] });
     expect(rt.raw().get("invoice_drafts", JAN)).toMatchObject({ status: "fortnox_created", fortnoxIdempotencyKey: "c-bot:2027-01:avtal" });
     expect(rt.raw().get("invoice_drafts", JAN)?.fortnoxDocumentNumber).toMatch(/^\d{5}$/);
-    expect(rows("invoice_lines").filter((l) => l.invoiceDraftId === JAN)).toHaveLength(124);
+    expect(rows("invoice_lines").filter((l) => l.invoiceDraftId === JAN)).toHaveLength(125);
     expect(rows("audit_log").at(-1)).toMatchObject({ action: "billing.fortnox_created", entityId: "2027-01" });
   });
 

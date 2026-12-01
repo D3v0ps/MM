@@ -61,7 +61,7 @@ insert into public.organizations (id, name, org_nr, kind, email_domains) values
 
 -- contracts (1)
 insert into public.contracts (id, supplier_id, customer_id, name, contract_number, dnr, starts_on, ends_on, case_prefix, data_role, config, status, contract_manager_id, intake_coach_id) values
-  ('c-bot', 'org-mb', 'org-botkyrka', 'Yrkesförberedande och yrkesinriktade insatser', '332026110', 'AVN/2026:00048', '2026-09-10', '2030-09-10', 'BOT', 'processor', '{"casePrefix":"BOT","dataRole":"processor","thirdCountryProcessing":"forbidden_without_written_approval","orderChannels":["email","portal","phone"],"orderPeriods":{"months":[6,12],"allowOther":true},"selfRegistration":{"emailDomains":["botkyrka.se"]},"customerVisibility":{"scope":"ATT_FASTSTÄLLA (own | unit | all)","prototypeScope":"own","seesIndividualReports":true,"seesCoachNotes":false,"seesSlaStats":false,"seesParticipantVoiceNotes":false},"reportDelivery":{"channel":"portal","emailAttachmentAllowed":false,"weeklyAttendanceEmail":false},"phases":[{"no":1,"name":"Kartläggning"},{"no":2,"name":"Yrkesförberedande grund"},{"no":3,"name":"Yrkesspecifika moment"},{"no":4,"name":"Praktik/APL"},{"no":5,"name":"Matchning och slutrapport"}],"stuckRules":[{"phase":1,"maxDays":10},{"phase":3,"maxDays":35,"unlessPlacementPlanned":true}],"progression":{"scale":{"0":"Ingen / för tidigt att bedöma","1":"Liten","2":"Tydlig","3":"Uppnått delmål"},"areas":["narvaro_rutiner","yrkesfardigheter","arbetskapacitet","sjalvstandighet","digital_sjalvstandighet","instruktioner","arbetsgivarkontakter","beredskap","sprak_kommunikation","ovrigt"],"optionalAreas":["halsa_funktionellt","livskvalitet_sjalvskattad"],"areaLabels":{"narvaro_rutiner":"Närvaro, punktlighet och rutiner","yrkesfardigheter":"Yrkesfärdigheter/praktisk förmåga","arbetskapacitet":"Arbetskapacitet och uthållighet","sjalvstandighet":"Självständighet och ansvarstagande","digital_sjalvstandighet":"Digital självständighet","instruktioner":"Förmåga att förstå och följa yrkesrelaterade instruktioner","arbetsgivarkontakter":"Arbetsgivarkontakter/nätverk","beredskap":"Beredskap för praktik, arbete eller studier","sprak_kommunikation":"Språk och kommunikation","ovrigt":"Övrig relevant progression","halsa_funktionellt":"Hälsa (funktionellt beskrivet)","livskvalitet_sjalvskattad":"Livskvalitet (deltagarens egen skattning)"},"observationRequiredFromLevel":1,"clearFromLevel":2,"anyFromLevel":1},"result":{"definition":"ATT_FASTSTÄLLA","prototypeDefinition":"Preliminärt i prototypen: avslut till arbete eller studier som är verifierade räknas som resultat. Avbrott på grund av flytt eller kommunens beslut räknas inte i nämnaren.","countsAsResult":["arbete","studier"],"excludedFromDenominator":"ATT_FASTSTÄLLA","prototypeExcluded":["avbrott_flytt","avbrott_kommunens_beslut"],"requiresVerification":true},"kpis":[{"key":"resultatgrad","label":"Resultatgrad (arbete eller studier)","windows":["rolling_6m","since_start"],"contractTarget":0.32,"internalTarget":0.35,"minN":10,"notify":{"belowInternal":["chef","controller"],"belowContract":["chef","controller","avtalsansvarig"]}},{"key":"avrop_besvarade_i_tid","label":"Avrop besvarade inom en arbetsdag","windows":["month"],"internalTarget":1},{"key":"forsta_mote_inom_en_vecka","label":"Första möte inom en vecka","windows":["month"],"internalTarget":1},{"key":"veckorapporter_i_tid","label":"Veckorapporter i tid","windows":["month"],"internalTarget":1},{"key":"manadsrapporter_i_tid","label":"Månadsrapporter i tid","windows":["month"],"internalTarget":1},{"key":"narvarograd","label":"Närvarograd","windows":["month"],"internalTarget":"ATT_FASTSTÄLLA"},{"key":"nojdhet","label":"Nöjdhet (andel 4–5)","windows":["rolling_3m"],"internalTarget":"ATT_FASTSTÄLLA"}],"sla":[{"key":"ordererkannande","label":"Ordererkännande","from":"avrop_mottaget","within":{"minutes":5},"automatic":true},{"key":"avrop_svar","label":"Svar på avrop","from":"avrop_mottaget","within":{"workingDays":1}},{"key":"forsta_mote","label":"Första möte","from":"avrop_mottaget","within":{"days":7}},{"key":"veckorapport_registrering","label":"Närvaro registrerad","due":"måndag 10:00 för föregående vecka","weekday":0,"time":"10:00"},{"key":"veckorapport_publicering","label":"Veckorapport publicerad","due":"måndag 16:00 för föregående vecka","weekday":0,"time":"16:00"},{"key":"manadsrapport","label":"Månadsrapport","due":"ATT_FASTSTÄLLA (förslag: 5:e arbetsdagen efter månadsskiftet)","proposal":{"nthWorkingDay":5}},{"key":"slutrapport","label":"Slutrapport","from":"avslutsdatum","within":"ATT_FASTSTÄLLA (förslag: 5 arbetsdagar)","proposal":{"workingDays":5}}],"attendance":{"sameDayNoticeOnInvalidAbsence":"ATT_FASTSTÄLLA","repeatedAbsenceRule":{"absentInvalid":2,"withinDays":14},"invalidAbsenceDeviation":{"percentAbove":20,"minSessions":5}},"activities":{"defaultWeekPlan":[{"weekday":"first_meeting","kind":"möte","durationMin":60,"location":"Miljonbemanning"},{"weekday":1,"kind":"yrkesmoment","time":"09:00","durationMin":180,"location":"Miljonbemanning"},{"weekday":3,"kind":"yrkesmoment","time":"09:00","durationMin":180,"location":"Miljonbemanning"}]},"billing":{"unit":"participant_week","billableWeekRule":"every_iso_week_with_at_least_one_enrolled_day_excluding_paused_weeks","flagZeroAttendanceWeeks":true,"weekToMonthRule":"iso_thursday","invoicePer":"contract_and_month","collectiveInvoiceAllowed":true,"buyerReference":{"required":true,"pattern":"^[0-9]{8,10}$"},"purchaseOrderNumber":{"required":false,"pattern":"^99[0-9]{7}$"},"invoicedObject":"case_number","showAccruedAndRemaining":true,"separatePeriodicFromOther":true,"paymentTermsDays":30,"unbilledWarningDays":45,"format":"peppol_bis_3_via_fortnox","fallback":["export_xlsx_pdf","botkyrka_fakturaportal"]},"bonus":{"enabled":true,"model":"Miljonbemannings incitamentsmodell med bonussteg 1–5, godtagen av Botkyrka kommun","separateInvoice":true,"capOre":1200000,"offset":"never","attendanceMinPercent":80,"speedWeeks":10,"sustainMonths":3,"resultWindowMonthsAfterEnd":3,"step2EventKinds":["praktik_startad","validering_uppnadd","yrkesbevis","intervju_arbetsgivarkontakt"],"step3EventKinds":["arbete_paborjat","studier_paborjade"],"steps":[{"step":1,"label":"Dokumenterad progression","priceItemCode":"BOT-BONUS-1"},{"step":2,"label":"Stark progression","priceItemCode":"BOT-BONUS-2"},{"step":3,"label":"Arbete eller studier","priceItemCode":"BOT-BONUS-3"},{"step":4,"label":"Hållbart resultat","priceItemCode":"BOT-BONUS-4"},{"step":5,"label":"Snabbhetspremie","priceItemCode":"BOT-BONUS-5"}],"stepItemMin":{"ansokningshandlingar":2}},"pulse":{"occasions":["week2","exit"],"periodicEveryDays":30,"languages":["sv","en","ar","so"],"minNForAggregate":5},"statistics":{"onRequestMaxPerYear":2,"free":true},"termination":{"returnDataWithinDays":31,"deleteAfterReturn":true},"retention":"ATT_FASTSTÄLLA enligt PUB-avtalet","escalationLadder":[{"step":0,"level":"mindre","text":"Mindre avvikelse – påverkar inte kärnverksamheten och kan åtgärdas enkelt och snabbt."},{"step":1,"level":"större","text":"Större avvikelse – flera återkommande mindre avvikelser eller en avvikelse som kännbart påverkar kärnverksamheten. Skriftlig varning kan ges."},{"step":2,"level":"allvarlig","text":"Allvarlig avvikelse – flera återkommande större avvikelser eller avbrott i kärnverksamheten. Skriftlig varning kan ges."},{"step":3,"level":"allvarlig","text":"Upprepade allvarliga avvikelser. Skriftlig varning kan ges. Tre varningar kan leda till uppsägning."},{"step":4,"level":"hävning","text":"Risk för hävning av avtalet."}],"warningsBeforeTermination":3,"penalties":{"deviationOre":2500000,"insufficientInformationOre":2500000},"economicDeviation":"Kostnader avviker från anbud, timmar stämmer inte med utfört uppdrag, fel pris eller fel/saknad information på fakturan.","keyPersonnelChangeRequiresApproval":true,"ai":{"provider":"vertex_eu","recordingApprovedByCustomer":"2026-09-29","recording":{"coach":true,"customer":true,"participant":true,"approvedByCustomerOn":"2026-09-30"},"maxMinutes":{"coach":60,"customer":5,"participant":5},"languages":["sv","en","ar","so"],"participantLinkValidDays":7},"texts":{"scope":"Minst 70 och upp till 100 årsplatser i tolv avtalsområden (A–L). Miljonbemanning är rangordnad 1 i alla områden.","termination":"Uppsägning utan skäl tidigast två år efter start. Tre månaders uppsägningstid."},"reportSchedule":{"automatic":["weekly_attendance","monthly","customer_summary"],"monthly":{"minEnrolledDays":11},"customerSummaryDue":{"nthWorkingDay":8,"time":"16:00"}}}'::jsonb, 'active', 'u-johan', null);
+  ('c-bot', 'org-mb', 'org-botkyrka', 'Yrkesförberedande och yrkesinriktade insatser', '332026110', 'AVN/2026:00048', '2026-09-10', '2030-09-10', 'BOT', 'processor', '{"casePrefix":"BOT","dataRole":"processor","thirdCountryProcessing":"forbidden_without_written_approval","orderChannels":["email","portal","phone"],"orderPeriods":{"months":[6,12],"allowOther":true},"selfRegistration":{"emailDomains":["botkyrka.se"]},"customerVisibility":{"scope":"ATT_FASTSTÄLLA (own | unit | all)","prototypeScope":"own","seesIndividualReports":true,"seesCoachNotes":false,"seesSlaStats":false,"seesParticipantVoiceNotes":false},"reportDelivery":{"channel":"portal","emailAttachmentAllowed":false,"weeklyAttendanceEmail":false},"phases":[{"no":1,"name":"Kartläggning"},{"no":2,"name":"Yrkesförberedande grund"},{"no":3,"name":"Yrkesspecifika moment"},{"no":4,"name":"Praktik/APL"},{"no":5,"name":"Matchning och slutrapport"}],"stuckRules":[{"phase":1,"maxDays":10},{"phase":3,"maxDays":35,"unlessPlacementPlanned":true}],"progression":{"scale":{"0":"Ingen / för tidigt att bedöma","1":"Liten","2":"Tydlig","3":"Uppnått delmål"},"areas":["narvaro_rutiner","yrkesfardigheter","arbetskapacitet","sjalvstandighet","digital_sjalvstandighet","instruktioner","arbetsgivarkontakter","beredskap","sprak_kommunikation","ovrigt"],"optionalAreas":["halsa_funktionellt","livskvalitet_sjalvskattad"],"areaLabels":{"narvaro_rutiner":"Närvaro, punktlighet och rutiner","yrkesfardigheter":"Yrkesfärdigheter/praktisk förmåga","arbetskapacitet":"Arbetskapacitet och uthållighet","sjalvstandighet":"Självständighet och ansvarstagande","digital_sjalvstandighet":"Digital självständighet","instruktioner":"Förmåga att förstå och följa yrkesrelaterade instruktioner","arbetsgivarkontakter":"Arbetsgivarkontakter/nätverk","beredskap":"Beredskap för praktik, arbete eller studier","sprak_kommunikation":"Språk och kommunikation","ovrigt":"Övrig relevant progression","halsa_funktionellt":"Hälsa (funktionellt beskrivet)","livskvalitet_sjalvskattad":"Livskvalitet (deltagarens egen skattning)"},"observationRequiredFromLevel":1,"clearFromLevel":2,"anyFromLevel":1},"result":{"definition":"ATT_FASTSTÄLLA","prototypeDefinition":"Preliminärt i prototypen: avslut till arbete eller studier som är verifierade räknas som resultat. Avbrott på grund av flytt eller kommunens beslut räknas inte i nämnaren.","countsAsResult":["arbete","studier"],"excludedFromDenominator":"ATT_FASTSTÄLLA","prototypeExcluded":["avbrott_flytt","avbrott_kommunens_beslut"],"requiresVerification":true},"kpis":[{"key":"resultatgrad","label":"Resultatgrad (arbete eller studier)","windows":["rolling_6m","since_start"],"contractTarget":0.32,"internalTarget":0.35,"minN":10,"notify":{"belowInternal":["chef","controller"],"belowContract":["chef","controller","avtalsansvarig"]}},{"key":"avrop_besvarade_i_tid","label":"Avrop besvarade inom en arbetsdag","windows":["month"],"internalTarget":1},{"key":"forsta_mote_inom_en_vecka","label":"Första möte inom en vecka","windows":["month"],"internalTarget":1},{"key":"veckorapporter_i_tid","label":"Veckorapporter i tid","windows":["month"],"internalTarget":1},{"key":"manadsrapporter_i_tid","label":"Månadsrapporter i tid","windows":["month"],"internalTarget":1},{"key":"narvarograd","label":"Närvarograd","windows":["month"],"internalTarget":"ATT_FASTSTÄLLA"},{"key":"nojdhet","label":"Nöjdhet (andel 4–6)","windows":["rolling_3m"],"internalTarget":"ATT_FASTSTÄLLA"}],"sla":[{"key":"ordererkannande","label":"Ordererkännande","from":"avrop_mottaget","within":{"minutes":5},"automatic":true},{"key":"avrop_svar","label":"Svar på avrop","from":"avrop_mottaget","within":{"workingDays":1}},{"key":"forsta_mote","label":"Första möte","from":"avrop_mottaget","within":{"days":7}},{"key":"veckorapport_registrering","label":"Närvaro registrerad","due":"måndag 10:00 för föregående vecka","weekday":0,"time":"10:00"},{"key":"veckorapport_publicering","label":"Veckorapport publicerad","due":"måndag 16:00 för föregående vecka","weekday":0,"time":"16:00"},{"key":"manadsrapport","label":"Månadsrapport","due":"ATT_FASTSTÄLLA (förslag: 5:e arbetsdagen efter månadsskiftet)","proposal":{"nthWorkingDay":5}},{"key":"slutrapport","label":"Slutrapport","from":"avslutsdatum","within":"ATT_FASTSTÄLLA (förslag: 5 arbetsdagar)","proposal":{"workingDays":5}}],"attendance":{"sameDayNoticeOnInvalidAbsence":"ATT_FASTSTÄLLA","repeatedAbsenceRule":{"absentInvalid":2,"withinDays":14},"invalidAbsenceDeviation":{"percentAbove":20,"minSessions":5}},"activities":{"defaultWeekPlan":[{"weekday":"first_meeting","kind":"möte","durationMin":60,"location":"Miljonbemanning"},{"weekday":1,"kind":"yrkesmoment","time":"09:00","durationMin":180,"location":"Miljonbemanning"},{"weekday":3,"kind":"yrkesmoment","time":"09:00","durationMin":180,"location":"Miljonbemanning"}]},"billing":{"unit":"participant_week","billableWeekRule":"every_iso_week_with_at_least_one_enrolled_day_excluding_paused_weeks","flagZeroAttendanceWeeks":true,"weekToMonthRule":"iso_thursday","invoicePer":"contract_and_month","collectiveInvoiceAllowed":true,"buyerReference":{"required":true,"pattern":"^[0-9]{8,10}$"},"purchaseOrderNumber":{"required":false,"pattern":"^99[0-9]{7}$"},"invoicedObject":"case_number","showAccruedAndRemaining":true,"separatePeriodicFromOther":true,"paymentTermsDays":30,"unbilledWarningDays":45,"format":"peppol_bis_3_via_fortnox","fallback":["export_xlsx_pdf","botkyrka_fakturaportal"],"billFromPlannedStart":true},"bonus":{"enabled":true,"model":"Miljonbemannings incitamentsmodell med bonussteg 1–5, godtagen av Botkyrka kommun","separateInvoice":true,"capOre":1200000,"offset":"never","attendanceMinPercent":80,"speedWeeks":10,"sustainMonths":3,"resultWindowMonthsAfterEnd":3,"step2EventKinds":["praktik_startad","validering_uppnadd","yrkesbevis","intervju_arbetsgivarkontakt"],"step3EventKinds":["arbete_paborjat","studier_paborjade"],"steps":[{"step":1,"label":"Dokumenterad progression","priceItemCode":"BOT-BONUS-1"},{"step":2,"label":"Stark progression","priceItemCode":"BOT-BONUS-2"},{"step":3,"label":"Arbete eller studier","priceItemCode":"BOT-BONUS-3"},{"step":4,"label":"Hållbart resultat","priceItemCode":"BOT-BONUS-4"},{"step":5,"label":"Snabbhetspremie","priceItemCode":"BOT-BONUS-5"}],"stepItemMin":{"ansokningshandlingar":2}},"pulse":{"occasions":["week2","exit"],"periodicEveryDays":30,"languages":["sv","en","ar","so"],"minNForAggregate":5,"scaleMax":6,"satisfiedFrom":4,"campaigns":[{"key":"2026-12","sendOn":"2026-12-14","sendAt":"09:00","remindOn":"2026-12-21","validThrough":"2027-01-03"}]},"statistics":{"onRequestMaxPerYear":2,"free":true},"termination":{"returnDataWithinDays":31,"deleteAfterReturn":true},"retention":"ATT_FASTSTÄLLA enligt PUB-avtalet","escalationLadder":[{"step":0,"level":"mindre","text":"Mindre avvikelse – påverkar inte kärnverksamheten och kan åtgärdas enkelt och snabbt."},{"step":1,"level":"större","text":"Större avvikelse – flera återkommande mindre avvikelser eller en avvikelse som kännbart påverkar kärnverksamheten. Skriftlig varning kan ges."},{"step":2,"level":"allvarlig","text":"Allvarlig avvikelse – flera återkommande större avvikelser eller avbrott i kärnverksamheten. Skriftlig varning kan ges."},{"step":3,"level":"allvarlig","text":"Upprepade allvarliga avvikelser. Skriftlig varning kan ges. Tre varningar kan leda till uppsägning."},{"step":4,"level":"hävning","text":"Risk för hävning av avtalet."}],"warningsBeforeTermination":3,"penalties":{"deviationOre":2500000,"insufficientInformationOre":2500000},"economicDeviation":"Kostnader avviker från anbud, timmar stämmer inte med utfört uppdrag, fel pris eller fel/saknad information på fakturan.","keyPersonnelChangeRequiresApproval":true,"ai":{"provider":"vertex_eu","recordingApprovedByCustomer":"2026-09-29","recording":{"coach":true,"customer":true,"participant":true,"approvedByCustomerOn":"2026-09-30"},"maxMinutes":{"coach":60,"customer":5,"participant":5},"languages":["sv","en","ar","so"],"participantLinkValidDays":7},"texts":{"scope":"Minst 70 och upp till 100 årsplatser i tolv avtalsområden (A–L). Miljonbemanning är rangordnad 1 i alla områden.","termination":"Uppsägning utan skäl tidigast två år efter start. Tre månaders uppsägningstid."},"reportSchedule":{"automatic":["weekly_attendance","monthly","customer_summary"],"monthly":{"minEnrolledDays":11},"customerSummaryDue":{"nthWorkingDay":8,"time":"16:00"}}}'::jsonb, 'active', 'u-johan', null);
 
 -- contract_areas (12)
 insert into public.contract_areas (id, contract_id, code, name, active) values
@@ -620,7 +620,7 @@ insert into public.cases (id, case_number, contract_id, person_id, status, sourc
   ('case-270040', 'BOT-27-0040', 'c-bot', 'p-5220', 'active', 'email', '2027-01-26T14:05', 'k-omar', null, null, null, null, '4410023817', null, 'B', 'D', 'Vård- och omsorgsassistent', '2027-02-02', null, 7, '2027-03-19', 7, '2027-01-26T14:06', '2027-01-26T15:26', null, null, '2027-02-01T09:00', '2027-02-01', null, null, null, null, null, 1, null, 'u-erik', 'Har tagit hand om anhörig i flera år. Intresserad av vård och omsorg.', 'declined', 0, '09:00', 'Alby', '{}'::text[], null, null, null, null, null),
   ('case-270041', 'BOT-27-0041', 'c-bot', 'p-5221', 'active', 'email', '2027-01-27T11:55', 'k-maria', null, null, null, null, '4410023817', null, 'H', 'F', 'Hotell och konferens', '2027-02-03', null, 10, '2027-04-09', 10, '2027-01-27T11:58', '2027-01-27T14:47', null, null, '2027-02-01T13:00', '2027-02-01', null, null, null, null, null, 1, null, 'u-sofia', 'Har arbetat extra i butik. Vill arbeta med kundservice.', 'not_asked', 0, '13:00', 'Alby', '{}'::text[], null, null, null, null, null),
   ('case-270042', 'BOT-27-0042', 'c-bot', 'p-5222', 'confirmed', 'email', '2027-01-27T14:00', 'k-ahmed', null, null, null, null, '55102938', null, 'G', null, 'Lagerarbetare – plock och pack', '2027-02-03', null, 6, '2027-03-12', 6, '2027-01-27T14:01', '2027-01-27T14:52', null, null, '2027-02-02T14:00', '2027-02-02', null, null, null, null, null, 1, null, 'u-mats', 'Har arbetat på lager i tidigare hemland. Vill ta truckkort och arbeta inom logistik.', 'not_asked', 1, '14:00', 'Alby', '{}'::text[], null, null, null, null, null),
-  ('case-270043', 'BOT-27-0043', 'c-bot', 'p-5223', 'confirmed', 'email', '2027-01-28T08:20', 'k-omar', null, null, null, null, '4410023817', null, 'H', 'G', 'Butik och kundservice', '2027-02-04', null, 10, '2027-04-02', 10, '2027-01-28T08:22', '2027-01-28T10:33', null, null, '2027-01-29T14:00', null, null, null, null, null, null, 1, null, 'u-erik', 'Har arbetat extra i butik. Vill arbeta med kundservice.', 'not_asked', 2, '14:00', 'Alby', '{}'::text[], null, null, null, null, null),
+  ('case-270043', 'BOT-27-0043', 'c-bot', 'p-5223', 'confirmed', 'email', '2027-01-28T08:20', 'k-omar', null, null, null, null, '4410023817', null, 'H', 'G', 'Butik och kundservice', '2027-02-04', '2027-01-29', 10, '2027-04-02', 10, '2027-01-28T08:22', '2027-01-28T10:33', null, null, '2027-01-29T14:00', null, null, null, null, null, null, 1, null, 'u-erik', 'Har arbetat extra i butik. Vill arbeta med kundservice.', 'not_asked', 2, '14:00', 'Alby', '{}'::text[], null, null, null, null, null),
   ('case-270044', 'BOT-27-0044', 'c-bot', 'p-5224', 'active', 'email', '2027-01-28T13:25', 'k-omar', null, null, null, null, '4410023817', null, 'D', 'G', 'Kallskänka och disk', '2027-02-04', null, 10, '2027-04-09', 10, '2027-01-28T13:26', '2027-01-28T16:34', null, null, '2027-02-01T13:00', '2027-02-01', null, null, null, null, null, 1, null, 'u-mats', 'Har arbetat i restaurangkök under två somrar. Vill arbeta i storkök.', 'given', 0, '13:00', 'Alby', '{}'::text[], null, null, null, null, null),
   ('case-270045', 'BOT-27-0045', 'c-bot', 'p-5225', 'active', 'email', '2027-01-28T16:15', 'k-linda', null, null, null, null, '7730045120', null, 'D', null, 'Kallskänka och disk', '2027-02-04', null, 5, '2027-03-05', 5, '2027-01-28T16:16', '2027-01-29T08:24', null, null, '2027-02-01T14:00', '2027-02-01', null, null, null, null, null, 2, null, 'u-sofia', 'Har arbetat i restaurangkök under två somrar. Vill arbeta i storkök.', 'given', 0, '14:00', 'Alby', '{}'::text[], null, null, null, null, null),
   ('case-270046', 'BOT-27-0046', 'c-bot', 'p-5226', 'active', 'email', '2027-01-29T08:15', 'k-maria', null, null, null, null, '4410023817', null, 'G', 'D', 'Lagerarbetare – plock och pack', '2027-02-05', null, 4, '2027-02-26', 4, '2027-01-29T08:17', '2027-01-29T08:53', null, null, '2027-02-01T15:00', '2027-02-01', null, null, null, null, null, 2, null, 'u-mats', 'Har arbetat på lager i tidigare hemland. Vill ta truckkort och arbeta inom logistik.', 'given', 0, '15:00', 'Alby', '{}'::text[], null, null, null, null, null),
@@ -13323,7 +13323,7 @@ insert into public.notification_reads (id, user_id, notification_key, read_at) v
 insert into public.tasks (id, to_role, to_id, from_id, created_at, status, kind, case_ids, text, deviation_id, email_id, response_id, month, done_at, done_by, done_note) values
   ('task-1', 'ekonom', null, 'u-johan', '2027-01-14T09:05', 'open', null, array['case-260117', 'case-260121']::text[], 'Kommunen har bekräftat rätt beställarreferens 55102938 för BOT-26-0117 och BOT-26-0121. Tilläggsfakturan för december ska krediteras och göras om med rätt referens, och januarifakturan får samma referens.', null, null, null, null, null, null, null);
 
--- outbound_messages (6)
+-- outbound_messages (135)
 insert into public.outbound_messages (id, created_at, channel, "to", template, subject, body, case_id, status, sent_at, status_reason, provider_message_id, sent_by) values
   ('ntf-17304', '2027-01-29T10:07', 'email', 'linda.karlsson@botkyrka.se', 'ordererkannande', null, 'Tack! Vi har tagit emot er beställning och gett den ärendenummer BOT-27-0048. Ni får besked om startdatum och ansvarig coach senast måndag 1 februari 2027 klockan 10.05. Använd gärna ärendenumret i stället för personnummer när ni kontaktar oss om deltagaren.', 'case-270048', 'sent', '2027-01-29T10:07', null, null, null),
   ('ntf-17305', '2027-01-29T15:23', 'email', 'ahmed.yusuf@botkyrka.se', 'ordererkannande', null, 'Tack! Vi har tagit emot er beställning och gett den ärendenummer BOT-27-0049. Ni får besked om startdatum och ansvarig coach senast måndag 1 februari 2027 klockan 15.20.
@@ -13335,7 +13335,910 @@ Använd gärna ärendenumret i stället för personnummer när ni kontaktar oss 
   ('ntf-17307', '2027-02-01T08:43', 'email', 'maria.ekdahl@botkyrka.se', 'ordererkannande', null, 'Tack! Vi har tagit emot er beställning och gett den ärendenummer BOT-27-0050. Ni får besked om startdatum och ansvarig coach senast tisdag 2 februari 2027 klockan 08.41. Använd gärna ärendenumret i stället för personnummer när ni kontaktar oss om deltagaren.', 'case-270050', 'sent', '2027-02-01T08:43', null, null, null),
   ('ntf-17308', '2027-01-31T18:00', 'sms', '070-*** ** 12', 'motespaminnelse', null, 'Påminnelse: möte i morgon klockan 10.00 hos Miljonbemanning i Alby. Frågor? Ring 08-400 22 750.', 'case-260143', 'sent', '2027-01-31T18:00', null, null, null),
   ('ntf-17309', '2027-02-01T08:00', 'sms', '070-*** ** 12', 'pulslank', null, 'Hej! Hur går det hos oss? Svara på fem korta frågor: portal.miljonbemanning.se/p/••••• Länken gäller i 7 dagar. Det är frivilligt att svara.', 'case-260143', 'sent', '2027-02-01T08:00', null, null, null),
-  ('ntf-17310', '2027-01-29T14:00', 'email', 'maria.ekdahl@botkyrka.se', 'nytt_meddelande', null, 'Du har ett nytt meddelande om ärende BOT-26-0148 – logga in för att läsa.', 'case-260148', 'sent', '2027-01-29T14:00', null, null, null);
+  ('ntf-17310', '2027-01-29T14:00', 'email', 'maria.ekdahl@botkyrka.se', 'nytt_meddelande', null, 'Du har ett nytt meddelande om ärende BOT-26-0148 – logga in för att läsa.', 'case-260148', 'sent', '2027-01-29T14:00', null, null, null),
+  ('out-pi-2026-12-case-260032-invite', '2026-12-14T09:00', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260032', 'sent', '2026-12-14T09:00', null, null, null),
+  ('out-pi-2026-12-case-260038-invite', '2026-12-14T09:00', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260038', 'sent', '2026-12-14T09:00', null, null, null),
+  ('out-pi-2026-12-case-260043-invite', '2026-12-14T09:00', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260043', 'sent', '2026-12-14T09:00', null, null, null),
+  ('out-pi-2026-12-case-260044-invite', '2026-12-14T09:00', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260044', 'sent', '2026-12-14T09:00', null, null, null),
+  ('out-pi-2026-12-case-260051-invite', '2026-12-14T09:00', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260051', 'sent', '2026-12-14T09:00', null, null, null),
+  ('out-pi-2026-12-case-260054-invite', '2026-12-14T09:00', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260054', 'sent', '2026-12-14T09:00', null, null, null),
+  ('out-pi-2026-12-case-260057-invite', '2026-12-14T09:00', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260057', 'sent', '2026-12-14T09:00', null, null, null),
+  ('out-pi-2026-12-case-260061-invite', '2026-12-14T09:00', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260061', 'sent', '2026-12-14T09:00', null, null, null),
+  ('out-pi-2026-12-case-260062-invite', '2026-12-14T09:00', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260062', 'sent', '2026-12-14T09:00', null, null, null),
+  ('out-pi-2026-12-case-260063-invite', '2026-12-14T09:00', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260063', 'sent', '2026-12-14T09:00', null, null, null),
+  ('out-pi-2026-12-case-260065-invite', '2026-12-14T09:00', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260065', 'sent', '2026-12-14T09:00', null, null, null),
+  ('out-pi-2026-12-case-260066-invite', '2026-12-14T09:00', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260066', 'sent', '2026-12-14T09:00', null, null, null),
+  ('out-pi-2026-12-case-260071-invite', '2026-12-14T09:00', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260071', 'sent', '2026-12-14T09:00', null, null, null),
+  ('out-pi-2026-12-case-260072-invite', '2026-12-14T09:00', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260072', 'sent', '2026-12-14T09:00', null, null, null),
+  ('out-pi-2026-12-case-260073-invite', '2026-12-14T09:00', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260073', 'sent', '2026-12-14T09:00', null, null, null),
+  ('out-pi-2026-12-case-260074-invite', '2026-12-14T09:00', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260074', 'sent', '2026-12-14T09:00', null, null, null),
+  ('out-pi-2026-12-case-260075-invite', '2026-12-14T09:00', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260075', 'sent', '2026-12-14T09:00', null, null, null),
+  ('out-pi-2026-12-case-260076-invite', '2026-12-14T09:00', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260076', 'sent', '2026-12-14T09:00', null, null, null),
+  ('out-pi-2026-12-case-260077-invite', '2026-12-14T09:00', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260077', 'sent', '2026-12-14T09:00', null, null, null),
+  ('out-pi-2026-12-case-260078-invite', '2026-12-14T09:00', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260078', 'sent', '2026-12-14T09:00', null, null, null),
+  ('out-pi-2026-12-case-260079-invite', '2026-12-14T09:00', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260079', 'sent', '2026-12-14T09:00', null, null, null),
+  ('out-pi-2026-12-case-260081-invite', '2026-12-14T09:00', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260081', 'sent', '2026-12-14T09:00', null, null, null),
+  ('out-pi-2026-12-case-260085-invite', '2026-12-14T09:00', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260085', 'sent', '2026-12-14T09:00', null, null, null),
+  ('out-pi-2026-12-case-260086-invite', '2026-12-14T09:00', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260086', 'sent', '2026-12-14T09:00', null, null, null),
+  ('out-pi-2026-12-case-260087-invite', '2026-12-14T09:00', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260087', 'sent', '2026-12-14T09:00', null, null, null),
+  ('out-pi-2026-12-case-260088-invite', '2026-12-14T09:00', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260088', 'sent', '2026-12-14T09:00', null, null, null),
+  ('out-pi-2026-12-case-260089-invite', '2026-12-14T09:00', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260089', 'sent', '2026-12-14T09:00', null, null, null),
+  ('out-pi-2026-12-case-260090-invite', '2026-12-14T09:00', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260090', 'sent', '2026-12-14T09:00', null, null, null),
+  ('out-pi-2026-12-case-260091-invite', '2026-12-14T09:00', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260091', 'sent', '2026-12-14T09:00', null, null, null),
+  ('out-pi-2026-12-case-260092-invite', '2026-12-14T09:00', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260092', 'sent', '2026-12-14T09:00', null, null, null),
+  ('out-pi-2026-12-case-260094-invite', '2026-12-14T09:01', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260094', 'sent', '2026-12-14T09:01', null, null, null),
+  ('out-pi-2026-12-case-260096-invite', '2026-12-14T09:01', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260096', 'sent', '2026-12-14T09:01', null, null, null),
+  ('out-pi-2026-12-case-260097-invite', '2026-12-14T09:01', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260097', 'sent', '2026-12-14T09:01', null, null, null),
+  ('out-pi-2026-12-case-260098-invite', '2026-12-14T09:01', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260098', 'sent', '2026-12-14T09:01', null, null, null),
+  ('out-pi-2026-12-case-260099-invite', '2026-12-14T09:01', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260099', 'sent', '2026-12-14T09:01', null, null, null),
+  ('out-pi-2026-12-case-260100-invite', '2026-12-14T09:01', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260100', 'sent', '2026-12-14T09:01', null, null, null),
+  ('out-pi-2026-12-case-260102-invite', '2026-12-14T09:01', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260102', 'sent', '2026-12-14T09:01', null, null, null),
+  ('out-pi-2026-12-case-260103-invite', '2026-12-14T09:01', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260103', 'sent', '2026-12-14T09:01', null, null, null),
+  ('out-pi-2026-12-case-260104-invite', '2026-12-14T09:01', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260104', 'sent', '2026-12-14T09:01', null, null, null),
+  ('out-pi-2026-12-case-260105-invite', '2026-12-14T09:01', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260105', 'sent', '2026-12-14T09:01', null, null, null),
+  ('out-pi-2026-12-case-260106-invite', '2026-12-14T09:01', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260106', 'sent', '2026-12-14T09:01', null, null, null),
+  ('out-pi-2026-12-case-260107-invite', '2026-12-14T09:01', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260107', 'sent', '2026-12-14T09:01', null, null, null),
+  ('out-pi-2026-12-case-260108-invite', '2026-12-14T09:01', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260108', 'sent', '2026-12-14T09:01', null, null, null),
+  ('out-pi-2026-12-case-260109-invite', '2026-12-14T09:01', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260109', 'sent', '2026-12-14T09:01', null, null, null),
+  ('out-pi-2026-12-case-260110-invite', '2026-12-14T09:01', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260110', 'sent', '2026-12-14T09:01', null, null, null),
+  ('out-pi-2026-12-case-260111-invite', '2026-12-14T09:01', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260111', 'sent', '2026-12-14T09:01', null, null, null),
+  ('out-pi-2026-12-case-260112-invite', '2026-12-14T09:01', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260112', 'sent', '2026-12-14T09:01', null, null, null),
+  ('out-pi-2026-12-case-260113-invite', '2026-12-14T09:01', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260113', 'sent', '2026-12-14T09:01', null, null, null),
+  ('out-pi-2026-12-case-260114-invite', '2026-12-14T09:01', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260114', 'sent', '2026-12-14T09:01', null, null, null),
+  ('out-pi-2026-12-case-260115-invite', '2026-12-14T09:01', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260115', 'sent', '2026-12-14T09:01', null, null, null),
+  ('out-pi-2026-12-case-260116-invite', '2026-12-14T09:01', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260116', 'sent', '2026-12-14T09:01', null, null, null),
+  ('out-pi-2026-12-case-260117-invite', '2026-12-14T09:01', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260117', 'sent', '2026-12-14T09:01', null, null, null),
+  ('out-pi-2026-12-case-260118-invite', '2026-12-14T09:01', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260118', 'sent', '2026-12-14T09:01', null, null, null),
+  ('out-pi-2026-12-case-260119-invite', '2026-12-14T09:01', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260119', 'sent', '2026-12-14T09:01', null, null, null),
+  ('out-pi-2026-12-case-260121-invite', '2026-12-14T09:01', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260121', 'sent', '2026-12-14T09:01', null, null, null),
+  ('out-pi-2026-12-case-260122-invite', '2026-12-14T09:01', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260122', 'sent', '2026-12-14T09:01', null, null, null),
+  ('out-pi-2026-12-case-260123-invite', '2026-12-14T09:01', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260123', 'sent', '2026-12-14T09:01', null, null, null),
+  ('out-pi-2026-12-case-260124-invite', '2026-12-14T09:01', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260124', 'sent', '2026-12-14T09:01', null, null, null),
+  ('out-pi-2026-12-case-260125-invite', '2026-12-14T09:01', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260125', 'sent', '2026-12-14T09:01', null, null, null),
+  ('out-pi-2026-12-case-260126-invite', '2026-12-14T09:01', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260126', 'sent', '2026-12-14T09:01', null, null, null),
+  ('out-pi-2026-12-case-260127-invite', '2026-12-14T09:02', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260127', 'sent', '2026-12-14T09:02', null, null, null),
+  ('out-pi-2026-12-case-260128-invite', '2026-12-14T09:02', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260128', 'sent', '2026-12-14T09:02', null, null, null),
+  ('out-pi-2026-12-case-260129-invite', '2026-12-14T09:02', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260129', 'sent', '2026-12-14T09:02', null, null, null),
+  ('out-pi-2026-12-case-260130-invite', '2026-12-14T09:02', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260130', 'sent', '2026-12-14T09:02', null, null, null),
+  ('out-pi-2026-12-case-260131-invite', '2026-12-14T09:02', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260131', 'sent', '2026-12-14T09:02', null, null, null),
+  ('out-pi-2026-12-case-260132-invite', '2026-12-14T09:02', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260132', 'sent', '2026-12-14T09:02', null, null, null),
+  ('out-pi-2026-12-case-260133-invite', '2026-12-14T09:02', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260133', 'sent', '2026-12-14T09:02', null, null, null),
+  ('out-pi-2026-12-case-260134-invite', '2026-12-14T09:02', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260134', 'sent', '2026-12-14T09:02', null, null, null),
+  ('out-pi-2026-12-case-260135-invite', '2026-12-14T09:02', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260135', 'sent', '2026-12-14T09:02', null, null, null),
+  ('out-pi-2026-12-case-260136-invite', '2026-12-14T09:02', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260136', 'sent', '2026-12-14T09:02', null, null, null),
+  ('out-pi-2026-12-case-260137-invite', '2026-12-14T09:02', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260137', 'sent', '2026-12-14T09:02', null, null, null),
+  ('out-pi-2026-12-case-260138-invite', '2026-12-14T09:02', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260138', 'sent', '2026-12-14T09:02', null, null, null),
+  ('out-pi-2026-12-case-260139-invite', '2026-12-14T09:02', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260139', 'sent', '2026-12-14T09:02', null, null, null),
+  ('out-pi-2026-12-case-260140-invite', '2026-12-14T09:02', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260140', 'sent', '2026-12-14T09:02', null, null, null),
+  ('out-pi-2026-12-case-260141-invite', '2026-12-14T09:02', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260141', 'sent', '2026-12-14T09:02', null, null, null),
+  ('out-pi-2026-12-case-260142-invite', '2026-12-14T09:02', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260142', 'sent', '2026-12-14T09:02', null, null, null),
+  ('out-pi-2026-12-case-260143-invite', '2026-12-14T09:02', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260143', 'sent', '2026-12-14T09:02', null, null, null),
+  ('out-pi-2026-12-case-260144-invite', '2026-12-14T09:02', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260144', 'sent', '2026-12-14T09:02', null, null, null),
+  ('out-pi-2026-12-case-260145-invite', '2026-12-14T09:02', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260145', 'sent', '2026-12-14T09:02', null, null, null),
+  ('out-pi-2026-12-case-260146-invite', '2026-12-14T09:02', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260146', 'sent', '2026-12-14T09:02', null, null, null),
+  ('out-pi-2026-12-case-260148-invite', '2026-12-14T09:02', 'email', 'deltagare (e-post)', 'puls_kampanj', 'Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260148', 'sent', '2026-12-14T09:02', null, null, null),
+  ('out-pi-2026-12-case-260051-reminder', '2026-12-21T09:00', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260051', 'sent', '2026-12-21T09:00', null, null, null),
+  ('out-pi-2026-12-case-260057-reminder', '2026-12-21T09:00', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260057', 'sent', '2026-12-21T09:00', null, null, null),
+  ('out-pi-2026-12-case-260062-reminder', '2026-12-21T09:00', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260062', 'sent', '2026-12-21T09:00', null, null, null),
+  ('out-pi-2026-12-case-260071-reminder', '2026-12-21T09:00', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260071', 'sent', '2026-12-21T09:00', null, null, null),
+  ('out-pi-2026-12-case-260072-reminder', '2026-12-21T09:00', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260072', 'sent', '2026-12-21T09:00', null, null, null),
+  ('out-pi-2026-12-case-260074-reminder', '2026-12-21T09:00', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260074', 'sent', '2026-12-21T09:00', null, null, null),
+  ('out-pi-2026-12-case-260075-reminder', '2026-12-21T09:00', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260075', 'sent', '2026-12-21T09:00', null, null, null),
+  ('out-pi-2026-12-case-260078-reminder', '2026-12-21T09:00', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260078', 'sent', '2026-12-21T09:00', null, null, null),
+  ('out-pi-2026-12-case-260079-reminder', '2026-12-21T09:00', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260079', 'sent', '2026-12-21T09:00', null, null, null),
+  ('out-pi-2026-12-case-260086-reminder', '2026-12-21T09:00', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260086', 'sent', '2026-12-21T09:00', null, null, null),
+  ('out-pi-2026-12-case-260087-reminder', '2026-12-21T09:00', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260087', 'sent', '2026-12-21T09:00', null, null, null),
+  ('out-pi-2026-12-case-260089-reminder', '2026-12-21T09:00', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260089', 'sent', '2026-12-21T09:00', null, null, null),
+  ('out-pi-2026-12-case-260090-reminder', '2026-12-21T09:00', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260090', 'sent', '2026-12-21T09:00', null, null, null),
+  ('out-pi-2026-12-case-260092-reminder', '2026-12-21T09:00', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260092', 'sent', '2026-12-21T09:00', null, null, null),
+  ('out-pi-2026-12-case-260097-reminder', '2026-12-21T09:00', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260097', 'sent', '2026-12-21T09:00', null, null, null),
+  ('out-pi-2026-12-case-260099-reminder', '2026-12-21T09:00', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260099', 'sent', '2026-12-21T09:00', null, null, null),
+  ('out-pi-2026-12-case-260100-reminder', '2026-12-21T09:00', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260100', 'sent', '2026-12-21T09:00', null, null, null),
+  ('out-pi-2026-12-case-260103-reminder', '2026-12-21T09:00', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260103', 'sent', '2026-12-21T09:00', null, null, null),
+  ('out-pi-2026-12-case-260104-reminder', '2026-12-21T09:00', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260104', 'sent', '2026-12-21T09:00', null, null, null),
+  ('out-pi-2026-12-case-260106-reminder', '2026-12-21T09:00', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260106', 'sent', '2026-12-21T09:00', null, null, null),
+  ('out-pi-2026-12-case-260107-reminder', '2026-12-21T09:00', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260107', 'sent', '2026-12-21T09:00', null, null, null),
+  ('out-pi-2026-12-case-260109-reminder', '2026-12-21T09:00', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260109', 'sent', '2026-12-21T09:00', null, null, null),
+  ('out-pi-2026-12-case-260110-reminder', '2026-12-21T09:00', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260110', 'sent', '2026-12-21T09:00', null, null, null),
+  ('out-pi-2026-12-case-260113-reminder', '2026-12-21T09:00', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260113', 'sent', '2026-12-21T09:00', null, null, null),
+  ('out-pi-2026-12-case-260114-reminder', '2026-12-21T09:00', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260114', 'sent', '2026-12-21T09:00', null, null, null),
+  ('out-pi-2026-12-case-260117-reminder', '2026-12-21T09:00', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260117', 'sent', '2026-12-21T09:00', null, null, null),
+  ('out-pi-2026-12-case-260118-reminder', '2026-12-21T09:00', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260118', 'sent', '2026-12-21T09:00', null, null, null),
+  ('out-pi-2026-12-case-260121-reminder', '2026-12-21T09:00', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260121', 'sent', '2026-12-21T09:00', null, null, null),
+  ('out-pi-2026-12-case-260122-reminder', '2026-12-21T09:00', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260122', 'sent', '2026-12-21T09:00', null, null, null),
+  ('out-pi-2026-12-case-260124-reminder', '2026-12-21T09:00', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260124', 'sent', '2026-12-21T09:00', null, null, null),
+  ('out-pi-2026-12-case-260125-reminder', '2026-12-21T09:01', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260125', 'sent', '2026-12-21T09:01', null, null, null),
+  ('out-pi-2026-12-case-260127-reminder', '2026-12-21T09:01', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260127', 'sent', '2026-12-21T09:01', null, null, null),
+  ('out-pi-2026-12-case-260128-reminder', '2026-12-21T09:01', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260128', 'sent', '2026-12-21T09:01', null, null, null),
+  ('out-pi-2026-12-case-260130-reminder', '2026-12-21T09:01', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260130', 'sent', '2026-12-21T09:01', null, null, null),
+  ('out-pi-2026-12-case-260131-reminder', '2026-12-21T09:01', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260131', 'sent', '2026-12-21T09:01', null, null, null),
+  ('out-pi-2026-12-case-260133-reminder', '2026-12-21T09:01', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260133', 'sent', '2026-12-21T09:01', null, null, null),
+  ('out-pi-2026-12-case-260134-reminder', '2026-12-21T09:01', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260134', 'sent', '2026-12-21T09:01', null, null, null),
+  ('out-pi-2026-12-case-260136-reminder', '2026-12-21T09:01', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260136', 'sent', '2026-12-21T09:01', null, null, null),
+  ('out-pi-2026-12-case-260137-reminder', '2026-12-21T09:01', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260137', 'sent', '2026-12-21T09:01', null, null, null),
+  ('out-pi-2026-12-case-260139-reminder', '2026-12-21T09:01', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260139', 'sent', '2026-12-21T09:01', null, null, null),
+  ('out-pi-2026-12-case-260140-reminder', '2026-12-21T09:01', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260140', 'sent', '2026-12-21T09:01', null, null, null),
+  ('out-pi-2026-12-case-260141-reminder', '2026-12-21T09:01', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260141', 'sent', '2026-12-21T09:01', null, null, null),
+  ('out-pi-2026-12-case-260142-reminder', '2026-12-21T09:01', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260142', 'sent', '2026-12-21T09:01', null, null, null),
+  ('out-pi-2026-12-case-260143-reminder', '2026-12-21T09:01', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260143', 'sent', '2026-12-21T09:01', null, null, null),
+  ('out-pi-2026-12-case-260144-reminder', '2026-12-21T09:01', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260144', 'sent', '2026-12-21T09:01', null, null, null),
+  ('out-pi-2026-12-case-260145-reminder', '2026-12-21T09:01', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260145', 'sent', '2026-12-21T09:01', null, null, null),
+  ('out-pi-2026-12-case-260146-reminder', '2026-12-21T09:01', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260146', 'sent', '2026-12-21T09:01', null, null, null),
+  ('out-pi-2026-12-case-260148-reminder', '2026-12-21T09:01', 'email', 'deltagare (e-post)', 'puls_paminnelse', 'Påminnelse: Vad tycker du om Miljonbemanning?', 'Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor. Det är frivilligt att svara.
+
+Svara här: /puls/•••••
+
+Länken gäller till och med söndag 3 januari 2027.
+
+Frågor? Ring 08-400 22 750.', 'case-260148', 'sent', '2026-12-21T09:01', null, null, null);
 
 -- case_seen (0)
 
@@ -13353,7 +14256,7 @@ insert into public.contract_deviations (id, contract_id, case_id, source, type, 
 
 -- kpi_snapshots (0)
 
--- pulse_invites (341)
+-- pulse_invites (423)
 insert into public.pulse_invites (id, case_id, token_hash, channel, language, occasion, sent_at, expires_at, used_at) values
   ('pi-16700', 'case-260001', null, 'sms', 'sv', 'week2', '2026-09-25T10:00', '2026-10-02T10:00', '2026-09-27T18:40'),
   ('pi-16702', 'case-260001', null, 'sms', 'sv', 'exit', '2026-11-21T10:00', '2026-11-28T10:00', '2026-11-23T12:10'),
@@ -13696,9 +14599,91 @@ insert into public.pulse_invites (id, case_id, token_hash, channel, language, oc
   ('pi-17254', 'case-270025', null, 'sms', 'sv', 'week2', '2027-01-30T10:00', '2027-02-06T10:00', null),
   ('pi-17255', 'case-270028', null, 'sms', 'sv', 'week2', '2027-01-29T10:00', '2027-02-05T10:00', null),
   ('pi-17256', 'case-270030', null, 'email', 'sv', 'week2', '2027-01-30T10:00', '2027-02-06T10:00', null),
-  ('pi-demo', 'case-260143', null, 'sms', 'sv', 'periodic', '2027-02-01T08:00', '2027-02-08T08:00', null);
+  ('pi-demo', 'case-260143', null, 'sms', 'sv', 'periodic', '2027-02-01T08:00', '2027-02-08T23:59', null),
+  ('pi-2026-12-case-260032', 'case-260032', '87e631df23c03b1d81144e504e1917b47e79b7211028113e582791e80b72c204', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', null),
+  ('pi-2026-12-case-260038', 'case-260038', 'aa0412cc6c87708779f2825754a40f62c69228c670c67d720f665733977fc761', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', null),
+  ('pi-2026-12-case-260043', 'case-260043', '7913ad3e1570847b9cc33a9342e6a47066f61f3504de5377c4fc60547deb8bf9', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', null),
+  ('pi-2026-12-case-260044', 'case-260044', '804c3dc0d05cc4950218254b5195d433cd3a4f21728b9d372a8287e11ae3ceae', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', null),
+  ('pi-2026-12-case-260051', 'case-260051', '328ea4ad34b16e7af07efe087f934e95bf83fe2474dc86d110c768a647096c6f', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2027-01-01T09:52'),
+  ('pi-2026-12-case-260054', 'case-260054', '6bd262ece6146f46290a71462b14f29b5a3ad7a5c4cf95ea56f14fcb3992cf62', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2026-12-17T03:29'),
+  ('pi-2026-12-case-260057', 'case-260057', 'beaad0c9a7c961ec67eed7a28c0694ef58cf753b5a1734ebc3dd87b7fb1c44ed', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2026-12-25T01:02'),
+  ('pi-2026-12-case-260061', 'case-260061', '00ce5ab94b0f44bf3594647ed60881d342bd6736c268dd3bfd6d16b0cd350079', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', null),
+  ('pi-2026-12-case-260062', 'case-260062', 'b4d5c596f4365e3ccdbf2d32f75bdf63a005a05ae3bd2ca89b5c349f2928149a', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', null),
+  ('pi-2026-12-case-260063', 'case-260063', 'afd2018d771f7dc100dbed4d0de68a6bef9ff60a2c130c2739418f6372014ccb', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', null),
+  ('pi-2026-12-case-260065', 'case-260065', '01ac6175d065b5aebd0795259c958fb87a9a3780908c2391d6bec7c68256ad15', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2026-12-17T22:17'),
+  ('pi-2026-12-case-260066', 'case-260066', '154625e1b0315af49ea2f38481598deed4d20279a6237cc69be9a1fbd7b44913', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', null),
+  ('pi-2026-12-case-260071', 'case-260071', '57fe2ba62dbd273361877dff394e10bfda3cf542c167b1f31fac758e3547f27f', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2026-12-26T10:55'),
+  ('pi-2026-12-case-260072', 'case-260072', '28be23bc97f35c254c1dd29c22ce4d4d46c9af77b9fa039f55b1e16f39384141', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2026-12-27T08:51'),
+  ('pi-2026-12-case-260073', 'case-260073', 'dd652a94532f40775a92d079332e8c88461345d197df8dc5922f8103e60edde0', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2026-12-14T18:38'),
+  ('pi-2026-12-case-260074', 'case-260074', '7e6a81ac3214c0476c0c6a0a2f44258f20231cc2ca5edf9cdb8e4c3970022125', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2027-01-01T03:04'),
+  ('pi-2026-12-case-260075', 'case-260075', 'a83c718394a454d8788e9f12b78d2f339f9132f75b5c092ca646b49556671e04', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2026-12-22T23:41'),
+  ('pi-2026-12-case-260076', 'case-260076', '199bcab950538daf2d1e0487a43be136272123fdf0abd07d9b58ca4530d9076c', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', null),
+  ('pi-2026-12-case-260077', 'case-260077', 'd1c0a8f8f13c9594c97bcb2ec53be658373cc356cf85c31c0e8ed1e27f8d02ff', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2026-12-15T01:50'),
+  ('pi-2026-12-case-260078', 'case-260078', 'cbfb7719b137781f2e87cb5c7b92caf175f01a1657ee666601416cb6487aaa93', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', null),
+  ('pi-2026-12-case-260079', 'case-260079', 'cb518a302f3b49678815203ad04b8646c16df0fa41b78f8209c7650ac18e9c26', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2026-12-30T09:02'),
+  ('pi-2026-12-case-260081', 'case-260081', '721df63ae2ca1468678066ca14af1d2e988dd99a03ee51ba75436de88118f770', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', null),
+  ('pi-2026-12-case-260085', 'case-260085', '824393d981d1a8946d24f9f18411eb7a945bffa3b1b00c1f60ebe2d53e21cc6a', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2026-12-15T07:46'),
+  ('pi-2026-12-case-260086', 'case-260086', 'a9846d85ae8044fec53812b60e638ff06dcc16fd6475f868f2683038d696ab45', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2026-12-31T22:41'),
+  ('pi-2026-12-case-260087', 'case-260087', '084c9e8991dbd2292be7c8a20ae2c42a8153b1646ca2f99dc18c3f0b21138eac', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2026-12-23T08:59'),
+  ('pi-2026-12-case-260088', 'case-260088', 'ad433c20414d2fcc32a0b1218c9d13711360d51305cf7c9dab22513ffe32d4d5', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2026-12-17T17:12'),
+  ('pi-2026-12-case-260089', 'case-260089', '28a8783c410f20d182f4dfdc58cd8f7b36eb4ac83e7c8db9f599d824010c472b', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2026-12-25T03:38'),
+  ('pi-2026-12-case-260090', 'case-260090', '9bb98924ee4126a14abc2c552d9924a2cacad8020fd8b7be97fbbe87bbc35712', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', null),
+  ('pi-2026-12-case-260091', 'case-260091', '38cf18b6333d6e6b98053bf76d8e9368e5cb79727b61e65ad971dd1c6b829bc5', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2026-12-15T20:58'),
+  ('pi-2026-12-case-260092', 'case-260092', 'f11f1ddb723195383a08c20e22c6e5e37d99a64b33500d126c06f9dd7aa3a154', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2027-01-01T07:29'),
+  ('pi-2026-12-case-260094', 'case-260094', '92adf37cb7a66b90083549a622ee89c258ee8675b52dd9ea02116cb317437720', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', null),
+  ('pi-2026-12-case-260096', 'case-260096', '343843a61632c2406b00cfcb9bfa5a1fe4608c5411bdab547d5733de506ae536', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', null),
+  ('pi-2026-12-case-260097', 'case-260097', 'd522a2ccc51b0763e98d94246fcc8bcad411c46c739a38743729ee1c405da35b', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2026-12-29T00:03'),
+  ('pi-2026-12-case-260098', 'case-260098', '1b9e0bcab63d1d3f7b723beace876be81e5de7d6e9a2ad68725cf6c89446df8b', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2026-12-18T08:32'),
+  ('pi-2026-12-case-260099', 'case-260099', '84001d8df1dfd78ee3461d563317119591d8dd852b4d0417f814e1b3cdcca019', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2026-12-24T10:52'),
+  ('pi-2026-12-case-260100', 'case-260100', 'e99a61374b6c34f6b384d9b15ec3b0c68e83d213ea2e6e5612bbfb7db4b9eae2', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2027-01-01T03:08'),
+  ('pi-2026-12-case-260102', 'case-260102', 'b66d4da07af026600496c215fc99c80837f9a9959bae548409062bd60f17a34a', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2026-12-15T22:25'),
+  ('pi-2026-12-case-260103', 'case-260103', '6a3e44f314af9793bcc01f43607981b5791a717754642c0b230211c9e03648df', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', null),
+  ('pi-2026-12-case-260104', 'case-260104', '1ff65a3ee70ae7fc50ea443fee783f89dcc860bd71d816e14d068940d5581e22', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2026-12-26T00:17'),
+  ('pi-2026-12-case-260105', 'case-260105', '70d70a288720c773ab59b5c5d0703501a3ff4d9001c93d56e51304e1c0df067f', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2026-12-18T16:24'),
+  ('pi-2026-12-case-260106', 'case-260106', '8ae92c5fc1acd428a97be4445ad92558a19c81044b213d01c8591fdd45d93b12', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2026-12-26T06:40'),
+  ('pi-2026-12-case-260107', 'case-260107', '962257fc2b15d8d857301ebff95d391afee9c0b70bad1d3da89b2ba08e1d6f95', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2027-01-03T01:31'),
+  ('pi-2026-12-case-260108', 'case-260108', '8cd7e05f7144c6b9fda43550506658cde6afbd6da8aa10facc6f148cf3e7de56', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2026-12-15T10:46'),
+  ('pi-2026-12-case-260109', 'case-260109', 'fabce6324f537d3925296a2f61cf4a7f102f06f1cd0ac25311f5b8d38142ed87', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2026-12-29T18:20'),
+  ('pi-2026-12-case-260110', 'case-260110', '53744a3e3060c9698de61a7f6e5a377bfbc013cc98482822969e2c4db2ef2b9b', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', null),
+  ('pi-2026-12-case-260111', 'case-260111', '6b084edb7824f05e6e1c64e15ce3b7517df82ecdb3529dc6abd08f971fa667c1', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', null),
+  ('pi-2026-12-case-260112', 'case-260112', '46ec3d7fad0b5ebb877bd92268a20093c77089e3cca6a11f4a6e1d24205eb900', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2026-12-19T17:32'),
+  ('pi-2026-12-case-260113', 'case-260113', '844dbb1fac22df0e642e33600867addea942db398eb7d5d688bfbdf968a41f71', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2026-12-26T20:10'),
+  ('pi-2026-12-case-260114', 'case-260114', '0f80f93bb402e67ba8bbf774cc774dd80b81cfecda3367c8474ea50bb5f6f975', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2026-12-28T07:01'),
+  ('pi-2026-12-case-260115', 'case-260115', 'c0633cf33da4f55c2c270f40e22e1ba46f89166b872d2889c0493874d9908b20', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', null),
+  ('pi-2026-12-case-260116', 'case-260116', 'a8f4ef431e90faa188e68c1ae8e51ad14d9dcac2ea12af9cffd16ee92503530a', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2026-12-17T13:38'),
+  ('pi-2026-12-case-260117', 'case-260117', '484559c88694bc8ad6b13da2c92ff5648541753acc2e3bad9534aa8479839851', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2026-12-27T02:45'),
+  ('pi-2026-12-case-260118', 'case-260118', 'c4d331f97bcae9c7ac1010484272b86dc63443aded6c520bd854131056bcc2d0', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2026-12-21T23:21'),
+  ('pi-2026-12-case-260119', 'case-260119', '726136d781d3fcedc7d2cc3d19857f13011bf298e9889ec2be1a767e8163b863', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2026-12-16T09:34'),
+  ('pi-2026-12-case-260120', 'case-260120', null, 'none', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', null),
+  ('pi-2026-12-case-260121', 'case-260121', '15366a0e0589296eb2d1d438a4a5286da4edc1d68af59ca69f5ddcbe6e3a084f', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', null),
+  ('pi-2026-12-case-260122', 'case-260122', 'a2e58462cf80deeebcffff9c68b387fffd574404ec6cbb7c250c54940a7eda26', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2026-12-29T15:43'),
+  ('pi-2026-12-case-260123', 'case-260123', 'fe0409d0e87a9bdcdb7e8354d562eddb96122e3b3261c67418b443a039d14fab', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2026-12-16T06:26'),
+  ('pi-2026-12-case-260124', 'case-260124', 'f48eb55fd67d2c1baf848b34b0d7323895fe21bf92b219f81f1f06c2fa17ed31', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2027-01-01T20:35'),
+  ('pi-2026-12-case-260125', 'case-260125', '72d12229130be0579ccec60d89eced92fe26c442c60ea82bf6e337de7a060ed5', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2026-12-27T18:48'),
+  ('pi-2026-12-case-260126', 'case-260126', '204aefee12aa7015837dee4591daaa3f76c5d6b2735909aa774f03868d6b87d2', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2026-12-16T07:30'),
+  ('pi-2026-12-case-260127', 'case-260127', '2abe3fd7d3ebcef9e4467b5b19dd9f233b26e143e06b2170ff8751a950810821', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2026-12-21T21:24'),
+  ('pi-2026-12-case-260128', 'case-260128', '5836b952411b95952ef67464d04b505805df845e37d8c597aa97d0e11351aa9e', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', null),
+  ('pi-2026-12-case-260129', 'case-260129', '3b246c1dc25a5fbc676bc23f489f869ac23498fd4c8cbe36ee05a7a9698117dc', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2026-12-16T23:55'),
+  ('pi-2026-12-case-260130', 'case-260130', '8ddeaed5199a33cd030853b43446871078b2d975fee56dd9977d7860a19c5df1', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2026-12-21T12:58'),
+  ('pi-2026-12-case-260131', 'case-260131', 'c1802357ae3b2124d1a7a922b43d0bb337faf18aaf0c9dbc461ee2bc15720f84', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2026-12-29T00:56'),
+  ('pi-2026-12-case-260132', 'case-260132', 'b654476ba46df61b783edd1810523b1c501e0f149a5aac9f86d921bbcf4e98c6', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2026-12-17T03:43'),
+  ('pi-2026-12-case-260133', 'case-260133', '6405ed789bcfc629ddb007adfbfddd2d4de0ecd95b9a2f839d33ec0edb7ebf98', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2026-12-27T07:49'),
+  ('pi-2026-12-case-260134', 'case-260134', 'f521fa3a7b136430cd3639f39cb5a1ad722b3ec5101a71d539b013400e15016f', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', null),
+  ('pi-2026-12-case-260135', 'case-260135', '9782f8bc6b920f9fd738f7e43633a1467c0da4e7d27b4537c01541637968b51a', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2026-12-16T00:27'),
+  ('pi-2026-12-case-260136', 'case-260136', '0aec9cb853f412e0877193faad89036653cfa1298fe3187c45b37919a0de0c87', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', null),
+  ('pi-2026-12-case-260137', 'case-260137', 'b45f594ae3916a91a94a51c9bbd83c48c9be9b460d23b38af38c0d92f0568cdc', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', null),
+  ('pi-2026-12-case-260138', 'case-260138', 'dbcea21bdaba3c9ab0dc9e62a7ee6f2ede4f48d7e0eb2b3bdabf3c312a5bf02d', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', '2026-12-14T10:11'),
+  ('pi-2026-12-case-260139', 'case-260139', '26b7c7f0666435ad0c6cefe61160240f81f9fcb35478ca69d31e02aacca708d3', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', null),
+  ('pi-2026-12-case-260140', 'case-260140', 'fe5fbe778fbf9f1b76f59a99c182bd632ddccb3c98d1f14279e9ff5a6de184b1', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', null),
+  ('pi-2026-12-case-260141', 'case-260141', '13c3be101ce8b69ae715f88511742a9490429583b9913bfe0ef53e3647814f16', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', null),
+  ('pi-2026-12-case-260142', 'case-260142', '3591a6db743b610c741485f50aaeada77b40b142470921575f0eb50261b93a5e', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', null),
+  ('pi-2026-12-case-260143', 'case-260143', '97eef5264a928e82b87f27e90607ac8db80b7c93a85d2405f4be2ed77fecf558', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', null),
+  ('pi-2026-12-case-260144', 'case-260144', '448c935841ea6caf6c5a6c372b181e4b810621c1236247319085f097c5c707da', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', null),
+  ('pi-2026-12-case-260145', 'case-260145', '4b5a1424bb8a63dd1bc2f732ae376e7d960760294d1be831debd2deaf2a206cf', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', null),
+  ('pi-2026-12-case-260146', 'case-260146', 'd606d57b87716bcec50fbdd97cfebb15a9a75e96d9a4953a3441552ec090b6c1', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', null),
+  ('pi-2026-12-case-260148', 'case-260148', '202581bf30e4ed2e3c4eb011d21cc5f40f3dd902eff99d336a7d9446285ae7f3', 'email', 'sv', 'campaign:2026-12', '2026-12-14T09:00', '2027-01-03T23:59', null);
 
--- pulse_responses (217)
+-- pulse_responses (266)
 insert into public.pulse_responses (id, invite_id, case_id, coach_id, occasion, language, answers, text, contact_requested, submitted_at) values
   ('pr-16701', 'pi-16700', 'case-260001', 'u-leila', 'week2', 'so', '{"q1":5,"q2":5,"q3":5,"q4":"jobb","q5":"nej"}'::jsonb, '', false, '2026-09-27T18:40'),
   ('pr-16703', 'pi-16702', 'case-260001', 'u-leila', 'exit', 'sv', '{"q1":4,"q2":3,"q3":5,"q4":"utbildning","q5":"nej"}'::jsonb, '', false, '2026-11-23T12:10'),
@@ -13916,7 +14901,57 @@ insert into public.pulse_responses (id, invite_id, case_id, coach_id, occasion, 
   ('pr-17245', 'pi-17244', 'case-270018', 'u-leila', 'week2', 'sv', '{"q1":3,"q2":4,"q3":5,"q4":"praktik","q5":"nej"}'::jsonb, '', false, '2027-01-28T20:05'),
   ('pr-17247', 'pi-17246', 'case-270019', 'u-leila', 'week2', 'sv', '{"q1":5,"q2":4,"q3":5,"q4":"svenska","q5":"nej"}'::jsonb, '', false, '2027-01-28T18:40'),
   ('pr-17249', 'pi-17248', 'case-270020', 'u-mats', 'week2', 'sv', '{"q1":4,"q2":4,"q3":5,"q4":"utbildning","q5":"nej"}'::jsonb, '', false, '2027-01-29T12:10'),
-  ('pr-17252', 'pi-17251', 'case-270022', 'u-mats', 'week2', 'sv', '{"q1":5,"q2":4,"q3":4,"q4":"praktik","q5":"nej"}'::jsonb, '', false, '2027-01-30T12:10');
+  ('pr-17252', 'pi-17251', 'case-270022', 'u-mats', 'week2', 'sv', '{"q1":5,"q2":4,"q3":4,"q4":"praktik","q5":"nej"}'::jsonb, '', false, '2027-01-30T12:10'),
+  ('pr-2026-12-case-260138', 'pi-2026-12-case-260138', 'case-260138', 'u-erik', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":4,"q2":6,"q3":4,"q4":4,"q5":"nej"}'::jsonb, '', false, '2026-12-14T10:11'),
+  ('pr-2026-12-case-260073', 'pi-2026-12-case-260073', 'case-260073', 'u-amira', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":5,"q2":6,"q3":4,"q4":6,"q5":"nej"}'::jsonb, '', false, '2026-12-14T18:38'),
+  ('pr-2026-12-case-260077', 'pi-2026-12-case-260077', 'case-260077', 'u-sofia', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":5,"q2":4,"q3":2,"q4":6,"q5":"nej"}'::jsonb, '', false, '2026-12-15T01:50'),
+  ('pr-2026-12-case-260085', 'pi-2026-12-case-260085', 'case-260085', 'u-mats', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":3,"q2":6,"q3":3,"q4":3,"q5":"nej"}'::jsonb, '', false, '2026-12-15T07:46'),
+  ('pr-2026-12-case-260108', 'pi-2026-12-case-260108', 'case-260108', 'u-sofia', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":2,"q2":6,"q3":5,"q4":3,"q5":"nej"}'::jsonb, '', false, '2026-12-15T10:46'),
+  ('pr-2026-12-case-260091', 'pi-2026-12-case-260091', 'case-260091', 'u-leila', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":6,"q2":6,"q3":5,"q4":6,"q5":"nej"}'::jsonb, '', false, '2026-12-15T20:58'),
+  ('pr-2026-12-case-260102', 'pi-2026-12-case-260102', 'case-260102', 'u-erik', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":6,"q2":4,"q3":6,"q4":5,"q5":"nej"}'::jsonb, '', false, '2026-12-15T22:25'),
+  ('pr-2026-12-case-260135', 'pi-2026-12-case-260135', 'case-260135', 'u-sofia', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":6,"q2":4,"q3":3,"q4":6,"q5":"nej"}'::jsonb, '', false, '2026-12-16T00:27'),
+  ('pr-2026-12-case-260123', 'pi-2026-12-case-260123', 'case-260123', 'u-mats', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":5,"q2":5,"q3":5,"q4":6,"q5":"nej"}'::jsonb, '', false, '2026-12-16T06:26'),
+  ('pr-2026-12-case-260126', 'pi-2026-12-case-260126', 'case-260126', 'u-amira', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":6,"q2":4,"q3":6,"q4":5,"q5":"nej"}'::jsonb, '', false, '2026-12-16T07:30'),
+  ('pr-2026-12-case-260119', 'pi-2026-12-case-260119', 'case-260119', 'u-amira', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":6,"q2":5,"q3":6,"q4":6,"q5":"nej"}'::jsonb, '', false, '2026-12-16T09:34'),
+  ('pr-2026-12-case-260129', 'pi-2026-12-case-260129', 'case-260129', 'u-amira', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":3,"q2":5,"q3":5,"q4":6,"q5":"nej"}'::jsonb, '', false, '2026-12-16T23:55'),
+  ('pr-2026-12-case-260054', 'pi-2026-12-case-260054', 'case-260054', 'u-amira', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":4,"q2":5,"q3":3,"q4":4,"q5":"nej"}'::jsonb, '', false, '2026-12-17T03:29'),
+  ('pr-2026-12-case-260132', 'pi-2026-12-case-260132', 'case-260132', 'u-sofia', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":5,"q2":6,"q3":5,"q4":3,"q5":"nej"}'::jsonb, '', false, '2026-12-17T03:43'),
+  ('pr-2026-12-case-260116', 'pi-2026-12-case-260116', 'case-260116', 'u-leila', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":5,"q2":5,"q3":5,"q4":5,"q5":"nej"}'::jsonb, '', false, '2026-12-17T13:38'),
+  ('pr-2026-12-case-260088', 'pi-2026-12-case-260088', 'case-260088', 'u-mats', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":6,"q2":5,"q3":5,"q4":6,"q5":"nej"}'::jsonb, '', false, '2026-12-17T17:12'),
+  ('pr-2026-12-case-260065', 'pi-2026-12-case-260065', 'case-260065', 'u-erik', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":5,"q2":6,"q3":4,"q4":4,"q5":"nej"}'::jsonb, '', false, '2026-12-17T22:17'),
+  ('pr-2026-12-case-260098', 'pi-2026-12-case-260098', 'case-260098', 'u-leila', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":3,"q2":5,"q3":3,"q4":5,"q5":"nej"}'::jsonb, '', false, '2026-12-18T08:32'),
+  ('pr-2026-12-case-260105', 'pi-2026-12-case-260105', 'case-260105', 'u-sofia', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":6,"q2":6,"q3":4,"q4":6,"q5":"nej"}'::jsonb, '', false, '2026-12-18T16:24'),
+  ('pr-2026-12-case-260112', 'pi-2026-12-case-260112', 'case-260112', 'u-erik', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":5,"q2":6,"q3":4,"q4":4,"q5":"nej"}'::jsonb, '', false, '2026-12-19T17:32'),
+  ('pr-2026-12-case-260130', 'pi-2026-12-case-260130', 'case-260130', 'u-amira', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":4,"q2":5,"q3":5,"q4":2,"q5":"nej"}'::jsonb, '', false, '2026-12-21T12:58'),
+  ('pr-2026-12-case-260127', 'pi-2026-12-case-260127', 'case-260127', 'u-mats', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":5,"q2":4,"q3":5,"q4":4,"q5":"nej"}'::jsonb, '', false, '2026-12-21T21:24'),
+  ('pr-2026-12-case-260118', 'pi-2026-12-case-260118', 'case-260118', 'u-leila', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":4,"q2":6,"q3":4,"q4":4,"q5":"nej"}'::jsonb, '', false, '2026-12-21T23:21'),
+  ('pr-2026-12-case-260075', 'pi-2026-12-case-260075', 'case-260075', 'u-sofia', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":4,"q2":6,"q3":4,"q4":5,"q5":"nej"}'::jsonb, '', false, '2026-12-22T23:41'),
+  ('pr-2026-12-case-260087', 'pi-2026-12-case-260087', 'case-260087', 'u-erik', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":6,"q2":4,"q3":4,"q4":5,"q5":"nej"}'::jsonb, '', false, '2026-12-23T08:59'),
+  ('pr-2026-12-case-260099', 'pi-2026-12-case-260099', 'case-260099', 'u-leila', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":5,"q2":5,"q3":6,"q4":4,"q5":"nej"}'::jsonb, '', false, '2026-12-24T10:52'),
+  ('pr-2026-12-case-260057', 'pi-2026-12-case-260057', 'case-260057', 'u-erik', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":3,"q2":5,"q3":5,"q4":4,"q5":"nej"}'::jsonb, '', false, '2026-12-25T01:02'),
+  ('pr-2026-12-case-260089', 'pi-2026-12-case-260089', 'case-260089', 'u-leila', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":2,"q2":6,"q3":3,"q4":5,"q5":"nej"}'::jsonb, '', false, '2026-12-25T03:38'),
+  ('pr-2026-12-case-260104', 'pi-2026-12-case-260104', 'case-260104', 'u-erik', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":5,"q2":6,"q3":3,"q4":6,"q5":"nej"}'::jsonb, '', false, '2026-12-26T00:17'),
+  ('pr-2026-12-case-260106', 'pi-2026-12-case-260106', 'case-260106', 'u-sofia', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":5,"q2":6,"q3":6,"q4":5,"q5":"nej"}'::jsonb, '', false, '2026-12-26T06:40'),
+  ('pr-2026-12-case-260071', 'pi-2026-12-case-260071', 'case-260071', 'u-mats', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":3,"q2":6,"q3":6,"q4":3,"q5":"nej"}'::jsonb, '', false, '2026-12-26T10:55'),
+  ('pr-2026-12-case-260113', 'pi-2026-12-case-260113', 'case-260113', 'u-leila', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":4,"q2":4,"q3":3,"q4":5,"q5":"nej"}'::jsonb, '', false, '2026-12-26T20:10'),
+  ('pr-2026-12-case-260117', 'pi-2026-12-case-260117', 'case-260117', 'u-mats', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":4,"q2":6,"q3":4,"q4":5,"q5":"nej"}'::jsonb, '', false, '2026-12-27T02:45');
+insert into public.pulse_responses (id, invite_id, case_id, coach_id, occasion, language, answers, text, contact_requested, submitted_at) values
+  ('pr-2026-12-case-260133', 'pi-2026-12-case-260133', 'case-260133', 'u-amira', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":5,"q2":5,"q3":6,"q4":5,"q5":"nej"}'::jsonb, '', false, '2026-12-27T07:49'),
+  ('pr-2026-12-case-260072', 'pi-2026-12-case-260072', 'case-260072', 'u-mats', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":6,"q2":5,"q3":6,"q4":4,"q5":"nej"}'::jsonb, '', false, '2026-12-27T08:51'),
+  ('pr-2026-12-case-260125', 'pi-2026-12-case-260125', 'case-260125', 'u-mats', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":4,"q2":4,"q3":2,"q4":4,"q5":"nej"}'::jsonb, '', false, '2026-12-27T18:48'),
+  ('pr-2026-12-case-260114', 'pi-2026-12-case-260114', 'case-260114', 'u-erik', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":6,"q2":4,"q3":4,"q4":5,"q5":"nej"}'::jsonb, '', false, '2026-12-28T07:01'),
+  ('pr-2026-12-case-260097', 'pi-2026-12-case-260097', 'case-260097', 'u-mats', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":5,"q2":5,"q3":1,"q4":5,"q5":"nej"}'::jsonb, '', false, '2026-12-29T00:03'),
+  ('pr-2026-12-case-260131', 'pi-2026-12-case-260131', 'case-260131', 'u-leila', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":5,"q2":6,"q3":4,"q4":2,"q5":"nej"}'::jsonb, '', false, '2026-12-29T00:56'),
+  ('pr-2026-12-case-260122', 'pi-2026-12-case-260122', 'case-260122', 'u-mats', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":5,"q2":6,"q3":5,"q4":5,"q5":"nej"}'::jsonb, '', false, '2026-12-29T15:43'),
+  ('pr-2026-12-case-260109', 'pi-2026-12-case-260109', 'case-260109', 'u-mats', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":6,"q2":5,"q3":6,"q4":3,"q5":"nej"}'::jsonb, '', false, '2026-12-29T18:20'),
+  ('pr-2026-12-case-260079', 'pi-2026-12-case-260079', 'case-260079', 'u-sofia', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":2,"q2":6,"q3":3,"q4":6,"q5":"nej"}'::jsonb, '', false, '2026-12-30T09:02'),
+  ('pr-2026-12-case-260086', 'pi-2026-12-case-260086', 'case-260086', 'u-sofia', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":6,"q2":5,"q3":3,"q4":6,"q5":"nej"}'::jsonb, '', false, '2026-12-31T22:41'),
+  ('pr-2026-12-case-260074', 'pi-2026-12-case-260074', 'case-260074', 'u-erik', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":2,"q2":6,"q3":4,"q4":4,"q5":"nej"}'::jsonb, '', false, '2027-01-01T03:04'),
+  ('pr-2026-12-case-260100', 'pi-2026-12-case-260100', 'case-260100', 'u-leila', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":4,"q2":6,"q3":5,"q4":3,"q5":"nej"}'::jsonb, '', false, '2027-01-01T03:08'),
+  ('pr-2026-12-case-260092', 'pi-2026-12-case-260092', 'case-260092', 'u-leila', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":4,"q2":5,"q3":5,"q4":5,"q5":"nej"}'::jsonb, '', false, '2027-01-01T07:29'),
+  ('pr-2026-12-case-260051', 'pi-2026-12-case-260051', 'case-260051', 'u-sofia', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":4,"q2":6,"q3":5,"q4":3,"q5":"nej"}'::jsonb, '', false, '2027-01-01T09:52'),
+  ('pr-2026-12-case-260124', 'pi-2026-12-case-260124', 'case-260124', 'u-mats', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":4,"q2":6,"q3":6,"q4":6,"q5":"nej"}'::jsonb, '', false, '2027-01-01T20:35'),
+  ('pr-2026-12-case-260107', 'pi-2026-12-case-260107', 'case-260107', 'u-erik', 'campaign:2026-12', 'sv', '{"v":2,"max":6,"satisfiedFrom":4,"q1":6,"q2":4,"q3":4,"q4":2,"q5":"nej"}'::jsonb, '', false, '2027-01-03T01:31');
 
 -- bonus_claims (10)
 insert into public.bonus_claims (id, case_id, kind, basis, evidence_paths, submitted_at, customer_decision, decided_by, decided_at, amount_ore, invoice_draft_id, contract_id, step, status, source, outcome_event_id, follows_claim_id, reached_on, verification_kind, verification_on, checklist, snapshot, created_by, created_at, submitted_by, withdrawn_by, withdrawn_at, decision_note) values
@@ -14296,7 +15331,7 @@ insert into public.ai_runs (id, case_id, kind, provider, model, input_ref, statu
 
 -- ai_field_decisions (0)
 
--- audit_log (51)
+-- audit_log (53)
 insert into public.audit_log (id, occurred_at, actor_id, action, entity, entity_id, contract_id, details) values
   ('log-17284', '2027-01-29T10:05', 'system', 'email.received', 'inbound_email', 'em-106', 'c-bot', '{"parseMethod":"template"}'::jsonb),
   ('log-17285', '2027-01-29T10:07', 'system', 'case.created', 'case', 'case-270048', 'c-bot', '{"number":"BOT-27-0048","source":"email"}'::jsonb),
@@ -14348,7 +15383,9 @@ insert into public.audit_log (id, occurred_at, actor_id, action, entity, entity_
   ('log-cpg-case-260002-pg-c-bot-03-uppnatt', '2026-11-12T10:00', 'u-erik', 'case_progress_goal.achieved', 'case_progress_goal', 'cpg-case-260002-pg-c-bot-03', 'c-bot', '{"caseId":"case-260002","goalId":"pg-c-bot-03","achievedOn":"2026-09-30","from":"none"}'::jsonb),
   ('log-cpg-case-260002-pg-c-bot-13-uppnatt', '2026-11-12T10:00', 'u-erik', 'case_progress_goal.achieved', 'case_progress_goal', 'cpg-case-260002-pg-c-bot-13', 'c-bot', '{"caseId":"case-260002","goalId":"pg-c-bot-13","achievedOn":"2026-10-07","from":"none"}'::jsonb),
   ('log-cpg-case-260002-pg-c-bot-20-uppnatt', '2026-11-12T10:00', 'u-erik', 'case_progress_goal.achieved', 'case_progress_goal', 'cpg-case-260002-pg-c-bot-20', 'c-bot', '{"caseId":"case-260002","goalId":"pg-c-bot-20","achievedOn":"2026-10-14","from":"none"}'::jsonb),
-  ('log-cpg-case-260002-pg-c-bot-17-uppnatt', '2026-11-12T10:00', 'u-erik', 'case_progress_goal.achieved', 'case_progress_goal', 'cpg-case-260002-pg-c-bot-17', 'c-bot', '{"caseId":"case-260002","goalId":"pg-c-bot-17","achievedOn":"2026-10-21","from":"none"}'::jsonb);
+  ('log-cpg-case-260002-pg-c-bot-17-uppnatt', '2026-11-12T10:00', 'u-erik', 'case_progress_goal.achieved', 'case_progress_goal', 'cpg-case-260002-pg-c-bot-17', 'c-bot', '{"caseId":"case-260002","goalId":"pg-c-bot-17","achievedOn":"2026-10-21","from":"none"}'::jsonb),
+  ('log-puls-2026-12-invite', '2026-12-14T09:00', 'system', 'pulse.campaign_sent', 'contract', 'c-bot', 'c-bot', '{"key":"2026-12","invites":82,"mails":81,"reminders":0,"requeued":0}'::jsonb),
+  ('log-puls-2026-12-reminder', '2026-12-21T09:00', 'system', 'pulse.campaign_sent', 'contract', 'c-bot', 'c-bot', '{"key":"2026-12","invites":0,"mails":48,"reminders":48,"requeued":0}'::jsonb);
 
 -- org_settings (1)
 insert into public.org_settings (id, organization_id, settings, updated_at, updated_by) values

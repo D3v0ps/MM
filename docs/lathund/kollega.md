@@ -165,12 +165,13 @@ Kom deltagaren tidigare än det bokade första mötet? Starta insatsen den dag h
 
 Det här händer:
 
-- Första mötet flyttas till startdagen. Planerat slut räknas om från den dagen. Dialogen visar det nya slutet innan du startar.
+- Första mötet flyttas till startdagen. Planerat slut räknas om från den dagen. Dialogen visar det nya mötet och det nya slutet innan du startar.
+- Klockslaget får inte vara en tid som redan är registrerad som frånvaro. Välj då ett annat klockslag.
 - Kommunen får ett mejl om att orderbekräftelsen är uppdaterad. Den nya orderbekräftelsen finns i portalen.
 - Deltagaren får ingen kallelse. Hen har redan kommit.
 - Veckorna räknas i fakturaunderlaget från startdatumet.
 - Ska mötet hållas en kommande dag före det bokade? Då bokar samordnaren om första mötet i stället.
-- Är månaden redan fakturerad eller godkänd av ekonomen går det inte. Kontakta ekonomen.
+- Är månaden redan fakturerad eller godkänd av ekonomen går det inte. Kontakta ekonomen. Det gäller också samordnarens ombokning av första mötet när den ändrar veckor före starten i en sådan månad.
 
 ### Deltagaren kom inte till första mötet
 
@@ -178,17 +179,22 @@ Starta inte insatsen för att kunna skriva frånvaro. Gör så här i stället:
 
 1. Tryck på **Deltagaren kom inte** i deltagarkortet, bredvid **Starta insatsen**. Knappen finns när tiden för första mötet har varit. Den finns också i listan **Att göra** på Min vecka.
 2. Välj **Uteblev utan att meddela** eller **Giltig frånvaro**.
-3. Vid giltig frånvaro: skriv en kort **Orsak**. Kort och sakligt, till exempel "sjuk" eller "krock med annan tid". Inga personnummer, inga diagnoser och inga omdömen om personen.
+3. Vid giltig frånvaro: skriv en kort **Orsak**, till exempel "sjuk" eller "krock med annan tid". Inga personnummer, inga diagnoser och inga omdömen om personen.
 4. Tryck på **Spara**.
 5. Tryck på **Boka nytt första möte** och välj en ny tid. Kom deltagaren aldrig? Coachen trycker på **Avsluta – deltagaren kom aldrig** och väljer avslutsorsak.
 
-Det här händer:
+Hör deltagaren av sig före mötet och kan inte komma? Knappen heter då **Deltagaren kan inte komma**. På deltagarkortet finns den från att mötet är bokat, och på Min vecka på mötesdagen. Före mötets tid går bara **Giltig frånvaro**. Boka sedan ett nytt första möte.
+
+Det här gäller:
 
 - Kommunen får inget besked och ser det inte. Det är bara för Miljonbemanning.
-- Det räknas inte som närvaro och faktureras inte. Inga tillfällen skapas och insatsen startar inte.
+- Det räknas inte som närvaro. Inga tillfällen skapas och insatsen startar inte.
+- Beställningen faktureras ändå från planerat startdatum i orderbekräftelsen. Veckorna står som **Ej startad** hos ekonomen.
 - **Starta insatsen** försvinner tills ett nytt första möte är bokat. Insatsen startar tidigast samma dag som det nya mötet.
 - Det står kvar i tidslinjen, också när ett nytt möte är bokat. Det går inte att ändra eller ta bort.
-- När du bokar ett nytt första möte får kommunen den uppdaterade orderbekräftelsen med den nya tiden, som när ett möte bokas om. Kommunen får inte veta varför. Deltagaren får en ny kallelse.
+- När du bokar ett nytt första möte flyttas bara mötet. Planerat startdatum och planerat slut står kvar. Kommunen får ingenting: ingen ny orderbekräftelse och inget mejl. Kommunen ser mötet från orderbekräftelsen tills insatsen startar. Deltagaren får en ny kallelse.
+- Du kan boka ett nytt första möte efter varje gång deltagaren inte kommer. Det nya mötet får inte ligga efter planerat slut. En tid som redan är registrerad som frånvaro går inte att boka igen.
+- Kommer deltagaren före det nya mötet och du startar insatsen den dagen flyttas bara mötet. Kommunen får ingen ny orderbekräftelse.
 - Den nya tiden gör inte ärendet sent i uppföljningen. Nyckeltalet för första mötet räknar det första bokade mötet.
 
 Hela vägen för en deltagare, från beställning till avslut, står i **Rutin för deltagarna från början till slutet** längst ner på den här sidan.
@@ -468,6 +474,7 @@ På Min vecka står en rad per faktura med allt som behöver göras – till exe
 2. Öppna månadens fakturakörning. Det blir en faktura per avtal och månad, med ett ärende per rad.
 3. Fyll i beställarreferensen under **Fyll i beställarreferensen** (8–10 siffror). Utan referens kan fakturan inte skapas.
 4. Under **Granska raderna och godkänn** kontrollerar du debiterbara veckor och godkänner.
+   Rader med märket **Ej startad** är beställningar som faktureras från planerat startdatum, fast deltagaren inte har startat. Varje sådan vecka har **Ingen närvaro** och godkänns som andra veckor. Ärendets sida visar **Planerad start**.
 5. Tryck på **Gör körningen**. Inga namn och inga personnummer hamnar på fakturan.
 
 ### Skapa fakturan i Fortnox för hand (Excel)
@@ -489,6 +496,15 @@ Fliken **Om underlaget** förklarar reglerna och kolumnerna. Filen har bara äre
 ## Chef/controller
 
 Fliken **Ledning** har **Ledningsvy**, **Avtalsavvikelser**, **Förfaller**, **Bygg rapport** och **Revisionslogg**. Ledningsvyn visar resultatgrad, aktiva ärenden, flaggor att kvittera och nöjdhet. Flaggor kvitterar du under **Flaggor för chef och controller**.
+
+### Puls & kvalitetsmätning
+
+Deltagarna får ett mejl med sex korta frågor: hur nöjda de är med insatsen och med kontakten med coachen, om aktiviteterna varit till nytta och om de kommit närmare arbete eller studier – på en skala från 1 till 6 – och om de vill att någon kontaktar dem. Det är frivilligt att svara, och coachen ser aldrig vad en deltagare svarat.
+
+- **Puls & kvalitetsmätning** i Min vardag (samordnare, avtalsansvarig och chef) visar varje utskick: om det är planerat, pågår eller är avslutat, datumen, hur många deltagare som fått en länk, hur många som saknar e-postadress, hur många som svarat och hur många mejl som gått. Bara antal – inga namn.
+- **Ledningsvyn → Puls & kvalitetsmätning** visar hur svaren fördelar sig, andelen nöjda (4–6) och svaren på den äldre enkäten för sig. En fördelning visas först när den har minst fem svar.
+- Svarar en deltagare 1–3 på frågan om kontakten med coachen får chefen en flagga – aldrig coachen. Vill deltagaren bli kontaktad får samordnaren en uppgift i Min vecka.
+- Decemberutskicket: mejlet går måndag 14 december kl. 9, en påminnelse måndag 21 december till dem som inte svarat, och länken gäller till och med söndag 3 januari.
 
 ## Avtalsansvarig
 

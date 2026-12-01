@@ -178,7 +178,7 @@ function kpiRow(v: KpiValue, hide = false): KpiRow {
       ? v.status === "below_internal" ? "ok" : v.status
       : v.status === "no_data" ? "no_data" : "target_hidden";
   return {
-    key: v.key, label: v.label, value: v.value, num: v.num, den: v.den, target: hide ? null : v.target, targetUnset: !hide && !!v.targetUnset,
+    key: v.key, label: v.label, value: v.value, num: v.suppressed ? null : v.num, den: v.den, target: hide ? null : v.target, targetUnset: !hide && !!v.targetUnset,
     contractTarget: v.contractTarget ?? null, status, provisional: !!v.provisional,
   };
 }
@@ -415,25 +415,28 @@ handleQuery(ledningPulse, { roles: CHEF }, async (ctx) => {
   const { contract, env, db } = await ledningData(ctx);
   const st = pulseStats(db, {}, env);
   const low = chefAlerts(db, ctx, env, true).filter((a) => a.kind === "pulse_low");
-  const prio = Object.entries(st.priorities).map(([k, n]) => [k, n ?? 0] as [string, number]).sort((a, b) => b[1] - a[1]);
+  const prio = st.old.priorities ? Object.entries(st.old.priorities).map(([k, n]) => [k, n ?? 0] as [string, number]).sort((a, b) => b[1] - a[1]) : null;
   return {
     minN: st.minN,
-    enough: st.enough,
-    periodicEveryDays: env.cfg.pulse.periodicEveryDays,
     // Begränsade testare (testmiljön): Miljonbemannings interna mål för svarsfrekvensen lämnas inte ut.
     ...(hidesCommercial(ctx.actor) ? {} : { responseGoal: INTERNAL_GOALS.pulseResponseRate }),
-    // Aggregaten lämnas bara ut från minsta antal svar – annars kan deltagare identifieras.
-    stats: st.enough
-      ? { invites: st.invites, responses: st.responses, responseRate: st.responseRate, satisfaction: st.satisfaction, closer: st.closer, support: st.support, q1: st.q1, q2: st.q2, q3: st.q3, priorities: prio }
-      : null,
+    invites: st.invites,
+    responses: st.responses,
+    responseRate: st.responseRate,
+    satisfaction: st.satisfaction,
+    satisfiedRange: st.satisfiedRange,
+    // Varje fördelning lämnas bara ut från minsta antal svar (pulseDistribution) – annars kan deltagare identifieras.
+    current: { max: st.current.scale.max, satisfiedFrom: st.current.scale.satisfiedFrom, n: st.current.n, overall: st.current.overall, coach: st.current.coach, activities: st.current.activities, closer: st.current.closer },
+    old: { n: st.old.n, overall: st.old.overall, closer: st.old.closer, support: st.old.support, priorities: prio },
     lowAlerts: low.map((a) => alertView(a, db, ctx.actor.role)),
     lowOpen: low.filter((a) => !a.ack).length,
     contactRequested: db.pulse_responses.filter((p) => p.contactRequested).length,
     perCoach: coaches(db, contract.id).map((u) => {
       const s = pulseStats(db, { coachId: u.id }, env);
       return {
-        id: u.id, name: u.fullName, responses: s.responses, enough: s.enough,
-        satisfaction: s.enough ? s.satisfaction : null, support: s.enough ? s.support : null, responseRate: s.enough ? s.responseRate : null,
+        id: u.id, name: u.fullName, responses: s.responses, satisfaction: s.satisfaction,
+        // Kontakten med coachen (Puls & kvalitetsmätningen) – null under minsta antal svar.
+        coach: s.current.coach.share, responseRate: s.enough ? s.responseRate : null,
       };
     }),
   };

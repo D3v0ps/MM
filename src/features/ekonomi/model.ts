@@ -2,11 +2,10 @@
 // utan React: används av hanterarna (vy-modellerna) och av skärmarna (formatering och kontroll av inskriven referens).
 // Avtalsvärden (referensens mönster, inköpsordernumrets mönster, betalningsvillkor, samlingsfakturor) kommer från
 // avtalskonfigurationen – aldrig hårdkodade (CLAUDE.md punkt 4).
-import { BILLED_STATUSES, billableWeeks, invoiceLookup, parseGroupingKey, type BillableWeek, type BillingCheck, type BillingDb, type BillingLine } from "@/core/billing";
+import { BILLED_STATUSES, billableWeeks, invoiceLookup, parseGroupingKey, type BillableWeek, type BillingCheck, type BillingDb, type BillingEnv, type BillingLine } from "@/core/billing";
 import { areaForMonth } from "@/core/area-changes";
 import { priceFor } from "@/core/cases";
 import { buyerRefLengthText, type BillingConfig } from "@/core/config";
-import type { DomainEnv } from "@/core/env";
 import { kr, num } from "@/core/format";
 import {
   addDays, addMonths, addMonthsDate, dayOf, diffDays, fmtDate, fmtWeekKey, fmtWeekRange, isoWeek, monday, monthEnd, monthKey, monthName, nthWorkingDay, thursday, weekMonthKey,
@@ -176,7 +175,7 @@ export const kindOf = (status: string | null): LedgerKind => (status && BILLED.i
 export function caseLedger(
   c: Case,
   db: Pick<BillingDb, "activities" | "attendance" | "price_items" | "invoice_drafts" | "invoice_lines" | "billing_runs" | "case_area_changes">,
-  env: Pick<DomainEnv, "now">,
+  env: BillingEnv,
 ): LedgerRow[] {
   const weeks = billableWeeks(c, db, env).filter((w) => !w.paused);
   const runMonths = new Set(db.billing_runs.map((r) => r.month));

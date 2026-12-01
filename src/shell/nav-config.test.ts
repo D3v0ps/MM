@@ -7,13 +7,13 @@ const labels = (role: Parameters<typeof navFor>[0], now: string | null = "2027-0
 describe("navFor – Min vardag för alla och en rollflik (beslut 2026-10-06)", () => {
   it("samordnare: Min vardag + Samordning", () => {
     expect(labels("samordnare")).toEqual([
-      ["Min vardag", ["Min vecka /min-vecka #tasks", "Aktiviteter /aktiviteter", "Ärenden /arenden", "Anteckningar /anteckningar", "Grupper och nivåer /grupper", "Rapporter /rapporter", "Intern månadsrapport /manadsrapport", "Arbetsgivare och praktik /praktik"]],
+      ["Min vardag", ["Min vecka /min-vecka #tasks", "Aktiviteter /aktiviteter", "Ärenden /arenden", "Anteckningar /anteckningar", "Grupper och nivåer /grupper", "Rapporter /rapporter", "Intern månadsrapport /manadsrapport", "Puls & kvalitetsmätning /puls-och-kvalitet", "Arbetsgivare och praktik /praktik"]],
       ["Samordning", ["Avropsinkorg /inkorg #inbox", "Förfaller /forfaller #deadlines", "Bygg rapport /rapportbyggare"]],
     ]);
   });
   it("avtalsansvarig: Min vardag + Avtalet (Arbetsgivare och praktik är nytt i menyn – rollen har sidan)", () => {
     expect(labels("avtalsansvarig")).toEqual([
-      ["Min vardag", ["Min vecka /min-vecka #tasks", "Aktiviteter /aktiviteter", "Ärenden /arenden", "Anteckningar /anteckningar", "Grupper och nivåer /grupper", "Rapporter /rapporter", "Intern månadsrapport /manadsrapport", "Arbetsgivare och praktik /praktik"]],
+      ["Min vardag", ["Min vecka /min-vecka #tasks", "Aktiviteter /aktiviteter", "Ärenden /arenden", "Anteckningar /anteckningar", "Grupper och nivåer /grupper", "Rapporter /rapporter", "Intern månadsrapport /manadsrapport", "Puls & kvalitetsmätning /puls-och-kvalitet", "Arbetsgivare och praktik /praktik"]],
       [
         "Avtalet",
         // Delmålen (Karims beslut 2026-11-11): avtalets katalog.
@@ -32,7 +32,7 @@ describe("navFor – Min vardag för alla och en rollflik (beslut 2026-10-06)", 
   });
   it("chef: Min vardag + Ledning", () => {
     expect(labels("chef")).toEqual([
-      ["Min vardag", ["Min vecka /min-vecka #tasks", "Aktiviteter /aktiviteter", "Ärenden /arenden", "Grupper och nivåer /grupper", "Rapporter /rapporter", "Intern månadsrapport /manadsrapport"]],
+      ["Min vardag", ["Min vecka /min-vecka #tasks", "Aktiviteter /aktiviteter", "Ärenden /arenden", "Grupper och nivåer /grupper", "Rapporter /rapporter", "Intern månadsrapport /manadsrapport", "Puls & kvalitetsmätning /puls-och-kvalitet"]],
       ["Ledning", ["Ledningsvy /ledning", "Avtalsavvikelser /avtalsavvikelser", "Förfaller /forfaller #deadlines", "Bygg rapport /rapportbyggare", "Revisionslogg /admin/logg"]],
     ]);
   });

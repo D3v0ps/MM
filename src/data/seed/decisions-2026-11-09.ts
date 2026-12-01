@@ -13,6 +13,9 @@
 //                     Planerat slut räknas från mötesdagen (beslut 7, 2026-10-08): tio veckor från vecka 4 – fredag 2 april.
 //                     Notisen till Erik om tilldelningen säger det nya mötet. Paritetstestet mot den gamla prototypen jämför
 //                     testdatat utan ändringen (withoutFirstMeetingDemo nedan).
+//                     Planerat startdatum är mötesdagen 29 januari, som accept sätter det (Karims beslut 2026-11-25: bekräftade
+//                     beställningar faktureras från planerat startdatum) – veckorna 4 (januari) och 5 (februari) står på
+//                     fakturaunderlaget som Ej startad och väntar på ekonomens godkännande.
 //
 //   Intagsansvarig    Amira Haddad (prototypens coach) är intagsansvarig i Botkyrkaavtalet (contracts.intake_coach_id, 0041): hon
 //                     får avtalets nya beställningar, och de tre som väntar på svar står på hennes Min vecka som "Ny beställning
@@ -32,12 +35,16 @@ export function applyIntakeCoach(db: Db): void {
 /** Ärendet vars första möte har varit (BOT-27-0043). */
 export const SEED_NO_SHOW_CASE = "case-270043";
 const MEETING_AT = "2027-01-29T14:00";
+/** Planerat startdatum: första mötets dag, som accept sätter det (Karims beslut 2026-11-25). */
+const PLANNED_START = "2027-01-29";
 const PLANNED_END = "2027-04-02";
 const NOTIFICATION = "un-17369";
 const notificationBody = (when: string) => `Du är huvudcoach för BOT-27-0043 (Serviceyrken). Första möte ${when}.`;
 
 /** Prototypens värden – återställs av withoutFirstMeetingDemo. */
-const PROTOTYPE = { firstMeetingAt: "2027-02-03T14:00", startDate: "2027-02-03", plannedEnd: "2027-04-09", aiConsentStatus: "given" as const, when: "3 feb kl. 14.00" };
+const PROTOTYPE = {
+  firstMeetingAt: "2027-02-03T14:00", startDate: "2027-02-03", plannedStart: null, plannedEnd: "2027-04-09", aiConsentStatus: "given" as const, when: "3 feb kl. 14.00",
+};
 const PROTOTYPE_ACTIVITIES: readonly Activity[] = [
   { id: "a-14418", caseId: SEED_NO_SHOW_CASE, kind: "möte", startsAt: "2027-02-03T14:00", durationMin: 60, location: "Miljonbemanning Alby", note: "", groupActivityId: null, inviteSource: "manual" },
   { id: "a-14419", caseId: SEED_NO_SHOW_CASE, kind: "yrkesmoment", startsAt: "2027-02-04T09:00", durationMin: 180, location: "Miljonbemanning Alby", note: "", groupActivityId: null, inviteSource: "manual" },
@@ -52,7 +59,7 @@ export function applyDecisions20261109(db: Db): void {
   const c = db.cases.find((k) => k.id === SEED_NO_SHOW_CASE);
   // Bara prototypens ärende som det var (bekräftat, första mötet 3 februari) – annars rörs ingenting.
   if (!c || c.status !== "confirmed" || c.firstMeetingAt !== PROTOTYPE.firstMeetingAt) return;
-  Object.assign(c, { firstMeetingAt: MEETING_AT, startDate: null, plannedEnd: PLANNED_END, aiConsentStatus: "not_asked" });
+  Object.assign(c, { firstMeetingAt: MEETING_AT, startDate: null, plannedStart: PLANNED_START, plannedEnd: PLANNED_END, aiConsentStatus: "not_asked" });
   db.activities = db.activities.filter((a) => !(a.caseId === SEED_NO_SHOW_CASE && PROTOTYPE_ACTIVITY_IDS.has(a.id)));
   db.attendance = db.attendance.filter((x) => !(x.caseId === SEED_NO_SHOW_CASE && PROTOTYPE_ACTIVITY_IDS.has(x.activityId)));
   db.consents = db.consents.filter((x) => x.id !== PROTOTYPE_CONSENT.id);
@@ -79,7 +86,9 @@ export function withoutFirstMeetingDemo(db: Db): Db {
   if (!c || c.firstMeetingAt !== MEETING_AT) return db;
   return {
     ...db,
-    cases: db.cases.map((k) => (k.id === SEED_NO_SHOW_CASE ? { ...k, firstMeetingAt: PROTOTYPE.firstMeetingAt, startDate: PROTOTYPE.startDate, plannedEnd: PROTOTYPE.plannedEnd, aiConsentStatus: PROTOTYPE.aiConsentStatus } : k)),
+    cases: db.cases.map((k) => (k.id === SEED_NO_SHOW_CASE
+      ? { ...k, firstMeetingAt: PROTOTYPE.firstMeetingAt, startDate: PROTOTYPE.startDate, plannedStart: PROTOTYPE.plannedStart, plannedEnd: PROTOTYPE.plannedEnd, aiConsentStatus: PROTOTYPE.aiConsentStatus }
+      : k)),
     activities: restored(db.activities, PROTOTYPE_ACTIVITIES, "a"),
     consents: restored(db.consents, [PROTOTYPE_CONSENT], "cons"),
     user_notifications: db.user_notifications.map((x) => (x.id === NOTIFICATION && x.body === notificationBody("29 jan kl. 14.00") ? { ...x, body: notificationBody(PROTOTYPE.when) } : x)),

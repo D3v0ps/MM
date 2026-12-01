@@ -67,4 +67,6 @@ export const TEST_PNR_CRYPTO: PnrCrypto = {
   encryptPnr: (pnr) => encodeTestPnr(String(pnr ?? "").trim()),
   decryptPnr: (enc) => decodeTestPnr(enc),
   hashPnr: (pnr) => testPnrHash(String(pnr ?? "")),
+  // Engångslänkens token i minnesläget: deterministisk och tydligt märkt (testdata – går att räkna ut, aldrig i supabase-läget).
+  linkToken: (id) => `test-${fnv1a64(`link:${id}`)}${fnv1a64(`link2:${id}`)}`,
 };

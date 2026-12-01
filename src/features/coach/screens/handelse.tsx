@@ -3,12 +3,12 @@
 // Avslutsorsak och resultat väljer coachen själv; arbete och studier räknas som resultat först när verifiering finns.
 // Port av prototypens coach.handelse.
 import { useState } from "react";
-import { fmtDate, fmtDateTime } from "@/core/time";
+import { fmtDate } from "@/core/time";
 import { useCommand, useQuery } from "@/shell/backend";
 import type { ScreenProps } from "@/shell/routes";
 import { ProtoText, useRuntime } from "@/shell/runtime";
 import {
-  Badge, BuildPhase, Button, Card, CellSub, DateInput, Field, FormGrid, Icon, Input, Notice, Page, Row, Seg, SlaBadge, Split, Stack, Table, TextArea, toast, useConfirm,
+  Badge, BuildPhase, Button, Card, CellSub, DateInput, Field, FormGrid, Input, Notice, Page, Row, Seg, SlaBadge, Split, Stack, Table, TextArea, toast, useConfirm,
   type BadgeTone, type IconName,
 } from "@/ui";
 import { caseClose } from "@/features/arenden/api";
@@ -142,8 +142,8 @@ function EventForm({ v, mode0 }: { v: Ok; mode0: Mode }) {
       title: "Avsluta insatsen?",
       body: (
         <p>
-          Insatsen för <b>{c.name}</b> ({c.caseNumber}) avslutas {fmtDate(cl.endDate)} med orsaken <b>{endReasonLabel(cl.endReason).toLowerCase()}</b>. Ett utkast till slutrapport och en
-          pulsmätning skapas automatiskt.
+          Insatsen för <b>{c.name}</b> ({c.caseNumber}) avslutas {fmtDate(cl.endDate)} med orsaken <b>{endReasonLabel(cl.endReason).toLowerCase()}</b>. Ett utkast till slutrapport
+          skapas automatiskt.
         </p>
       ),
       confirmLabel: "Avsluta insatsen",
@@ -164,7 +164,7 @@ function EventForm({ v, mode0 }: { v: Ok; mode0: Mode }) {
       return;
     }
     setClosed({ reportId: res.reportId });
-    toast("Insatsen är avslutad. Utkast till slutrapport och pulsmätning är skapade.");
+    toast("Insatsen är avslutad. Utkast till slutrapport är skapat.");
     try {
       window.scrollTo({ top: 0 });
     } catch {
@@ -209,7 +209,6 @@ function EventForm({ v, mode0 }: { v: Ok; mode0: Mode }) {
   const isClosed = !!v.closed;
   const cv = v.closed;
   const finalRep = v.finalReport;
-  const pulse = v.exitPulse;
 
   return (
     <Page
@@ -312,27 +311,6 @@ function EventForm({ v, mode0 }: { v: Ok; mode0: Mode }) {
                   </div>
                 )}
               </Stack>
-            </Card>
-            <Card title="Pulsmätning vid avslut" icon="smile">
-              {pulse ? (
-                <Stack gap="sm">
-                  <p>
-                    Skickad {fmtDateTime(pulse.sentAt)} via {pulse.channel === "email" ? "e-post" : "SMS"}. Länken gäller till {fmtDate(pulse.expiresAt)}.
-                  </p>
-                  <div className="flex items-start gap-2.5 rounded-mb border-[1.5px] border-dashed border-line-strong bg-vit px-3 py-2.5 text-body text-text-muted">
-                    <Icon name="message" className="mt-1 flex-none" />
-                    <div>
-                      <b className="text-antracit">Utskicket (utan personuppgifter):</b> Hej! Din tid hos Miljonbemanning är avslutad. Svara gärna på fem korta frågor: [länk] Det är
-                      frivilligt.
-                    </div>
-                  </div>
-                  <div>
-                    <Persp role="deltagare" to="/puls" label="Se pulsmätningen som deltagaren" />
-                  </div>
-                </Stack>
-              ) : (
-                <p className="text-text-muted">Ingen pulsmätning skickas i det här ärendet.</p>
-              )}
             </Card>
           </Split>
           <Row>
@@ -460,7 +438,6 @@ function EventForm({ v, mode0 }: { v: Ok; mode0: Mode }) {
             <Card title="Vid avslut" icon="info">
               <ul className="m-0 flex list-disc flex-col gap-2 pl-5">
                 <li>Ett utkast till slutrapport skapas ({v.finalProvisional ? `förslag, ej fastställt: klar inom ${v.finalDays} arbetsdagar` : `klar inom ${v.finalDays} arbetsdagar`}).</li>
-                <li>En pulsmätning skickas till deltagaren via SMS eller e-post, utan personuppgifter.</li>
                 <li>Kommunen ser avslutet i portalen när slutrapporten är levererad.</li>
               </ul>
             </Card>

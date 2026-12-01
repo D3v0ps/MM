@@ -13,6 +13,7 @@ import { createSeed } from "@/data/seed";
 import { withoutAreaChanges } from "@/data/seed/decisions-2026-10-22";
 import { withoutFirstMeetingDemo } from "@/data/seed/decisions-2026-11-09";
 import { withoutAbsenceDeviationDemo } from "@/data/seed/decisions-2026-11-25";
+import { withoutPulseCampaign } from "@/data/seed/decisions-2026-11-25-puls";
 import { emptyDb, type Db } from "@/data/schema";
 
 // Läses som fil (inte import) så att typkontrollen slipper härleda typer för hela facit.
@@ -37,10 +38,10 @@ function loadSeed(): Db | null {
   try {
     const raw = createSeed() as unknown as Partial<Db>;
     if (!Array.isArray(raw.cases) || raw.cases.length === 0) return null;
-    // Byt yrkesområde (Karims beslut 2026-10-22) och ett första möte som har varit (Karims beslut 2026-11-09) finns inte i den
-    // gamla prototypen: jämförelsen görs utan testdatats byte och utan det flyttade mötet.
+    // Byt yrkesområde (Karims beslut 2026-10-22), ett första möte som har varit (Karims beslut 2026-11-09) och Puls &
+    // kvalitetsmätningens decemberutskick (Karims beslut 2026-11-25) finns inte i den gamla prototypen: jämförelsen görs utan dem.
     // Avvikelsen vid ogiltig frånvaro över 20 % (Karims beslut 2026-11-25) finns inte heller i den gamla prototypen.
-    return withoutAbsenceDeviationDemo(withoutFirstMeetingDemo(withoutAreaChanges({ ...emptyDb(), ...raw } as Db)));
+    return withoutAbsenceDeviationDemo(withoutPulseCampaign(withoutFirstMeetingDemo(withoutAreaChanges({ ...emptyDb(), ...raw } as Db))));
   } catch {
     return null;
   }

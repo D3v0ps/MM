@@ -60,7 +60,10 @@ function CasePicker() {
               columns={[
                 { key: "number", label: "Ärende", nowrap: true, render: (c) => <span className="font-bold tabular-nums">{c.caseNumber}</span> },
                 { key: "area", label: "Område", render: (c) => c.areaName },
-                { key: "start", label: "Start", nowrap: true, render: (c) => fmtDate(c.startDate) },
+                {
+                  key: "start", label: "Start", nowrap: true,
+                  render: (c) => (c.startDate ? fmtDate(c.startDate) : <Badge tone="outline" icon="clock">Ej startad</Badge>),
+                },
                 { key: "status", label: "Status", render: (c) => <CaseStatusBadge status={c.status} /> },
               ]}
               footer={
@@ -171,7 +174,18 @@ function Arende({ v, crumbs }: { v: CaseBillingView; crumbs: { label: string; to
                   ] as [string, ReactNode]]
                 : []),
               ["Status", <CaseStatusBadge key="s" status={v.status} />],
+              // Karims beslut 2026-11-25: bekräftade beställningar faktureras från planerat startdatum.
+              ["Planerad start", fmtDate(v.plannedStart)],
               ["Start", fmtDate(v.startDate)],
+              ...(v.notStarted
+                ? [[
+                    "Före starten",
+                    <div key="ns" className="flex flex-col items-start gap-1">
+                      <Badge tone="outline" icon="clock">{v.notStarted.label}</Badge>
+                      <span>{v.notStarted.text}</span>
+                    </div>,
+                  ] as [string, ReactNode]]
+                : []),
               ["Slut", v.endDate ? fmtDate(v.endDate) : v.plannedEnd ? `Planerat ${fmtDate(v.plannedEnd)}` : "–"],
               [
                 "Pausade veckor",
@@ -299,6 +313,11 @@ function Arende({ v, crumbs }: { v: CaseBillingView; crumbs: { label: string; to
                       {w.paused && (
                         <Badge tone="grey" icon="pause">
                           Pausad – debiteras inte
+                        </Badge>
+                      )}
+                      {w.notStarted && (
+                        <Badge tone="outline" icon="clock">
+                          Ej startad
                         </Badge>
                       )}
                       {w.partial && !w.paused && (

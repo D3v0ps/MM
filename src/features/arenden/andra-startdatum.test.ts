@@ -218,26 +218,29 @@ describe("Ändra startdatum (arenden.andraStartdatum)", () => {
     const cfg = requireOperational(raw().get("contracts", "c-bot")!.config);
     const linesFor = (month: string) => billingLines({ ...Object.fromEntries(["activities", "attendance", "price_items", "case_area_changes", "billing_week_approvals"].map((n) => [n, [...raw().all(n as never)]])), cases: raw().all("cases").filter((c) => c.id === NEW) } as never, month, { now: rt.clock.now(), cfg })
       .filter((l) => l.caseId === NEW);
-    expect(linesFor("2027-01")).toEqual([]);
+    // Fakturera från planerat startdatum (Karims beslut 2026-11-25): vecka 4 med mötet är redan debiterbar som Ej startad.
+    const weeksOf = (month: string) => linesFor(month).map((l) => l.weeks.map((w) => `${w.key}${w.notStarted ? " ej startad" : ""}`));
+    expect(weeksOf("2027-01")).toEqual([["2027-W04 ej startad"]]);
     const res = await change({ caseId: NEW, startDate: "2027-01-27", expectedStartDate: "2027-02-01", motivation: WHY }, amira());
     expect(res).toMatchObject({ ok: true, removed: 0, startDate: "2027-01-27" });
     expect(acts(NEW)).toHaveLength(count);
-    // Januari (underlag, inte fakturerad) räknas om: vecka 4 (torsdag 28 januari) är nu debiterbar för ärendet.
-    expect(linesFor("2027-01").map((l) => l.weeks.map((w) => w.key))).toEqual([["2027-W04"]]);
+    // Januari (underlag, inte fakturerad) räknas om: vecka 4 (torsdag 28 januari) är nu startveckan.
+    expect(weeksOf("2027-01")).toEqual([["2027-W04"]]);
     // Tillfället som hände läggs till för hand – före startdatumet går det inte.
     expect(await rt.run("command", activityAdd.key, { caseId: NEW, kind: "möte", startsAt: "2027-01-27T13:00", durationMin: 60, location: "Miljonbemanning" }, amira())).toMatchObject({ ok: true });
     expect(await rt.run("command", activityAdd.key, { caseId: NEW, kind: "möte", startsAt: "2027-01-26T13:00", durationMin: 60, location: "Miljonbemanning" }, amira())).toMatchObject({ ok: false, error: "date" });
   });
 
-  it("framåt i ett underlag: januari räknas om utan ärendets vecka 4, februari har kvar sina veckor", async () => {
+  it("framåt i ett underlag: januari behåller ärendets vecka 4 som Ej startad (Karims beslut 2026-11-25), februari har kvar sina veckor", async () => {
     makeAuto(JAN);
     const cfg = requireOperational(raw().get("contracts", "c-bot")!.config);
     const linesFor = (month: string) => billingLines({ ...Object.fromEntries(["activities", "attendance", "price_items", "case_area_changes", "billing_week_approvals"].map((n) => [n, [...raw().all(n as never)]])), cases: raw().all("cases").filter((c) => c.id === JAN) } as never, month, { now: rt.clock.now(), cfg })
       .filter((l) => l.caseId === JAN);
     expect(linesFor("2027-01").map((l) => l.weeks.map((w) => w.key))).toEqual([["2027-W04"]]);
     expect(await change({ caseId: JAN, startDate: "2027-02-02", expectedStartDate: "2027-01-26", motivation: WHY }, amira())).toMatchObject({ ok: true });
-    expect(linesFor("2027-01")).toEqual([]);
-    // Det nya startdatumet ligger i morgon: ingen vecka är debiterbar än. En vecka senare räknas februari från vecka 5.
+    // Veckan står kvar på underlaget, märkt Ej startad: beställningen faktureras från planerat startdatum.
+    expect(linesFor("2027-01").map((l) => l.weeks.map((w) => [w.key, w.notStarted]))).toEqual([[["2027-W04", true]]]);
+    // Det nya startdatumet ligger i morgon: startveckan (v. 5) är inte debiterbar än. En vecka senare räknas februari från vecka 5.
     expect(linesFor("2027-02")).toEqual([]);
     rt.clock.set("2027-02-08T09:00");
     expect(linesFor("2027-02").map((l) => l.weeks.map((w) => w.key))).toEqual([["2027-W05", "2027-W06"]]);

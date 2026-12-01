@@ -35,6 +35,9 @@ const NO_PNR_CRYPTO: PnrCrypto = {
   hashPnr: () => {
     throw new Error("Kryptering av personnummer är inte konfigurerad");
   },
+  linkToken: () => {
+    throw new Error("Kryptering av personnummer är inte konfigurerad");
+  },
 };
 
 export function liveCtx(o: {

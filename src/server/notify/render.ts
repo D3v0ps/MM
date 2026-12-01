@@ -22,7 +22,10 @@ export type RenderConfig = {
   testEnvironment: boolean;
   /** Testmiljön: mejlet har skickats om till testaren – raden överst säger vem det skulle ha gått till (redirect.ts). */
   redirectNote?: string | null;
-  /** Svarsadressen (MM_EMAIL_REPLY_TO). Satt: foten säger vart svar går. Tom: foten säger att det inte går att svara. */
+  /**
+   * Svarsadressen för mejlet: MM_EMAIL_REPLY_TO för personalen och kommunen, MM_EMAIL_PARTICIPANT_REPLY_TO för deltagaren
+   * (aldrig avrop@ – Karims beslut 2026-11-25). Satt: foten säger vart svar går. Tom: foten säger att det inte går att svara.
+   */
   replyTo?: string | null;
 };
 
@@ -213,9 +216,37 @@ function buttonRow(link: { url: string; label: string }): string {
   );
 }
 
+/**
+ * Knappen till engångslänken i texten (mallar med button, t.ex. Puls & kvalitetsmätningen): den första fullständiga adressen till
+ * /puls/ eller /rost/ i texten. Ingen rad "Fungerar inte knappen?" – adressen står redan i texten. Null utan adress.
+ */
+function textLinkButton(row: Pick<OutboundRow, "template" | "body">): { url: string; label: string } | null {
+  const label = templateInfo(row.template)?.button;
+  if (!label) return null;
+  const url = row.body.match(/https?:\/\/[^\s<>"']+\/(?:puls|rost)\/[A-Za-z0-9_-]{8,200}/)?.[0];
+  return url ? { url, label } : null;
+}
+
+/** Knappen till engångslänken: samma knapp som buttonRow, utan adressen som text under. */
+function linkButtonRow(link: { url: string; label: string }): string {
+  const url = escapeHtml(link.url);
+  return td(
+    `padding:8px ${PAD} 24px ${PAD};${text16}`,
+    `\n<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>` +
+      `<td bgcolor="${ANTRACIT}" style="background:${ANTRACIT};border-radius:6px;mso-padding-alt:14px 28px;">` +
+      `<a href="${url}" style="display:inline-block;padding:14px 28px;font-family:${FONT};font-size:16px;font-weight:700;line-height:20px;color:${VIT};text-decoration:none;border-radius:6px;">${escapeHtml(link.label)}</a>` +
+      `</td></tr></table>\n`,
+  );
+}
+
+/** Stycke med en fullständig adress: adressen blir en länk (deltagarens mejl – inloggningsmejlen har inga adresser i texten). */
+const linkify = (html: string): string => html.replace(/https?:\/\/[^\s<>"']+/g, (u) => `<a href="${u}" style="color:${ANTRACIT};text-decoration:underline;word-break:break-all;">${u}</a>`);
+
 export function renderEmail(row: Pick<OutboundRow, "template" | "to" | "subject" | "body">, cfg: RenderConfig): RenderedEmail {
   const baseSubject = (row.subject ?? "").trim() || "Meddelande från Miljonmatch";
   const subject = `${cfg.testEnvironment ? TEST_SUBJECT_PREFIX : ""}${baseSubject}`;
+  const button = textLinkButton(row);
+  if (button) return renderLinkEmail(row, cfg, { subject, baseSubject, button });
   const link = loginLink(row, cfg);
   const parts = paragraphs(row.body);
   const footer = footerLines(cfg.replyTo, { pii: true });
@@ -238,6 +269,30 @@ export function renderEmail(row: Pick<OutboundRow, "template" | "to" | "subject"
     redirectNote,
   });
   return { subject, html, text };
+}
+
+/**
+ * Mejl med en engångslänk som knapp (Puls & kvalitetsmätningen, Karims beslut 2026-11-25): texten (adressen är en länk), knappen
+ * och foten utan raden om ärendenummer – deltagaren har inget ärendenummer och kan inte svara på mejlet (ingen svarsadress utom
+ * MM_EMAIL_PARTICIPANT_REPLY_TO).
+ */
+function renderLinkEmail(
+  row: Pick<OutboundRow, "body">, cfg: RenderConfig, o: { subject: string; baseSubject: string; button: { url: string; label: string } },
+): RenderedEmail {
+  const parts = paragraphs(row.body);
+  const footer = footerLines(cfg.replyTo, { pii: false });
+  const redirectNote = cfg.redirectNote ?? null;
+  const text = plainText({ testEnvironment: cfg.testEnvironment, redirectNote, body: [parts.join("\n\n")], footer });
+  const bodyHtml = parts.map((x, i) => p(linkify(escapeHtml(x)).replace(/\n/g, "<br>"), i === parts.length - 1 ? "0 0 20px 0" : "0 0 16px 0")).join("\n");
+  const html = layout({
+    title: o.subject,
+    preheader: preheaderOf(parts[0] ?? ""),
+    rows: [headingRow(o.baseSubject, bodyHtml), linkButtonRow(o.button)].join("\n"),
+    footer,
+    testEnvironment: cfg.testEnvironment,
+    redirectNote,
+  });
+  return { subject: o.subject, html, text };
 }
 
 // ================================================================ Inloggningskoden

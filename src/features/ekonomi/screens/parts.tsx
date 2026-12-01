@@ -77,7 +77,7 @@ export const CHECK: Record<string, { tone: BadgeTone; icon: IconName; word: stri
 };
 const SHORT: Record<string, string> = {
   buyer_ref: "Referens", po: "Inköpsordernummer", po_mixed: "Olika inköpsordernummer", zero_week: "Ingen närvaro", missing_reg: "Närvaro saknas", too_many: "Fler än 5 veckor", over_order: "Över beställningen",
-  overlap: "Överlapp", paused: "Pausad vecka", partial: "Delvis vecka",
+  overlap: "Överlapp", paused: "Pausad vecka", partial: "Delvis vecka", not_started: "Ej startad",
 };
 export function CheckIcons({ checks, column }: { checks: readonly InvoiceCheckView[]; column?: boolean }) {
   if (!checks.length) {
@@ -88,8 +88,9 @@ export function CheckIcons({ checks, column }: { checks: readonly InvoiceCheckVi
       </span>
     );
   }
-  const main = checks.filter((c) => c.severity !== "info");
-  const info = checks.filter((c) => c.severity === "info");
+  // Veckor före starten (Karims beslut 2026-11-25) syns som ett märke i listan – övrig information som en ikon.
+  const main = checks.filter((c) => c.severity !== "info" || c.kind === "not_started");
+  const info = checks.filter((c) => c.severity === "info" && c.kind !== "not_started");
   return (
     <div className={cn("inline-flex flex-wrap items-center gap-x-1.5 gap-y-1", column && "flex-col items-start")}>
       {main.map((c, i) => (

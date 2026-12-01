@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { customerSummary, smallCount, stripInternal } from "./customer-summary";
 import { resultRate } from "./kpi";
-import { pulseStats } from "./pulse";
-import { mkActivity, mkAttendance, mkCase, mkDeviation, mkPulseInvite, mkPulseResponse, testDb, testEnv } from "./test-data";
+import { mkActivity, mkAttendance, mkCase, mkDeviation, testDb, testEnv } from "./test-data";
 import { weeklyReport, weeklyRisk } from "./weekly-report";
 
 const env = testEnv();
@@ -51,32 +50,6 @@ describe("veckorapport närvaro (per handläggare och vecka)", () => {
   });
 });
 
-describe("pulsmätning", () => {
-  const invites = [
-    mkPulseInvite({ id: "i1", caseId: "c1", sentAt: "2027-01-10T10:00" }),
-    mkPulseInvite({ id: "i2", caseId: "c2", sentAt: "2027-01-12T10:00" }),
-    mkPulseInvite({ id: "i3", caseId: "c1", sentAt: "2026-10-01T10:00" }),
-    mkPulseInvite({ id: "pi-demo", caseId: "c1", sentAt: "2027-02-01T08:00" }),
-  ];
-  const responses = [
-    mkPulseResponse({ id: "r1", inviteId: "i1", caseId: "c1", submittedAt: "2027-01-10T12:00", answers: { q1: 5, q2: 4, q3: 5, q4: "jobb", q5: "nej" } }),
-    mkPulseResponse({ id: "r2", inviteId: "i2", caseId: "c2", submittedAt: "2027-01-12T12:00", answers: { q1: 3, q2: 2, q3: 4, q4: "praktik", q5: "nej" }, coachId: "u-erik" }),
-  ];
-  const db = testDb({
-    cases: [mkCase({ id: "c1" }), mkCase({ id: "c2", leadCoachId: "u-erik" })], pulse_invites: invites, pulse_responses: responses,
-    demo_tags: [{ id: "pi-demo", tag: "pi-demo", entity: "pulse_invites", entityIds: ["pi-demo"] }],
-  });
-  it("aggregat senaste tre månaderna; pulslänken för genomgången räknas inte", () => {
-    expect(pulseStats(db, {}, env)).toEqual({
-      invites: 2, responses: 2, responseRate: 1, q1: [0, 0, 1, 0, 1], q2: [0, 1, 0, 1, 0], q3: [0, 0, 0, 1, 1],
-      satisfaction: 0.5, closer: 0.5, support: 1, priorities: { jobb: 1, praktik: 1 }, enough: false, minN: 5,
-    });
-  });
-  it("per coach och period", () => {
-    expect(pulseStats(db, { coachId: "u-erik" }, env)).toMatchObject({ invites: 1, responses: 1, satisfaction: 0 });
-    expect(pulseStats(db, { from: "2026-09-10", to: "2026-12-31" }, env)).toMatchObject({ invites: 1, responses: 0, responseRate: 0, satisfaction: null });
-  });
-});
 
 describe("beställarrapport (kommunens chef)", () => {
   it("det interna målet tas bort och 'under internt mål' visas som ok", () => {

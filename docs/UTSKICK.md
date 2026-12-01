@@ -71,7 +71,10 @@ Etiketterna för statusarna i adminvyns utskickslogg finns i `src/core/labels.ts
 - **Aldrig i produktion:** omdirigeringen gäller bara när `app_settings.environment = 'staging'`. I produktion, och i en databas utan miljörad, ignoreras variabeln. Lämna den tom i produktion.
 - Inloggningskoderna omdirigeras **aldrig**: koden går bara till den som loggar in, och i testmiljön bara till adresserna i `MM_EMAIL_ALLOWLIST` (`src/server/auth/code-mail.ts`).
 
-## Svarsadress (`MM_EMAIL_REPLY_TO`)
+## Svarsadress (`MM_EMAIL_REPLY_TO`, `MM_EMAIL_PARTICIPANT_REPLY_TO`)
+
+**Mejl till deltagare** (Puls & kvalitetsmätningen, kallelsen, inbjudningarna – Karims beslut 2026-11-25) får aldrig `MM_EMAIL_REPLY_TO` (avrop@) som svarsadress: bara den valfria `MM_EMAIL_PARTICIPANT_REPLY_TO`. Saknas den har mejlet ingen svarsadress och foten säger "Det går inte att svara på det." – utan raden "Svar går till avrop@…". Svarar en deltagare ändå till avrop@ maskeras länkarnas token i det inlästa mejlet (`maskLinkTokens`).
+
 
 - Produktion: `avrop@miljonbemanning.se`. Då hamnar svar på ordererkännandet (och andra mejl) i avropsflödet – mejl är kommunens formella beställningskanal (CLAUDE.md punkt 10).
 - Testmiljön: tom. Svar går då till avsändaren `notis@miljonmatch.se`, som inte tar emot e-post (miljonmatch.se har null-MX) – sätt en testares adress om ni vill se svaren.
@@ -128,6 +131,8 @@ Förebilden är kodmejlet som granskades med användaren 2026-10-02. Notiserna o
 | `aktivitet_andrad` | Ändrad aktivitet hos Miljonbemanning (spår G – e-post och SMS, ingen utringning). Också när ett eget tillfälle får ny tid med Ändra tid (`arenden.activityMove`) och när ett tillfälle i en återkommande aktivitet flyttas med seriens meddelande påslaget (Karims beslut 2026-11-11) |
 | `aktivitet_installd` | Inställd aktivitet hos Miljonbemanning (spår G – e-post och SMS, ingen utringning) |
 | `rostlank` | Spela in ett meddelande till din coach |
+| `puls_kampanj` | Vad tycker du om Miljonbemanning? – Puls & kvalitetsmätningen (Karims beslut 2026-11-25): bara e-post till deltagaren, knappen "Svara på frågorna" (länken ur texten), ingen svarsadress utom `MM_EMAIL_PARTICIPANT_REPLY_TO`, inget ärendenummer |
+| `puls_paminnelse` | Påminnelse: Vad tycker du om Miljonbemanning? – samma text och länk som `puls_kampanj` |
 | `inloggningskod` | Din inloggningskod till Miljonmatch (skickas direkt, inte via kön – nästa avsnitt) |
 | okänd mall eller saknat ärende | Meddelande från Miljonmatch |
 
@@ -182,6 +187,8 @@ Konto, domän och DNS: se `docs/DRIFT.md` avsnitt 2. Dessutom:
   Svarskoder: 401 fel nyckel · 503 `MM_JOBS_SECRET` saknas · 404 minnesläget.
 - Tiden är appens tid: testtid i testmiljön (`app_settings`), riktig Stockholmstid i produktion.
 - **Mejlinläsningen från avrop@** (`inbox_import`, beslut 4c 2026-10-08): läggs före varje jobbkörning med ett id per tvåminutersperiod (`job-inbox_import-2027-02-01T09:12`), hämtar olästa mejl i brevlådans Inkorg via Microsoft Graph, tolkar dem (`src/features/inkorg/parse.ts`), sparar dem i `inbound_emails` (idempotent på Message-ID), skapar ärende och ordererkännande när avropet går att tolka, sparar bilagorna och flyttar mejlet till mappen Inläst. Saknas inställningarna (`docs/DRIFT.md` avsnitt 12) gör jobbet ingenting (utfallet `inbox_import:not_configured`) och integrationsraden `graph` säger "inte kopplad". Läget (senaste körning, senaste fel, antal) står i `integrations.config` och visas på `/admin/integrationer`.
+
+- **Puls & kvalitetsmätningen** (`pulse_campaign`, Karims beslut 2026-11-25, `src/features/puls/campaign.ts`, `src/server/jobs/pulse-campaign.ts`): läggs före varje jobbkörning bara när ett utskick i avtalet (`contracts.config.pulse.campaigns`) får skicka – från `sendAt` dag `sendOn` till och med `validThrough` 23.59, vardagar 08–20 som inte är helgdagar – och inget `pulse_campaign`-jobb står i kön eller körs; id per tiominutersperiod (`job-pulse_campaign-2026-12-14T09:0`). En länk per ärende och utskick (`pi-<nyckel>-<ärende>`), mejlen med bestämda id:n (`out-<länk>-invite`, `-reminder`, 23505 = redan i kön), högst 150 mejl per körning och sedan ett fortsättningsjobb (`…-1`). Mejl som spärrlistan stoppade läggs i kön igen nästa tiominutersperiod, misslyckade högst en gång om dagen. Påminnelsen (`-reminder`) går till länkar vars första mejl är skickat och som inte är besvarade, i öppna ärenden – tidigast `remindOn` och lika många dagar efter det första mejlet som mellan `sendOn` och `remindOn` (`reminderDueAt`), medan länken gäller. Utan `MM_APP_URL` misslyckas jobbet med orsaken och ingenting läggs i kön. Utfallet: `pulse_campaign:mails:81` (bara antal). Revisionsloggen: `pulse.campaign_sent` med nyckeln och antalen.
 
 Kör jobben för hand (t.ex. för att testa):
 ```
@@ -268,7 +275,7 @@ Alla körs av samma anrop varje minut. Appen lägger jobben när appens klocka p
 | Eskalering av närvaro | Måndag 10.00 | Förfallotiden för registrering (`veckorapport_registrering`) – samordnaren får en flagga |
 | Veckorapport | Måndag 16.00 | Publicera veckorapporterna till kommunen (`veckorapport_publicering`). Inget mejl "Ny rapport" sedan 2026-11-11 (`reportDelivery.weeklyAttendanceEmail`) |
 | Progressionsbevakning | Enligt interna regler (`reminderSchedule`, i dag måndag 08.00) | Påminnelse till coachen (`paminnelse_progression`), eskalering till chef efter två veckor i rad (`eskalering_chef`) |
-| Mötespåminnelse och pulslänk | Dagen före kl. 18.00 · enligt avtalets pulsmätning | SMS – när 46elks är kopplat (jobben finns inte ännu) |
+| Mötespåminnelse | Dagen före kl. 18.00 | SMS – när 46elks är kopplat (jobbet finns inte ännu). Den äldre pulslänken (SMS vecka 2 och vid avslut) skickas inte – Puls & kvalitetsmätningen går med e-post i utskick (`pulse_campaign`, ovan) |
 | Gallring | Varje natt | Ljud (senast 24 timmar), råtranskript (30 dagar), gamla `login_attempts`, avslutade jobb, utskickslogg enligt gallringsreglerna |
 
 ## Kontrollera utskicken

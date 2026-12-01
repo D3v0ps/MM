@@ -8,7 +8,7 @@ import type { CommandDef, ParamsOf, QueryDef, ResultOf } from "@/api/contract";
 import type { Actor, Role } from "@/api/roles";
 import { attendanceStats } from "@/core/attendance";
 import { billableWeeks, billingLines } from "@/core/billing";
-import { requireOperational } from "@/core/config";
+import { BOTKYRKA_CONFIG, requireOperational } from "@/core/config";
 import { overlaps } from "@/core/group-activities";
 import { weeklyReport } from "@/core/weekly-report";
 import { listPersonas } from "@/data/actors";
@@ -417,7 +417,7 @@ describe("fakturaunderlaget räknar gruppaktivitetens rader som enskilda tillfä
       }
       const c = rows("cases").find((x) => x.id === CASES.nadia)!;
       const db = { activities: rows("activities"), attendance: rows("attendance") };
-      const weeks = billableWeeks(c, db, { now: NOW });
+      const weeks = billableWeeks(c, db, { now: NOW, cfg: BOTKYRKA_CONFIG });
       const contract = rows("contracts").find((x) => x.id === c.contractId)!;
       const lines = billingLines(
         {

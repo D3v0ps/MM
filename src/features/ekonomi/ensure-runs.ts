@@ -21,7 +21,7 @@
 import type { Ctx } from "@/api/server";
 import { SYSTEM_ACTOR } from "@/api/roles";
 import { billingRunIdOf, missingBillingRuns } from "@/core/billing";
-import { isOperational } from "@/core/config";
+import { isOperational, requireOperational } from "@/core/config";
 import type { LocalDateTime, MonthKey } from "@/core/time";
 import { UniqueError } from "@/data/repo";
 import type { BillingRun } from "@/data/schema";
@@ -48,7 +48,9 @@ export async function ensureBillingRuns(ctx: Ctx, opts: { floor: LocalDateTime |
       s.table("invoice_drafts").list({ contractId: contract.id }),
       s.table("billing_runs").list({ contractId: contract.id }),
     ]);
-    for (const month of missingBillingRuns(contract, { cases, invoice_drafts: invoiceDrafts, billing_runs: runs }, now, opts.floor)) {
+    // Avtalets konfiguration: veckorna före starten ger också en körning (billing.billFromPlannedStart, Karims beslut 2026-11-25).
+    const cfg = requireOperational(contract.config);
+    for (const month of missingBillingRuns(contract, { cases, invoice_drafts: invoiceDrafts, billing_runs: runs }, now, opts.floor, cfg)) {
       const row: BillingRun = {
         id: billingRunIdOf(contract.id, month), contractId: contract.id, month, status: "draft", createdBy: SYSTEM_ACTOR.userId, createdAt: now, closedAt: null, closedBy: null,
       };

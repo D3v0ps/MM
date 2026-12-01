@@ -13,7 +13,7 @@
 // rapporter, samtycken eller meddelanden). Funktionen kontrollerar dessutom själv åtkomsten per kategori.
 import type { Role } from "@/api/roles";
 import { progressionFlags, phaseLabel, type OperationalConfig } from "@/core/config";
-import { NO_SHOW_KIND_LABEL, noShowTitle } from "@/core/first-meeting";
+import { NO_SHOW_KIND_LABEL, noShowTitle, registeredBeforeMeeting } from "@/core/first-meeting";
 import { attendanceStats } from "@/core/attendance";
 import {
   CASE_NOTE_AUDIENCE_LABEL, CASE_NOTE_PROTECTED_AUDIENCE, CASE_STATUS_LABEL, caseNoteKindLabel, endReasonLabel, eventLabel, personName,
@@ -296,9 +296,11 @@ export function buildTimeline(db: TimelineDb, o: TimelineOpts): CaseTimeline {
   }
 
   // ---- Deltagaren kom inte till första mötet (Karims beslut 2026-11-09 – internt, kommunen läser aldrig raderna): mötet och
-  //      slaget, aldrig orsaken (ingen fritext i grundvyn). Posten står kvar när ett nytt första möte bokas.
+  //      slaget, aldrig orsaken (ingen fritext i grundvyn). Posten står kvar när ett nytt första möte bokas. En giltig frånvaro som
+  //      registrerades före mötets tid (Karims beslut 2026-11-27) står när den registrerades: "Kan inte komma till första mötet …".
   for (const x of (db.first_meeting_no_shows ?? []).filter((r) => r.caseId === c.id)) {
-    push({ id: `fmns:${x.id}`, at: x.meetingAt, cat: "insatser", icon: "x-circle", title: noShowTitle(x.meetingAt), sub: NO_SHOW_KIND_LABEL[x.kind] });
+    const at = registeredBeforeMeeting(x) ? x.registeredAt : x.meetingAt;
+    push({ id: `fmns:${x.id}`, at, cat: "insatser", icon: "x-circle", title: noShowTitle(x.meetingAt, x.registeredAt), sub: NO_SHOW_KIND_LABEL[x.kind] });
   }
 
   // ---- Anteckningar: alla med åtkomst – teamet bara audience team (RLS). Borttagna visas bara för författaren, när

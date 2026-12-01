@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { dormantSupervisor } from "@/data/dormant-role.test-helper";
 import type { CommandDef, ParamsOf, QueryDef, ResultOf } from "@/api/contract";
 import type { Actor, Role } from "@/api/roles";
+import { BOTKYRKA_CONFIG } from "@/core/config";
 import { billableWeeks } from "@/core/billing";
 import { addMinutes } from "@/core/time";
 import { weeklyReport, type WeeklyReport } from "@/core/weekly-report";
@@ -173,7 +174,7 @@ describe("coach.attendanceSetAll", () => {
     }
     expect(A.clock.now()).toBe(T2);
     expect(B.clock.now()).toBe(T2);
-    const env = { now: T2 };
+    const env = { now: T2, cfg: BOTKYRKA_CONFIG };
     const stripIds = (xs: readonly Tables["attendance"][]) => xs.map(({ id: _id, ...rest }) => {
       void _id;
       return rest;

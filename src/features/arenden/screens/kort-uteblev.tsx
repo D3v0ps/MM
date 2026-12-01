@@ -1,20 +1,26 @@
 "use client";
 // Deltagaren kom inte till första mötet (Karims beslut 2026-11-09): dialogen "Deltagaren kom inte" och rutan på deltagarkortets
 // Översikt ("Kom inte till första mötet … – uteblev utan att meddela."), med Boka nytt första möte och Avsluta – deltagaren kom
-// aldrig. Internt: kommunen får inget besked och ser det aldrig. Det räknas inte som närvaro och faktureras inte.
+// aldrig. Internt: kommunen får inget besked och ser det aldrig. Före mötets tid bara giltig frånvaro – dialogen heter då
+// "Deltagaren kan inte komma" (Karims beslut 2026-11-27).
 import { useRef, useState } from "react";
 import { useCommand } from "@/shell/backend";
-import { NO_SHOW_KIND_LABEL, NO_SHOW_REASON_HELP, NO_SHOW_REASON_MAX } from "@/core/first-meeting";
+import { NO_SHOW_KIND_LABEL, NO_SHOW_REASON_MAX } from "@/core/first-meeting";
 import { fmtDateTimeLong } from "@/core/time";
 import { FIRST_MEETING_NO_SHOW_KINDS, type FirstMeetingNoShowKind } from "@/data/schema";
-import { Button, Card, cn, Field, focusFirstError, Icon, Kv, Modal, Notice, Stack, TextArea, toast } from "@/ui";
+import { Button, cn, Field, focusFirstError, Icon, Kv, Modal, Notice, Stack, TextArea, toast } from "@/ui";
 import { caseFirstMeetingNoShow, type CaseCard } from "../api";
-import { caseLink, Label, MiniList } from "./common";
+import { caseLink } from "./common";
 
-/** "Deltagaren kom inte": vad som gäller (radioknappar), orsaken (krävs vid giltig frånvaro) och vad som händer. */
+/** Knappens och dialogens namn: före mötets tid (bara giltig frånvaro) "Deltagaren kan inte komma". */
+export const noShowAction = (kinds: readonly FirstMeetingNoShowKind[] | undefined): string => (kinds && !kinds.includes("uteblev") ? "Deltagaren kan inte komma" : "Deltagaren kom inte");
+
+/** "Deltagaren kom inte": vad som gäller (radioknappar) och orsaken (krävs vid giltig frånvaro). Före mötet bara giltig frånvaro. */
 export function NoShowModal({ card, onClose }: { card: CaseCard; onClose: () => void }) {
   const save = useCommand(caseFirstMeetingNoShow);
-  const [kind, setKind] = useState<FirstMeetingNoShowKind | null>(null);
+  const allowed = FIRST_MEETING_NO_SHOW_KINDS.filter((k) => (card.noShow?.kinds ?? FIRST_MEETING_NO_SHOW_KINDS).includes(k));
+  const only = allowed.length === 1 ? allowed[0] : null;
+  const [kind, setKind] = useState<FirstMeetingNoShowKind | null>(only);
   const [reason, setReason] = useState("");
   const [err, setErr] = useState<{ kind?: string | null; reason?: string | null }>({});
   const body = useRef<HTMLDivElement>(null);
@@ -41,14 +47,14 @@ export function NoShowModal({ card, onClose }: { card: CaseCard; onClose: () => 
       toast(res && !res.ok && res.message ? res.message : "Det gick inte att spara. Försök igen.", "error");
       return;
     }
-    toast(`Sparat: deltagaren kom inte till första mötet (${NO_SHOW_KIND_LABEL[kind].toLowerCase()}). Boka ett nytt första möte eller avsluta insatsen.`);
+    toast(`Sparat: ${NO_SHOW_KIND_LABEL[kind].toLowerCase()}. Boka ett nytt första möte eller avsluta insatsen.`);
     onClose();
   };
   return (
     <Modal
-      title="Deltagaren kom inte"
+      title={noShowAction(allowed)}
       onClose={onClose}
-      dirty={!!kind || !!reason.trim()}
+      dirty={(!!kind && kind !== only) || !!reason.trim()}
       footer={
         <>
           <Button kind="ghost" onClick={onClose}>Avbryt</Button>
@@ -68,8 +74,13 @@ export function NoShowModal({ card, onClose }: { card: CaseCard; onClose: () => 
           aria-describedby={err.kind ? "arn-noshow-kind-err" : undefined}
           data-invalid={err.kind ? "" : undefined}
         >
-          <legend className="mb-0.5 p-0 text-ui font-bold">Vad gäller? <span className="font-normal text-text-muted">(krävs)</span></legend>
-          {FIRST_MEETING_NO_SHOW_KINDS.map((k) => (
+          <legend className="mb-0.5 p-0 text-ui font-bold">
+            Vad gäller?
+            <span className="font-extrabold before:ml-0.5 before:text-rod before:content-['*']">
+              <span className="sr-only">(obligatoriskt)</span>
+            </span>
+          </legend>
+          {allowed.map((k) => (
             <label
               key={k}
               htmlFor={`arn-noshow-${k}`}
@@ -80,6 +91,7 @@ export function NoShowModal({ card, onClose }: { card: CaseCard; onClose: () => 
                 name="arn-noshow-kind"
                 id={`arn-noshow-${k}`}
                 value={k}
+                required
                 checked={kind === k}
                 onChange={() => {
                   setKind(k);
@@ -97,13 +109,7 @@ export function NoShowModal({ card, onClose }: { card: CaseCard; onClose: () => 
             </div>
           )}
         </fieldset>
-        <Field
-          label={kind === "giltig" ? "Orsak" : "Orsak (frivillig vid uteblev)"}
-          id="arn-noshow-reason"
-          required={kind === "giltig"}
-          error={err.reason}
-          help={`${NO_SHOW_REASON_HELP} ${chars} av ${NO_SHOW_REASON_MAX} tecken.`}
-        >
+        <Field label="Orsak" id="arn-noshow-reason" required={kind === "giltig"} error={err.reason}>
           <TextArea
             value={reason}
             onValueChange={(v) => {
@@ -113,18 +119,6 @@ export function NoShowModal({ card, onClose }: { card: CaseCard; onClose: () => 
             rows={3}
           />
         </Field>
-        <Card tone="sub">
-          <Stack gap="sm">
-            <Label className="m-0">Det här händer när du sparar</Label>
-            <MiniList
-              items={[
-                { key: "kommun", icon: "lock", children: "Kommunen får inget besked och ser det inte. Det är bara för Miljonbemanning." },
-                { key: "narvaro", icon: "minus-circle", children: "Det räknas inte som närvaro och faktureras inte. Inga tillfällen skapas och insatsen startar inte." },
-                { key: "nasta", icon: "calendar", children: "Sedan bokar ni ett nytt första möte eller avslutar insatsen om deltagaren aldrig kom. Det syns i tidslinjen." },
-              ]}
-            />
-          </Stack>
-        </Card>
       </div>
     </Modal>
   );
@@ -138,16 +132,10 @@ export function NoShowNotice({ card, onRebook }: { card: CaseCard; onRebook: () 
   const ns = card.noShow;
   const cur = ns?.current;
   if (!ns || !cur) return null;
-  const readOnly = card.readOnly || !card.edit;
   return (
     <Notice tone="warn" icon="x-circle" title={cur.text}>
       <Stack gap="sm">
         {cur.reason && <div>Orsak: {cur.reason}</div>}
-        <div>
-          {readOnly
-            ? "Ett nytt första möte bokas, eller så avslutas insatsen om deltagaren aldrig kom."
-            : "Boka ett nytt första möte, eller avsluta insatsen om deltagaren aldrig kom. Kommunen har inte fått något besked."}
-        </div>
         {(ns.canRebook || ns.canClose) && (
           <div className="flex flex-wrap gap-2">
             {ns.canRebook && (

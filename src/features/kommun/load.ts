@@ -7,6 +7,7 @@ import { areaName, endReasonLabel, reportKindLabel } from "@/core/labels";
 import { avropDue, firstMeetingDue } from "@/core/sla";
 import type { Case, Contract, ContractArea, Message, Profile, Report } from "@/data/schema";
 import { pendingCorrection, viewerFor, type Viewer } from "../rapporter/load";
+import { confirmationMeetingAt } from "../rapporter/model";
 import { deliveredOk } from "../rapporter/report-helpers";
 import type { KomCase, KomMessage, KomReportRow } from "./api";
 import { reportTitle, weekRangeText } from "./texts";
@@ -61,7 +62,8 @@ export async function komContext(ctx: Ctx): Promise<KomContext> {
 /**
  * Ärenden som läsaren har åtkomst till (prototypens sel.visibleCases). Vilande spärr för skyddade personuppgifter
  * (beslut 2026-10-07): ett ärende där handläggaren bara skulle ha nivån restricted/none visas inte (fail-closed) – det
- * avgör viewerFor; här filtreras bara på avtalen.
+ * avgör viewerFor; här filtreras bara på avtalen. Före starten är raderna firstMeetingAt ärendets möte – det flyttade efter en
+ * registrering. Kommunen ska se mötet ur orderbekräftelsen: skicka raderna genom confirmedMeetings och komCase.
  */
 export async function visibleCases(ctx: Ctx): Promise<Case[]> {
   const cases = await ctx.repo.table("cases").list();
@@ -69,10 +71,37 @@ export async function visibleCases(ctx: Ctx): Promise<Case[]> {
 }
 
 /**
- * Ärendet som kommunen ser det (namnet enligt behörigheten). Inget yrkesspår och ingen fas (beslut 2026-10-09) – listans
- * rad lägger till fasen med komPhase.
+ * Första mötet som kommunen har i orderbekräftelsen, per ärende som inte har startat (Karims beslut 2026-11-27): bokas mötet om
+ * efter att deltagaren inte kom flyttas bara mötet, och kommunen behåller orderbekräftelsen med det ursprungliga mötet – portalen
+ * visar samma möte tills insatsen startar. Läses via behörigheten (kommunen läser orderbekräftelser som levererats till den).
+ * Bara ärenden där den levererade orderbekräftelsen är fryst med mötet (confirmationMeetingAt) – annars visar orderbekräftelsen
+ * ärendets möte, som portalen. Handläggaren som skapade kontot efter beställningen är mottagare sedan självregistreringen
+ * (linkCasesToProfile).
+ *
+ * VARJE fråga där kommunen läser ett ärendes första möte måste gå via den här funktionen (komCase med meetings). Databasens väg
+ * – vyn cases_public ur mm.visible_cases() och policy.ts/MemoryRepo som speglar den – visar fortfarande ärendets första möte, också
+ * det flyttade: att maska det där är en databasändring som väntar på Karims besked (SPEC §7.4, öppen fråga från granskningen
+ * 2026-11-30).
  */
-export function komCase(c: Case, viewer: Viewer, k: KomContext): KomCase {
+export async function confirmedMeetings(ctx: Ctx, cases: readonly Case[]): Promise<Map<string, string | null>> {
+  const open = cases.filter((c) => !c.startDate && c.firstMeetingAt);
+  const out = new Map<string, string | null>();
+  if (!open.length) return out;
+  const reps = (await ctx.repo.table("reports").list({ caseId: { in: open.map((c) => c.id) }, kind: "order_confirmation" })).filter(deliveredOk);
+  for (const c of open) {
+    const r = reps.filter((x) => x.caseId === c.id).sort((a, b) => (b.version || 1) - (a.version || 1))[0];
+    const at = r ? confirmationMeetingAt(r) : undefined;
+    if (at !== undefined) out.set(c.id, at);
+  }
+  return out;
+}
+
+/**
+ * Ärendet som kommunen ser det (namnet enligt behörigheten). Inget yrkesspår och ingen fas (beslut 2026-10-09) – listans
+ * rad lägger till fasen med komPhase. meetings = första mötet ur orderbekräftelsen (confirmedMeetings) – före starten visas det i
+ * stället för ärendets möte (Karims beslut 2026-11-27).
+ */
+export function komCase(c: Case, viewer: Viewer, k: KomContext, meetings?: ReadonlyMap<string, string | null>): KomCase {
   const cfg = k.cfg(c.contractId);
   const areas = k.areas.filter((a) => a.contractId === c.contractId);
   return {
@@ -81,7 +110,8 @@ export function komCase(c: Case, viewer: Viewer, k: KomContext): KomCase {
     secondaryAreaName: c.secondaryAreaCode ? areaName(areas, c.secondaryAreaCode) : null,
     source: c.source,
     referredAt: c.referredAt, acknowledgedAt: c.acknowledgedAt, confirmedAt: c.confirmedAt, declinedAt: c.declinedAt, declineReason: c.declineReason,
-    firstMeetingAt: c.firstMeetingAt, location: c.location, startDate: c.startDate, plannedStart: c.plannedStart, desiredStart: c.desiredStart,
+    firstMeetingAt: meetings?.has(c.id) ? (meetings.get(c.id) ?? null) : c.firstMeetingAt, location: c.location, startDate: c.startDate, plannedStart: c.plannedStart,
+    desiredStart: c.desiredStart,
     plannedEnd: c.plannedEnd, orderPeriodMonths: c.orderPeriodMonths, otherPeriod: !!c.orderPeriodReason, plannedWeeks: c.orderValueWeeks || c.plannedWeeks,
     endDate: c.endDate, endReasonLabel: c.endReason ? endReasonLabel(c.endReason) : null,
     avropDue: avropDue(c, cfg), firstMeetingDue: firstMeetingDue(c, cfg),

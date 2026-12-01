@@ -30,7 +30,7 @@ export const alertAck = command("ledning.alertAck", z.object({
 //   ledning.overview  -> LedningOverview  fliken Resultat och KPI:er
 //   ledning.coaches   -> LedningCoaches   fliken Per coach
 //   ledning.areas     -> LedningAreas     fliken Per avtalsområde
-//   ledning.pulse     -> LedningPulse     fliken Deltagarnas röst (aggregat först från minsta antal svar)
+//   ledning.pulse     -> LedningPulse     fliken Puls & kvalitetsmätning (varje fördelning först från minsta antal svar)
 
 /** Flikarna i ledningsvyn (?flik=). */
 export const LEDNING_TABS = ["kpi", "coacher", "omraden", "puls"] as const;
@@ -63,7 +63,8 @@ export type KpiRow = {
   key: string;
   label: string;
   value: number | null;
-  num: number;
+  /** null: nöjdheten under minsta antal svar (src/core/kpi.ts, suppressed) – underlaget visas inte. */
+  num: number | null;
   den: number;
   /** Miljonbemannings interna mål. null när det inte är fastställt – och alltid för begränsade testare (src/api/tester-access.ts). */
   target: number | null;
@@ -185,33 +186,29 @@ export type LedningAreas = {
 };
 export const ledningAreas = query("ledning.areas", z.object({})).returns<LedningAreas>();
 
-/** Aggregat för pulsmätningen. Fördelningar och andelar skickas bara när det finns minst minN svar. */
-export type PulseAggregate = {
+/** En fördelning (antal per värde 1–max) och andelen nöjda – båda null när fördelningen har färre än minN svar. */
+export type PulseDistView = { n: number; counts: number[] | null; share: number | null };
+/**
+ * Fliken Puls & kvalitetsmätning (Karims beslut 2026-11-25). Fem-svarsregeln gäller varje fördelning och andel för sig – aldrig
+ * bara totalen. Svaren på den äldre enkäten (1–5) redovisas för sig.
+ */
+export type LedningPulse = {
+  minN: number;
+  /** Internt mål för svarsfrekvens. Saknas för begränsade testare i testmiljön (src/api/tester-access.ts). */
+  responseGoal?: number;
+  /** Utskick (länkar med token och kanal) och svar i perioden (rullande 3 månader). */
   invites: number;
   responses: number;
   responseRate: number | null;
+  /** Andel nöjda på helhetsfrågan, varje svar på sin skala (null under minN), och intervallen ("4–6"). */
   satisfaction: number | null;
-  closer: number | null;
-  support: number | null;
-  q1: number[];
-  q2: number[];
-  q3: number[];
-  priorities: [PulsePriority | string, number][];
-};
-export type LedningPulse = {
-  minN: number;
-  enough: boolean;
-  periodicEveryDays: number;
-  /**
-   * Internt mål för svarsfrekvens (SPEC §2 – Miljonbemannings eget mål). Saknas för begränsade testare i testmiljön
-   * (src/api/tester-access.ts) – skärmen visar "Visas inte för testare" och inget "Når målet"/"Under målet".
-   */
-  responseGoal?: number;
-  stats: PulseAggregate | null;
+  satisfiedRange: string;
+  current: { max: number; satisfiedFrom: number; n: number; overall: PulseDistView; coach: PulseDistView; activities: PulseDistView; closer: PulseDistView };
+  old: { n: number; overall: PulseDistView; closer: PulseDistView; support: PulseDistView; priorities: [PulsePriority | string, number][] | null };
   lowAlerts: AlertView[];
   lowOpen: number;
   contactRequested: number;
-  perCoach: { id: string; name: string; responses: number; enough: boolean; satisfaction: number | null; support: number | null; responseRate: number | null }[];
+  perCoach: { id: string; name: string; responses: number; satisfaction: number | null; coach: number | null; responseRate: number | null }[];
 };
 export const ledningPulse = query("ledning.pulse", z.object({})).returns<LedningPulse>();
 
