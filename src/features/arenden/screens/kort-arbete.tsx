@@ -212,7 +212,7 @@ function Deviations({ card, m }: { card: TabProps["card"]; m: CaseDeviations }) 
           title={dv.open ? "Öppen avvikelse" : "Åtgärdad avvikelse"}
           icon={dv.open ? "alert-circle" : "check-circle"}
           actions={
-            <span className="inline-flex flex-wrap items-center gap-1.5 text-small text-text-muted">
+            <span className="inline-flex flex-wrap items-center gap-1.5 text-body text-text-muted">
               {dv.automatic && (
                 <Badge tone="outline" icon="refresh">
                   Automatiskt

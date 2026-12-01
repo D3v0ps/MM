@@ -21,8 +21,6 @@ const WAITING = ["received", "acknowledged", "confirmed"];
 const STATUS_KEYS = [
   ["received", "Mottagen"], ["acknowledged", "Ordererkänd"], ["confirmed", "Bekräftad"], ["active", "Pågår"], ["paused", "Pausad"], ["closed", "Avslutad"], ["declined", "Avböjd"],
 ] as const;
-/** Rollens namn i prototypen (sidans överrubrik). */
-const ROLE_EYEBROW: Partial<Record<Role, string>> = { samordnare: "Samordnare", avtalsansvarig: "Avtalsansvarig", coach: "Huvudcoach", handledare: "Handledare" };
 const SORTS = [
   { value: "nyast", label: "Senast beställda först" },
   { value: "flaggor", label: "Flaggade först" },
@@ -141,25 +139,17 @@ function List({ model, query }: { model: CaseListModel; query: URLSearchParams }
   const nFlag = all.filter((c) => c.flagged).length;
   const showCoach = !scopeable || scope === "alla";
   const title = role === "coach" && scope === "mina" ? "Mina ärenden" : "Ärenden";
-  const customer = model.customerName;
-  const lead =
-    scope === "mina"
-      ? `Ärenden där du är ${role === "coach" ? "huvudcoach eller ingår i teamet" : "med i teamet"}. Välj Alla ärenden för att se hela avtalet. Klicka på en rad för att öppna deltagarkortet.`
-      : readOnly
-        ? `Alla ärenden i avtalet med ${customer}. Du ser dem i läsläge.`
-        : `Alla ärenden i avtalet med ${customer}. Klicka på en rad för att öppna deltagarkortet.`;
   const hrefOf = (c: CaseListRow) => `/arenden/${encodeURIComponent(c.id)}`;
   const w4 = model.weeks;
   const today = model.today;
 
   return (
+    // Ingen överrubrik och ingen ingress (Karims designregel 2026-11-27) – läsläget står som status bredvid rubriken.
     <Page
       title={title}
-      eyebrow={readOnly ? "Läsläge" : ROLE_EYEBROW[role]}
-      lead={lead}
       actions={
         <>
-          {readOnly && <Badge tone="outline" icon="eye">Läsläge – inga ändringar</Badge>}
+          {readOnly && <Badge tone="outline" icon="eye">Läsläge</Badge>}
           <PerspectiveLink role="kommun_handlaggare" to="/portal/deltagare" label="Se kommunens lista" />
         </>
       }
@@ -167,7 +157,7 @@ function List({ model, query }: { model: CaseListModel; query: URLSearchParams }
       <Card title="Sök och filtrera" icon="filter">
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] items-end gap-x-4 gap-y-3">
           <div className="col-span-full">
-            <Field label="Sök" id="arn-q" help="Namn eller en del av ärendenumret.">
+            <Field label="Sök på namn eller ärendenummer" id="arn-q">
               <Input type="search" value={q} onValueChange={search} />
             </Field>
           </div>
@@ -234,10 +224,10 @@ function List({ model, query }: { model: CaseListModel; query: URLSearchParams }
       {/* Nyckeltalen efter sökningen (också i koden – samma ordning för skärmläsare och tangentbord), så att sökfältet syns
           direkt under rubriken på smal skärm. */}
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] gap-3 max-[620px]:grid-cols-2 max-[620px]:[&>div]:p-3 max-[620px]:[&>div>div:nth-child(2)]:text-[1.5rem]">
-        <Kpi label="Ärenden du ser" value={all.length} sub={scope === "mina" ? "dina ärenden – välj Alla för hela avtalet" : "enligt din behörighet"} />
-        <Kpi label="Pågår" value={nActive} sub="aktiva insatser" />
-        <Kpi label="Väntar på start" value={nWaiting} sub="mottagna eller bekräftade" />
-        <Kpi label="Med flaggor" value={nFlag} sub={nFlag > 0 ? "behöver uppmärksamhet" : "inga flaggor för din roll"} tone={nFlag > 0 ? "watch" : undefined} />
+        <Kpi label="Ärenden du ser" value={all.length} />
+        <Kpi label="Pågår" value={nActive} />
+        <Kpi label="Väntar på start" value={nWaiting} />
+        <Kpi label="Med flaggor" value={nFlag} tone={nFlag > 0 ? "watch" : undefined} />
       </div>
 
 
@@ -258,7 +248,7 @@ function List({ model, query }: { model: CaseListModel; query: URLSearchParams }
         foot={
           rows.length > 0 && (
             <>
-              <span className="text-small text-text-muted">
+              <span className="text-body text-text-muted">
                 Visar {shown.length} av {rows.length}
               </span>
               <Spacer />
@@ -278,26 +268,18 @@ function List({ model, query }: { model: CaseListModel; query: URLSearchParams }
       >
         {rows.length === 0 ? (
           anyFilter ? (
-            <Empty icon="search" title="Inga ärenden matchar" action={<Button icon="x" onClick={clear}>Rensa filter</Button>}>
-              Ändra sökningen eller filtren.
-            </Empty>
+            <Empty icon="search" title="Inga ärenden matchar" action={<Button icon="x" onClick={clear}>Rensa filter</Button>} />
           ) : all.length > 0 ? (
             // Standardfiltret (öppna ärenden) döljer allt: alla ärenden är avslutade eller avböjda.
-            <Empty icon="search" title="Inga öppna ärenden" action={<Button onClick={() => setStatus("alla")}>Visa alla statusar</Button>}>
-              Alla ärenden är avslutade eller avböjda.
-            </Empty>
+            <Empty icon="search" title="Inga öppna ärenden" action={<Button onClick={() => setStatus("alla")}>Visa alla statusar</Button>} />
           ) : role === "coach" || role === "handledare" ? (
-            <Empty icon="users" title="Du har inga ärenden ännu">
-              Samordnaren tilldelar dig ärenden när ett avrop har accepterats. De visas här.
-            </Empty>
+            <Empty icon="users" title="Du har inga ärenden ännu" />
           ) : (
             <Empty
               icon="users"
               title="Inga ärenden ännu"
               action={(role === "samordnare" || role === "avtalsansvarig") && <Button icon="inbox" to="/inkorg">Öppna avropsinkorgen</Button>}
-            >
-              Ett ärende skapas när ett avrop accepteras i avropsinkorgen.
-            </Empty>
+            />
           )
         ) : (
           <>
@@ -326,7 +308,7 @@ function UnreadBadge({ n }: { n: number }) {
 
 const TH = "border-b-2 border-antracit bg-vit px-2 py-[9px] max-[1300px]:px-1.5 text-left align-bottom text-label font-extrabold tracking-[0.08em] text-text-muted uppercase first:pl-4";
 const TD = "border-b border-ljusgra px-2 py-[9px] align-top first:pl-4 max-[1300px]:px-1.5 max-[1300px]:first:pl-4";
-const sub = "text-small text-text-muted";
+const sub = "text-body text-text-muted";
 
 /**
  * Bred tabell. Ärendenumret är en riktig länk (tabbstopp, länkmeny vid högerklick, ny flik med ctrl/cmd eller mittenklick);
@@ -372,7 +354,8 @@ function WideTable({ rows, today, weeks, hrefOf }: { rows: CaseListRow[]; today:
                 <td className={TD} title={`Fas ${d.phase} · ${d.phaseName}`}>
                   <div className="flex min-w-[118px] max-w-[170px] flex-col items-start gap-[5px]">
                     <CaseStatusBadge status={c.status} />
-                    <div className="w-full max-w-[150px]">
+                    {/* Dold för skärmläsare: texten under säger samma sak (fasen läses en gång). */}
+                    <div className="w-full max-w-[150px]" aria-hidden="true">
                       <PhaseBar phase={d.phase} />
                     </div>
                     <span className={sub}>
@@ -382,12 +365,12 @@ function WideTable({ rows, today, weeks, hrefOf }: { rows: CaseListRow[]; today:
                 </td>
                 <td className={`${TD} min-w-[110px] max-w-[170px]`}>
                   {d.levelName ? (
-                    <span className="inline-flex items-start gap-1.5 text-small">
+                    <span className="inline-flex items-start gap-1.5 text-body">
                       <Icon name="layers" className="mt-0.5 size-4 flex-none" />
                       {d.levelName}
                     </span>
                   ) : (
-                    <span className="text-small text-text-muted">Ingen nivå</span>
+                    <span className="text-body text-text-muted">Ingen nivå</span>
                   )}
                 </td>
                 <td className={TD}>{d.leadCoachName ?? <span className="text-text-muted">Inte tilldelad</span>}</td>
@@ -414,7 +397,7 @@ function WideTable({ rows, today, weeks, hrefOf }: { rows: CaseListRow[]; today:
                       <div className={sub}>{fd(d.latest.heldAt, today)}</div>
                     </>
                   ) : (
-                    <span className="text-small text-text-muted">Ingen ännu</span>
+                    <span className="text-body text-text-muted">Ingen ännu</span>
                   )}
                 </td>
                 <td className={TD}>
@@ -455,7 +438,7 @@ function NarrowItem({ c, weeksLabel, href }: { c: CaseListRow; weeksLabel: strin
           {d.areaName} · Fas {d.phase} · {d.leadCoachName ?? "Ingen coach ännu"}
         </span>
         {d.levelName && (
-          <span className="inline-flex items-center gap-1.5 text-small">
+          <span className="inline-flex items-center gap-1.5 text-body">
             <Icon name="layers" className="size-4 flex-none" />
             {d.levelName}
           </span>
@@ -471,7 +454,7 @@ function NarrowItem({ c, weeksLabel, href }: { c: CaseListRow; weeksLabel: strin
         )}
       </span>
       <span className="flex flex-none flex-col items-end gap-1 max-[620px]:w-full max-[620px]:flex-row max-[620px]:flex-wrap max-[620px]:items-center max-[620px]:justify-start">
-        {d.latest ? <Status value={d.latest.overallStatus} short /> : <span className="text-small text-text-muted">Ej bedömd</span>}
+        {d.latest ? <Status value={d.latest.overallStatus} short /> : <span className="text-body text-text-muted">Ej bedömd</span>}
       </span>
     </Link>
   );

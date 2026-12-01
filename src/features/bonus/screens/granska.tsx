@@ -48,11 +48,10 @@ function Review({ v }: { v: BonusReviewView }) {
   useUnsavedGuard(dirty);
   const caseTo = `/arenden/${encodeURIComponent(v.caseId)}?flik=handelser`;
   return (
+    // Ingen överrubrik och ingen ingress (Karims designregel 2026-11-27): deltagaren och ärendet står i Underlaget i ärendet.
     <Page
       title={`Steg ${v.step} · ${v.label}`}
-      eyebrow={`${v.participantName} · ${v.caseNumber}`}
       crumbs={[{ label: "Ärenden", to: "/arenden" }, { label: v.caseNumber, to: caseTo }, { label: `Steg ${v.step}` }]}
-      lead={v.canAct ? "Granska underlaget, fyll i det som saknas och skicka till kommunen. Kommunen ser bara det du skickar." : undefined}
       actions={<BonusStatusBadge status={v.status} text={v.statusText} icon={v.icon} />}
     >
       <Stack>
@@ -60,11 +59,6 @@ function Review({ v }: { v: BonusReviewView }) {
         {v.canAct && <Fields v={v} form={form} setForm={setForm} dirty={dirty} />}
         {!v.canAct && <Sent v={v} />}
         <Card title="Redovisningsunderlaget" icon="file" actions={<UnderlagPdfButton claimId={v.claimId} label={v.status === "suggested" ? "Visa underlaget (PDF)" : "Läs underlaget (PDF)"} />}>
-          <p className="m-0 mb-3 text-small text-text-muted">
-            {v.status === "suggested"
-              ? "Så här ser underlaget ut för kommunen om du skickar nu. Det byggs bara av godkända uppgifter och fryses när du skickar."
-              : "Underlaget som kommunen fick. Det ändras inte."}
-          </p>
           <UnderlagPaper u={v.underlag} participantName={v.participantName} />
         </Card>
         {v.canAct && <SubmitCard v={v} form={form} dirty={dirty} />}
@@ -77,13 +71,15 @@ function Review({ v }: { v: BonusReviewView }) {
 function Facts({ v }: { v: BonusReviewView }) {
   const f = v.facts;
   return (
+    // Stegets regeltext står i redovisningsunderlaget nedanför – inte två gånger (v.rule används inte här).
     <Card title="Underlaget i ärendet" icon="clipboard">
-      <p className="m-0 mb-3">{v.rule}</p>
       <Kv
         items={[
+          ["Deltagare", v.participantName],
+          ["Ärende", <span key="n" className="tabular-nums">{v.caseNumber}</span>],
           ["Insatsen", `${fmtDate(f.start)} – ${f.end ? fmtDate(f.end) : "pågår"}`],
           v.step === 1 ? ["Närvaro", `${f.attendancePercent == null ? "Ingen registrerad" : `${String(f.attendancePercent).replace(".", ",")} procent`} (gräns ${f.minPercent} procent) – ${f.attendanceMeets ? "räcker" : "räcker inte"}`] : null,
-          v.step === 1 ? ["Godkända månadsbedömningar", `${f.approvedAssessments} (minst 2 behövs: före och efter)`] : null,
+          v.step === 1 ? ["Godkända månadsbedömningar", `${f.approvedAssessments} (minst 2)`] : null,
           f.event ? ["Händelse", `${f.event.label} ${fmtDate(f.event.date)}${f.event.actor ? ` · ${f.event.actor}` : ""}${f.event.verificationKind ? ` · verifierad: ${f.event.verificationKind}` : ""}`] : null,
           f.windowEnd ? ["I anslutning till insatsen", `Senast ${fmtDate(f.windowEnd)}`] : null,
           f.step3 ? ["Steg 3", `${f.step3.statusText}${f.step3.reachedOn ? ` · resultatdatum ${fmtDate(f.step3.reachedOn)}` : ""}`] : null,
@@ -111,13 +107,12 @@ function Fields({ v, form, setForm, dirty }: { v: BonusReviewView; form: Form; s
       <Stack gap="sm">
         {v.needsChecklist ? (
           <>
-            <p className="m-0">Bocka av det som är genomfört och skriv kort var underlaget finns (till exempel mötesrapporten 12 januari eller CV-mappen). Inga personnummer.</p>
             {form.checklist.map((c, i) => (
               <div key={c.item} className="flex flex-col gap-2 border-b border-ljusgra pb-3">
                 <Check id={`bonus-check-${c.item}`} checked={c.done} onCheckedChange={(done) => set({ checklist: form.checklist.map((x, j) => (j === i ? { ...x, done } : x)) })}>
                   {c.label}
                 </Check>
-                <Field label={`Var finns underlaget – ${c.label.toLowerCase()}`} help="Kort text, högst 200 tecken." id={`bonus-where-${c.item}`}>
+                <Field label={`Var finns underlaget – ${c.label.toLowerCase()}`} id={`bonus-where-${c.item}`}>
                   <Input value={c.where} maxLength={200} onValueChange={(where) => set({ checklist: form.checklist.map((x, j) => (j === i ? { ...x, where } : x)) })} />
                 </Field>
               </div>
@@ -125,27 +120,27 @@ function Fields({ v, form, setForm, dirty }: { v: BonusReviewView; form: Form; s
           </>
         ) : v.needsVerification ? (
           <FormGrid>
-            <Field label="Vilken verifiering finns" help="Till exempel anställningsavtal, arbetsgivarintyg, antagningsbesked eller praktikintyg. Dokumentet skickas till kommunen på annat sätt." id="bonus-ver-kind">
+            <Field label="Vilken verifiering finns?" id="bonus-ver-kind">
               <Input value={form.verificationKind ?? ""} maxLength={200} onValueChange={(t) => set({ verificationKind: t })} />
             </Field>
-            <Field label="Verifieringens datum" help={v.step === 4 ? "Datumet på den nya verifieringen – tidigast när resultatet har kvarstått." : "Datumet på intyget eller beskedet."} id="bonus-ver-on">
+            <Field label="Verifieringens datum" id="bonus-ver-on">
               <DateInput value={form.verificationOn ?? ""} onValueChange={(d) => set({ verificationOn: d || null })} />
             </Field>
           </FormGrid>
         ) : null}
         {v.step <= 3 && (
-          <Field label={v.step === 3 ? "Resultatdatum" : "Datum när steget nåddes"} help={v.step === 3 ? "Dagen arbetet eller studierna började." : "Dagen steget nåddes under insatsen."} id="bonus-reached">
+          <Field label={v.step === 3 ? "Vilken dag började arbetet eller studierna?" : "Datum när steget nåddes"} id="bonus-reached">
             <DateInput value={form.reachedOn ?? ""} onValueChange={(d) => set({ reachedOn: d || null })} />
           </Field>
         )}
-        <Field label="Kommentar till kommunen" help="Kort och sakligt, högst 500 tecken. Inga personnummer och inga omdömen om personen." id="bonus-basis">
+        <Field label="Kommentar till kommunen" id="bonus-basis">
           <TextArea value={form.basis} maxLength={500} rows={3} onValueChange={(basis) => set({ basis })} />
         </Field>
         <Row>
           <Button kind="secondary" icon="check" pending={save.pending} disabled={!dirty} onClick={() => void onSave()}>
             Spara
           </Button>
-          {dirty && <span className="text-small text-text-muted">Du har ändringar som inte är sparade.</span>}
+          {dirty && <span className="text-body text-text-muted">Du har ändringar som inte är sparade.</span>}
         </Row>
       </Stack>
     </Card>
@@ -184,7 +179,7 @@ function SubmitCard({ v, form, dirty }: { v: BonusReviewView; form: Form; dirty:
             <ul className="m-0 flex list-disc flex-col gap-1 pl-5">{problems.map((p, i) => <li key={i}>{p}</li>)}</ul>
           </Notice>
         ) : (
-          <p className="m-0">{dirty ? "Dina ändringar sparas när du skickar." : "Allt som behövs finns. Kontrollera förhandsvisningen ovan innan du skickar."}</p>
+          !dirty && <p className="m-0">Allt som behövs finns.</p>
         )}
         <Row>
           <Button kind="primary" icon="send" pending={submit.pending} onClick={() => void onSubmit()}>
@@ -206,7 +201,6 @@ function Sent({ v }: { v: BonusReviewView }) {
           v.decision ? ["Kommunens beslut", `${v.decision.decision === "approved" ? "Godkänt" : "Avslaget"} ${fmtDateTime(v.decision.at)} · ${v.decision.via === "mejl" ? `med mejl, registrerat av ${v.decision.byName}` : v.decision.byName}`] : null,
           v.decision?.note ? ["Motivering", v.decision.note] : null,
           v.status === "submitted" && !v.decision ? ["Väntar på", v.waitingForStep3 ? "Kommunens beslut om steg 3 först" : "Kommunens beslut"] : null,
-          v.status === "suggested" ? ["Förslag", "Förslaget granskas av den som arbetar i ärendet."] : null,
         ]}
       />
     </Card>
@@ -243,11 +237,10 @@ function Actions({ v }: { v: BonusReviewView }) {
         {v.canRecordMail && (
           <div className="flex flex-col gap-3">
             <h3 className="m-0 text-h3 font-bold">Kommunen har beslutat med mejl</h3>
-            <p className="m-0 text-small text-text-muted">Mejl är kommunens formella kanal. Registrera beslutet här med kommunens motivering eller en hänvisning till mejlet.</p>
             <Field label="Kommunens beslut" id="bonus-mejl-beslut">
               <Seg ariaLabel="Kommunens beslut" value={decision} onValueChange={(x) => setDecision(x as "approved" | "rejected")} options={[{ value: "approved", label: "Godkänt" }, { value: "rejected", label: "Avslaget" }]} />
             </Field>
-            <Field label="Motivering eller hänvisning till mejlet" help="Krävs. Till exempel: Godkänt i mejl från handläggaren 3 februari. Inga personnummer." id="bonus-mejl-note" required>
+            <Field label="Motivering eller hänvisning till mejlet" id="bonus-mejl-note" required>
               <TextArea value={note} maxLength={1000} rows={2} onValueChange={setNote} />
             </Field>
             <Row>

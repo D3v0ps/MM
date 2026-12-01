@@ -74,7 +74,7 @@ export function TabOversikt({ card, setTab }: TabProps) {
                 {nm ? (
                   <Stack gap="sm">
                     <div className="text-h3 font-bold">{dayOf(nm.startsAt) === today ? `I dag kl. ${fmtTime(nm.startsAt)}` : cap(fmtDateTimeLong(nm.startsAt))}</div>
-                    <div className="text-small text-text-muted">
+                    <div className="text-body text-text-muted">
                       {relative(nm.startsAt, now)} · {nm.first ? "Första mötet" : "Coachmöte"} · {nm.location}
                     </div>
                   </Stack>
@@ -89,15 +89,15 @@ export function TabOversikt({ card, setTab }: TabProps) {
                       <div className="flex flex-wrap items-center gap-1.5">
                         <Status value={lc.overallStatus} />
                       </div>
-                      <div className="text-small text-text-muted">
+                      <div className="text-body text-text-muted">
                         {cap(fmtWeekday(lc.heldAt))} · {lc.mode ? MODE[lc.mode] || lc.mode : "–"} · veckomål: {(lc.goalStatus && GOAL[lc.goalStatus]) || "Ej angivet"}
                       </div>
                       {lc.nextGoal && (
                         <div>
-                          <span className="text-small text-text-muted">Nästa mål:</span> {lc.nextGoal}
+                          <span className="text-body text-text-muted">Nästa mål:</span> {lc.nextGoal}
                         </div>
                       )}
-                      {lc.note && <div className="text-small">{clip(lc.note, 140)}</div>}
+                      {lc.note && <div className="text-body">{clip(lc.note, 140)}</div>}
                     </Stack>
                   ) : (
                     <p className="text-text-muted">Ingen godkänd mötesrapport ännu.</p>
@@ -115,7 +115,7 @@ export function TabOversikt({ card, setTab }: TabProps) {
                   <Stack gap="sm">
                     <div className="text-[1.75rem] leading-[1.1] font-extrabold tabular-nums">{pct0(ast.rate)}</div>
                     <Meter value={ast.rate || 0} max={1} label={`Närvarograd ${pct0(ast.rate)}`} />
-                    <div className="text-small text-text-muted">
+                    <div className="text-body text-text-muted">
                       {ast.present + ast.late} av {ast.planned - ast.unregistered} tillfällen · {ast.absentInvalid} ogiltig frånvaro
                       {ast.unregistered > 0 ? ` · ${ast.unregistered} saknar registrering` : ""}
                     </div>
@@ -154,7 +154,7 @@ export function TabOversikt({ card, setTab }: TabProps) {
                               <Badge tone={s.tone} icon={s.icon}>{s.label}</Badge>
                               <span className="font-bold">{a.title}</span>
                             </span>
-                            <span className="text-small">{a.text}</span>
+                            <span className="text-body">{a.text}</span>
                           </ListItem>
                         );
                       })}
@@ -164,7 +164,7 @@ export function TabOversikt({ card, setTab }: TabProps) {
               )}
               <Card title={team ? "Kommande moment och praktikdagar" : "Kommande 14 dagar"} icon="clock">
                 <ActList acts={o.upcoming.slice(0, 8)} empty="Inga planerade tillfällen de närmaste två veckorna." />
-                {o.upcoming.length > 8 && <p className="mt-2 text-small text-text-muted">och {o.upcoming.length - 8} till.</p>}
+                {o.upcoming.length > 8 && <p className="mt-2 text-body text-text-muted">och {o.upcoming.length - 8} till.</p>}
               </Card>
             </div>
             {pl && (
@@ -179,7 +179,7 @@ export function TabOversikt({ card, setTab }: TabProps) {
               >
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="font-bold">{pl.employerName ?? "Arbetsgivare"}</span>
-                  <span className="text-small text-text-muted">
+                  <span className="text-body text-text-muted">
                     {fd(pl.startsOn, today)} – {fd(pl.endsOn, today)} · handledare {pl.supervisorName}
                   </span>
                 </div>
@@ -261,7 +261,7 @@ export function TabAvstamningar({ card }: TabProps) {
     <TabQuery q={q}>
       {({ checkIns: list }) => {
         const cols: Column<CaseCheckInRow>[] = [
-          { key: "heldAt", label: "Datum", nowrap: true, render: (x) => <><span className="font-bold">{fd(x.heldAt, today)}</span><div className="text-small text-text-muted">{fmtWeek(x.heldAt)} · kl. {fmtTime(x.heldAt)}</div></> },
+          { key: "heldAt", label: "Datum", nowrap: true, render: (x) => <><span className="font-bold">{fd(x.heldAt, today)}</span><div className="text-body text-text-muted">{fmtWeek(x.heldAt)} · kl. {fmtTime(x.heldAt)}</div></> },
           { key: "mode", label: "Form", render: (x) => (x.mode ? MODE[x.mode] : "–") || "–" },
           { key: "goal", label: "Veckomål", render: (x) => (x.approved ? (x.goalStatus && GOAL[x.goalStatus]) || "–" : "–") },
           { key: "phase", label: "Fas", nowrap: true, render: (x) => (x.approved && x.phase ? `Fas ${x.phase}` : "–") },
@@ -290,7 +290,7 @@ export function TabAvstamningar({ card }: TabProps) {
               foot={
                 list.length > n && (
                   <>
-                    <span className="text-small text-text-muted">Visar {n} av {list.length}</span>
+                    <span className="text-body text-text-muted">Visar {n} av {list.length}</span>
                     <Spacer />
                     <Button icon="chevron-down" onClick={() => setN(list.length)}>Visa alla</Button>
                   </>
@@ -312,7 +312,7 @@ export function TabAvstamningar({ card }: TabProps) {
                         {fmtWeek(x.heldAt)} · kl. {fmtTime(x.heldAt)}
                         {x.approved ? ` · veckomål ${String((x.goalStatus && GOAL[x.goalStatus]) || "–").toLowerCase()}${x.phase ? ` · fas ${x.phase}` : ""}` : ""}
                       </LiSub>
-                      {x.obstacles.length > 0 && <span className="text-small">Hinder: {x.obstacles.join(", ")}</span>}
+                      {x.obstacles.length > 0 && <span className="text-body">Hinder: {x.obstacles.join(", ")}</span>}
                       {x.approved && x.note && <span>{clip(x.note, 80)}</span>}
                       <StatusCell x={x} />
                     </LiMain>
@@ -361,7 +361,7 @@ export function TabNarvaro({ card, setTab, openModal }: TabProps) {
         const total = a.total;
         const s4 = a.last4;
         const cols: Column<CaseAttendanceWeek>[] = [
-          { key: "w", label: "Vecka", nowrap: true, render: (w) => <><span className="font-bold">{fmtWeekKey(w.key)}</span><div className="text-small text-text-muted">{fmtWeekRange(w.key)}</div></> },
+          { key: "w", label: "Vecka", nowrap: true, render: (w) => <><span className="font-bold">{fmtWeekKey(w.key)}</span><div className="text-body text-text-muted">{fmtWeekRange(w.key)}</div></> },
           { key: "p", label: "Tillfällen", num: true, render: (w) => (w.paused ? <Badge tone="grey" icon="pause">Pausad – debiteras inte</Badge> : <>{w.stats.planned}{w.future > 0 && <div className="text-text-muted">+{w.future} kommande</div>}</>) },
           { key: "n", label: "Närvarande", num: true, render: (w) => (w.paused ? "–" : w.stats.present) },
           { key: "l", label: "Sen", num: true, render: (w) => (w.paused ? "–" : w.stats.late) },
@@ -431,7 +431,7 @@ export function TabNarvaro({ card, setTab, openModal }: TabProps) {
                         <span><Badge tone="grey" icon="pause">Pausad – debiteras inte</Badge></span>
                       ) : (
                         <>
-                          <span className="text-small">
+                          <span className="text-body">
                             {plural(w.stats.planned, "tillfälle", "tillfällen")}
                             {w.future > 0 ? ` (+${w.future} kommande)` : ""} · närvarande {w.stats.present} · sen {w.stats.late} · giltig frånvaro {w.stats.absentValid}
                           </span>
@@ -448,7 +448,7 @@ export function TabNarvaro({ card, setTab, openModal }: TabProps) {
                       {!w.paused && w.stats.rate != null && (
                         <>
                           <span className="font-bold">{pct0(w.stats.rate)}</span>
-                          <span className="text-small text-text-muted">närvaro</span>
+                          <span className="text-body text-text-muted">närvaro</span>
                         </>
                       )}
                     </LiSide>
@@ -463,8 +463,8 @@ export function TabNarvaro({ card, setTab, openModal }: TabProps) {
                 empty="Inga tillfällen ännu."
                 rows={a.past}
                 columns={[
-                  { key: "d", label: "Tid", nowrap: true, render: (x) => <>{cap(fmtWeekday(x.startsAt))}<div className="text-small text-text-muted">kl. {fmtTime(x.startsAt)}</div></> },
-                  { key: "k", label: "Tillfälle", render: (x) => <><span className="inline-flex items-center gap-1.5"><Icon name={actIcon(x.kind)} />{actLabel(x.kind)}</span><div className="text-small text-text-muted">{x.location}</div></> },
+                  { key: "d", label: "Tid", nowrap: true, render: (x) => <>{cap(fmtWeekday(x.startsAt))}<div className="text-body text-text-muted">kl. {fmtTime(x.startsAt)}</div></> },
+                  { key: "k", label: "Tillfälle", render: (x) => <><span className="inline-flex items-center gap-1.5"><Icon name={actIcon(x.kind)} />{actLabel(x.kind)}</span><div className="text-body text-text-muted">{x.location}</div></> },
                   { key: "s", label: "Närvaro", render: (x) => <AttBadge status={x.attendance?.status} /> },
                   { key: "r", label: "Skäl", render: (x) => x.attendance?.reason || "–" },
                 ]}
@@ -475,7 +475,7 @@ export function TabNarvaro({ card, setTab, openModal }: TabProps) {
                       <LiTitle>{cap(fmtWeekday(x.startsAt))} kl. {fmtTime(x.startsAt)}</LiTitle>
                       <LiSub>{actLabel(x.kind)} · {x.location}</LiSub>
                       <span><AttBadge status={x.attendance?.status} /></span>
-                      {x.attendance?.reason && <span className="text-small">Skäl: {x.attendance.reason}</span>}
+                      {x.attendance?.reason && <span className="text-body">Skäl: {x.attendance.reason}</span>}
                     </LiMain>
                   </MItem>
                 )}

@@ -57,7 +57,7 @@ export function CaseStartHistory({ caseId, changes, className }: { caseId: strin
   const v = q.data;
   if (!v || v.history.length === 0) return null;
   return (
-    <ul className={cn("m-0 flex list-none flex-col gap-1 p-0 text-small text-text-muted", className)} aria-label="Ändringar av startdatum" data-start-history="">
+    <ul className={cn("m-0 flex list-none flex-col gap-1 p-0 text-body text-text-muted", className)} aria-label="Ändringar av startdatum" data-start-history="">
       {v.history.map((h) => (
         <li key={h.id}>
           {fmtDateShort(h.changedAt)}: startdatum {fmtDate(h.fromDate)} → {fmtDate(h.toDate)} ({h.byName})
@@ -193,7 +193,7 @@ function StartDateModal({ v, onClose }: { v: StartDialogData; onClose: () => voi
             }}
           />
           {/* Räknaren läses som beskrivning av fältet – inte vid varje tangenttryckning. */}
-          <div id="arn-startdatum-varfor-count" className={cn("text-small", tooLong ? "font-bold" : "text-text-muted")}>
+          <div id="arn-startdatum-varfor-count" className={cn("text-body", tooLong ? "font-bold" : "text-text-muted")}>
             {len} av {START_MOTIVATION_MAX} tecken
           </div>
         </Field>

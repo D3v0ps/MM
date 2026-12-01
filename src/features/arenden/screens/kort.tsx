@@ -536,7 +536,7 @@ function CaseFacts({ card: c, onRegister, onEditContact, onEditDistrict }: { car
       k ? (
         <>
           {k.name}
-          {(k.title || k.unit) && <div className="text-small text-text-muted">{[k.title, k.unit].filter(Boolean).join(", ")}</div>}
+          {(k.title || k.unit) && <div className="text-body text-text-muted">{[k.title, k.unit].filter(Boolean).join(", ")}</div>}
         </>
       ) : (
         "–"
@@ -558,7 +558,7 @@ function CaseFacts({ card: c, onRegister, onEditContact, onEditDistrict }: { car
           {c.team.map((t) => (
             <div key={t.userId}>
               {t.name}
-              <div className="text-small text-text-muted">{t.roleLabel}</div>
+              <div className="text-body text-text-muted">{t.roleLabel}</div>
             </div>
           ))}
         </div>

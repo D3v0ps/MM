@@ -223,7 +223,7 @@ function TimelineTextPanel({ id, caseId, entryId, title }: { id: string; caseId:
         <p className="m-0 text-text-muted">Texten visas inte för din roll.</p>
       ) : t.kind === "message" ? (
         <div className="flex flex-col gap-1">
-          <div className="flex flex-wrap items-center gap-1.5 text-small">
+          <div className="flex flex-wrap items-center gap-1.5 text-body">
             <span className="font-bold">{t.senderName}</span>
             <span className="text-text-muted">
               {t.orgName} · {fmtDateTime(t.createdAt)}
@@ -231,7 +231,7 @@ function TimelineTextPanel({ id, caseId, entryId, title }: { id: string; caseId:
             {t.meetingRequest && <Badge tone="outline" icon="calendar">Kallelse till uppföljning</Badge>}
           </div>
           <div className="whitespace-pre-wrap [overflow-wrap:anywhere]">{t.body}</div>
-          <div className="text-small text-text-muted">{t.readText}</div>
+          <div className="text-body text-text-muted">{t.readText}</div>
         </div>
       ) : (
         <div className="flex flex-col gap-1">
@@ -425,7 +425,7 @@ export function NoteDialog({ card, note, onClose, presetKind }: { card: TabProps
           }}
         />
         {/* Räknaren läses som beskrivning av fältet – inte vid varje tangenttryckning. Bara när gränsen passeras läses en text upp. */}
-        <div id="note-body-count" className={cn("text-small", tooLong ? "font-bold" : "text-text-muted")}>
+        <div id="note-body-count" className={cn("text-body", tooLong ? "font-bold" : "text-text-muted")}>
           {body.trim().length} av {CASE_NOTE_MAX} tecken
         </div>
         <span role="status" className="sr-only">

@@ -46,7 +46,7 @@ export function TabRapporter({ card }: TabProps) {
   const Kind = ({ r }: { r: CaseReportRow }) => (
     <>
       <span className="font-bold">{r.kindLabel}</span>
-      <div className="text-small text-text-muted">
+      <div className="text-body text-text-muted">
         {r.periodText}
         {r.version > 1 ? ` · version ${r.version}` : ""}
       </div>
@@ -67,7 +67,7 @@ export function TabRapporter({ card }: TabProps) {
             Läst {fd(r.openedAt, today)}
           </span>
         ) : r.deliveredAt ? (
-          <span className="text-small text-text-muted">Inte öppnad än</span>
+          <span className="text-body text-text-muted">Inte öppnad än</span>
         ) : (
           "–"
         ),
@@ -90,11 +90,11 @@ export function TabRapporter({ card }: TabProps) {
                   <div><Kind r={r} /></div>
                   <div><StatusCell r={r} /></div>
                   {r.dueAt && (
-                    <div className="text-small">
+                    <div className="text-body">
                       Tidsgräns: <Due r={r} />
                     </div>
                   )}
-                  <div className="text-small">
+                  <div className="text-body">
                     {r.deliveredAt ? `Levererad ${fmtDateTime(r.deliveredAt)}` : "Inte levererad"}
                     {r.openedAt ? ` · läst av kommunen ${fd(r.openedAt, today)}` : r.deliveredAt ? " · inte öppnad av kommunen än" : ""}
                   </div>
@@ -166,7 +166,7 @@ export function TabMeddelanden({ card }: TabProps) {
                         m.mine ? "self-end bg-ljusgra-ton" : "self-start border-bla bg-bla-ton",
                       )}
                     >
-                      <div className="flex flex-wrap items-center gap-1.5 text-small">
+                      <div className="flex flex-wrap items-center gap-1.5 text-body">
                         <span className="font-bold">{m.senderName}</span>
                         <span className="text-text-muted">
                           {m.orgName} · {fmtDateTime(m.createdAt)}
@@ -174,7 +174,7 @@ export function TabMeddelanden({ card }: TabProps) {
                         {m.meetingRequest && <Badge tone="outline" icon="calendar">Kallelse till uppföljning</Badge>}
                       </div>
                       <div className="whitespace-pre-wrap [overflow-wrap:anywhere]">{m.body}</div>
-                      <div className="text-small text-text-muted">{m.readText}</div>
+                      <div className="text-body text-text-muted">{m.readText}</div>
                     </div>
                   ))}
                 </div>
@@ -232,9 +232,9 @@ export function TabHistorik({ card }: TabProps) {
                   sub: it.sub,
                   body: (
                     <>
-                      {it.reason && <div className="text-small">Orsak: {it.reason}</div>}
-                      {it.customerNotifiedAt && <div className="text-small text-text-muted">Handläggaren fick notis {fmtDateTime(it.customerNotifiedAt)}</div>}
-                      {it.leadCoachName && <div className="text-small text-text-muted">Huvudcoach: {it.leadCoachName}</div>}
+                      {it.reason && <div className="text-body">Orsak: {it.reason}</div>}
+                      {it.customerNotifiedAt && <div className="text-body text-text-muted">Handläggaren fick notis {fmtDateTime(it.customerNotifiedAt)}</div>}
+                      {it.leadCoachName && <div className="text-body text-text-muted">Huvudcoach: {it.leadCoachName}</div>}
                     </>
                   ),
                 }))}
@@ -250,7 +250,7 @@ export function TabHistorik({ card }: TabProps) {
             foot={
               h.log.length > n && (
                 <>
-                  <span className="text-small text-text-muted">Visar {n} av {h.log.length}</span>
+                  <span className="text-body text-text-muted">Visar {n} av {h.log.length}</span>
                   <Spacer />
                   <Button icon="chevron-down" onClick={() => setN(h.log.length)}>Visa alla</Button>
                 </>
@@ -265,7 +265,7 @@ export function TabHistorik({ card }: TabProps) {
               columns={[
                 { key: "t", label: "Tidpunkt", nowrap: true, render: (x) => fmtDateTime(x.occurredAt) },
                 ...(h.ownOnly ? [] : [{ key: "a", label: "Vem", render: (x: (typeof h.log)[number]) => x.actorName }]),
-                { key: "h", label: "Händelse", render: (x) => <><span>{x.text}</span>{x.sub && <div className="text-small text-text-muted">{x.sub}</div>}</> },
+                { key: "h", label: "Händelse", render: (x) => <><span>{x.text}</span>{x.sub && <div className="text-body text-text-muted">{x.sub}</div>}</> },
               ]}
             />
           </Card>

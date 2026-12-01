@@ -26,7 +26,7 @@ function NoteRowItem({ r, card, onEdit, actions = true }: { r: CaseNoteRow; card
       title={
         <span className="flex flex-wrap items-baseline gap-x-2">
           <span>{r.title}</span>
-          <span className="text-small font-normal text-text-muted">{fd(r.at, today)}</span>
+          <span className="text-body font-normal text-text-muted">{fd(r.at, today)}</span>
         </span>
       }
       sub={[r.context, r.sub].filter(Boolean).join(" · ")}
