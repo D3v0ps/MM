@@ -5,6 +5,7 @@ import { fileSizeText } from "@/core/attachments";
 import { STEP_ITEM_LABEL } from "@/core/progress-goals";
 import { NO_SHOW_KIND_LABEL } from "@/core/first-meeting";
 import type { FirstMeetingNoShowKind } from "@/data/schema";
+import type { AuditRow } from "./api";
 import { attLabel, endReasonLabel, eventLabel, reportKindLabel } from "@/core/labels";
 import { fmtDate, fmtDateTime, fmtWeekKey, monthName } from "@/core/time";
 import { prioLabel, statusLabel, typeLabel } from "@/features/synpunkter/model";
@@ -259,7 +260,7 @@ const STATUS_WORD: Record<string, string> = {
   revoked: "återkallat", active: "pågår", paused: "pausad",
 };
 
-export type AuditEntryLike = { action: string; entity: string; entityId: string | null; details: Record<string, unknown> };
+export type AuditEntryLike = { action: string; entity: string; entityId: string | null; contractId?: string | null; details: Record<string, unknown> };
 
 /** Uppslag som hanteraren skickar in. Deltagare visas aldrig med namn – bara ärendenummer. */
 export type AuditLookups = {
@@ -271,6 +272,8 @@ export type AuditLookups = {
   kpiLabel(key: string): string | null;
   /** Mallens namn (mallkatalogen). */
   templateLabel(key: string): string;
+  /** Progressionsområdets namn i avtalets konfiguration (radens avtal), null om avtalet saknar etikett för nyckeln. */
+  areaLabel(contractId: string | null, key: string): string | null;
 };
 
 function kindWord(a: AuditEntryLike, s: string): string {
@@ -299,6 +302,7 @@ function fmtDetail(k: string, v: unknown, a: AuditEntryLike, l: AuditLookups): s
   if (["fields", "checked", "missing"].includes(k)) return FIELD_WORD[s] ?? s;
   if (k === "kind") return kindWord(a, s);
   if (k === "kpi") return l.kpiLabel(s) ?? s;
+  if (k === "areaKey") return l.areaLabel(a.contractId ?? null, s) ?? s;
   if (k === "bytes" && Number.isFinite(Number(s))) return fileSizeText(Number(s));
   if (k === "endReason") return endReasonLabel(s);
   if (k === "status" && (a.action === "attendance.registered" || a.action === "attendance.registered_all")) return attLabel(s);
@@ -364,6 +368,19 @@ export const hasFullDetail = (a: Pick<AuditEntryLike, "details">): boolean => {
 export function detailFullText(a: AuditEntryLike, l: AuditLookups): string | null {
   if (!hasFullDetail(a)) return null;
   return detailText(a, l, { full: true });
+}
+
+// ---------------------------------------------------------------- Export (CSV)
+type AuditCsvRow = Pick<AuditRow, "at" | "actorName" | "actionLabel" | "action" | "entity" | "entityId" | "caseNumber" | "detailText" | "byTester">;
+
+/** Revisionsloggen som CSV (semikolon, alla fält inom citattecken). demo = kolumnen "Gjort i prototypen", bara i prototypen. */
+export function auditLogCsv(rows: readonly AuditCsvRow[], opts: { demo: boolean }): string {
+  const esc = (s: unknown) => `"${String(s == null ? "" : s).replace(/"/g, '""')}"`;
+  const head = ["Tidpunkt", "Aktör", "Åtgärd", "Åtgärdskod", "Objekt", "Objekt-id", "Ärendenummer", "Detaljer", ...(opts.demo ? ["Gjort i prototypen"] : [])];
+  const lines = rows.map((a) =>
+    [a.at.replace("T", " "), a.actorName, a.actionLabel, a.action, a.entity, a.entityId, a.caseNumber, a.detailText, ...(opts.demo ? [a.byTester ? "Ja" : "Nej"] : [])].map(esc).join(";"),
+  );
+  return [head.map(esc).join(";"), ...lines].join("\n");
 }
 
 // ---------------------------------------------------------------- Interna regler (ändringshistorik)

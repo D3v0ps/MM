@@ -357,7 +357,7 @@ describe("gruppmålet", () => {
     // Kortets Historik och adminens revisionslogg skriver fältet på svenska – aldrig kodordet goal.
     const history = (await q(caseHistory, { caseId: NADIA }, as("u-karin", "chef")))!.log.filter((x) => x.text === "Gruppaktiviteten ändrades");
     expect(history.map((x) => x.sub)).toEqual(["Ändrat: gruppmål"]);
-    const l: AuditLookups = { userName: () => null, caseNumber: () => null, kpiLabel: () => null, templateLabel: (k) => k };
+    const l: AuditLookups = { userName: () => null, caseNumber: () => null, kpiLabel: () => null, templateLabel: (k) => k, areaLabel: () => null };
     const admin = detailText({ action: updated.action, entity: updated.entity, entityId: updated.entityId, details: { fields: updated.details.fields } }, l);
     expect(admin).toMatch(/gruppmål/);
     expect(admin).not.toMatch(/goal/);

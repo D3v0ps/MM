@@ -104,7 +104,7 @@ describe("Ändra kontaktväg (arenden.caseSetContact)", () => {
     const [row] = contactLog();
     expect((row.details as { fields: string[] }).fields.sort()).toEqual(["address", "email", "phone", "preferredContact"]);
     // Administratörens revisionslogg (samma texter som adminAuditLog).
-    const lookups = { userName: () => null, caseNumber: () => "BOT-26-0143", kpiLabel: () => null, templateLabel: (k: string) => k };
+    const lookups = { userName: () => null, caseNumber: () => "BOT-26-0143", kpiLabel: () => null, templateLabel: (k: string) => k, areaLabel: () => null };
     const text = detailText({ action: row.action, entity: row.entity, entityId: row.entityId, details: row.details }, lookups);
     expect(text).toMatch(/^Fält: /);
     for (const word of ["kontaktväg", "telefon", "e-post", "adress"]) expect(text).toContain(word);

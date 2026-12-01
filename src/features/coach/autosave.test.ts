@@ -111,7 +111,7 @@ describe("veckoavstämning – coach.checkinSave med autosave", () => {
     expect(h!.log.filter((x) => x.text === "Avstämning godkändes")).toHaveLength(1);
     // Revisionsloggen (admin): "Automatiskt: Ja" – aldrig besöksnyckeln.
     const row = logs("check_in.saved", first.checkInId)[0];
-    const lookups = { userName: () => null, caseNumber: () => "BOT-26-0143", kpiLabel: () => null, templateLabel: (k: string) => k };
+    const lookups = { userName: () => null, caseNumber: () => "BOT-26-0143", kpiLabel: () => null, templateLabel: (k: string) => k, areaLabel: () => null };
     const text = detailText({ action: row.action, entity: row.entity, entityId: row.entityId, details: row.details }, lookups);
     expect(text).toBe("AI använd: Nej · Automatiskt: Ja");
     expect(text).not.toContain(SESSION_A);

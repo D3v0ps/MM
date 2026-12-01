@@ -7,7 +7,8 @@ import { hidesCommercial, TESTER_HIDDEN_TEXT } from "@/api/tester-access";
 import { addMonths, dayOf, fmtWeekKey, monthKey, monthName } from "@/core/time";
 import { reportKindLabel } from "@/core/labels";
 import { uniq } from "@/core/util";
-import type { AuditLogEntry } from "@/data/schema";
+import { progressionAreas } from "@/core/config";
+import type { AuditLogEntry, Contract } from "@/data/schema";
 import { invoiceTitle } from "@/features/ekonomi/model";
 import { actionLabel, detailFullText, detailText, entityLabel, ENTITY_LABEL, hasFullDetail, JOB_NAME, VIEW_ACTIONS, type AuditLookups } from "./audit-text";
 import { adminAuditDetail, adminAuditLog, adminLogCheck, type AuditRow, type LogCheckSampleItem } from "./api";
@@ -32,9 +33,19 @@ export function pickSample(log: readonly AuditLogEntry[], month: string): AuditL
   return [...views, ...rest.filter((_, i) => i % step === 0)].slice(0, 5);
 }
 
-/** Uppslagen för loggens texter: användarnas namn, ärendenummer, nyckeltal och mallar. */
+/**
+ * Progressionsområdets namn i radens avtal (contracts.config.progression.areaLabels via progressionAreas). Rader utan avtal
+ * läses mot huvudavtalet. null = avtalet har ingen etikett för nyckeln (texten visar då nyckeln).
+ */
+const areaLabelOf = (contracts: readonly Contract[], main: Contract) => (contractId: string | null, key: string): string | null => {
+  const progression = (contractId ? contracts.find((c) => c.id === contractId) : main)?.config.progression;
+  return progression ? (progressionAreas({ progression }, { includeOptional: true }).find((a) => a.key === key)?.label ?? null) : null;
+};
+
+/** Uppslagen för loggens texter: användarnas namn, ärendenummer, nyckeltal, mallar och progressionsområden. */
 async function auditLookups(ctx: Ctx, cases: readonly { id: string; caseNumber: string }[]): Promise<AuditLookups> {
   const main = await mainContract(ctx);
+  const contracts = await ctx.repo.table("contracts").list();
   const name = await userNames(ctx);
   // ctx.system: finns id:t som användare? Bara namnet på användare visas (prototypens MM.personById).
   const profileIds = new Set((await ctx.system.table("profiles").list()).map((p) => p.id));
@@ -45,6 +56,7 @@ async function auditLookups(ctx: Ctx, cases: readonly { id: string; caseNumber: 
     caseNumber: (id) => caseNo.get(id) ?? null,
     kpiLabel: (key) => kpis.find((k) => k.key === key)?.label ?? null,
     templateLabel,
+    areaLabel: areaLabelOf(contracts, main),
   };
 }
 
@@ -77,6 +89,7 @@ handleQuery(adminAuditLog, { roles: ["admin", "chef"] }, async (ctx) => {
     caseNumber: (id) => caseNo.get(id) ?? null,
     kpiLabel: (key) => kpis.find((k) => k.key === key)?.label ?? null,
     templateLabel,
+    areaLabel: areaLabelOf(contracts, main),
   };
   const actorName = (id: string | null) => (isParticipantActor(id) ? PARTICIPANT : name(id));
   const hideBilling = hidesCommercial(ctx.actor);

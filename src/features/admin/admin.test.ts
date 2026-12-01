@@ -6,11 +6,13 @@ import { ApiError } from "@/api/server";
 import { domainEnv } from "@/core/env";
 import { notificationsFor, progressionWatch } from "@/core/progression";
 import "./handlers";
+import "@/features/delmal/handlers";
 import {
   adminAuditLog, adminContract, adminIntegrations, adminInviteCustomer, adminInviteStaff, adminLogCheck, adminOrgRules, adminRunJob, adminSaveTemplate,
   adminSetContractManager, adminSetCustomerActive, adminSetOrgRule, adminSetStaffActive, adminSetStaffRoles, adminTemplates, adminUsers,
 } from "./api";
-import { detailText, type AuditLookups } from "./audit-text";
+import { auditLogCsv, detailText, type AuditLookups } from "./audit-text";
+import { goalCreate } from "@/features/delmal/api";
 import { findUnset } from "./contract-text";
 import { fillExample, templateCheck } from "./templates";
 import { linkMessageText } from "@/features/rost/texts";
@@ -522,8 +524,22 @@ describe("revisionslogg och loggkontroll", () => {
     await forbidden(rt.query(adminAuditLog, {}, sara()));
   });
 
+  it("nytt delmål: progressionsområdet med avtalets namn – inte koden – i loggen och i CSV-exporten", async () => {
+    const res = await rt.command(goalCreate, { contractId: "c-bot", areaKey: "digital_sjalvstandighet", label: "Skriver ut ett dokument", stepItems: [] }, johan());
+    if (!res.ok) throw new Error(res.error);
+    const d = await rt.query(adminAuditLog, {}, robin());
+    const row = d.rows.find((r) => r.action === "progress_goal.created" && r.entityId === res.id);
+    expect(row).toMatchObject({ actorName: "Johan Berg", detailText: "Område: Digital självständighet" });
+    const csv = auditLogCsv([row!], { demo: false });
+    expect(csv).toContain('"Område: Digital självständighet"');
+    expect(csv).not.toContain("digital_sjalvstandighet");
+    // Utan etikett i avtalet visas nyckeln (inget att översätta till).
+    const l: AuditLookups = { userName: () => null, caseNumber: () => null, kpiLabel: () => null, templateLabel: (k) => k, areaLabel: () => null };
+    expect(detailText({ action: "progress_goal.created", entity: "progress_goal", entityId: "pg-x", contractId: "c-bot", details: { areaKey: "okant" } }, l)).toBe("Område: okant");
+  });
+
   it("synpunkter i testmiljön: typ, hur viktigt och status med samma svenska etiketter som dialogen", () => {
-    const l: AuditLookups = { userName: () => null, caseNumber: () => null, kpiLabel: () => null, templateLabel: (k) => k };
+    const l: AuditLookups = { userName: () => null, caseNumber: () => null, kpiLabel: () => null, templateLabel: (k) => k, areaLabel: () => null };
     expect(detailText({ action: "feedback.created", entity: "feedback", entityId: "fb-1", details: { type: "forbattring", priority: "maste" } }, l)).toBe(
       "Typ: Förbättring · Hur viktigt: Måste ändras",
     );

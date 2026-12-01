@@ -13,6 +13,7 @@ import {
 } from "@/ui";
 import { auditView } from "@/features/session/api";
 import { adminAuditDetail, adminAuditLog, adminLogCheck, type AuditLogView, type AuditRow, type LogCheckView } from "../api";
+import { auditLogCsv } from "../audit-text";
 import { StackTable } from "./parts";
 
 export function LoggScreen() {
@@ -62,12 +63,7 @@ function ExportButton({ d, f }: { d: AuditLogView; f: Filter }) {
     const rows = applyFilter(d.rows, f);
     // Exporten loggas i revisionsloggen innan filen skapas (CLAUDE.md punkt 3).
     await log.run({ action: "export.audit_log", entity: "audit_log", entityId: d.contractId, details: { rows: rows.length, filter: filterDesc(d, f) || "inget" } }).catch(() => null);
-    const esc = (s: unknown) => `"${String(s == null ? "" : s).replace(/"/g, '""')}"`;
-    const head = ["Tidpunkt", "Aktör", "Åtgärd", "Åtgärdskod", "Objekt", "Objekt-id", "Ärendenummer", "Detaljer", ...(demo ? ["Gjort i prototypen"] : [])];
-    const lines = rows.map((a) =>
-      [a.at.replace("T", " "), a.actorName, a.actionLabel, a.action, a.entity, a.entityId, a.caseNumber, a.detailText, ...(demo ? [a.byTester ? "Ja" : "Nej"] : [])].map(esc).join(";"),
-    );
-    await download(`revisionslogg-${d.today}.csv`, [head.map(esc).join(";"), ...lines].join("\n"), "text/csv");
+    await download(`revisionslogg-${d.today}.csv`, auditLogCsv(rows, { demo }), "text/csv");
   };
   return (
     <Button kind="secondary" icon="download" pending={log.pending} onClick={() => void exportCsv()}>

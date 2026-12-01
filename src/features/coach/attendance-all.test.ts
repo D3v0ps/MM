@@ -223,7 +223,7 @@ describe("coach.attendanceSetAll", () => {
     for (const caseId of [CASES.elif, CASES.amal]) expect((await q(caseHistory, { caseId }, as("u-karin", "chef")))!.log.filter((x) => x.text === text)).toHaveLength(1);
     // Revisionsloggen (admin): läsbar text utan namn.
     const row = audit("attendance.registered_all")[0];
-    const lookups = { userName: () => null, caseNumber: (id: string) => rows("cases").find((c) => c.id === id)?.caseNumber ?? null, kpiLabel: () => null, templateLabel: (k: string) => k };
+    const lookups = { userName: () => null, caseNumber: (id: string) => rows("cases").find((c) => c.id === id)?.caseNumber ?? null, kpiLabel: () => null, templateLabel: (k: string) => k, areaLabel: () => null };
     expect(detailText({ action: row.action, entity: row.entity, entityId: row.entityId, details: row.details }, lookups)).toBe(
       "Dag: 27 jan 2027 · Status: Närvarande · Antal: 3 · Tillfällen: 3 tillfällen · Närvaroposter: 3 närvaroposter · Ärenden: 3 ärenden",
     );
