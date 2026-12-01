@@ -1,7 +1,7 @@
 // Nivåer, yrkesområden och taggar, filter och massanteckningar (coachmötet 2026-10-09, Karims beslut 3 och 4; Karims beslut
 // 2026-10-22: grupperna är yrkesområdena, nivån krävs i kartläggningen och kan höjas). Samma steg mot prototypen och appen:
 // coachen (Adam kartlägger – här som coachen Amira) sätter nivå och Vill arbeta i kartläggningen; deltagarkortet visar dem med
-// yrkesområdet och Höj nivå; ärendelistan filtrerar på yrkesområde, nivå och tagg; Grupper och nivåer; massanteckningar för ett
+// yrkesområdet som text och Höj nivå under Fler åtgärder; ärendelistan filtrerar på yrkesområde, nivå och tagg; Grupper och nivåer; massanteckningar för ett
 // yrkesområde; kommunen ser inget av det.
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { isDemo, open, openCardTab, switchPersona } from "./helpers";
@@ -15,6 +15,13 @@ const main = (page: Page) => page.locator("#main");
 const btn = (scope: Page | Locator, name: string | RegExp) => scope.getByRole("button", { name, exact: typeof name === "string" }).first();
 const card = (page: Page, title: string | RegExp) => page.locator("section").filter({ has: page.locator("h2", { hasText: title }) });
 const relevant = (errors: string[]) => errors.filter((e) => !/Failed to load resource/.test(e));
+/** Fler åtgärder i kortets huvud – där Höj nivå och Ändra nivå och yrkesområde står (U9: statusraden är bara text). */
+async function moreActions(page: Page) {
+  const group = page.getByRole("group", { name: "Åtgärder" });
+  const toggle = group.getByRole("button", { name: "Fler åtgärder" });
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+  return page.locator(`#${await toggle.getAttribute("aria-controls")}`);
+}
 
 async function go(page: Page, info: TestInfo, to: string) {
   if (isDemo(info)) await page.evaluate((p) => { window.location.hash = p; }, to);
@@ -25,7 +32,10 @@ async function go(page: Page, info: TestInfo, to: string) {
 test("kartläggningen: coachen sätter nivå och Vill arbeta – gruppen är yrkesområdet; sparas direkt och syns i deltagarkortet", async ({ page }, info) => {
   const errors = await open(page, info, `/kartlaggning/${SC.amal}`, COACH);
   const c = card(page, "Nivå och yrkesområde");
-  await expect(c).toContainText("Kommunen ser dem aldrig");
+  // Märket säger att valen är interna – ingen förklarande rad (Karims designregel 2026-11-27).
+  await expect(c).toContainText("Bara för Miljonbemanning");
+  await expect(c).not.toContainText("Vem ser valen?");
+  await expect(c).not.toContainText("Kommunen ser dem aldrig");
   await expect(c).toContainText("Välj nivå innan du godkänner kartläggningen");
   // Gruppen följer yrkesområdet – den väljs inte här, och fria grupper finns inte längre.
   await expect(c).toContainText("L – Övrigt");
@@ -62,18 +72,24 @@ test("kartläggningen: coachen sätter nivå och Vill arbeta – gruppen är yrk
   expect(relevant(errors)).toEqual([]);
 });
 
-test("deltagarkortet: Höj nivå ett steg och Ändra öppnar samma val; ärendelistan filtrerar på yrkesområde, nivå och tagg", async ({ page }, info) => {
+test("deltagarkortet: Höj nivå ett steg och Ändra nivå och yrkesområde öppnar samma val; ärendelistan filtrerar på yrkesområde, nivå och tagg", async ({ page }, info) => {
   const errors = await open(page, info, `/arenden/${SC.nadia}`, COACH);
   const row = page.locator("[data-grouping-row]");
   await expect(row).toContainText("Nivå 4 – Nära arbete");
   await expect(row).toContainText("G – Lager och logistik");
-  await btn(row, /^Höj nivå/).click();
+  // Statusraden är bara text (U9) – Höj nivå och Ändra nivå och yrkesområde står under Fler åtgärder.
+  await expect(row.getByRole("button")).toHaveCount(0);
+  await btn(await moreActions(page), /^Höj nivå/).click();
   await expect(page.getByText(/Nivån är höjd till Nivå 5 – Redo för arbete\./)).toBeVisible();
   await expect(row).toContainText("Nivå 5 – Redo för arbete");
-  // Nivå 5 är den högsta – ingen Höj nivå.
-  await expect(row.getByRole("button", { name: /^Höj nivå/ })).toHaveCount(0);
-  await btn(row, /^Ändra/).click();
+  // Nivå 5 är den högsta – ingen Höj nivå under Fler åtgärder.
+  const more = await moreActions(page);
+  await expect(more.getByRole("button", { name: /^Ändra nivå och yrkesområde/ })).toBeVisible();
+  await expect(more.getByRole("button", { name: /^Höj nivå/ })).toHaveCount(0);
+  await btn(more, /^Ändra nivå och yrkesområde/).click();
   const dialog = page.getByRole("dialog", { name: "Nivå och yrkesområde" });
+  // Valen är interna: i dialogen (utan kortets märke) står det som en rad i uppgifterna.
+  await expect(dialog.locator('dt:text-is("Vem ser valen?") + dd')).toHaveText("Bara Miljonbemanning");
   await expect(btn(dialog, "Nivå 5 – Redo för arbete")).toHaveAttribute("aria-pressed", "true");
   await expect(dialog.getByTestId("nivahistorik")).toContainText("Nivå 3 från");
   await expect(dialog.getByTestId("nivahistorik")).toContainText("Nivå 4 från");

@@ -995,8 +995,6 @@ export type CaseFiles = {
   accept: string;
   typesText: string;
   maxBytes: number;
-  /** Hjälptexten vid filväljaren. */
-  help: string;
 };
 
 /**

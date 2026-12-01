@@ -172,8 +172,6 @@ export const PARTICIPANT_FILE_CATEGORY_LABEL: Readonly<Record<ParticipantFileCat
   betyg_intyg: "Betyg och intyg",
   ovrigt: "Övrigt",
 };
-/** Hjälptexten vid filväljaren i Ladda upp fil. */
-export const PARTICIPANT_FILE_HELP = "PDF, Word eller bild, högst 10 MB. Filerna syns bara för Miljonbemanning – aldrig för kommunen.";
 
 /** Grupperna i kortet Filer: alla fyra typer i ordning, nyaste filen först i varje grupp. */
 export function groupParticipantFiles<T extends { category: ParticipantFileCategory; createdAt: string; id: string }>(

@@ -13,7 +13,7 @@
 import { useState } from "react";
 import { fmtDate } from "@/core/time";
 import { useCommand } from "@/shell/backend";
-import { Button, Card, Empty, Field, focusSoon, Icon, Modal, Select, Stack, useConfirm, useToast } from "@/ui";
+import { Button, Card, Empty, Field, focusSoon, Icon, Kv, Modal, Select, Stack, useConfirm, useToast } from "@/ui";
 import { participantFileDone, participantFileRemove, participantFileStart, type CaseCard, type CaseFiles, type ParticipantFileRow } from "../api";
 import { fileProblem, sendFile, typeText, useAttachmentDownload } from "./attachments";
 
@@ -36,9 +36,7 @@ export function ParticipantFilesCard({ card, files: f }: { card: CaseCard; files
     >
       <Stack>
         {f.count === 0 ? (
-          <Empty icon="file" title="Inga filer ännu">
-            Här sparar ni deltagarens CV, personliga brev, betyg och intyg.
-          </Empty>
+          <Empty icon="file" title="Inga filer ännu" />
         ) : (
           f.groups
             .filter((g) => g.files.length > 0)
@@ -57,10 +55,6 @@ export function ParticipantFilesCard({ card, files: f }: { card: CaseCard; files
         )}
         {f.uploadBlocked && <p className="m-0 text-text-muted">{f.uploadBlocked}</p>}
         {!f.uploadBlocked && f.fullText && <p className="m-0 text-text-muted">{f.fullText}</p>}
-        <p className="m-0 flex items-start gap-1.5 text-small text-text-muted">
-          <Icon name="lock" className="mt-0.5 flex-none" />
-          <span>Filerna syns bara för Miljonbemanning – aldrig för kommunen.</span>
-        </p>
       </Stack>
       {uploading && <UploadModal caseId={card.caseId} caseNumber={card.caseNumber} files={f} onClose={() => setUploading(false)} />}
     </Card>
@@ -79,7 +73,7 @@ function FileRow({ file: x }: { file: ParticipantFileRow }) {
       {/* En egen grundbredd (200 px): på en smal skärm flyttas knapparna ned på en egen rad i stället för att texten krymper. */}
       <span className="min-w-0 flex-[1_1_200px] [overflow-wrap:anywhere]">
         <span className="font-bold">{x.fileName}</span>
-        <span className="block text-small text-text-muted">
+        <span className="block text-text-muted">
           {typeText(x.mimeType)} · {x.sizeText} · uppladdad {fmtDate(x.createdAt)} av {x.uploadedByName}
         </span>
       </span>
@@ -188,10 +182,15 @@ function UploadModal({ caseId, caseNumber, files: f, onClose }: { caseId: string
       }
     >
       <Stack>
-        <p className="m-0">
-          Ärende <span className="font-bold tabular-nums">{caseNumber}</span>
-        </p>
-        <Field id="deltagarfil-typ" label="Typ av fil" required error={categoryError} help="Filen sorteras under typen på deltagarkortet.">
+        {/* Vem som ser filen som en rad i uppgifterna – inte som förklaring (Karims designregel 2026-11-27, som anteckningens dialog):
+            bilagorna i Bakgrund från beställningen kommer från kommunen, de här filerna ser kommunen aldrig. */}
+        <Kv
+          items={[
+            ["Ärende", <span key="n" className="font-bold tabular-nums">{caseNumber}</span>],
+            ["Vem ser filen?", "Bara Miljonbemanning"],
+          ]}
+        />
+        <Field id="deltagarfil-typ" label="Vilken typ av fil är det?" required error={categoryError}>
           <Select
             value={category}
             onValueChange={(v) => {
@@ -202,15 +201,15 @@ function UploadModal({ caseId, caseNumber, files: f, onClose }: { caseId: string
             options={f.categories}
           />
         </Field>
-        <Field id="deltagarfil-fil" label="Fil" required error={fileError} help={f.help}>
-          {/* Ett vanligt filfält: Field kopplar etiketten (id) – hjälptexten och felet kopplas här (aria-describedby). */}
+        <Field id="deltagarfil-fil" label="Fil" required error={fileError}>
+          {/* Ett vanligt filfält: Field kopplar etiketten (id) – felet kopplas här (aria-describedby). Ingen hjälptext: felet säger filtyp och storlek. */}
           <input
             id="deltagarfil-fil"
             type="file"
             accept={f.accept}
             required
             aria-invalid={fileError ? true : undefined}
-            aria-describedby={fileError ? "deltagarfil-fil-help deltagarfil-fil-error" : "deltagarfil-fil-help"}
+            aria-describedby={fileError ? "deltagarfil-fil-error" : undefined}
             className="min-h-11 w-full rounded-mb border-[1.5px] border-antracit bg-vit px-3 py-2 file:mr-3 file:min-h-9 file:cursor-pointer file:rounded-mb file:border-[1.5px] file:border-antracit file:bg-vit file:px-3 file:font-bold"
             onChange={(e) => {
               setFile(e.currentTarget.files?.[0] ?? null);

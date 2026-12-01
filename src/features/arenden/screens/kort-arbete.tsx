@@ -13,7 +13,7 @@ import {
 import { deviationCallCustomer, deviationSave } from "@/features/coach/api";
 import { EndPlacementModal, PlacementModal } from "@/features/praktik/screens/placement-modal";
 import { caseDeviations, caseEvents, casePlacements, type CaseDeviationRow, type CaseDeviations } from "../api";
-import { canOpen, caseLink, clip, fd, FOUR, Label, MiniList, PLACEMENT, PNR_ERROR, PNR_RE, TabQuery, withDot } from "./common";
+import { canOpen, caseLink, clip, fd, FOUR, MiniList, PLACEMENT, PNR_ERROR, PNR_RE, TabQuery, withDot } from "./common";
 import { deviationHasPnr } from "@/core/deviations";
 import { CustSwitch, type TabProps } from "./kort";
 import { BonusCard } from "@/features/bonus/screens/kort-bonus";
@@ -67,23 +67,18 @@ export function TabHandelser({ card }: TabProps) {
                           </span>,
                         ],
                         e.result.resultClass === "result"
-                          ? ["Verifiering", e.result.verifiedAt ? `Verifierad ${fmtDate(e.result.verifiedAt)}` : "Saknas – räknas som resultat först när verifiering har registrerats."]
+                          ? ["Verifiering", e.result.verifiedAt ? `Verifierad ${fmtDate(e.result.verifiedAt)}` : "Saknas"]
                           : null,
                       ]}
                     />
                   ) : (
-                    <p>
-                      Insatsen {card.status === "active" ? "pågår" : "har inte startat"}. Resultatet klassas vid avslut enligt avtalets resultatdefinition. Arbete och studier räknas först när
-                      verifiering har registrerats – innan dess visas de som preliminära.
-                    </p>
+                    <p>Insatsen {card.status === "active" ? "pågår" : "har inte startat"}.</p>
                   )}
                   {e.resultDefinitionUnset && (
-                    <div className="flex items-start gap-2.5 rounded-mb border-[1.5px] border-dashed border-line-strong bg-vit px-3 py-2.5 text-small text-text-muted">
-                      <Icon name="info" className="mt-px" />
-                      <div>
-                        <b className="font-bold text-antracit">Resultatdefinitionen är ej fastställd i avtalet.</b> {e.prototypeDefinition}
-                      </div>
-                    </div>
+                    <p className="flex items-start gap-1.5">
+                      <Icon name="info" className="mt-0.5 flex-none" />
+                      Resultatdefinitionen är ej fastställd i avtalet.
+                    </p>
                   )}
                 </Stack>
               </Card>
@@ -97,12 +92,12 @@ export function TabHandelser({ card }: TabProps) {
                 </div>
               )}
               {shown.length === 0 ? (
-                <Empty icon="award" title="Inga händelser ännu">Här registreras praktik, intervjuer, arbetserbjudanden, arbete, studier och validering.</Empty>
+                <Empty icon="award" title="Inga händelser ännu" />
               ) : (
                 <List>
                   {shown.map((ev) => (
                     <ListItem key={ev.id} data-mal={`ev:${ev.id}`} lead={<Icon name={eventIcon(ev.kind)} size="lg" />} title={ev.label} sub={`${fmtDate(ev.occurredOn)}${ev.actor ? ` · ${ev.actor}` : ""}`}>
-                      {ev.note && <span className="text-small">{ev.note}</span>}
+                      {ev.note && <span>{ev.note}</span>}
                       <span className="flex flex-wrap items-center gap-1.5">
                         {ev.verificationKind ? <Badge tone="bluetone" icon="paperclip">Verifierad: {ev.verificationKind}</Badge> : <Badge tone="outline" icon="help">Ingen verifiering</Badge>}
                         {ev.needsVerification && <Badge tone="red" icon="alert-circle">Preliminärt</Badge>}
@@ -113,7 +108,6 @@ export function TabHandelser({ card }: TabProps) {
                           </>
                         )}
                       </span>
-                      {ev.possibleBonus && !e.bonusEnabled && <span className="text-small text-text-muted">Progression och resultat är avstängt i avtalet. Underlaget samlas in.</span>}
                     </ListItem>
                   ))}
                 </List>
@@ -152,7 +146,6 @@ function Deviations({ card, m }: { card: TabProps["card"]; m: CaseDeviations }) 
   const [sent, setSent] = useState<string | null>(null);
   const devs = m.deviations;
   const open = devs.filter((x) => x.open);
-  const k = card.referrer;
   const cr = card.customerRole;
   const close = async (dv: CaseDeviationRow) => {
     void dv;
@@ -180,9 +173,7 @@ function Deviations({ card, m }: { card: TabProps["card"]; m: CaseDeviations }) 
       {sent && (
         <Notice tone="ok" title="Kallelsen är skickad">
           <Stack gap="sm">
-            <div>
-              {k ? k.name : "Kommunen"} har fått ett säkert meddelande med förslag på tid {fmtDateTimeLong(sent)} och ett mejl utan personuppgifter.
-            </div>
+            <div>Föreslagen tid {fmtDateTimeLong(sent)}.</div>
             {cr && (
               <div>
                 <CustSwitch card={card} tab="meddelanden" label={(who) => `Se kallelsen som ${who}`} />
@@ -221,7 +212,7 @@ function Deviations({ card, m }: { card: TabProps["card"]; m: CaseDeviations }) 
           title={dv.open ? "Öppen avvikelse" : "Åtgärdad avvikelse"}
           icon={dv.open ? "alert-circle" : "check-circle"}
           actions={
-            <span className="inline-flex flex-wrap items-center gap-1.5 text-small text-text-muted">
+            <span className="inline-flex flex-wrap items-center gap-1.5 text-body text-text-muted">
               {dv.automatic && (
                 <Badge tone="outline" icon="refresh">
                   Automatiskt
@@ -463,7 +454,7 @@ function CallModal({
       }
     >
       <FormGrid>
-        <Field label="Gäller avvikelse" id="arn-call-dev">
+        <Field label="Vilken avvikelse gäller det?" id="arn-call-dev">
           <Select
             value={devId}
             onValueChange={(v) => {
@@ -496,17 +487,6 @@ function CallModal({
           />
         </Field>
       </FormGrid>
-      <Card tone="sub">
-        <Stack gap="sm">
-          <Label className="m-0">Det här får kommunen</Label>
-          <MiniList
-            items={[
-              { key: "msg", icon: "lock", children: <><b>Ett säkert meddelande i portalen</b> med texten ovan. {k ? k.name : "Handläggaren"} läser det under ärendet efter inloggning.</> },
-              { key: "mail", icon: "mail", children: <><b>Ett mejl till {k?.email || "handläggaren"}</b> utan personuppgifter: ”Du har ett nytt meddelande om ärende {c.caseNumber} – logga in för att läsa.”</> },
-            ]}
-          />
-        </Stack>
-      </Card>
     </Modal>
   );
 }
@@ -523,20 +503,13 @@ export function TabPraktik({ card }: TabProps) {
     <TabQuery q={q}>
       {(p) => (
         <Stack>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="max-w-[70ch] text-text-muted">Varje praktikplats ska ha de fyra rätten: rätt arbetsuppgifter, rätt handledning, rätt tidpunkt och rätt uppföljning.</p>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <BuildPhase fas={3} />
-              {canOpen("praktik.arbetsgivare", role) && <Button icon="briefcase" to="/praktik">Arbetsgivarregistret</Button>}
-              {newButton}
-            </div>
+          <div className="flex flex-wrap items-center justify-end gap-1.5">
+            {canOpen("praktik.arbetsgivare", role) && <Button icon="briefcase" to="/praktik">Arbetsgivarregistret</Button>}
+            {newButton}
           </div>
           {p.placements.length === 0 && (
             <Card>
-              <Empty icon="briefcase" title="Ingen praktik ännu" action={newButton ?? undefined}>
-                Praktik planeras oftast i fas {p.phase < 4 ? "4" : p.phase}. Coachen bedömer när deltagaren är redo (rätt tidpunkt).
-                {canPlan ? " Ny praktik skapar praktikdagarna som tillfällen och händelsen Praktik startad." : ""}
-              </Empty>
+              <Empty icon="briefcase" title="Ingen praktik ännu" />
             </Card>
           )}
           {p.placements.map((pl) => {
@@ -559,11 +532,6 @@ export function TabPraktik({ card }: TabProps) {
                 }
               >
                 <Stack>
-                  {missing.length > 0 && ongoing && (
-                    <Notice tone="warn" title={`Saknas: ${missing.map((x) => x[1].toLowerCase()).join(", ")}`}>
-                      Komplettera före nästa uppföljningsdatum. Praktikplatsen ska vara förberedd innan deltagaren börjar.
-                    </Notice>
-                  )}
                   <Split>
                     <Kv
                       items={[
@@ -588,7 +556,7 @@ export function TabPraktik({ card }: TabProps) {
                                 children: (
                                   <>
                                     {fmtDate(x)}
-                                    <span className="text-small text-text-muted"> · {x < p.today ? "genomförd" : x === p.today ? "i dag" : "planerad"}</span>
+                                    <span className="text-text-muted"> · {x < p.today ? "genomförd" : x === p.today ? "i dag" : "planerad"}</span>
                                   </>
                                 ),
                               }))}
@@ -601,17 +569,14 @@ export function TabPraktik({ card }: TabProps) {
                     />
                   </Split>
                   <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] gap-2">
-                    {FOUR.map(([key, label, help]) => {
+                    {FOUR.map(([key, label]) => {
                       const ok = !!pl.fourRights[key];
                       return (
                         // Kortet är redan rött när något saknas – rutan får tjockare antracit ram och röd ikon, inte en röd ram i den röda rutan.
                         <div key={key} className={cn("flex min-w-0 items-start gap-2.5 rounded-mb border-[1.5px] border-ljusgra px-3 py-2.5", !ok && "border-2 border-antracit")}>
                           <Icon name={ok ? "check-circle" : "x-circle"} className={ok ? undefined : "text-rod"} />
-                          <div>
-                            <div className="font-bold">
-                              {label} · {ok ? "Uppfyllt" : "Saknas"}
-                            </div>
-                            <div className="text-small text-text-muted">{help}</div>
+                          <div className="font-bold">
+                            {label} · {ok ? "Uppfyllt" : "Saknas"}
                           </div>
                         </div>
                       );

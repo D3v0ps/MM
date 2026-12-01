@@ -188,7 +188,8 @@ for (const [who, from, start] of [
 // ------------------------------------------------------------ 6. Tidslinjens "Öppna"
 test("tidslinjens Öppna visar raden i sin flik – Tillbaka leder tillbaka till tidslinjen", async ({ page }, info) => {
   const errors = await open(page, info, `/arenden/${NADIA}?flik=tidslinje`, AMIRA);
-  await expect(main(page)).toContainText("Öppna visar raden i sin flik – med Tillbaka kommer du hit igen.");
+  // Ingen ingress i tidslinjen (Karims designregel 2026-11-27).
+  await expect(main(page)).not.toContainText("Öppna visar raden i sin flik");
   const open4 = page.getByRole("button", { name: /^Öppna: Vecka 4: närvarande/ }).first();
   await open4.scrollIntoViewIfNeeded();
   await page.waitForTimeout(100);
@@ -200,7 +201,9 @@ test("tidslinjens Öppna visar raden i sin flik – Tillbaka leder tillbaka till
   const target = page.locator('#arende-panel [data-mal="att:2027-W04"]').filter({ visible: true }).first();
   await expect(target).toBeFocused();
   await expect(target).toBeInViewport();
-  await expect(main(page)).toContainText("Du kom hit från tidslinjen.");
+  // Bara knappen tillbaka – ingen förklarande rad (Karims designregel 2026-11-27).
+  await expect(page.getByRole("button", { name: "Tillbaka till tidslinjen" })).toBeVisible();
+  await expect(main(page)).not.toContainText("Du kom hit från tidslinjen.");
   await page.goBack();
   await expect.poll(() => here(page, info)).toBe(`/arenden/${NADIA}?flik=tidslinje`);
   await expectCardTab(page, "Tidslinje");

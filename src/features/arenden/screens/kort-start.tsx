@@ -15,7 +15,6 @@ import { GoalPicker } from "@/features/delmal/screens/goal-picker";
 import { Button, Check, DateInput, DateTimeInput, Field, FormGrid, Input, Kv, Modal, Notice, Select, Stack, TimeInput, toast } from "@/ui";
 import type { ActivityKind, TeamRole } from "@/data/schema";
 import { activityAdd, activityMove, caseScheduleChange, caseSetTeam, caseStart, type CaseCard } from "../api";
-import { Label, MiniList } from "./common";
 
 // ---------------------------------------------------------------- Veckoplanen
 const KIND_LABEL: Record<WeekPlanKind, string> = { möte: "Coachträff", yrkesmoment: "Yrkesmoment", praktikdag: "Praktikdag" };
@@ -56,7 +55,6 @@ export function WeekPlanEditor({ days, onChange, idPrefix, error }: { days: Plan
         <div key={i} className={d.on ? "rounded-mb border border-ljusgra bg-ljusgra-ton px-3 pb-2" : undefined}>
           <Check id={`${idPrefix}-d${i}`} checked={d.on} onCheckedChange={(on) => set(i, { on })}>
             <span className="font-bold">{cap(WEEKDAYS[i])}</span>
-            {!d.on && <span className="text-small text-text-muted"> – inget tillfälle</span>}
           </Check>
           {d.on && (
             <div className="grid grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,1.4fr)] gap-2 max-[620px]:grid-cols-1">
@@ -208,12 +206,12 @@ export function StartModal({ card: c, mode, onClose }: { card: CaseCard; mode: "
               </div>
             )}
             {!early && startDate && !isWorkingDay(startDate) && (
-              <Notice tone="warn" title="Inte en arbetsdag">{holidayName(startDate) ?? "Dagen"} – första tillfället blir nästa vardag enligt planen.</Notice>
+              <Notice tone="warn" title={holidayName(startDate) ? `Inte en arbetsdag: ${holidayName(startDate)}` : "Inte en arbetsdag"} />
             )}
           </>
         ) : null}
         <WeekPlanEditor days={days} onChange={(d) => { setEdited(d); if (err.plan) setErr({ ...err, plan: null }); }} idPrefix="arn-plan" error={tried ? err.plan : null} />
-        <p className="m-0 text-text-muted">
+        <p className="m-0">
           {plural(perWeek, "tillfälle", "tillfällen")} per vecka{end ? ` till och med ${fmtDate(end)}` : ""}.
         </p>
       </Stack>
@@ -344,9 +342,7 @@ export function ActivityModal({ cases, caseId, now, onClose, move }: { cases: Ac
         {goals.data && <GoalPicker areas={goals.data} value={goalIds} onChange={setGoalIds} idPrefix="arn-act" />}
         {at && !isWorkingDay(at) && (
           <div className="col-span-full">
-            <Notice tone="warn" title="Inte en arbetsdag">
-              {holidayName(at) ?? "Dagen är en helg"}.{move ? "" : " Tillfället läggs ändå till om du vill."}
-            </Notice>
+            <Notice tone="warn" title={holidayName(at) ? `Inte en arbetsdag: ${holidayName(at)}` : "Inte en arbetsdag"} />
           </div>
         )}
         {/* En praktikdag får aldrig något meddelande till deltagaren (granskningen 2026-11-11) – ingen ruta. */}
@@ -407,7 +403,7 @@ export function TeamModal({ card: c, onClose }: { card: CaseCard; onClose: () =>
       }
     >
       <Stack>
-        <Kv items={[["Ärende", <span key="n" className="font-bold tabular-nums">{c.caseNumber}</span>], ["Huvudcoach", c.leadCoach ? `${c.leadCoach.name} – byts med Byt huvudcoach` : "Inte tilldelad"]]} />
+        <Kv items={[["Ärende", <span key="n" className="font-bold tabular-nums">{c.caseNumber}</span>], ["Huvudcoach", c.leadCoach ? c.leadCoach.name : "Inte tilldelad"]]} />
         {err && <Notice tone="critical">{err}</Notice>}
         <FormGrid>
           <Field id="arn-team-matcher" label="Arbetsgivarmatchare (valfritt)">
@@ -417,16 +413,6 @@ export function TeamModal({ card: c, onClose }: { card: CaseCard; onClose: () =>
             <Select value={counselor} onValueChange={(v) => { setCounselor(v); setErr(null); }} placeholder="Ingen" options={staffOptions([matcher])} />
           </Field>
         </FormGrid>
-        <div className="rounded-mb border border-ljusgra bg-vit px-3 py-2.5">
-          <Label className="m-0">Det här händer när du sparar</Label>
-          <MiniList
-            items={[
-              { key: "n", icon: "bell", children: <>Nya medlemmar får en notis i appen och ett mejl utan personuppgifter: ”Du har fått ett nytt ärende i Miljonmatch: {c.caseNumber}.”</> },
-              { key: "s", icon: "users", children: "Den som tas bort ur teamet får inga fler notiser men kan fortfarande öppna ärendet under Ärenden." },
-              { key: "l", icon: "book", children: "Ändringen sparas i revisionsloggen." },
-            ]}
-          />
-        </div>
       </Stack>
     </Modal>
   );

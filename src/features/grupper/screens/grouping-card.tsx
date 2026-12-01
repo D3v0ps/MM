@@ -1,6 +1,7 @@
 "use client";
 // Kortet "Nivå och yrkesområde" (coachmötet 2026-10-09, Karims beslut 3; Karims beslut 2026-10-22): längst ned i kartläggningen
-// och i deltagarkortets "Ändra". Den som kartlägger (Adam) eller coachen väljer nivå (1–5 med namn) och taggen "Vill arbeta".
+// och i deltagarkortets "Ändra nivå och yrkesområde" (Fler åtgärder). Den som kartlägger (Adam) eller coachen väljer nivå (1–5
+// med namn) och taggen "Vill arbeta".
 // Gruppen är deltagarens yrkesområde – den visas, men väljs inte här (den följer ärendets yrkesområde). Nivån krävs innan
 // kartläggningen godkänns och tas sedan aldrig bort – den höjs (Höj nivå) eller byts. Valen sparas direkt (som kartläggningens
 // fält sparas automatiskt) – ett anrop i taget, alltid det senaste läget. Misslyckas en sparning visas det senast sparade läget.
@@ -12,7 +13,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { plural } from "@/core/format";
 import { fmtDateShort, fmtTime } from "@/core/time";
 import { useCommand, useQuery } from "@/shell/backend";
-import { Badge, Button, Card, ErrorNotice, Field, Icon, Loading, Modal, Notice, Seg, Stack, toast, useModalClose, type SegOption } from "@/ui";
+import { Badge, Button, Card, ErrorNotice, Field, Icon, Kv, Loading, Modal, Notice, Seg, Stack, toast, useModalClose, type ButtonKind, type SegOption } from "@/ui";
 import { caseGroupingsSave, caseGroupingsView, caseLevelRaise, type CaseGroupings, type CaseGroupingsView, type GroupingOption, type LevelChange } from "../api";
 
 type State = { levelId: string | null; tags: Record<string, string | null> };
@@ -61,20 +62,51 @@ export function GroupingCard({
 }
 
 /**
- * Raden i deltagarkortets huvud: nivå, yrkesområde och taggar (text + ikon), "Höj nivå" (ett klick till nästa nivå – inte på
- * nivå 5) och "Ändra", som öppnar samma val som i kartläggningen (Byt nivå, taggar, historiken). areaAction: deltagarkortet lägger
- * Byt yrkesområde i dialogen, vid yrkesområdet (src/features/arenden/screens/kort-yrkesomrade.tsx). Raden ryms på en rad (etiketten
- * bara för skärmläsare), så att flikraden syns utan att skrolla. Visas inte för den som inte får se medlemskapen (frågan svarar null).
+ * Raden i deltagarkortets huvud: nivå, yrkesområde och taggar som text och ikon – inga knappar (U9, Karims designregel
+ * 2026-11-27). Höj nivå och Ändra nivå och yrkesområde står under Fler åtgärder (LevelRaiseButton, GroupingEditButton i
+ * CaseActions). Raden ryms på en rad (etiketten bara för skärmläsare), så att flikraden syns utan att skrolla. Visas inte för den
+ * som inte får se medlemskapen (frågan svarar null).
  */
-export function CaseGroupingRow({ caseId, className, areaAction }: { caseId: string; className?: string; areaAction?: ReactNode }) {
+export function CaseGroupingRow({ caseId, className }: { caseId: string; className?: string }) {
   const q = useQuery(caseGroupingsView, { caseId });
-  const raise = useCommand(caseLevelRaise);
-  const [open, setOpen] = useState(false);
   if (!q.data) return null;
   const v = q.data;
+  return (
+    <div className={className} data-grouping-row="">
+      <span className="sr-only">Nivå och yrkesområde:</span>
+      {/* Text och ikon i huvudets statusrad – inga piller (Karims designregel 2026-11-27). */}
+      <span className="inline-flex items-center gap-1.5">
+        <Icon name="layers" />
+        {v.current.level ? v.current.level.name : "Ingen nivå än"}
+      </span>
+      {v.area && (
+        <span className="inline-flex items-center gap-1.5">
+          <Icon name="users" />
+          <span className="sr-only">Yrkesområde: </span>
+          {v.area}
+        </span>
+      )}
+      {v.current.tags.map((x) => (
+        <span key={x.id} className="inline-flex items-center gap-1.5">
+          <Icon name="hash" />
+          {x.category}: {x.name}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Höj nivå (ett klick till nästa nivå) under Fler åtgärder i deltagarkortets huvud. v = caseGroupingsView – CaseActions lägger
+ * bara in knappen när den får ändra och det finns en nästa nivå (inte på nivå 5).
+ */
+export function LevelRaiseButton({ v, kind, className }: { v: CaseGroupingsView; kind?: ButtonKind; className?: string }) {
+  const raise = useCommand(caseLevelRaise);
+  if (!v.canEdit || !v.current.level || !v.nextLevel) return null;
+  const level = v.current.level;
   const doRaise = async () => {
-    if (!v.current.level || raise.pending) return;
-    const res = await raise.run({ caseId, fromLevelId: v.current.level.id }).catch(() => null);
+    if (raise.pending) return;
+    const res = await raise.run({ caseId: v.caseId, fromLevelId: level.id }).catch(() => null);
     if (!res || !res.ok) {
       toast(res && !res.ok && res.message ? res.message : "Nivån kunde inte höjas.", "error");
       return;
@@ -82,25 +114,29 @@ export function CaseGroupingRow({ caseId, className, areaAction }: { caseId: str
     toast(`Nivån är höjd till ${res.levelName}. ${levelChangeText(res)}`.trim());
   };
   return (
-    <div className={className} data-grouping-row="">
-      <span className="sr-only">Nivå och yrkesområde:</span>
-      <GroupingSummary g={v.current} area={v.area} />
-      {v.canEdit && v.current.level && v.nextLevel && (
-        <Button kind="ghost" icon="trending-up" pending={raise.pending} onClick={() => void doRaise()}>
-          Höj nivå<span className="sr-only"> till {v.nextLevel.name}</span>
-        </Button>
-      )}
-      {v.canEdit && (
-        <Button kind="ghost" icon="edit" onClick={() => setOpen(true)}>
-          Ändra<span className="sr-only"> nivå, taggar och yrkesområde</span>
-        </Button>
-      )}
+    <Button kind={kind} icon="trending-up" className={className} pending={raise.pending} onClick={() => void doRaise()}>
+      Höj nivå<span className="sr-only"> till {v.nextLevel.name}</span>
+    </Button>
+  );
+}
+
+/**
+ * Ändra nivå och yrkesområde under Fler åtgärder: samma val som i kartläggningen (Byt nivå, taggar, historiken) i en dialog.
+ * areaAction: deltagarkortet lägger Byt yrkesområde i dialogen, vid yrkesområdet (src/features/arenden/screens/kort-yrkesomrade.tsx).
+ */
+export function GroupingEditButton({ caseId, areaAction, kind, className }: { caseId: string; areaAction?: ReactNode; kind?: ButtonKind; className?: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button kind={kind} icon="edit" className={className} onClick={() => setOpen(true)}>
+        Ändra nivå och yrkesområde<span className="sr-only"> och taggar</span>
+      </Button>
       {open && (
         <Modal title="Nivå och yrkesområde" onClose={() => setOpen(false)} footer={<DoneButton />}>
           <GroupingCard caseId={caseId} bare areaAction={areaAction} />
         </Modal>
       )}
-    </div>
+    </>
   );
 }
 
@@ -118,7 +154,7 @@ function DoneButton() {
 function LevelHistory({ v }: { v: CaseGroupingsView }) {
   if (v.levelHistory.length < 1) return null;
   return (
-    <p className="m-0 text-small text-text-muted" data-testid="nivahistorik">
+    <p className="m-0 text-text-muted" data-testid="nivahistorik">
       <span className="font-bold">Nivåhistorik: </span>
       {v.levelHistory.map((h) => `${shortLevel(h.name)} från ${fmtDateShort(h.from)}${h.byName ? ` (${h.byName})` : ""}`).join(", ")}
     </p>
@@ -198,20 +234,17 @@ function Editor({
       : status.kind === "saved" && status.at
         ? `Sparat ${fmtTime(status.at)}${status.text ? `. ${status.text}` : ""}`
         : status.kind === "failed" ? (status.text ?? "") : "";
-  const levelHelp = hasLevel
-    ? "Hur nära arbete deltagaren är just nu. Byt nivå genom att välja en annan. Inte samma sak som fas eller progressionsnivå 0–3 i månadsbedömningen."
-    : "Hur nära arbete deltagaren är just nu. Inte samma sak som fas eller progressionsnivå 0–3 i månadsbedömningen.";
+  // Inga hjälptexter vid valen (Karims designregel 2026-11-27) – statusraden under säger när valet är sparat. Att valen är interna
+  // står i kortets märke "Bara för Miljonbemanning" – utan kortets ram (deltagarkortets dialog) som en rad i uppgifterna.
   const body = (
     <Stack>
-      <p className="text-small text-text-muted">
-        Sätts av den som kartlägger. Valen sparas direkt. Kommunen ser dem aldrig, och de kommer aldrig med i rapporter.
-      </p>
+      {bare && <Kv items={[["Vem ser valen?", "Bara Miljonbemanning"]]} />}
       {requiredForApproval && !hasLevel && (
         <Notice tone="info" icon="layers" title="Välj nivå innan du godkänner kartläggningen">
           Deltagaren bjuds sedan in automatiskt till nivåns aktiviteter.
         </Notice>
       )}
-      <Field label="Nivå" id={`gr-niva-${v.caseId}`} required={requiredForApproval} help={levelHelp} error={!hasLevel && levelError ? levelError : undefined}>
+      <Field label="Nivå" id={`gr-niva-${v.caseId}`} required={requiredForApproval} error={!hasLevel && levelError ? levelError : undefined}>
         <Seg
           id={`gr-niva-${v.caseId}`}
           ariaLabel="Nivå"
@@ -232,15 +265,10 @@ function Editor({
       <div className="flex flex-col gap-1">
         <span className="text-ui font-bold">Yrkesområde (gruppen)</span>
         <span className="text-body">{v.area ?? "Yrkesområde saknas"}</span>
-        <span className="text-small text-text-muted">
-          {areaAction
-            ? "Gruppen följer deltagarens yrkesområde. Byter du yrkesområde bjuds deltagaren in till det nya yrkesområdets träffar direkt."
-            : "Gruppen följer deltagarens yrkesområde och väljs inte här. Deltagaren bjuds in till yrkesområdets träffar."}
-        </span>
         {areaAction && <div>{areaAction}</div>}
       </div>
       {v.options.tags.map((t, i) => (
-        <Field key={t.category} label={t.category} id={`gr-tagg-${v.caseId}-${i}`} help={t.category === "Vill arbeta" ? "Deltagarens eget svar." : undefined}>
+        <Field key={t.category} label={t.category} id={`gr-tagg-${v.caseId}-${i}`}>
           <Seg
             id={`gr-tagg-${v.caseId}-${i}`}
             ariaLabel={t.category}
@@ -250,7 +278,7 @@ function Editor({
           />
         </Field>
       ))}
-      <div role="status" aria-live="polite" data-grouping-status={status.kind} className="flex min-h-6 items-center gap-1.5 text-small text-text-muted">
+      <div role="status" aria-live="polite" data-grouping-status={status.kind} className="flex min-h-6 items-center gap-1.5 text-body text-text-muted">
         {status.kind !== "idle" && <Icon name={status.kind === "failed" ? "alert" : status.kind === "saving" ? "clock" : "check"} className={status.kind === "failed" ? "text-rod" : undefined} />}
         <span className={status.kind === "failed" ? "font-bold text-antracit" : undefined}>{statusText}</span>
       </div>
@@ -266,7 +294,7 @@ function Editor({
 
 /** Nivå, yrkesområde och taggar som text + ikon (deltagarkortets huvud och läsläget). */
 export function GroupingSummary({ g, area, empty = "Ingen nivå eller tagg ännu." }: { g: CaseGroupings; area?: string | null; empty?: string }) {
-  if (!g.level && !g.tags.length && !area) return <span className="text-small text-text-muted">{empty}</span>;
+  if (!g.level && !g.tags.length && !area) return <span className="text-body text-text-muted">{empty}</span>;
   return (
     <span className="flex flex-wrap items-center gap-1.5">
       {g.level ? (

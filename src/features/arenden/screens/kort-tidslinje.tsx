@@ -13,7 +13,7 @@ import { dayOf, fmtDateTime, MONTHS } from "@/core/time";
 import { looksLikePnr } from "@/core/validation";
 import { CASE_NOTE_KINDS, CASE_NOTE_MAX, type CaseNoteAudience, type CaseNoteKind } from "@/data/schema";
 import {
-  Badge, Button, cn, DateInput, ErrorNotice, Field, Icon, Loading, Modal, Notice, Refreshing, Section, Seg, Select, Stack, STATUS_ICON, TextArea, Timeline, toast, confirmDiscard, ModalCancelButton, useConfirm, type TimelineItem,
+  Badge, Button, cn, DateInput, ErrorNotice, Field, Icon, Kv, Loading, Modal, Notice, Refreshing, Section, Seg, Select, Stack, STATUS_ICON, TextArea, Timeline, toast, confirmDiscard, ModalCancelButton, useConfirm, type TimelineItem,
 } from "@/ui";
 import {
   caseNoteRemove, caseNoteSave, caseTimeline, caseTimelineText, messageRead, TIMELINE_CAT_LABEL, TIMELINE_CATS, type CaseTimeline, type CaseTimelineMonth, type TimelineCat, type TimelineEntry,
@@ -22,7 +22,7 @@ import {
 import { caseLink, fd } from "./common";
 import type { TabProps } from "./kort";
 
-const EMPTY_CARD = "Här samlas allt som händer i insatsen: aktiviteter, närvaro, möten, bedömningar, händelser och anteckningar. Inget är registrerat än.";
+const EMPTY_CARD = "Inget är registrerat än.";
 const EMPTY_FILTER = "Inget i den här kategorin för perioden.";
 const monthTitle = (mk: string) => `${MONTHS[Number(mk.slice(5, 7)) - 1]} ${mk.slice(0, 4)}`;
 
@@ -52,7 +52,6 @@ export function TabTidslinje({ card, openTab }: TabProps) {
       title="Tidslinje"
       actions={t?.canWrite ? <Button kind="primary" icon="plus" onClick={() => setDialog({ note: null })}>Skriv anteckning</Button> : undefined}
     >
-      <p>Allt som hänt i insatsen, med det senaste först. Visa text fäller ut meddelandet eller mötets anteckning här. Öppna visar raden i sin flik – med Tillbaka kommer du hit igen.</p>
       <Seg<TimelineCat> ariaLabel="Visa" value={visa} onValueChange={changeFilter} options={TIMELINE_CATS.map((c) => ({ value: c, label: TIMELINE_CAT_LABEL[c] }))} />
       {q.error ? (
         <ErrorNotice error={q.error} onRetry={() => void q.refetch()} />
@@ -224,7 +223,7 @@ function TimelineTextPanel({ id, caseId, entryId, title }: { id: string; caseId:
         <p className="m-0 text-text-muted">Texten visas inte för din roll.</p>
       ) : t.kind === "message" ? (
         <div className="flex flex-col gap-1">
-          <div className="flex flex-wrap items-center gap-1.5 text-small">
+          <div className="flex flex-wrap items-center gap-1.5 text-body">
             <span className="font-bold">{t.senderName}</span>
             <span className="text-text-muted">
               {t.orgName} · {fmtDateTime(t.createdAt)}
@@ -232,7 +231,7 @@ function TimelineTextPanel({ id, caseId, entryId, title }: { id: string; caseId:
             {t.meetingRequest && <Badge tone="outline" icon="calendar">Kallelse till uppföljning</Badge>}
           </div>
           <div className="whitespace-pre-wrap [overflow-wrap:anywhere]">{t.body}</div>
-          <div className="text-small text-text-muted">{t.readText}</div>
+          <div className="text-body text-text-muted">{t.readText}</div>
         </div>
       ) : (
         <div className="flex flex-col gap-1">
@@ -255,7 +254,7 @@ function TimelineTextPanel({ id, caseId, entryId, title }: { id: string; caseId:
             </>
           ) : (
             <>
-              <p className="m-0 text-small text-text-muted">Utkast – granskas av coachen. Anteckningen visas när mötesrapporten är godkänd.</p>
+              <p className="m-0 text-text-muted">Utkast</p>
               <div>
                 <span className="font-bold">Hinder: </span>
                 {t.obstacles.join(", ")}
@@ -415,13 +414,7 @@ export function NoteDialog({ card, note, onClose, presetKind }: { card: TabProps
           }}
         />
       </Field>
-      <Field
-        label="Anteckning"
-        id="note-body"
-        required
-        help="Skriv sakligt och kort. Inga diagnoser och inga omdömen om personen. Skriv inte personnummer."
-        error={err.body}
-      >
+      <Field label="Anteckning" id="note-body" required error={err.body}>
         <TextArea
           rows={6}
           value={body}
@@ -432,25 +425,22 @@ export function NoteDialog({ card, note, onClose, presetKind }: { card: TabProps
           }}
         />
         {/* Räknaren läses som beskrivning av fältet – inte vid varje tangenttryckning. Bara när gränsen passeras läses en text upp. */}
-        <div id="note-body-count" className={cn("text-small", tooLong ? "font-bold" : "text-text-muted")}>
+        <div id="note-body-count" className={cn("text-body", tooLong ? "font-bold" : "text-text-muted")}>
           {body.trim().length} av {CASE_NOTE_MAX} tecken
         </div>
         <span role="status" className="sr-only">
           {tooLong ? `Anteckningen får vara högst ${CASE_NOTE_MAX} tecken.` : ""}
         </span>
       </Field>
-      {eventLink ? (
+      {/* Frågan som etikett och knappen (Karims designregel 2026-11-27) – ingen förklaring. */}
+      {eventLink && (
         <div className="flex flex-wrap items-center gap-2">
-          <span>Arbetsgivarkontakt eller resultat? Registrera det som händelse – då kommer det med i månadsrapporten.</span>
+          <span>Arbetsgivarkontakt eller resultat?</span>
           <Button kind="ghost" icon="award" to={eventPath} onClick={(e) => void toEvent(e)}>Registrera händelse</Button>
         </div>
-      ) : (
-        <p className="text-text-muted">Arbetsgivarkontakter och resultat registreras som händelser av huvudcoachen. Då kommer de med i månadsrapporten automatiskt.</p>
       )}
       {team ? (
-        <Notice tone="info" icon="users" title="Vem ser anteckningen?">
-          Teamet, alla coacher, samordnaren, avtalsansvarig och chef.
-        </Notice>
+        <Kv items={[["Vem ser anteckningen?", "Teamet, alla coacher, samordnaren, avtalsansvarig och chef."]]} />
       ) : (
         <fieldset className="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0">
           <legend className="mb-0.5 p-0 text-ui font-bold">Vem ser anteckningen?</legend>
