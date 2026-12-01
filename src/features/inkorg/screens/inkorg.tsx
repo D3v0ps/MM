@@ -555,17 +555,18 @@ function OtherBody({ it, b }: { it: InboxItemDetail; b: OtherBodyView }) {
           </Card>
         ) : (
           // Ett mejl utan ärende (till exempel en allmän fråga) – inget säkert meddelande att svara med, men det ska kunna
-          // markeras som hanterat så att det inte ligger kvar i inkorgen (testdatat: em-104 sedan 2026-10-07).
+          // markeras som hanterat så att det inte ligger kvar i inkorgen (testdatat: em-104 sedan 2026-10-07). Svaret går utanför
+          // appen: vägen står i rubriken och regeln för e-post (CLAUDE.md punkt 9) som en rad data – ingen förklarande mening.
           <Card
-            title="Hantera"
-            icon="check"
+            title="Svara handläggaren per telefon"
+            icon="phone"
             foot={
               !b.handled
                 ? <Button kind="primary" icon="check" pending={setStatus.pending} onClick={() => void markHandled()}>Markera som hanterad</Button>
                 : <Badge tone="bluetone" icon="check">{b.handledText}</Badge>
             }
           >
-            <p>Mejlet gäller inget ärende.</p>
+            <Kv items={[["Ärende", "Inget"], ["Svar per e-post", "Aldrig med personuppgifter"]]} />
           </Card>
         )}
       </Pair>

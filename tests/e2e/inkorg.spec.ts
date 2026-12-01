@@ -411,6 +411,9 @@ test("em-104: Omars mejl är en vanlig fråga (Övrigt) – ingen säker rutin o
   await expect(m.locator("[data-inkorg-detail]").getByText("Övrigt", { exact: true }).first()).toBeVisible();
   await expect(m.getByRole("button", { name: "Registrera efter telefonsamtal" })).toHaveCount(0);
   await expect(m).not.toContainText(/skyddade personuppgifter|säkra rutinen|Generisk mottagningsbekräftelse/i);
+  // Inget ärende: svaret går utanför appen – vägen i rubriken och e-postregeln som en rad (CLAUDE.md punkt 9), ingen mening.
+  const reply = m.locator("section").filter({ has: page.getByRole("heading", { level: 2, name: "Svara handläggaren per telefon" }) });
+  await expect(reply).toContainText(/Svar per e-post\s*Aldrig med personuppgifter/);
   // Samma för avtalsansvarig.
   await goAs(page, info, JOHAN, "/inkorg/em-104");
   await expect(m.locator("[data-inkorg-detail]").getByText("Övrigt", { exact: true }).first()).toBeVisible();
