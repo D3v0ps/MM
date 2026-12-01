@@ -635,7 +635,7 @@ function BookModal({ c, rebook, today, onClose }: { c: Booking; rebook?: boolean
       }
     >
       <p>
-        Huvudcoach: <b>{c.coachName}</b>
+        Huvudcoach: <b>{c.coachName}</b>.
       </p>
       <FormGrid>
         <Field id="ink-b-date" label="Datum" required error={tried ? err : null}>
