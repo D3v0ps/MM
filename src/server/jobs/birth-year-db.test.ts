@@ -80,7 +80,9 @@ describe("jobbet birth_year_backfill mot databasen", () => {
     expect(JSON.stringify(got.firstLogs)).not.toMatch(/1985|1990|0315|1234/);
     expect(got.again).toBe("updated:0 skipped:2");
     expect(got.afterAgain).toEqual(got.after);
-    expect(got.logsAgain).toEqual([...got.firstLogs, { entity: "person", entity_id: null, details: { personIds: [], count: 0, skipped: 2 } }]);
+    // Båda raderna har samma tid och slumpade id:n – ordningen i tabellen säger inget, så de jämförs utan ordning.
+    expect(got.logsAgain).toHaveLength(2);
+    expect(got.logsAgain).toEqual(expect.arrayContaining([...got.firstLogs, { entity: "person", entity_id: null, details: { personIds: [], count: 0, skipped: 2 } }]));
     expect(got.jobs).toEqual([]);
   });
 

@@ -656,6 +656,8 @@ describe("beställarrapporten (Karims beslut 2026-11-25): HTML och PDF", () => {
   it("en levererad rapport med en ögonblicksbild från före beslutet (utan avbrott och de nya raderna, med byTrack) visas med \"–\" och utan yrkesspår", async () => {
     const id = "rep-16698";
     const row = rt.store.getRow("reports", id)!;
+    // updateRow ändrar raden på plats – spara ögonblicksbilden före ändringen så att den kan läggas tillbaka.
+    const saved = row.snapshot;
     const fresh = structuredClone((await summaryDoc(id)).m) as SummaryDoc["m"];
     // Från före Karims beslut 2026-11-25: utan avbrott, de nya raderna, avvikelserna per typ, nöjdhetens intervall och statistiken.
     const { noProgression, avbrottNoResult, statistics, deviationsByKind, pulse: { satisfiedRange, ...pulse }, ...rest } = fresh;
@@ -691,13 +693,15 @@ describe("beställarrapporten (Karims beslut 2026-11-25): HTML och PDF", () => {
       expect(htmlBlocks(doc).filter((b) => !flat.includes(squash(b)))).toEqual([]);
       for (const text of [htmlBlocks(doc).join("\n"), pdf.join("\n"), renderedText(new Uint8Array(buf))]) expect(text).not.toMatch(/Yrkesspår|färre än/i);
     } finally {
-      rt.store.updateRow("reports", id, { snapshot: row.snapshot });
+      rt.store.updateRow("reports", id, { snapshot: saved });
     }
   }, 30_000);
 
   it("en ögonblicksbild med avvikelserna per typ men från före statistiken: den gamla numreringen, raderna per typ i avsnitt 5", async () => {
     const id = "rep-16698";
     const row = rt.store.getRow("reports", id)!;
+    // updateRow ändrar raden på plats – spara ögonblicksbilden före ändringen så att den kan läggas tillbaka.
+    const saved = row.snapshot;
     const fresh = structuredClone((await summaryDoc(id)).m) as SummaryDoc["m"];
     const { statistics, ...old } = fresh;
     expect(statistics).toBeTruthy();
@@ -715,7 +719,7 @@ describe("beställarrapporten (Karims beslut 2026-11-25): HTML och PDF", () => {
       for (const [key, v] of Object.entries(want)) expect(valueAfter(pdf, key)).toBe(v);
       for (const text of [htmlBlocks(doc).join("\n"), pdf.join("\n")]) expect(text).not.toMatch(/Statistik|Kommundel|Anvisande enhet/);
     } finally {
-      rt.store.updateRow("reports", id, { snapshot: row.snapshot });
+      rt.store.updateRow("reports", id, { snapshot: saved });
     }
   }, 30_000);
 
