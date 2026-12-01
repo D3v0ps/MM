@@ -79,7 +79,7 @@ const scrollTop = () => {
 export function AvstamningScreen({ params, query }: ScreenProps) {
   if (!params.caseId) {
     return (
-      <CasePicker kind="avstamning" title={TITLE} lead="Välj den deltagare du har möte med. Spela in mötet eller dokumentera det manuellt." basePath="/avstamning" actionLabel="Öppna mötet" />
+      <CasePicker kind="avstamning" title={TITLE} basePath="/avstamning" actionLabel="Öppna mötet" />
     );
   }
   return <Avstamning caseId={params.caseId} checkInId={query.get("avstamning")} rostId={query.get("rost")} spela={query.get("spela") === "1"} />;

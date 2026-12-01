@@ -41,7 +41,11 @@ export function ManadsbedomningScreen({ params, query }: ScreenProps) {
         kind="manad"
         month={month}
         title={(m) => `Månadsbedömning ${monthName(m)}`}
-        lead={(x) => `Välj deltagare. Bedömningarna bör vara klara senast ${fmtWeekday(x.monthDueAt)}.`}
+        actions={(x) => (
+          <Badge tone="plan" icon="clock" title={x.monthDueNote}>
+            Förslag: senast {fmtWeekday(x.monthDueAt)}
+          </Badge>
+        )}
         basePath="/manadsbedomning"
         actionLabel="Bedöm"
       />

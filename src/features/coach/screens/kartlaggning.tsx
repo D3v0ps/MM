@@ -46,13 +46,7 @@ const withValue = (list: string[], value: string) => uniq([...list, ...(value &&
 export function KartlaggningScreen({ params }: ScreenProps) {
   if (!params.caseId) {
     return (
-      <CasePicker
-        kind="kartlaggning"
-        title="Kartläggning"
-        lead="Kartläggningen görs vecka 1 och dokumenterar deltagarens reella kompetens."
-        basePath="/kartlaggning"
-        actionLabel="Öppna"
-      />
+      <CasePicker kind="kartlaggning" title="Kartläggning" basePath="/kartlaggning" actionLabel="Öppna" />
     );
   }
   return <Kartlaggning caseId={params.caseId} />;
@@ -209,8 +203,6 @@ function IntakeForm({ v }: { v: Ok }) {
   return (
     <Page
       title="Kartläggning vecka 1"
-      eyebrow={`${c.name} · ${c.caseNumber}`}
-      lead="Dokumentera deltagarens reella kompetens. Underlaget används för validering, matchning och CV."
       crumbs={caseCrumbs(c, "Kartläggning")}
       actions={
         approved ? (
@@ -233,18 +225,14 @@ function IntakeForm({ v }: { v: Ok }) {
       </Card>
       {fDraft.restored && dirty && (
         <Notice tone="info" icon="edit" title="Ditt osparade utkast är återställt">
-          <Row gap="sm">
-            <span>Det du fyllde i senast finns kvar. Det är inte sparat ännu.</span>
-            <Button kind="ghost" icon="reset" onClick={restartDraft}>
-              Börja om
-            </Button>
-          </Row>
+          <Button kind="ghost" icon="reset" onClick={restartDraft}>
+            Börja om
+          </Button>
         </Notice>
       )}
       {v.stuck && (
         <Notice tone="warn" title={`Fastnat i fas ${v.stuck.phase}`}>
-          Ärendet har varit i fas {v.stuck.phase} ({v.stuck.phaseName}) i {v.stuck.days} dagar. Gränsen är {v.stuck.maxDays} dagar. Slutför kartläggningen och välj yrkesspår så att
-          deltagaren kan gå vidare.
+          Ärendet har varit i fas {v.stuck.phase} ({v.stuck.phaseName}) i {v.stuck.days} dagar. Gränsen är {v.stuck.maxDays} dagar.
         </Notice>
       )}
       {v.backgroundInfo && (
@@ -255,8 +243,7 @@ function IntakeForm({ v }: { v: Ok }) {
       )}
       {savedNow === "approved" && (
         <Notice tone="ok" title="Kartläggningen är godkänd" id="ia-godkand" tabIndex={-1}>
-          Yrkesspåret är sparat på ärendet. Nästa steg: sätt veckomålet i första mötet och flytta ärendet till fas 2 när deltagaren är redo.
-          <Row className="mt-2">
+          <Row className="mt-1">
             <Button kind="primary" iconRight="arrow-right" to={`/avstamning/${encodeURIComponent(c.caseId)}`}>
               Öppna mötet
             </Button>
@@ -266,20 +253,13 @@ function IntakeForm({ v }: { v: Ok }) {
 
       <Card title="Erfarenhet och utbildning" icon="briefcase">
         <FormGrid>
-          <Field
-            full
-            label="Arbetslivserfarenhet"
-            id="ia-work"
-            required={req}
-            error={errors.workExperience}
-            help="Vad har deltagaren arbetat med, var och hur länge? Även oavlönat arbete och arbete i andra länder räknas."
-          >
+          <Field full label="Arbetslivserfarenhet" id="ia-work" required={req} error={errors.workExperience}>
             <TextArea rows={3} value={f.workExperience} onValueChange={(x) => set("workExperience", x)} maxLength={800} />
           </Field>
-          <Field label="Utbildning" id="ia-edu" required={req} error={errors.education} help="Högsta avslutade utbildning, även från andra länder. Pågående SFI räknas.">
+          <Field label="Utbildning" id="ia-edu" required={req} error={errors.education}>
             <Input value={f.education} onValueChange={(x) => set("education", x)} maxLength={160} />
           </Field>
-          <Field label="Språk" id="ia-lang" required={req} error={errors.languageNotes} help="Modersmål och hur väl deltagaren förstår och talar svenska i arbetet.">
+          <Field label="Modersmål och svenska i arbetet" id="ia-lang" required={req} error={errors.languageNotes}>
             <Input value={f.languageNotes} onValueChange={(x) => set("languageNotes", x)} maxLength={200} />
           </Field>
           <Field full label="Digital vana" id="ia-dig" required={req} error={errors.digitalSkills}>
@@ -293,20 +273,11 @@ function IntakeForm({ v }: { v: Ok }) {
 
       <Card title="Mål och yrkesspår" icon="target">
         <Stack>
-          <Field label="Yrkesmål" id="ia-goal" required={req} error={errors.workGoals} help="Med deltagarens egna ord: vilket arbete vill hen ha?">
+          <Field label="Vilket arbete vill deltagaren ha?" id="ia-goal" required={req} error={errors.workGoals}>
             <Input value={f.workGoals} onValueChange={(x) => set("workGoals", x)} maxLength={200} />
           </Field>
-          <Field
-            label="Valt yrkesspår"
-            id="ia-track"
-            required={req}
-            error={errors.chosenTrack}
-            help={
-              allTracks
-                ? `Spår i alla avtalsområden. Ett spår utanför ${v.areaNames.primary}${v.areaNames.secondary ? ` och ${v.areaNames.secondary}` : ""} kräver att du först byter yrkesområde på deltagarkortet.`
-                : `Spår inom ${v.areaNames.primary}${v.areaNames.secondary ? ` och ${v.areaNames.secondary}` : ""}.`
-            }
-          >
+          {/* Ett spår utanför yrkesområdet stoppas av servern – felet står vid valet (error "track"). */}
+          <Field label="Valt yrkesspår" id="ia-track" required={req} error={errors.chosenTrack}>
             {allTracks ? (
               <Select value={f.chosenTrack} placeholder="Välj yrkesspår" onValueChange={(x) => set("chosenTrack", x)} options={v.tracks.all} />
             ) : (
@@ -318,20 +289,15 @@ function IntakeForm({ v }: { v: Ok }) {
               {allTracks ? "Visa bara spår i avtalsområdet" : "Visa spår i alla avtalsområden"}
             </Button>
           </div>
-          <Field
-            label="Behov av anpassning"
-            id="ia-adapt"
-            error={errors.adaptations}
-            help="Beskriv funktionellt vad som behövs, till exempel ”behöver instruktioner i skrift”. Skriv aldrig diagnos. Lämna tomt om inget behövs."
-          >
+          <Field label="Behov av anpassning" id="ia-adapt" error={errors.adaptations}>
             <TextArea rows={2} value={f.adaptations} invalid={diag} onValueChange={(x) => set("adaptations", x)} maxLength={300} />
           </Field>
           {diag && !errors.adaptations && (
             <Notice tone="warn" title="Det ser ut som en diagnos">
-              Beskriv i stället vad deltagaren behöver i arbetet. Diagnoser dokumenteras aldrig i Miljonmatch.
+              Beskriv i stället vad deltagaren behöver i arbetet.
             </Notice>
           )}
-          <Field label="Första veckomål" id="ia-first" required={req} error={errors.firstWeekGoal} help="Kort och konkret. Följs upp i första mötet.">
+          <Field label="Första veckomål" id="ia-first" required={req} error={errors.firstWeekGoal}>
             <Input value={f.firstWeekGoal} onValueChange={(x) => set("firstWeekGoal", x)} maxLength={140} />
           </Field>
           <Chips label="Förslag på första veckomål" items={v.firstWeekGoals.filter((x) => x !== f.firstWeekGoal)} onPick={(g) => set("firstWeekGoal", g)} />

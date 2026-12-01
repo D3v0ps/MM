@@ -713,13 +713,16 @@ test("Händelse och avslut: bonusunderlag, verifierat resultat, slutrapport och 
 
   // Lägesväxlaren säger "Avslut" – "Avsluta insatsen" är bara den riktiga knappen i kortet.
   await btn(group(page, "Välj uppgift"), "Avslut").click();
-  await expect(page.getByText("Välj avslutsorsak för att se hur avslutet räknas.")).toBeVisible();
+  await expect(page.getByText("Ingen avslutsorsak vald.")).toBeVisible();
   await btn(group(page, "Avslutsorsak"), "Arbete").click();
   await expect(page.getByText("Resultat – preliminärt")).toBeVisible();
   await btn(group(page, "Finns verifiering"), "Ja, registrera nu").click();
   await btn(group(page, "Typ av verifiering"), "Anställningsbevis").click();
   await expect(page.getByText("Resultat – verifierat")).toBeVisible();
   await btn(card(page, "Avslut"), "Avsluta insatsen").click();
+  // Resultatklassen står i bekräftelsen (förklaringskortet "Vid avslut" är borta – Karims designregel).
+  await expect(page.getByRole("dialog")).toContainText("Räknas som: resultat – verifierat.");
+  await expect(card(page, "Vid avslut")).toHaveCount(0);
   await btn(page.getByRole("dialog"), "Avsluta insatsen").click();
   await page.getByText("Insatsen är avslutad").first().waitFor({ timeout: 3000 });
   await expect(main(page)).toContainText("Arbete · 1 feb 2027. Resultatklass: resultat (verifierat).");

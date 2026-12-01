@@ -161,13 +161,16 @@ export function useCaseView(caseId: string | null | undefined) {
 }
 
 // ---------------------------------------------------------------- Deltagarlistan
-/** Lista över coachens ärenden när vyn öppnas utan ärende (prototypens CasePicker). */
+/**
+ * Lista över coachens ärenden när vyn öppnas utan ärende (prototypens CasePicker). Ingen ingress (Karims designregel) – actions
+ * för data i sidhuvudet (t.ex. månadsbedömningarnas sista dag).
+ */
 export function CasePicker({
-  kind, title, lead, basePath, query, actionLabel, month,
+  kind, title, actions, basePath, query, actionLabel, month,
 }: {
   kind: CasePickerKind;
   title: string | ((month: string) => string);
-  lead: string | ((v: { monthDueAt: LocalDateTime; monthDueNote: string }) => string);
+  actions?: (v: { monthDueAt: LocalDateTime; monthDueNote: string }) => ReactNode;
   basePath: string;
   query?: Record<string, string | null | undefined>;
   actionLabel: string;
@@ -178,12 +181,10 @@ export function CasePicker({
   if (!q.data) return <PageState title={t} error={q.error} onRetry={() => void q.refetch()} />;
   const v = q.data;
   return (
-    <Page title={t} lead={typeof lead === "function" ? lead(v) : lead} crumbs={[MIN_VECKA_CRUMB, { label: t }]}>
+    <Page title={t} actions={actions?.(v)} crumbs={[MIN_VECKA_CRUMB, { label: t }]}>
       <Card title="Välj deltagare" icon="users" flush>
         {v.rows.length === 0 ? (
-          <Empty icon="users" title="Inga ärenden ännu">
-            Samordnaren tilldelar dig ärenden. När du är huvudcoach för ett ärende visas det här.
-          </Empty>
+          <Empty icon="users" title="Inga ärenden ännu" />
         ) : (
           <List>
             {v.rows.map((c) => {
@@ -206,7 +207,7 @@ export function CasePicker({
                         {c.badge.text}
                       </Badge>
                     )}
-                    {c.note && <span className="text-small text-text-muted">{c.note}</span>}
+                    {c.note && <span className="text-body text-text-muted">{c.note}</span>}
                   </Row>
                 )}
               </ListItem>
