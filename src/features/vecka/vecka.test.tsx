@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// Min vecka för alla MB-roller (beslut 2026-10-06): rätt skärm per roll, samma sidhuvud (MIN VECKA, "Namn · Titel",
-// veckoingressen) – coach, samordnare, avtalsansvarig och ekonom med att göra-listan överst (paket 2), chef och
+// Min vecka för alla MB-roller (beslut 2026-10-06): rätt skärm per roll, samma sidhuvud (MIN VECKA och dagen och veckan –
+// inget ögonbryn och ingen ingress sedan Karims designregel 2026-11-11/2026-11-27) – coach, samordnare, avtalsansvarig och ekonom med att göra-listan överst (paket 2), chef och
 // systemadministratör med fyra rutor – och varje roll anropar bara frågor den redan har (inga nya vägar till data). Hela vägen
 // genom hanterarna i minnesläget med testdatat (demoklockan 1 februari 2027 kl. 09.12).
 import { cleanup, render, screen, within } from "@testing-library/react";
@@ -105,8 +105,11 @@ describe("Min vecka per roll", () => {
     const { keys, user } = setup("samordnare");
     const h = await headings("Att göra");
     expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("Min vecka");
-    expect(screen.getByText(`${user.name} · ${user.title}`)).toBeTruthy();
-    expect(screen.getByText(/^Måndag 1 februari · vecka 5\. Det här behöver du göra/)).toBeTruthy();
+    // Inget ögonbryn och ingen ingress (Karims designregel): bara dagen och veckan som data.
+    expect(screen.queryByText(`${user.name} · ${user.title}`)).toBeNull();
+    expect(screen.getByText("Måndag 1 februari · vecka 5")).toBeTruthy();
+    expect(screen.queryByText(/Det här behöver du göra/)).toBeNull();
+    expect(screen.queryByRole("link", { name: "Öppna avropsinkorgen" })).toBeNull();
     // Inga rutor – listan står överst. Borttaget: Ärenden utan coach (samma som inkorgen), Tilldelning ger notis och tomma block.
     expect(KPI_TILES()).toHaveLength(0);
     expect(h[0]).toBe("Att göra");
@@ -235,7 +238,10 @@ describe("Min vecka per roll", () => {
     // avtalet i listan, så det som är försenat i kollegornas ärenden (t.ex. ett första möte som har varit) kan stå före.
     const att = rows.find((r) => (r.textContent ?? "").includes("Närvaro att registrera – vecka 4"))!;
     expect(att).toBeTruthy();
-    expect(att.textContent).toContain("registreras automatiskt som närvarande");
+    expect(att.textContent).toContain("6 tillfällen saknar närvaro");
+    // Inga regelmeningar under raden (Karims designregel).
+    expect(att.textContent).not.toContain("registreras automatiskt som närvarande");
+    expect(att.textContent).not.toContain("publiceras när dina tillfällen");
     // C17: bara nästa möte har en svart knapp.
     const list = document.querySelector('ol[aria-label="Att göra i dag"]') as HTMLElement;
     const black = [...list.querySelectorAll<HTMLElement>("a, button")].filter((b) => b.classList.contains("bg-antracit"));

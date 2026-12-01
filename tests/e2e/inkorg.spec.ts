@@ -264,7 +264,7 @@ test("startsidan (avtalsansvarig): hans egna saker först, inkorgen en rad, inga
   await expect(m.getByRole("link", { name: "6 i inkorgen" })).toBeVisible();
   await expect(m.getByRole("link", { name: "Fråga om startdatum" })).toHaveCount(0);
   await expect(todo(page).filter({ hasText: "Beställarrapport januari 2027 att godkänna" })).toHaveCount(1);
-  await expect(m.getByText("Lämnas till kommunen utanför Miljonmatch.", { exact: false })).toBeVisible();
+  await expect(m.getByText("Lämnas till kommunen utanför Miljonmatch.", { exact: false })).toHaveCount(0);
   await expect(m.getByText("3 varningar kan leda till uppsägning.", { exact: false })).toBeVisible();
   // Flaggorna under hans egna saker.
   const heads = await m.getByRole("heading", { level: 2 }).allInnerTexts();

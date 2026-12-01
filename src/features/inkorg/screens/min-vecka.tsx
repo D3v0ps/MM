@@ -17,7 +17,7 @@ import { useCommand, useQuery } from "@/shell/backend";
 import { Link } from "@/shell/nav";
 import { useSession } from "@/shell/session";
 import {
-  Badge, BuildPhase, Button, Card, CaseLink, DateInput, ErrorNotice, Field, FormGrid, Grid, Icon, Kpi, Loading, Meter, Modal, Notice, Row, TextArea,
+  Badge, BuildPhase, Button, Card, CaseLink, DateInput, ErrorNotice, Field, FormGrid, Grid, Icon, Kpi, Loading, Meter, Modal, Notice, TextArea,
   TimeInput, TitleLink, toast, TodoList, WeekPage, type TodoItem, type TodoStatus,
 } from "@/ui";
 import { TodayGroupsCard } from "@/features/aktiviteter/screens/idag";
@@ -34,22 +34,14 @@ const SEV: Record<AlertView["severity"], [string, "red" | "grey" | "outline", "a
 
 export function SamMinVeckaScreen() {
   const q = useQuery(inboxStart, {});
-  const { actor } = useSession();
+  // Avropsinkorgen står i menyn och avropen i listan – ingen egen knapp här (samma som coachens Min vecka).
   return (
     <WeekPage
       today={q.data?.today ?? null}
       actions={
-        <Row gap="sm">
-          {/* Avtalsansvarig: inkorgen är samordnarens (en rad under att göra-listan). */}
-          {actor.role !== "avtalsansvarig" && (
-            <Button icon="inbox" to="/inkorg">
-              Öppna avropsinkorgen
-            </Button>
-          )}
-          <Button icon="plus" to="/aktiviteter/ny">
-            Ny aktivitet
-          </Button>
-        </Row>
+        <Button icon="plus" to="/aktiviteter/ny">
+          Ny aktivitet
+        </Button>
       }
     >
       {q.error ? <ErrorNotice error={q.error} onRetry={() => void q.refetch()} /> : !q.data ? <Loading /> : <Week v={q.data} />}
@@ -62,10 +54,12 @@ type Dialog = { kind: "ack"; a: AlertView } | { kind: "book"; c: Booking; rebook
 
 /**
  * En del i att göra-listan: rubrik, anmärkningar och åtgärd. restNotes = anmärkningarna när delen slås ihop med något annat i
- * ärendet (då står inte delens rubrik i radens rubrik). flag = en flagga (Kvittera med en textknapp när den inte är radens åtgärd).
+ * ärendet (då står inte delens rubrik i radens rubrik) – med radens sista tid, så att samma tid inte står två gånger.
+ * flag = en flagga (Kvittera med en textknapp när den inte är radens åtgärd).
  */
+type Notes = ReactNode[] | ((rowDue: string | null) => ReactNode[]);
 type Part = TodoPart & {
-  icon: TodoItem["icon"]; title: ReactNode; notes: ReactNode[]; restNotes?: ReactNode[]; action?: ReactNode; flag?: AlertView;
+  icon: TodoItem["icon"]; title: ReactNode; notes: Notes; restNotes?: Notes; action?: ReactNode; flag?: AlertView;
   /** En andra åtgärd som textknapp under anmärkningarna (t.ex. "Deltagaren kom inte" bredvid Starta insatsen). */
   extra?: ReactNode;
 };
@@ -105,22 +99,25 @@ function Week({ v }: { v: StartView }) {
   );
   const alertPart = (a: AlertView): Part => {
     const [sl, tone, icon] = SEV[a.severity] ?? SEV.info;
-    const note = (withTitle: boolean) => (
+    // Ett rött ämne per rad: radens sista tid (försenad, brådskar) är det röda – flaggans märke har bara ram och ikon.
+    // I en sammanslagen rad står inte flaggans tid (radens sista tid står redan i vänsterkolumnen).
+    const note = (withTitle: boolean, withWhen: boolean) => (
       <span key="f" className="inline-flex flex-wrap items-center gap-x-1.5">
-        <Badge tone={tone} icon={icon}>
+        <Badge tone={tone === "red" ? "outline" : tone} icon={icon}>
           {sl}
         </Badge>
         {a.phase && <BuildPhase fas={a.phase} />}
         <span>
           {withTitle ? <b className="text-antracit">{a.title}. </b> : null}
-          {a.text} <span className="whitespace-nowrap">({a.when})</span>
+          {a.text}
+          {withWhen ? <> <span className="whitespace-nowrap">({a.when})</span></> : null}
         </span>
       </span>
     );
     return {
       key: `flagga:${a.key}`, group: a.caseId, dueAt: null, weight: a.severity === "critical" ? W.kritisk : W.bevaka, flag: a, icon: a.severity === "critical" ? "alert" : "flag",
       title: a.caseId && a.caseNumber ? caseTitle(a.caseId, a.caseNumber, a.title) : <TitleLink to={a.href}>{a.title}</TitleLink>,
-      notes: [note(false)], restNotes: [note(true)],
+      notes: (rowDue) => [note(false, !rowDue)], restNotes: () => [note(true, false)],
       action: ackButton(a),
     };
   };
@@ -131,8 +128,7 @@ function Week({ v }: { v: StartView }) {
     if (v.summaryReport) {
       const r = v.summaryReport;
       parts.push({
-        key: `rapport:${r.id}`, dueAt: r.due?.dueAt ?? null, weight: W.rapport, icon: "chart", title: r.title,
-        notes: ["Lämnas till kommunen utanför Miljonmatch. Byggs bara av godkända uppgifter."],
+        key: `rapport:${r.id}`, dueAt: r.due?.dueAt ?? null, weight: W.rapport, icon: "chart", title: r.title, notes: [],
         action: r.href ? (
           <Button kind="secondary" iconRight="arrow-right" to={r.href}>
             Granska <span className="sr-only">{r.title.toLowerCase()}</span>
@@ -182,8 +178,8 @@ function Week({ v }: { v: StartView }) {
       }
       parts.push({
         key: `starta:${c.caseId}`, group: c.caseId, dueAt: c.firstMeetingAt, weight: W.starta, icon: "play", title: caseTitle(c.caseId, c.caseNumber, "Insats att starta"),
-        // Före mötets tid (samma dag) har mötet inte hållits än.
-        notes: [c.noShowBeforeMeeting ? `${c.sub}.` : `${c.sub}. Första mötet har hållits.`],
+        // Mötets tid står redan i vänsterkolumnen – här coachen och om mötet har hållits (före mötets tid samma dag har det inte det).
+        notes: [c.noShowBeforeMeeting ? `Coach ${c.coachName}.` : `Coach ${c.coachName}. Första mötet har hållits.`],
         action: (
           <Button kind="secondary" icon="play" to={`/arenden/${encodeURIComponent(c.caseId)}?starta=1`}>
             Starta insatsen <span className="sr-only">{c.caseNumber}</span>
@@ -210,7 +206,7 @@ function Week({ v }: { v: StartView }) {
     parts.push({
       key: `dl:${x.id}`, group: x.caseId, dueAt: x.dueAt, weight: W.forfaller, icon: "clock",
       title: x.caseId && x.caseNumber ? caseTitle(x.caseId, x.caseNumber, x.label) : <TitleLink to={x.href}>{x.label}{x.count ? ` · ${x.count} ärenden` : ""}</TitleLink>,
-      notes: [dlNote(x, false, now)], restNotes: [dlNote(x, true, now)],
+      notes: [dlNote(x, false, now, null)], restNotes: (rowDue) => [dlNote(x, true, now, rowDue)],
       action: x.caseId && x.href ? (
         <Button kind="ghost" iconRight="arrow-right" to={x.href}>
           Öppna <span className="sr-only">{x.label.toLowerCase()} {x.caseNumber}</span>
@@ -228,7 +224,7 @@ function Week({ v }: { v: StartView }) {
     const extras = [r.main, ...r.rest].filter((p) => p.extra);
     return {
       key: r.key, icon: r.main.icon, title: r.main.title, when: r.dueAt ? `Senast ${whenText(r.dueAt, now)}` : undefined, status: statusOf(r.dueAt, now),
-      notes: [...r.main.notes, ...r.rest.flatMap((p) => p.restNotes ?? p.notes)], action: r.main.action,
+      notes: [...notesOf(r.main.notes, r.dueAt), ...r.rest.flatMap((p) => notesOf(p.restNotes ?? p.notes, r.dueAt))], action: r.main.action,
       // Flaggor i ett ärende som har en annan åtgärd: kvitteras med en textknapp under anmärkningarna.
       children:
         others.length || flags.length || extras.length ? (
@@ -253,12 +249,9 @@ function Week({ v }: { v: StartView }) {
         initial={12}
         empty={handles ? "Inget att göra just nu – beställarrapporten och åtgärdsplanerna är klara." : "Inget att göra just nu – inkorgen är tom och alla första möten är bokade."}
         foot={
-          <>
-            Sorterat på sista tid.{" "}
-            <Link to="/forfaller" className="inline-flex min-h-11 items-center font-bold text-antracit underline underline-offset-3">
-              Allt som förfaller
-            </Link>
-          </>
+          <Link to="/forfaller" className="inline-flex min-h-11 items-center font-bold text-antracit underline underline-offset-3">
+            Allt som förfaller
+          </Link>
         }
       />
 
@@ -286,9 +279,8 @@ function Week({ v }: { v: StartView }) {
             title={`Flaggor (${v.alerts.length})`}
             icon="flag"
             initial={5}
-            items={flagRows.map((r) => ({ key: r.key, icon: r.main.icon, title: r.main.title, notes: r.main.notes, action: r.main.action }))}
+            items={flagRows.map((r) => ({ key: r.key, icon: r.main.icon, title: r.main.title, notes: notesOf(r.main.notes, null), action: r.main.action }))}
             empty="Inga öppna flaggor. Allt är kvitterat."
-            foot="Flaggor kvitteras med en kort åtgärdsplan. Kvitteringen sparas med namn och tid."
           />
           <AckedFlags acked={v.acked} />
         </>
@@ -310,12 +302,17 @@ function Week({ v }: { v: StartView }) {
   );
 }
 
-/** Förfallotidens anmärkning: beskrivningen (utan ärendenumret, som står i rubriken) – med typen när den slås ihop med något annat. */
-function dlNote(x: StartView["deadlines"]["mine"][number], withLabel: boolean, now: string): string {
+/** En dels anmärkningar – med radens sista tid när de beror på den. */
+const notesOf = (n: Notes, rowDue: string | null): ReactNode[] => (typeof n === "function" ? n(rowDue) : n);
+
+/**
+ * Förfallotidens anmärkning: beskrivningen (utan ärendenumret, som står i rubriken) – med typen när den slås ihop med något annat,
+ * och den sista dagen bara när den inte är radens egen (som redan står i vänsterkolumnen).
+ */
+function dlNote(x: StartView["deadlines"]["mine"][number], withLabel: boolean, now: string, rowDue: string | null): string {
   const desc = (x.caseId ? (x.sub ?? "").replace(`${x.caseNumber} · `, "").replace(x.caseNumber ?? "", "") : x.sub) ?? "";
-  const text = [withLabel ? `${x.label}: sista dag ${whenText(x.dueAt, now)}` : null, desc || null, x.provisional ? "sista dag ej fastställd med kommunen" : null]
-    .filter(Boolean)
-    .join(" · ");
+  const label = withLabel ? (rowDue === x.dueAt ? x.label : `${x.label}: sista dag ${whenText(x.dueAt, now)}`) : null;
+  const text = [label, desc || null, x.provisional ? "sista dag ej fastställd med kommunen" : null].filter(Boolean).join(" · ");
   return text || x.label;
 }
 
@@ -391,13 +388,7 @@ function taskPart(
   const notes: ReactNode[] = [];
   if (call) {
     notes.push(rest ? rest.charAt(0).toUpperCase() + rest.slice(1) : t.text);
-    notes.push(
-      call.phone ? (
-        <PhoneToCopy key="tel" phone={call.phone} caseNumber={t.caseNumber} />
-      ) : (
-        "Telefonnummer saknas i deltagarkortet – fråga beställande handläggare."
-      ),
-    );
+    notes.push(call.phone ? <PhoneToCopy key="tel" phone={call.phone} caseNumber={t.caseNumber} /> : "Telefonnummer saknas i deltagarkortet.");
   } else notes.push(t.text);
   notes.push(t.sub);
   return {
@@ -463,7 +454,6 @@ function InboxLine({ count }: { count: number }) {
       <Link to="/inkorg" className="inline-flex min-h-11 items-center font-bold text-antracit underline underline-offset-3">
         {count === 0 ? "Inkorgen är tom" : `${count} i inkorgen`}
       </Link>
-      <span className="text-body text-text-muted">– samordnaren hanterar avropen och första mötena.</span>
     </div>
   );
 }
@@ -588,16 +578,9 @@ function AckModal({ a, onClose }: { a: AlertView; onClose: () => void }) {
         <span className="font-bold">{a.title}</span>
         <span>{a.text}</span>
       </div>
-      <Field
-        id="ink-ack-plan"
-        label="Kort åtgärdsplan"
-        required
-        help="Vad görs, av vem och när?"
-        error={tried ? err : null}
-      >
+      <Field id="ink-ack-plan" label="Vad görs, av vem och när?" required error={tried ? err : null}>
         <TextArea value={plan} onValueChange={setPlan} rows={3} maxLength={500} />
       </Field>
-      <div className="text-text-muted">Kvitteringen sparas med namn och tid. Flaggan kommer tillbaka om läget ändras.</div>
     </Modal>
   );
 }

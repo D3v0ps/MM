@@ -9,11 +9,11 @@ import { useState, type ReactNode } from "react";
 import { GROUP_KIND_LABEL } from "@/core/group-activities";
 import { fmtDuration, plural } from "@/core/format";
 import { todoRows, todoSummary, whenText, type TodoPart } from "@/core/todo";
-import { addDays, dayOf, fmtDate, fmtDateShort, fmtDateTime, fmtTime, fmtWeekKey, holidayName, isoWeek, monthName, relative, WEEKDAYS } from "@/core/time";
+import { addDays, dayOf, fmtDateShort, fmtDateTime, fmtTime, fmtWeekKey, holidayName, isoWeek, monthName, relative, WEEKDAYS } from "@/core/time";
 import { useCommand, useQuery } from "@/shell/backend";
 import { Link, useNav } from "@/shell/nav";
 import {
-  Badge, Button, Card, CaseName, cn, DemoNote, Field, focusSoon, Icon, Input, Row, Split, Stack, TitleLink, toast, TodoList, WeekMore, WeekPage, type IconName,
+  Badge, Button, Card, CaseName, cn, Field, focusSoon, Icon, Input, Row, Split, Stack, TitleLink, toast, TodoList, WeekMore, WeekPage, type IconName,
   type TodoItem, type TodoStatus,
 } from "@/ui";
 import { AcceptModal } from "@/features/inkorg/screens/modals";
@@ -85,26 +85,19 @@ function MinVecka({ v }: { v: MinVeckaView }) {
           <span key="vem">
             <Link to={`/arenden/${encodeURIComponent(o.caseId)}`} className="font-bold text-antracit underline underline-offset-3">{o.name}</Link> · beställd av {o.from}.
           </span>,
-          "Boka första mötet och tryck på Ta emot. Kommunen får orderbekräftelsen och samordnarna en notis.",
         ],
         action: open("secondary"),
       },
     });
   }
-  // Närvaro att registrera (förra veckan) – med regeln om automatisk närvaro i en rad.
+  // Närvaro att registrera (förra veckan): vilka tillfällen som saknar närvaro – inga regelmeningar (Karims designregel).
   if (unreg > 0) {
     parts.push({
       key: "narvaro", dueAt: v.reg.dueAt, weight: W.narvaro,
       item: {
         id: "mv-narvaro", icon: "check-square", when: by(v.reg.dueAt, now), status: slaToStatus(v.reg.sla),
         title: `Närvaro att registrera – vecka ${wLast}`,
-        notes: [
-          `${plural(unreg, "tillfälle", "tillfällen")} saknar närvaro: ${v.unregistered.byCase.map((r) => `${r.name} (${r.items.length})`).join(", ")}.`,
-          ...(v.unregistered.waitingFor.length
-            ? [`${v.unregistered.waitingFor.length === 1 ? "Veckorapporten" : "Veckorapporterna"} till ${v.unregistered.waitingFor.join(" och ")} publiceras när dina tillfällen är registrerade, senast ${v.reg.pubText}.`]
-            : []),
-          ...(v.autoPresentAt ? [`Det som saknar närvaro klockan ${v.autoPresentAt.replace(":", ".")} samma dag registreras automatiskt som närvarande – frånvaro registrerar du själv.`] : []),
-        ],
+        notes: [`${plural(unreg, "tillfälle", "tillfällen")} saknar närvaro: ${v.unregistered.byCase.map((r) => `${r.name} (${r.items.length})`).join(", ")}.`],
         action: (
           <Button kind="secondary" icon="check-square" to="/narvaro?vecka=forra">
             Registrera närvaro <span className="sr-only">för vecka {wLast}</span>
@@ -134,7 +127,8 @@ function MinVecka({ v }: { v: MinVeckaView }) {
         rest: { notes: [`Boka nytt första möte – ${c.caseNumber}. ${c.noShow.text}`], action: <>{rebook("ghost")}{close}</> },
         item: {
           icon: "calendar", when: whenText(c.firstMeetingAt, now).replace(/^./, (x) => x.toUpperCase()), title: <CaseName big caseId={c.caseId} name={c.name} caseNumber={c.caseNumber} />,
-          notes: [`Boka nytt första möte – ${c.caseNumber}.`, c.noShow.text],
+          // Knappen säger "Boka nytt första möte" och rubriken ärendet – anmärkningen är bara det som hände.
+          notes: [c.noShow.text],
           action: rebook("secondary"),
           children: <div className="flex flex-wrap gap-x-3">{close}</div>,
         },
@@ -298,8 +292,8 @@ function MinVecka({ v }: { v: MinVeckaView }) {
         status: reports ? slaToStatus(reports.sla) : null,
         title: `Månadsbedömningar ${monthName(pm)}`,
         notes: [
-          `${v.monthly.done} av ${v.monthly.total} godkända – ${plural(v.monthly.open.length, "kvar att gå igenom", "kvar att gå igenom")}. De är ifyllda automatiskt; du går igenom och godkänner.`,
-          ...(reports ? [`Månadsrapporterna byggs av bedömningarna: ${reports.count} st ${reports.byStatus.draft ? `· ${reports.byStatus.draft} väntar på din bedömning ` : ""}${reports.byStatus.approved ? `· ${reports.byStatus.approved} godkända, ska levereras` : ""}`.trim()] : []),
+          `${v.monthly.done} av ${v.monthly.total} godkända – ${plural(v.monthly.open.length, "kvar att gå igenom", "kvar att gå igenom")}.`,
+          ...(reports ? [`Månadsrapporter: ${reports.count} ${reports.byStatus.draft ? `· ${reports.byStatus.draft} väntar på din bedömning ` : ""}${reports.byStatus.approved ? `· ${reports.byStatus.approved} godkända, ska levereras` : ""}`.trim()] : []),
         ],
         action: (
           <Button kind="secondary" iconRight="arrow-right" to={`/manadsbedomning/${encodeURIComponent(first.caseId)}?manad=${pm}`}>
@@ -323,9 +317,9 @@ function MinVecka({ v }: { v: MinVeckaView }) {
       },
       item: {
         icon: "sparkles", title: <CaseName big caseId={ci.caseId} name={ci.name} caseNumber={ci.caseNumber} />,
+        // Gallringen (ljudet och råtranskriptet) står på mötessidan – här bara vad som ska granskas.
         notes: [
           `Mötesrapport att granska – utkast från AI · möte ${fmtDateTime(ci.heldAt)} · ${ci.inputMethod === "teams" ? "Teams-transkript" : ci.inputMethod === "notes" ? "inklistrade anteckningar" : "inspelning"}`,
-          `${ci.audioDeletedAt ? "Ljudet är raderat. " : ""}Råtranskriptet raderas när du godkänner, senast ${fmtDate(ci.rawTranscriptDeleteBy)}.`,
         ],
         action: (
           <Button kind="secondary" iconRight="arrow-right" to={`/avstamning/${encodeURIComponent(ci.caseId)}?avstamning=${encodeURIComponent(ci.checkInId)}`}>
@@ -400,10 +394,7 @@ function MinVecka({ v }: { v: MinVeckaView }) {
       },
       item: {
         icon: "award", title: <CaseName big caseId={b.caseId} name={b.name} caseNumber={b.caseNumber} />,
-        notes: [
-          `Progression att granska – ${b.caseNumber} · steg ${b.step} (${b.label})`,
-          b.sustain ? "Hållbart resultat: registrera en ny verifiering innan du skickar till kommunen." : "Granska underlaget och skicka till kommunen – eller återta förslaget.",
-        ],
+        notes: [`Progression att granska · steg ${b.step} (${b.label})`, ...(b.sustain ? ["Hållbart resultat – ny verifiering krävs"] : [])],
         action: (
           <Button kind="secondary" iconRight="arrow-right" to={to}>
             Öppna förslaget <span className="sr-only">steg {b.step} för {b.name} {b.caseNumber}</span>
@@ -467,10 +458,10 @@ function MinVecka({ v }: { v: MinVeckaView }) {
           <WeekCalendar mon={v.calendar.mon} acts={v.calendar.activities} now={now} />
         </Card>
       </WeekMore>
-      <DemoNote>
-        Kalendern visar aktiviteterna i dina aktiva ärenden. I den riktiga tjänsten kan den synkas med Outlook. Påminnelser om progression är interna regler för
-        Miljonbemanning och går bara till dig. <Persp role="kommun_handlaggare" to="/portal/rapporter" label="Se vad handläggaren får" />
-      </DemoNote>
+      {/* Perspektivbytet finns bara i prototypen (PerspectiveLink visar inget i appen). */}
+      <div>
+        <Persp role="kommun_handlaggare" to="/portal/rapporter" label="Se vad handläggaren får" />
+      </div>
       {receive && <AcceptModal intake caseId={receive.caseId} caseNumber={receive.caseNumber} onClose={() => setReceive(null)} />}
     </WeekPage>
   );
@@ -502,7 +493,7 @@ function MonthlyRest({ v }: { v: MinVeckaView }) {
               {r.name} <span className="sr-only">– bedöm</span>
             </TitleLink>
             <span className="text-body text-text-muted tabular-nums">{r.caseNumber}</span>
-            <span className="text-body text-text-muted">{r.prefilled ? "· ifylld automatiskt – gå igenom" : "· utkast"}{r.hasAi ? " · AI-utkast finns" : ""}</span>
+            <span className="text-body text-text-muted">{r.prefilled ? "· ifylld automatiskt" : "· utkast"}{r.hasAi ? " · AI-utkast finns" : ""}</span>
           </li>
         ))}
       </ul>
@@ -604,7 +595,6 @@ function FollowUp({ v }: { v: MinVeckaView }) {
           <Link to="/notiser" className="font-bold text-antracit underline underline-offset-3">Öppna notiser</Link>
         </>
       }
-      foot="Påminnelsen kommer när veckomålet inte nåtts eller när en godkänd mötesrapport saknas. Flaggor kvitteras med en kort åtgärd."
     />
   );
 }
@@ -652,7 +642,7 @@ function FlagAck({ f }: { f: MinVeckaView["flags"][number] }) {
   }
   return (
     <Stack gap="sm" className="mt-1.5">
-      <Field label={`Kort åtgärd – ${f.title}`} id={id} help="Skriv vad du gör åt flaggan.">
+      <Field label={`Vad gör du åt ”${f.title}”?`} id={id}>
         <Input value={plan} onValueChange={setPlan} maxLength={160} />
       </Field>
       <Row gap="sm">
@@ -786,28 +776,16 @@ function WeekCalendar({ mon, acts, now }: { mon: string; acts: CalendarActivity[
           );
         })}
       </div>
-      <div aria-hidden="true" className="flex flex-wrap gap-x-4 gap-y-1.5 text-small text-text-muted">
-        <span>
-          <span className="mr-1.5 inline-block h-2.5 w-3.5 rounded-[2px] bg-antracit align-middle" />
-          Coachträff
-        </span>
-        <span>
-          <span className="mr-1.5 inline-block h-2.5 w-3.5 rounded-[2px] bg-bla align-middle" />
-          Yrkesmoment
-        </span>
-        <span>
-          <span className="mr-1.5 inline-block h-2.5 w-3.5 rounded-[2px] border-2 border-dashed border-antracit align-middle" />
-          Praktikdag
-        </span>
+      {/* Typen står i varje ruta (färgen är bara stöd) – bara ikonerna behöver en förklaring. */}
+      <div aria-hidden="true" className="flex flex-wrap gap-x-4 gap-y-1.5 text-body text-text-muted">
         <span className="inline-flex items-center gap-1">
           <Icon name="check-circle" />
-          närvaro registrerad
+          Närvaro registrerad
         </span>
         <span className="inline-flex items-center gap-1">
           <Icon name="circle" />
-          passerat, något ej registrerat
+          Närvaro saknas
         </span>
-        <span>(3) = antal deltagare vid gemensamt tillfälle</span>
       </div>
     </Stack>
   );

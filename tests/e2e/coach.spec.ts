@@ -92,7 +92,8 @@ test("Min vecka: Att göra i dag sorterad på tid, månadsbedömningar, Följ up
   await expect(first).toHaveCount(1);
   await expect(first).toContainText(/Senast i dag kl\. 10\.00\s*48 min kvar/);
   await expect(first).toContainText("6 tillfällen saknar närvaro");
-  await expect(first).toContainText("registreras automatiskt som närvarande");
+  // Inga regelmeningar under raden (Karims designregel).
+  await expect(first).not.toContainText("registreras automatiskt som närvarande");
   // "Förslag/ej fastställt" står en gång på sidan: i månadsbedömningarnas rad (förklaringen som verktygstips).
   await expect(page.getByText(/^Förslag: senast /).first()).toBeVisible();
   await expect(page.getByTitle("Sista dag ej fastställd – förslag 5:e arbetsdagen")).toHaveCount(1);
@@ -105,7 +106,7 @@ test("Min vecka: Att göra i dag sorterad på tid, månadsbedömningar, Följ up
   // Alla deltagare i avtalet (Karims beslut 2026-11-11): 100 bedömningar. Månadsrapporterna: bara de där Amira är huvudcoach
   // (granskningen 2026-11-11) – 14.
   await expect(manad).toContainText("52 av 100 godkända – 48 kvar att gå igenom");
-  await expect(manad).toContainText("Månadsrapporterna byggs av bedömningarna: 14 st · 11 väntar på din bedömning · 3 godkända, ska levereras");
+  await expect(manad).toContainText("Månadsrapporter: 14 · 11 väntar på din bedömning · 3 godkända, ska levereras");
   await expect(manad.getByRole("link", { name: /^Bedöm / })).toHaveCount(1);
   await manad.getByRole("button", { name: "Visa alla 48" }).click();
   await expect(manad.getByRole("list", { name: "Månadsbedömningar som återstår" }).locator("li")).toHaveCount(47);
