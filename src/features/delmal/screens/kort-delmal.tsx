@@ -39,7 +39,7 @@ function DelmalContent({ v }: { v: View }) {
       <Stack gap="sm">
         {v.areas.map((a) => (
           <section key={a.key} aria-labelledby={`delmal-${a.key}`} className="flex flex-col">
-            <h3 id={`delmal-${a.key}`} className="m-0 px-[18px] pt-3 text-small font-extrabold tracking-[0.08em] text-text-muted uppercase">
+            <h3 id={`delmal-${a.key}`} className="m-0 px-[18px] pt-3 text-label font-extrabold tracking-[0.08em] text-text-muted uppercase">
               {a.label}
             </h3>
             <List>

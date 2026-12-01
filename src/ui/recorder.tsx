@@ -60,7 +60,7 @@ export type RecorderTexts = {
   pausedSr: string;
   resumedSr: string;
   stoppedSr: string;
-  /** Tips under knapparna medan inspelningen pågår (valfritt). */
+  /** Tips under knapparna medan inspelningen pågår (valfritt – ett undantag som kräver Karims beslut, se no-help-texts.test.ts). */
   hint: string;
   starting: string;
   noSupport: string;
@@ -101,7 +101,8 @@ export const RECORDER_TEXTS_SV: RecorderTexts = {
   micError: "Mikrofonen kunde inte startas. Stäng andra program som använder mikrofonen och försök igen.",
   leaveWarning: "Inspelningen pågår. Om du lämnar sidan försvinner den.",
   fileLabel: "Ljudfil",
-  fileHelp: "Filformat: m4a, mp3, wav eller webm. Högst {mb} MB.",
+  // Ingen hjälptext (Karims designregel): filtyp och storlek står i felen fileType och fileSize.
+  fileHelp: "",
   fileButton: "Använd filen",
   fileType: "Filtypen stöds inte. Välj en fil i formatet m4a, mp3, wav eller webm.",
   fileSize: "Filen är för stor. Den får vara högst {mb} MB.",
@@ -519,15 +520,17 @@ export function Recorder({
           <label htmlFor={`${id}-file`} className="text-ui font-bold portal:text-h3">
             {t.fileLabel}
           </label>
-          <div id={`${id}-file-help`} className="text-small text-text-muted portal:text-portal">
-            {fill(t.fileHelp, { mb })}
-          </div>
+          {t.fileHelp && (
+            <div id={`${id}-file-help`} className="text-small text-text-muted portal:text-portal">
+              {fill(t.fileHelp, { mb })}
+            </div>
+          )}
           <input
             id={`${id}-file`}
             type="file"
             accept={RECORDER_ACCEPT}
             disabled={disabled}
-            aria-describedby={`${id}-file-help${fileError ? ` ${id}-file-error` : ""}`}
+            aria-describedby={[t.fileHelp ? `${id}-file-help` : null, fileError ? `${id}-file-error` : null].filter(Boolean).join(" ") || undefined}
             aria-invalid={fileError ? true : undefined}
             onChange={(e) => chooseFile(e.target.files && e.target.files[0] ? e.target.files[0] : null)}
           />

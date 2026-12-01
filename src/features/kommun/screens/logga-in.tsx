@@ -144,7 +144,7 @@ export function PortalLoginScreen({ query }: ScreenProps) {
       )}
       <Card>
         {!auth ? (
-          <Notice tone="warn">Inloggning med kod finns inte här. Välj testperson i fältet överst på sidan.</Notice>
+          <Notice tone="warn" title="Inloggning med kod finns inte här. Välj testperson i fältet överst på sidan." />
         ) : step === 0 ? (
           <form className="flex flex-col gap-4" onSubmit={(e) => void send(e)} noValidate>
             <Field id="kom-login-email" label="Din e-postadress på jobbet" required error={emailErr ?? undefined}>

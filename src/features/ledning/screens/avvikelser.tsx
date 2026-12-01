@@ -629,9 +629,7 @@ function DetailView({ id }: { id: string }) {
   if (!q.data.found) {
     return (
       <Page title="Avtalsavvikelser" crumbs={crumbs}>
-        <Notice tone="warn" title="Avvikelsen finns inte">
-          Den kan ha tagits bort, eller så stämmer länken inte.
-        </Notice>
+        <Notice tone="warn" title="Avvikelsen finns inte" />
         <div>
           <Button icon="arrow-left" to="/avtalsavvikelser">
             Till registret

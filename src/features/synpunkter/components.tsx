@@ -40,7 +40,7 @@ export function FeedbackFields({
       <Field label="Hur viktigt?" id={`${idPrefix}-prio`}>
         <Seg<FeedbackPriority> id={`${idPrefix}-prio`} value={priority as FeedbackPriority} onValueChange={onPriorityChange} options={FB_PRIOS} />
       </Field>
-      <Field label="Vad tycker du?" id={`${idPrefix}-text`} required help="Skriv fritt. Beskriv gärna vad du förväntade dig och vad som hände." error={error ?? undefined}>
+      <Field label="Vad tycker du?" id={`${idPrefix}-text`} required error={error ?? undefined}>
         <TextArea
           value={text}
           onValueChange={onTextChange}

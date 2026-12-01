@@ -136,7 +136,7 @@ export function LoggaInScreen({ query }: ScreenProps) {
       )}
       <Card>
         {!auth ? (
-          <Notice tone="warn">Inloggning med kod finns inte här. Välj testperson i fältet överst på sidan.</Notice>
+          <Notice tone="warn" title="Inloggning med kod finns inte här. Välj testperson i fältet överst på sidan." />
         ) : step === 0 ? (
           <form className="flex flex-col gap-4" onSubmit={send} noValidate>
             <Field id="login-email" label="Din e-postadress på jobbet" required error={emailErr ?? undefined}>
@@ -161,7 +161,7 @@ export function LoggaInScreen({ query }: ScreenProps) {
               Om adressen <b className="[overflow-wrap:anywhere]">{email.trim().toLowerCase()}</b> finns hos oss har vi skickat en kod dit. Koden gäller i {CODE.minutes} minuter.
               Du har {CODE.attempts} försök.
             </Notice>
-            {resent && <Notice tone="ok">Vi har skickat en ny kod. Den gamla koden gäller inte längre.</Notice>}
+            {resent && <Notice tone="ok" title="Vi har skickat en ny kod. Den gamla koden gäller inte längre." />}
             <div ref={codeRef}>
               <Field id="login-code" label="Koden från mejlet" required error={codeErr ?? undefined}>
                 <Input

@@ -214,23 +214,33 @@ function TemplateEditor({ tpl, all, canEdit, onDirty }: { tpl: TemplateView; all
         />
         {variants.length > 0 && (
           <Notice tone="info" title="Två varianter – används inte sedan 2026-10-07">
-            <Stack gap="sm">
-              <p>
-                Skickades {tpl.key === GENERIC_PORTAL ? "när en beställning kom från portalen" : "till den som mejlade avrop@"}. Den andra varianten:
-              </p>
-              {variants.map((v) => (
-                <div key={v.key} className="border-l-[3px] border-line-strong py-1 pl-2.5">
-                  <div className="font-bold">{v.name}</div>
-                  <div>{v.body}</div>
-                </div>
-              ))}
-            </Stack>
+            <KV
+              items={[
+                ["Skickades", tpl.key === GENERIC_PORTAL ? "När en beställning kom från portalen" : "Till den som mejlade avrop@"],
+                ...variants.map(
+                  (v) =>
+                    [
+                      "Den andra varianten",
+                      <div key={v.key} className="border-l-[3px] border-line-strong py-1 pl-2.5">
+                        <div className="font-bold">{v.name}</div>
+                        <div>{v.body}</div>
+                      </div>,
+                    ] as const,
+                ),
+              ]}
+            />
           </Notice>
         )}
         {tpl.fixed && (
           <Notice tone="info" title="Fast text – mejlet byggs av servern">
-            {/* Säkerhetsuppgifterna står kvar (de är fakta om koden, ingen förklaring av sidan). */}
-            Koden sparas aldrig – utskicksloggen visar bara {"••••••"}. Mejlet har ingen länk.
+            {/* Säkerhetsuppgifterna står kvar som data (fakta om koden, ingen förklaring av sidan). */}
+            <KV
+              items={[
+                ["Koden i utskicksloggen", "••••••"],
+                ["Koden sparas", "Aldrig"],
+                ["Länk i mejlet", "Ingen"],
+              ]}
+            />
           </Notice>
         )}
         {tpl.channel === "email" && !tpl.fixed && (
@@ -266,14 +276,12 @@ function TemplateEditor({ tpl, all, canEdit, onDirty }: { tpl: TemplateView; all
           <Notice tone="ok" title="Innehåller inga personuppgifter" />
         ) : (
           <Notice tone="critical" title="Innehåller personuppgifter – kan inte sparas">
-            {chk.pii.length > 0 ? `Ta bort ${chk.pii.join(", ")}. ` : ""}
-            {chk.pnr ? "Texten innehåller något som liknar ett personnummer. " : ""}
-            E-post och SMS får aldrig innehålla personuppgifter – bara ärendenummer och en uppmaning att logga in.
+            <KV items={[chk.pii.length > 0 && ["Ta bort", chk.pii.join(", ")], chk.pnr && ["Personnummer", "Något i texten liknar ett personnummer"]]} />
           </Notice>
         )}
         {chk.unknown.length > 0 && !tpl.fixed && (
-          <Notice tone="warn" title="Okänd platshållare">
-            {chk.unknown.join(", ")} fylls inte i automatiskt. Använd bara de tillåtna platshållarna.
+          <Notice tone="warn" title="Okänd platshållare – fylls inte i automatiskt">
+            {chk.unknown.join(", ")}
           </Notice>
         )}
         <Stack gap="sm">

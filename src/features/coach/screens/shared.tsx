@@ -204,7 +204,7 @@ export function CasePicker({
               return (
               <ListItem
                 key={c.caseId}
-                lead={<Avatar name={c.name} />}
+                leading={<Avatar name={c.name} />}
                 title={c.name}
                 sub={`${c.caseNumber} · ${c.phaseLabel}`}
                 to={path(`${basePath}/${encodeURIComponent(c.caseId)}`, { ...(query ?? {}), ...(kind === "manad" ? { manad: v.month } : {}) })}

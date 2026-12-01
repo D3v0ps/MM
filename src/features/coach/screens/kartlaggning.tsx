@@ -231,8 +231,8 @@ function IntakeForm({ v }: { v: Ok }) {
         </Notice>
       )}
       {v.stuck && (
-        <Notice tone="warn" title={`Fastnat i fas ${v.stuck.phase}`}>
-          Ärendet har varit i fas {v.stuck.phase} ({v.stuck.phaseName}) i {v.stuck.days} dagar. Gränsen är {v.stuck.maxDays} dagar.
+        <Notice tone="warn" title={`Fastnat i fas ${v.stuck.phase} (${v.stuck.phaseName})`}>
+          {v.stuck.days} dagar i fasen – gränsen är {v.stuck.maxDays} dagar.
         </Notice>
       )}
       {v.backgroundInfo && (
@@ -293,9 +293,7 @@ function IntakeForm({ v }: { v: Ok }) {
             <TextArea rows={2} value={f.adaptations} invalid={diag} onValueChange={(x) => set("adaptations", x)} maxLength={300} />
           </Field>
           {diag && !errors.adaptations && (
-            <Notice tone="warn" title="Det ser ut som en diagnos">
-              Beskriv i stället vad deltagaren behöver i arbetet.
-            </Notice>
+            <Notice tone="warn" title="Det ser ut som en diagnos – beskriv i stället vad deltagaren behöver i arbetet." />
           )}
           <Field label="Första veckomål" id="ia-first" required={req} error={errors.firstWeekGoal}>
             <Input value={f.firstWeekGoal} onValueChange={(x) => set("firstWeekGoal", x)} maxLength={140} />

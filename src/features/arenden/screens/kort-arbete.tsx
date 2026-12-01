@@ -96,7 +96,7 @@ export function TabHandelser({ card }: TabProps) {
               ) : (
                 <List>
                   {shown.map((ev) => (
-                    <ListItem key={ev.id} data-mal={`ev:${ev.id}`} lead={<Icon name={eventIcon(ev.kind)} size="lg" />} title={ev.label} sub={`${fmtDate(ev.occurredOn)}${ev.actor ? ` · ${ev.actor}` : ""}`}>
+                    <ListItem key={ev.id} data-mal={`ev:${ev.id}`} leading={<Icon name={eventIcon(ev.kind)} size="lg" />} title={ev.label} sub={`${fmtDate(ev.occurredOn)}${ev.actor ? ` · ${ev.actor}` : ""}`}>
                       {ev.note && <span>{ev.note}</span>}
                       <span className="flex flex-wrap items-center gap-1.5">
                         {ev.verificationKind ? <Badge tone="bluetone" icon="paperclip">Verifierad: {ev.verificationKind}</Badge> : <Badge tone="outline" icon="help">Ingen verifiering</Badge>}

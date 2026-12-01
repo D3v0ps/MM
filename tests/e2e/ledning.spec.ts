@@ -84,7 +84,7 @@ test("ledningsvyn: resultat, prognos, trend, tidig uppmärksamhet och kundens bi
   await expect(main(page).locator("div.rounded-card", { hasText: /Flaggor att hantera/i })).toContainText("11");
   await expect(main(page).locator("div.rounded-card", { hasText: /Flaggor att hantera/i })).toContainText("3 kritiska flaggor");
   expect(t).toMatch(/Resultatdefinitionen är inte fastställd/i);
-  expect(t).toMatch(/vilande/);
+  expect(t).toMatch(/Vilande/);
   expect(await main(page).locator("svg[role=img] rect").count()).toBeGreaterThanOrEqual(3);
   expect(t).toMatch(/Tidig uppmärksamhet/i);
   expect(t).not.toMatch(/Coachen har fått \d+ påminnelser/);

@@ -115,7 +115,7 @@ function Reports({ d, query }: { d: KomReports; query: URLSearchParams }) {
                       key={t.caseId}
                       to={path(`/portal/deltagare/${encodeURIComponent(t.caseId)}`, { flik: "meddelanden" })}
                       chevron
-                      lead={<LeadIcon name={t.meeting ? "calendar" : "message"} />}
+                      leading={<LeadIcon name={t.meeting ? "calendar" : "message"} />}
                       title={
                         <TitleRow>
                           <span>

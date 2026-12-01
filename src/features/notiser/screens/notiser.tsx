@@ -120,7 +120,7 @@ function NotiserContent({ d, onRead }: { d: NotifList; onRead: (ids: string[]) =
                   id={notifDomId(n.id)}
                   tabIndex={-1}
                   marked={!n.readAt}
-                  lead={<Icon name={k.icon} size="lg" className={n.kind === "progress_escalation" ? "text-rod" : undefined} />}
+                  leading={<Icon name={k.icon} size="lg" className={n.kind === "progress_escalation" ? "text-rod" : undefined} />}
                   side={
                     go || !n.readAt ? (
                       <>

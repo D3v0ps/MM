@@ -51,7 +51,7 @@ export function CaseDetail({ caseId, tab: tab0 }: { caseId: string; tab: string 
     return (
       <KomPage>
         <KomHead title="Deltagaren hittades inte" back={back} />
-        <Notice tone="warn">Vi hittar ingen insats med det ärendenumret. Kontrollera numret.</Notice>
+        <Notice tone="warn" title="Vi hittar ingen insats med det ärendenumret. Kontrollera numret." />
       </KomPage>
     );
   }

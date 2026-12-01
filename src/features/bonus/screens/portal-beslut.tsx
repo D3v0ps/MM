@@ -27,7 +27,7 @@ import { UnderlagPaper, UnderlagPdfButton } from "./underlag";
  * underlaget – `!` behövs eftersom papperets egna regler för tabeller och text har samma vikt.
  */
 const PAPER_PORTAL =
-  "[&_article]:text-portal! [&_table]:text-portal! [&_p]:text-portal! [&_.text-meta]:text-portal! [&_.text-small]:text-portal! [&_h2]:text-body!";
+  "[&_article]:text-portal! [&_table]:text-portal! [&_p]:text-portal! [&_.text-meta]:text-portal! [&_.text-small]:text-portal! [&_h2:not([data-paper-title])]:text-body!";
 
 const STEPS = ["lasa", "beslut", "bekrafta"] as const;
 type Decision = "approved" | "rejected";
@@ -78,10 +78,9 @@ function Content({ v, step }: { v: BonusPortalView; step: (typeof STEPS)[number]
           }
         >
           {done ? "Beslutet är sparat. Miljonbemanning får veta beslutet." : v.decision?.via === "mejl" ? "Beslut via mejl, registrerat av Miljonbemanning." : "Beslut i portalen."}
-          {v.decision?.note && !done ? ` Motivering: ${v.decision.note}` : ""}
         </Notice>
         {/* Utan underlaget på sidan: vem beslutet gäller står här (överrubriken är borttagen, uppgifterna flyttade hit). */}
-        <Kv items={[["Deltagare", v.participantName], ["Ärendenummer", v.caseNumber]]} />
+        <Kv items={[["Deltagare", v.participantName], ["Ärendenummer", v.caseNumber], !done && v.decision?.note ? ["Motivering", v.decision.note] : null]} />
         <Row>
           <UnderlagPdfButton claimId={v.claimId} />
           <Button kind="ghost" icon="arrow-right" to={`/portal/deltagare/${encodeURIComponent(v.caseId)}`}>Till deltagaren</Button>

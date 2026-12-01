@@ -29,7 +29,7 @@ Tokens i `src/app/globals.css` (`@theme`). Använd dem i skärmarnas egna klasse
 | tonade ytor | `bg-antracit-ton` `bg-bla-ton` `bg-bla-ton2` `bg-rod-ton` `bg-rod-ton2` `bg-ljusgra-ton` `bg-ljusgra-ton2` | hover, markerade rader, rutor |
 | text | `text-text-muted` (≈6:1) · `text-text-faint` (≈4,6:1, minsta för text) | underrader, metadata |
 | linje | `border-line-strong` | fältramar, streckade ramar |
-| textstorlekar | `text-label` 12 · `text-meta` 13 · `text-small` 14 · `text-ui` 15 · `text-body` 16 · `text-h3` 17 · `text-h2` 19 · `text-h1` 26 · `text-portal` 18 | radavstånd 1,5 (rubriker 1,25) |
+| textstorlekar | `text-label` 12 · `text-meta` 13 · `text-small` 16 · `text-ui` 16 · `text-body` 16 · `text-h3` 17 · `text-h2` 19 · `text-h1` 26 · `text-portal` 18 | radavstånd 1,5 (rubriker 1,25). Text i innehållet – brödtext, knappar, tabeller, etiketter, underrader – är minst 16 px (Karims regel 2026-11-27). Bara sektionsetiketter (`text-label`) och små märken (`text-meta`) får vara mindre (beslut B2). |
 | hörn | `rounded-mb` 6 px · `rounded-card` 10 px | knappar/fält · kort |
 | skuggor | `shadow-card` · `shadow-pop` | papper · dialoger |
 | animation | `animate-toast-in` · `animate-blink` | |
@@ -75,18 +75,17 @@ Formulärfält (`input`, `select`, `textarea`) har grundutseendet i `@layer base
 ### `Page` – en per skärm i MB:s arbetsyta
 ```tsx
 <Page
-  eyebrow="Samordnare · Sara Lindqvist"
   title="Avropsinkorg"
-  lead="Det mest brådskande står först."
   crumbs={[{ label: "Ärenden", to: "/arenden" }, { label: "BOT-26-0143" }]}
   actions={<Button kind="primary" icon="plus">Nytt ärende</Button>}
 >
   …innehåll…
 </Page>
 ```
-Props: `title` (versaler, röd punkt, `h1`), `eyebrow?`, `lead?`, `actions?`, `crumbs?: { label; to? }[]` (sista utan `to` = aktuell sida), `className?`.
+Props: `title` (versaler, röd punkt, `h1` – sidans enda), `actions?`, `crumbs?: { label; to? }[]` (sista utan `to` = aktuell sida), `className?`.
+Inget ögonbryn och ingen ingress (Karims designregel 2026-11-11, igen 2026-11-27) – `Page` har inga sådana props.
 Max 1240 px bred, 32 px sidmarginal (16 px under 900 px). Kommunportalen använder inte `Page` – portallayouten har redan sidbredd 860 px; skriv
-rubriken själv (`<Eyebrow>` + `<h1>` med `<Dot>`) som `KomHead` i `src/features/kommun/screens/parts.tsx`.
+rubriken själv (`<h1>` med `<Dot>`) som `KomHead` i `src/features/kommun/screens/parts.tsx`.
 
 ### `Card`
 ```tsx
@@ -107,11 +106,11 @@ Rubrik utan ram (versal etikett med röd punkt) + innehåll. Props: `title`, `ac
 ### `List` + `ListItem`
 ```tsx
 <List>
-  <ListItem lead={<SlaBadge sla={row.sla} dueAt={row.dueAt} />} title="BOT-27-0048 · Beställning" sub="Word-mall" side={<Button to={`/inkorg/${row.emailId}`}>Öppna</Button>} />
+  <ListItem leading={<SlaBadge sla={row.sla} dueAt={row.dueAt} />} title="BOT-27-0048 · Beställning" sub="Word-mall" side={<Button to={`/inkorg/${row.emailId}`}>Öppna</Button>} />
   <ListItem icon="file" title="Månadsrapport januari 2027" sub="Levererad 1 feb kl. 09.03" to={`/rapporter/${r.id}`} chevron marked />
 </List>
 ```
-Props: `title?`, `sub?`, `side?` (högerkolumn; under 620 px på egen rad), `icon?`, `lead?`, `children?`,
+Props: `title?`, `sub?` (16 px – data, aldrig en förklaring), `side?` (högerkolumn; under 620 px på egen rad), `icon?`, `leading?` (märke, avatar eller ikon före raden), `children?`,
 `to?` (hela raden är en länk) eller `onClick?` (hela raden är en knapp), `chevron?`, `marked?` (röd vänsterkant, t.ex. oläst), `aria-label?`.
 Lägg inte knappar i `side` på en rad som själv har `to`/`onClick` (nästlade interaktiva element).
 
@@ -167,7 +166,7 @@ inte (eller blir en `DoneLine`); ett rött ämne per sida, ingen röd text; text
 ```
 `kind`: `primary` (huvudåtgärden) · `secondary` (standard) · `ghost` (textknapp) · `danger` (riskabel: röd ram) · `red` (röd yta – bara stor fet text) · `blue`.
 `size?: "lg"` (56 px), `block?`, `icon?`, `iconRight?`, `to?` (blir en `Link`), `pending?` (inaktiv + `aria-busy`), `ariaLabel?` (krävs utan text),
-`ariaPressed?`, samt vanliga knappattribut (`type`, `disabled`, `title`, `id` …). Minst 44 × 44 px (52 px i portalen).
+`ariaPressed?`, samt vanliga knappattribut (`type`, `disabled`, `title`, `id` …). Minst 44 × 44 px (52 px i portalen), text 16 px (18 px i portalen).
 `buttonVariants({ kind, size })` ger klasserna om du behöver dem på ett annat element.
 
 ### `Badge`
@@ -191,7 +190,7 @@ tooltip "Förfaller måndag 1 feb 2027 kl. 10.05".
 ### Övrigt
 - `PhaseBar({ phase, total = 5 })` – deltagarresan som stapel. `PhaseTag({ phase, name })` – "Fas 4 · Praktik/APL" (namnet från avtalskonfigurationen).
 - `BuildPhase({ fas })` – "Byggs i fas 2" (SPEC §12).
-- `AiTag` ("AI-förslag"), `AiBox` (blå ruta för AI-förslag), `Evidence({ quote, t })` (citat + "Tidpunkt mm:ss", `t` i sekunder),
+- `AiTag` ("AI-förslag", vanliga versaler och gemener), `AiBox` (blå ruta för AI-förslag), `Evidence({ quote, t })` (citat + "Tidpunkt mm:ss", `t` i sekunder),
   `RecIndicator` ("Spelar in 03:12"). AI föreslår – människan bedömer: bedömningsfält är tomma tills coachen valt. Undantaget är
   månadsbedömningen (Karims beslut 2026-10-22): den är förifylld med progressionsnivå 0 "Automatiskt – inget belägg", samlad status
   ur senaste godkända mötesrapporten, sammanfattning och plan – allt märkt "Ifyllt automatiskt – kontrollera" tills coachen ändrar
@@ -213,17 +212,23 @@ const columns: Column<Row>[] = [
 ```
 `columns: { key, label, render?, num?, width?, nowrap? }[]`, `rows`, `rowKey?` (fält eller funktion, standard `"id"`), `onRowClick?` (raden nås med Tab +
 Enter/mellanslag), `rowTone?` → `"alert" | "muted" | "selected"`, `empty?`, `footer?`, `caption?` (för skärmläsare). `CellSub` = dämpad underrad i en cell.
+Celler, `CellSub` och kolumnrubriker är 16 px; kolumnrubrikerna står i fet stil med vanliga versaler och gemener (inte versaler).
 
 ---
 
 ## 5. Formulär
 
 Alla kontroller tar `value` + `onValueChange(value)` (kryssrutan `checked` + `onCheckedChange`). Inuti ett `Field` får kontrollen automatiskt
-`id`, `aria-describedby` (hjälptext + fel), `aria-invalid` och `required`.
+`id`, `aria-describedby` (felet), `aria-invalid` och `required`.
+
+**Inga hjälptexter** (Karims designregel 2026-11-11, igen 2026-11-27 – gäller också kommunportalen och deltagarens sidor). Behöver ett fält
+förklaras görs etiketten om till en fråga ("Vilket telefonnummer når vi dig på?"), felet säger vad som gäller ("Beställarreferensen ska vara
+8–10 siffror."), knappen får ett tydligare verb eller åtgärden ett bekräftelsesteg. `src/ui/no-help-texts.test.ts` stoppar `help=`, `lead=`,
+`eyebrow=` och förklarande text i `Notice` i skärmarna.
 
 ```tsx
 <FormGrid>
-  <Field label="Beställarreferens" help="8–10 siffror." required error={tried ? errors.buyerReference : undefined}>
+  <Field label="Vilken beställarreferens har kommunen?" required error={tried ? errors.buyerReference : undefined}>
     <Input value={f.buyerReference} onValueChange={set("buyerReference")} inputMode="numeric" maxLength={10} />
   </Field>
   <Field label="Avtalsområde">
@@ -236,7 +241,8 @@ Alla kontroller tar `value` + `onValueChange(value)` (kryssrutan `checked` + `on
 </FormGrid>
 ```
 
-- **`Field`**: `label?`, `help?` (kommunportalen: vid varje fält), `error?` (röd ikon + text, läses upp), `required?` (röd asterisk + "(obligatoriskt)" för skärmläsare), `id?` (annars genererat), `full?` (hela bredden i `FormGrid`).
+- **`Field`**: `label?` (16 px fet, 18 px i portalen – gärna en fråga), `error?` (röd ikon + text, läses upp), `required?` (röd asterisk + "(obligatoriskt)" för skärmläsare), `id?` (annars genererat), `full?` (hela bredden i `FormGrid`).
+  `help?` finns kvar i typen men är ett **undantag som kräver Karims beslut** – och då en rad med motivering i undantagslistan i `no-help-texts.test.ts`.
 - **`Input`**: `type?` (text, email, tel, number, search, password, url), `value`, `onValueChange`, `invalid?`, samt vanliga attribut (`inputMode`, `maxLength`, `placeholder`, `autoComplete` – standard `off`).
 - **`DateInput`** (`'YYYY-MM-DD'`), **`TimeInput`** (`'HH:mm'`), **`DateTimeInput`** (`'YYYY-MM-DDTHH:mm'` = `LocalDateTime`).
 - **`Select`**: inbyggd `<select>` (bäst för skärmläsare). `options: ({ value, label, disabled? } | string)[]`, `placeholder?` (tomt första val).
@@ -306,6 +312,8 @@ Värdarna (`Toaster`, `ConfirmHost`, `TextDialogHost`) ligger redan i layouten �
 ## 8. Meddelanden och laddning
 
 - **`Notice`** – `tone`: `info` (blå, standard) · `warn` (grå, antracit kant) · `critical` (röd, `role=alert`) · `ok`. `title?`, `icon?`, `id?` och `tabIndex?` (en kvittens som får fokus i stället för en toast, t.ex. "Kartläggningen är godkänd").
+  Status eller fel står i `title`; innehållet är bara data, knappar och korta ord som "Orsak:". Ingen förklarande text ("Så fungerar …",
+  "Det här händer …") – det stoppas av `no-help-texts.test.ts`.
 - **`DemoNote`** – förklaring som **bara visas i prototypen** ("Prototyp: …", streckad ram). Allt annat är likadant i appen.
 - **`Empty`** – `icon?`, `title`, `children?`, `action?`.
 - **`Loading`** – "Hämtar…" (syns efter 250 ms så att snabba svar inte blinkar). `label?`.
@@ -321,7 +329,7 @@ Värdarna (`Toaster`, `ConfirmHost`, `TextDialogHost`) ligger redan i layouten �
 
 ## 9. Data
 
-- **`Kpi`** – `label`, `value`, `sub?`, `tone?: "alert" | "watch"` (ram + "Kräver åtgärd"/"Bevaka" med ikon), `statusText?` (egen statustext), `children?`,
+- **`Kpi`** – `label` (16 px fet, vanliga versaler och gemener), `value`, `sub?` (16 px, data), `tone?: "alert" | "watch"` (ram + "Kräver åtgärd"/"Bevaka" med ikon), `statusText?` (egen statustext), `children?`,
   `onClick?` (rutan är en knapp – avsnitt på samma sida), `to?` (rutan är en länk – en annan sida), `actionHint?` ("Visa →" längst ned), `dataAttrs?`.
 - **`Meter`** – `value`, `max = 1`, `tone?: "blue" | "red"`, `markers?: { value, label, tone?: "red" | "dark" }[]` (avtalets mål rött, internt mål antracit), `label?` (för skärmläsare).
   Det interna målet visas aldrig i kundens perspektiv – det avgör skärmen.
@@ -357,7 +365,8 @@ Värdarna (`Toaster`, `ConfirmHost`, `TextDialogHost`) ligger redan i layouten �
   <PaperFixedText>…</PaperFixedText>
 </Paper>
 ```
-Logotyp överst, informationsblocket högerställt, rubriker i versaler. Vanliga `h2`, `table`, `th`, `td` får rätt utseende. `XBox({ checked })` = kryssruta i dokumentet
+Logotyp överst, informationsblocket högerställt, rubriker i versaler. Dokumentets rubrik (`title`) är en `h2` – sidan som visar förhandsvisningen
+har redan sin `h1`, och varje sida har bara en. Vanliga `h2`, `table`, `th`, `td` i innehållet får rätt utseende. `XBox({ checked })` = kryssruta i dokumentet
 (lägg en `sr-only`-text bredvid: "Genomförd: "). Vid utskrift (Ctrl+P) skrivs bara papperet ut – ingen `window.print()` i koden.
 
 ## 13b. Inspelning (`Recorder`, röstinspelningen)
@@ -365,7 +374,7 @@ Logotyp överst, informationsblocket högerställt, rubriker i versaler. Vanliga
 ```tsx
 <Recorder
   maxSeconds={v.recording.maxMinutes * 60}          // avtalets längsta tid – inspelningen stoppas där
-  texts={{ stop: "Stoppa och tolka", hint: "Pausa när samtalet går in på sådant som inte behövs för uppdraget." }}
+  texts={{ stop: "Stoppa och tolka" }}
   onRecorded={(audio) => void send(audio)}           // RecordedAudio: blob, mimeType, durationSec, bytes, simulated, source, fileName
 />
 <Recorder record={false} upload maxSeconds={3600} texts={{ fileButton: "Ladda upp och tolka" }} onRecorded={…} />
@@ -379,7 +388,7 @@ Logotyp överst, informationsblocket högerställt, rubriker i versaler. Vanliga
 - Längsta tiden: som standard raden "Högst 5 minuter." bredvid knappen (`maxInfo`). Utan förklarande rad (Karims designregel
   2026-11-27, kommunportalens Tala in): `texts={{ maxInfo: "", timerMax: "av {max}" }}` – tiden står då i tidtagningen,
   "Spelar in 00:12 av 05:00" och "Inspelningen är pausad · 00:12 av 05:00".
-- `upload` – filväljare för m4a, mp3, wav och webm (högst `maxBytes`, standard 25 MB), med etikett och hjälptext.
+- `upload` – filväljare för m4a, mp3, wav och webm (högst `maxBytes`, standard 25 MB), med etikett; filtyp och storlek står i felen (`fileType`, `fileSize`). `fileHelp` är tom som standard.
 - **Prototypen:** `DemoNote` med "Simulera en inspelning" (tid utan ljud, `simulated: true`, `blob: null`) – artefakten saknar ofta
   mikrofon. `allowSimulate={false}` stänger av den. Visas aldrig i appen.
 - `size="lg"` (deltagarens mobilvy), `lang`/`dir` (arabiska höger till vänster), `idPrefix`, `disabled`, `onActiveChange` (lås andra val

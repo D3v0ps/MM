@@ -155,7 +155,7 @@ function KpiContent({ d, onAck }: { d: LedningOverview; onAck: (a: AckTarget) =>
                     </span>
                   )}
                   {/* Status: flaggorna är vilande (i prototypen: i skarp drift). */}
-                  <span>{demo ? "I skarp drift är flaggorna Bevaka och Åtgärd krävs vilande." : "Flaggorna Bevaka och Åtgärd krävs är vilande."}</span>
+                  <Kv items={[["Flaggorna Bevaka och Åtgärd krävs", demo ? "Vilande i skarp drift" : "Vilande"]]} />
                   <DemoOnly>
                     <span>
                       <Button kind="ghost" iconRight="arrow-right" to="/om/fragor">

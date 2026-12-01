@@ -15,7 +15,7 @@ import { CaseBackgroundCard } from "@/features/arenden/screens/attachments";
 import { useCommand, useQuery } from "@/shell/backend";
 import { useSession } from "@/shell/session";
 import {
-  Button, cn, DateInput, ErrorNotice, ErrorSummary, Field, FormGrid, Icon, Input, Loading, Modal, Notice, Seg, Select, SlaBadge, TextArea, TimeInput, toast,
+  Button, cn, DateInput, ErrorNotice, ErrorSummary, Field, FormGrid, Icon, Input, Kv, Loading, Modal, Notice, Seg, Select, SlaBadge, TextArea, TimeInput, toast,
 } from "@/ui";
 import { inboxCorrect, inboxDecisionForm, type CorrectForm } from "../api";
 import { DECLINE_REASONS, FIELD_LABEL, ORDER_FIELDS, refErrorMB, type OrderFieldKey } from "../texts";
@@ -61,10 +61,15 @@ export function AcceptModal({
   if (!form && q.data === null) {
     return (
       <Modal title={`${verb} ${caseNumber}`} onClose={onClose} footer={<Button kind="primary" onClick={onClose}>Stäng</Button>}>
-        <Notice tone="warn" title={intake ? "Beställningen kan inte tas emot här" : "Avropet kan inte accepteras här"}>
-          {intake
-            ? `${caseNumber} är redan besvarad, eller så tas den emot av samordnaren. Ladda om sidan för att se läget.`
-            : `${caseNumber} finns inte, eller så har du inte behörighet att se den. Ladda om sidan för att se läget.`}
+        <Notice
+          tone="warn"
+          title={
+            intake
+              ? `${caseNumber} är redan besvarad, eller så tas den emot av samordnaren.`
+              : `${caseNumber} finns inte, eller så har du inte behörighet att se den.`
+          }
+        >
+          Ladda om sidan för att se läget.
         </Notice>
       </Modal>
     );
@@ -221,7 +226,9 @@ function AcceptForm({ f, onClose, onShowEmail, next }: { f: AcceptFormView; onCl
         }
       >
         <div ref={doneRef} className="flex flex-col gap-4">
-          <Notice tone="ok" title={`Orderbekräftelsen för ${f.caseNumber} är publicerad i portalen`}>Kommunen har fått ett mejl utan personuppgifter om att bekräftelsen finns att läsa.</Notice>
+          <Notice tone="ok" title={`Orderbekräftelsen för ${f.caseNumber} är publicerad i portalen`}>
+            <Kv items={[["Mejl till kommunen", "Skickat, utan personuppgifter"]]} />
+          </Notice>
           <ConfirmationCard caseId={f.caseId} />
         </div>
       </Modal>
@@ -258,9 +265,7 @@ function AcceptForm({ f, onClose, onShowEmail, next }: { f: AcceptFormView; onCl
         {f.avropSla && <SlaBadge sla={f.avropSla.sla} dueAt={f.avropSla.dueAt} prefix="Svar:" />}
       </div>
       {f.supplementPending && (
-        <Notice tone="warn" icon="link" title="En komplettering väntar i inkorgen">
-          Samordnaren för in den innan du kan ta emot.
-        </Notice>
+        <Notice tone="warn" icon="link" title="En komplettering väntar i inkorgen. Samordnaren för in den innan du kan ta emot." />
       )}
       <CaseBackgroundCard bg={f.background} title="Underlag från handläggaren" />
       {f.pendingSup && (
@@ -279,15 +284,12 @@ function AcceptForm({ f, onClose, onShowEmail, next }: { f: AcceptFormView; onCl
           <span className="sr-only">(obligatoriskt)</span>
         </legend>
         {noCoach ? (
-          <Notice tone="warn" icon="users" title="Ingen kollega har rollen huvudcoach ännu">
-            <div className="flex flex-col gap-2">
-              <span>Lägg till kollegan under Användare och roller och ge rollen Huvudcoach. Sedan kan avropet accepteras.</span>
-              {(role === "admin" || role === "avtalsansvarig") && (
-                <div>
-                  <Button kind="secondary" icon="users" to="/admin/anvandare">Öppna Användare och roller</Button>
-                </div>
-              )}
-            </div>
+          <Notice tone="warn" icon="users" title="Ingen kollega har rollen huvudcoach ännu. Ge rollen under Användare och roller.">
+            {(role === "admin" || role === "avtalsansvarig") && (
+              <div>
+                <Button kind="secondary" icon="users" to="/admin/anvandare">Öppna Användare och roller</Button>
+              </div>
+            )}
           </Notice>
         ) : null}
         <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,200px),1fr))] gap-2">

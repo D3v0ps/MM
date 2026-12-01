@@ -87,7 +87,7 @@ function IntegrationsContent({ d }: { d: IntegrationsView }) {
       {dp ? (
         <DataProtection dp={dp} />
       ) : (
-        <Notice tone="info">Underbiträdena, regionlåsningen och kommunens villkor visas inte för testare.</Notice>
+        <Notice tone="info" title="Underbiträdena, regionlåsningen och kommunens villkor visas inte för testare." />
       )}
 
       <Section title="Integrationer">

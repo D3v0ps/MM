@@ -984,7 +984,9 @@ function ManualModal({ month, invoices, presetId, onClose }: { month: string; in
     >
       {options.length === 0 ? (
         // Inga fält som inte går att fylla i: bara beskedet och Stäng.
-        <Notice tone="info">Ingen faktura kan markeras just nu. Fakturan behöver giltig beställarreferens och godkända veckor utan närvaro.</Notice>
+        <Notice tone="info" title="Ingen faktura kan markeras just nu.">
+          <Kv items={[["Krävs", "Giltig beställarreferens och godkända veckor utan närvaro"]]} />
+        </Notice>
       ) : (
         <>
           <Field id="eko-manual-invoice" label="Vilken faktura gäller det?" required error={tried ? errInv : undefined}>

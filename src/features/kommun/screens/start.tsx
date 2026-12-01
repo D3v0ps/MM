@@ -61,7 +61,7 @@ function StartContent({ d }: { d: KomStart }) {
             {d.bonus.map((b) => (
               <ListItem
                 key={b.claimId}
-                lead={<LeadIcon name="award" />}
+                leading={<LeadIcon name="award" />}
                 title={`Progression och resultat att besluta om – ${b.caseNumber}`}
                 sub={`Steg ${b.step} · ${b.label}`}
               >
@@ -76,7 +76,7 @@ function StartContent({ d }: { d: KomStart }) {
             {d.tasks.map((t) => (
               <ListItem
                 key={t.id}
-                lead={<LeadIcon name="flag" />}
+                leading={<LeadIcon name="flag" />}
                 title={taskTitle(t)}
                 sub={fullText(t.text)}
               >
@@ -122,7 +122,7 @@ function StartContent({ d }: { d: KomStart }) {
                   key={it.key}
                   to={deltagarePath(it.msg.caseId, "meddelanden")}
                   chevron
-                  lead={<LeadIcon name={it.msg.meeting ? "calendar" : "message"} />}
+                  leading={<LeadIcon name={it.msg.meeting ? "calendar" : "message"} />}
                   title={`${it.msg.meeting ? "Mötesförfrågan" : "Nytt meddelande"} om ${it.msg.caseNumber}`}
                   sub={`Från ${it.msg.senderLabel} · ${fDT(it.msg.createdAt)}`}
                 />
@@ -131,7 +131,7 @@ function StartContent({ d }: { d: KomStart }) {
                   key={it.key}
                   to={reportPath(it.rep.id, "start")}
                   chevron
-                  lead={<LeadIcon name={KIND_ICON[it.rep.kind] ?? "file"} />}
+                  leading={<LeadIcon name={KIND_ICON[it.rep.kind] ?? "file"} />}
                   title={it.rep.title}
                   sub={it.rep.sub}
                 >

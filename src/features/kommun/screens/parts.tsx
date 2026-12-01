@@ -115,7 +115,7 @@ export function ReportRowItem({ r, from, showSub = true, lista }: { r: KomReport
   return (
     <ListItem
       to={reportPath(r.id, from, { lista })}
-      lead={<LeadIcon name={KIND_ICON[r.kind] ?? "file"} />}
+      leading={<LeadIcon name={KIND_ICON[r.kind] ?? "file"} />}
       chevron
       title={
         <TitleRow>

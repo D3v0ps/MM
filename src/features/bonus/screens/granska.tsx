@@ -26,7 +26,7 @@ export function BonusGranskaScreen({ params }: ScreenProps) {
   const crumbs = [{ label: "Ärenden", to: "/arenden" }, { label: "Progression och resultat" }];
   if (q.error) return <Page title="Progression och resultat" crumbs={crumbs}><ErrorNotice error={q.error} onRetry={() => void q.refetch()} /></Page>;
   if (q.data === undefined) return <Page title="Progression och resultat" crumbs={crumbs}><Loading /></Page>;
-  if (q.data === null) return <Page title="Progression och resultat" crumbs={crumbs}><Notice tone="info" title="Anspråket finns inte">Anspråket finns inte, eller så har du inte behörighet att se det.</Notice></Page>;
+  if (q.data === null) return <Page title="Progression och resultat" crumbs={crumbs}><Notice tone="info" title="Anspråket finns inte, eller så har du inte behörighet att se det." /></Page>;
   return <Review key={q.data.claimId} v={q.data} />;
 }
 

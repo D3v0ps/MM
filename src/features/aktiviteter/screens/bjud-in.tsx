@@ -210,7 +210,14 @@ function Individuals({
       </Row>
       {chosen.length > 0 && <p className="m-0 text-body text-text-muted">Valda: {chosen.map((c) => `${c.name} (${c.caseNumber})`).join(", ")}</p>}
       {blocked.length > 0 && (
-        <Notice tone="warn" title={blocked.length === 1 ? "En vald deltagare kan inte bjudas in den dagen" : `${blocked.length} valda deltagare kan inte bjudas in den dagen`}>
+        <Notice
+          tone="warn"
+          title={
+            blocked.length === 1
+              ? "En vald deltagare kan inte bjudas in den dagen. Kryssa ur deltagaren eller välj en annan dag."
+              : `${blocked.length} valda deltagare kan inte bjudas in den dagen. Kryssa ur dem eller välj en annan dag.`
+          }
+        >
           <ul className="m-0 flex list-disc flex-col gap-0.5 pl-5" data-testid="bjud-in-sparrade">
             {blocked.map(({ c, reason }) => (
               <li key={c.caseId}>
@@ -218,7 +225,6 @@ function Individuals({
               </li>
             ))}
           </ul>
-          <p className="m-0 mt-1">Kryssa ur {blocked.length === 1 ? "deltagaren" : "dem"} eller välj en annan dag.</p>
         </Notice>
       )}
       {candidates.length === 0 ? (

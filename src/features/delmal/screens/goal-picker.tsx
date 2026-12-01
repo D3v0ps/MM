@@ -25,7 +25,7 @@ export function GoalPicker({ areas, value, onChange, idPrefix }: { areas: readon
         <div className="flex flex-col gap-3">
           {shown.map((a) => (
             <fieldset key={a.key} className="m-0 min-w-0 border-0 p-0">
-              <legend className="p-0 text-small font-extrabold tracking-[0.08em] text-text-muted uppercase">{a.label}</legend>
+              <legend className="p-0 text-label font-extrabold tracking-[0.08em] text-text-muted uppercase">{a.label}</legend>
               <div className="flex flex-col">
                 {a.goals.map((g) => (
                   <Check key={g.id} id={`${idPrefix}-delmal-${g.id}`} checked={value.includes(g.id)} onCheckedChange={(on) => toggle(g.id, on)}>

@@ -1,5 +1,7 @@
-// Formulär: Field (etikett, hjälptext, fel) och kontrollerna Input, Select, TextArea, Check, Seg, DateInput, TimeInput.
-// Kontrollerna inuti ett Field får id, aria-describedby (hjälptext + fel), aria-invalid och required automatiskt.
+// Formulär: Field (etikett och fel) och kontrollerna Input, Select, TextArea, Check, Seg, DateInput, TimeInput.
+// Kontrollerna inuti ett Field får id, aria-describedby (fel), aria-invalid och required automatiskt.
+// Inga hjälptexter (Karims designregel 2026-11-11, igen 2026-11-27): behöver fältet förklaras görs etiketten om till en fråga,
+// felet säger vad som gäller eller formuläret får ett bekräftelsesteg. Se src/ui/no-help-texts.test.ts.
 import { createContext, useContext, useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import { cn } from "./cn";
 import { Icon, type IconName } from "./icons";
@@ -9,7 +11,10 @@ const FieldContext = createContext<FieldCtx | null>(null);
 
 export type FieldProps = {
   label?: ReactNode;
-  /** Hjälptext under etiketten (kommunportalen: vid varje fält). */
+  /**
+   * Undantag – används inte. Hjälptexter är borttagna i hela appen (Karims designregel 2026-11-11, igen 2026-11-27).
+   * Ett nytt help= kräver Karims beslut och en rad i undantagslistan i src/ui/no-help-texts.test.ts.
+   */
   help?: ReactNode;
   /** Felmeddelande. Visas med ikon och läses upp; fältet markeras rött. */
   error?: ReactNode;
@@ -33,7 +38,7 @@ export function Field({ label, help, error, required, id: idProp, full, classNam
     <FieldContext.Provider value={ctx}>
       <div className={cn("flex min-w-0 flex-col gap-1.5", full && "col-span-full", className)}>
         {label && (
-          <label htmlFor={id} id={ctx.labelId} className="text-ui font-bold portal:text-h3">
+          <label htmlFor={id} id={ctx.labelId} className="text-body font-bold portal:text-h3">
             {label}
             {required && (
               <span className="font-extrabold before:ml-0.5 before:text-rod before:content-['*']">

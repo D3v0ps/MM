@@ -97,7 +97,7 @@ function BonusCardContent({ v }: { v: Extract<BonusCardView, { on: true }> }) {
         {v.steps.map((s) => (
           <ListItem
             key={s.step}
-            lead={<span className="inline-flex size-9 items-center justify-center rounded-full border-[1.5px] border-antracit font-extrabold" aria-hidden="true">{s.step}</span>}
+            leading={<span className="inline-flex size-9 items-center justify-center rounded-full border-[1.5px] border-antracit font-extrabold" aria-hidden="true">{s.step}</span>}
             title={`Steg ${s.step} · ${s.label}`}
             sub={
               s.status === "none"

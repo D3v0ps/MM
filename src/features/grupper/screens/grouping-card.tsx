@@ -240,9 +240,7 @@ function Editor({
     <Stack>
       {bare && <Kv items={[["Vem ser valen?", "Bara Miljonbemanning"]]} />}
       {requiredForApproval && !hasLevel && (
-        <Notice tone="info" icon="layers" title="Välj nivå innan du godkänner kartläggningen">
-          Deltagaren bjuds sedan in automatiskt till nivåns aktiviteter.
-        </Notice>
+        <Notice tone="info" icon="layers" title="Välj nivå innan du godkänner kartläggningen" />
       )}
       <Field label="Nivå" id={`gr-niva-${v.caseId}`} required={requiredForApproval} error={!hasLevel && levelError ? levelError : undefined}>
         <Seg

@@ -317,9 +317,7 @@ function StatusCard({ v, doc, onDeliver, onCorrect }: { v: ReportView; doc: Repo
         {v.pendingCorrection && (
           <Notice tone="info" title={`Rättelse pågår – version ${v.pendingCorrection.version} är ett utkast`}>
             <Stack gap="sm">
-              <span>
-                Kommunen ser version {v.version} tills version {v.pendingCorrection.version} har godkänts och levererats.
-              </span>
+              <Kv items={[["Kommunen ser", `Version ${v.version} tills version ${v.pendingCorrection.version} är levererad`]]} />
               <div>
                 <Button kind="secondary" iconRight="arrow-right" to={`/rapporter/${encodeURIComponent(v.pendingCorrection.id)}`}>
                   Öppna version {v.pendingCorrection.version}

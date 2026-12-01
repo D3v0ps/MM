@@ -957,7 +957,7 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
 
       {devMissing.length > 0 && (
         <Notice tone="critical" title="Stopp: röd status kräver en avvikelse">
-          Mötesrapporten godkänns inte förrän avvikelsen är ifylld. Det saknas: {devMissing.join(", ")}.
+          Det saknas: {devMissing.join(", ")}.
           <div className="mt-2">
             <Button kind="secondary" icon="chevron-up" onClick={goToDev}>
               Gå till avvikelsen
@@ -1253,7 +1253,7 @@ function AiCapture({
   const blocked =
     !recording.allowed && (source === "recording" || source === "upload") ? (
       <Notice tone="warn" title="Inspelning används inte">
-        {recording.blockText ?? "Inspelning kan inte göras i det här ärendet."}
+        {recording.blockText}
       </Notice>
     ) : null;
   return (

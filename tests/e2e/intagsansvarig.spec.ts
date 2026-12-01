@@ -125,7 +125,7 @@ test("en ny beställning går till avtalets intagsansvarige: notis, rad på Min 
   // Kvittensen står kvar tills hon stänger den – också när listan bakom har räknats om och beställningen inte längre väntar.
   await expect(m).not.toContainText(`Ny beställning att ta emot – ${NEW_NO}`);
   await expect(done).toBeVisible();
-  await expect(page.getByText("Beställningen kan inte tas emot här")).toHaveCount(0);
+  await expect(page.getByText(`${NEW_NO} är redan besvarad`)).toHaveCount(0);
   await btn(done, "Klart").click();
   await expect(done).toHaveCount(0);
   // Beställningen är besvarad: raden är borta, de andra står kvar.

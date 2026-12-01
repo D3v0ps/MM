@@ -641,7 +641,7 @@ export function ReportDocument({ doc }: { doc: ReportDocView }) {
   })();
   return (
     // Portalen: ingen text under 18 px, också tabellrubrikerna (papperets tabeller har 14 px för MB:s skärmar och PDF:en).
-    <div className="rap-doc [&_h3]:text-body [&_h3]:font-extrabold portal:[&_h2]:text-portal portal:[&_li]:text-portal portal:[&_p]:text-portal portal:[&_td]:text-portal portal:[&_th]:text-portal portal:[&_.text-small]:text-body">
+    <div className="rap-doc [&_h3]:text-body [&_h3]:font-extrabold portal:[&_h2:not([data-paper-title])]:text-portal portal:[&_li]:text-portal portal:[&_p]:text-portal portal:[&_td]:text-portal portal:[&_th]:text-portal portal:[&_.text-small]:text-body">
       {body}
     </div>
   );

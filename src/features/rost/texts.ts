@@ -24,13 +24,11 @@ export function languageCodeOf(name: string | null | undefined): RostLang | null
 export type RostTexts = {
   language: string;
   title: string;
-  intro: string;
   bullets: string[];
   consentTitle: string;
   consentText: string;
   consentCheck: string;
   consentNeeded: string;
-  tip: string;
   recorder: Partial<RecorderTexts>;
   doneTitle: string;
   length: string;
@@ -57,7 +55,6 @@ export const RT: Record<RostLang, RostTexts> = {
   sv: {
     language: "Språk",
     title: "Berätta för din coach",
-    intro: "Här kan du spela in ett kort meddelande till din coach. Du kan prata på ditt eget språk.",
     bullets: [
       "Det är frivilligt. Om du inte spelar in påverkar det ingenting i din insats.",
       "Du kan prata i högst {min} minuter.",
@@ -70,7 +67,6 @@ export const RT: Record<RostLang, RostTexts> = {
       "Jag vill spela in ett meddelande till min coach. Inspelningen görs om till text med hjälp av AI i Sverige eller EU. Om jag pratar ett annat språk översätts texten till svenska. Ljudet raderas direkt efter det. Texten sparas i mitt ärende hos Miljonbemanning. Jag kan låta bli att skicka.",
     consentCheck: "Jag har läst texten och vill spela in",
     consentNeeded: "Kryssa i rutan ovan för att kunna spela in.",
-    tip: "Säg inte ditt personnummer. Du behöver inte säga ditt namn.",
     recorder: {
       start: "Börja spela in",
       pause: "Pausa",
@@ -114,7 +110,6 @@ export const RT: Record<RostLang, RostTexts> = {
   en: {
     language: "Language",
     title: "Tell your coach",
-    intro: "Here you can record a short message to your coach. You can speak your own language.",
     bullets: [
       "It is voluntary. If you do not record anything, it does not affect your programme.",
       "You can speak for up to {min} minutes.",
@@ -127,7 +122,6 @@ export const RT: Record<RostLang, RostTexts> = {
       "I want to record a message to my coach. The recording is turned into text with the help of AI in Sweden or the EU. If I speak another language, the text is translated into Swedish. The sound is deleted right after that. The text is saved in my file at Miljonbemanning. I can choose not to send it.",
     consentCheck: "I have read the text and want to record",
     consentNeeded: "Tick the box above to be able to record.",
-    tip: "Do not say your personal identity number. You do not need to say your name.",
     recorder: {
       start: "Start recording",
       pause: "Pause",
@@ -171,7 +165,6 @@ export const RT: Record<RostLang, RostTexts> = {
   ar: {
     language: "اللغة",
     title: "أخبر مدربك",
-    intro: "يمكنك هنا تسجيل رسالة قصيرة إلى مدربك. يمكنك التحدث بلغتك.",
     bullets: [
       "التسجيل اختياري. إذا لم تسجل شيئًا فلن يؤثر ذلك على برنامجك.",
       "يمكنك التحدث لمدة {min} دقائق كحد أقصى.",
@@ -184,7 +177,6 @@ export const RT: Record<RostLang, RostTexts> = {
       "أريد تسجيل رسالة إلى مدربي. يتحول التسجيل إلى نص بمساعدة الذكاء الاصطناعي في السويد أو الاتحاد الأوروبي. إذا تحدثت بلغة أخرى يُترجم النص إلى السويدية. ثم يُحذف الصوت فورًا. يُحفظ النص في ملفي لدى Miljonbemanning. يمكنني أن أختار عدم الإرسال.",
     consentCheck: "قرأت النص وأريد التسجيل",
     consentNeeded: "ضع علامة في المربع أعلاه لتتمكن من التسجيل.",
-    tip: "لا تذكر رقمك الشخصي. لا تحتاج إلى ذكر اسمك.",
     recorder: {
       start: "ابدأ التسجيل",
       pause: "إيقاف مؤقت",
@@ -228,7 +220,6 @@ export const RT: Record<RostLang, RostTexts> = {
   so: {
     language: "Luqadda",
     title: "U sheeg tababarahaaga",
-    intro: "Halkan waxaad ku duubi kartaa fariin gaaban oo aad u dirayso tababarahaaga. Waxaad ku hadli kartaa luqaddaada.",
     bullets: [
       "Waa ikhtiyaari. Haddii aadan waxba duubin, waxba kama beddelayso barnaamijkaaga.",
       "Waxaad hadli kartaa ugu badnaan {min} daqiiqo.",
@@ -241,7 +232,6 @@ export const RT: Record<RostLang, RostTexts> = {
       "Waxaan rabaa inaan fariin u duubo tababarahayga. Duubista waxaa qoraal loogu beddelayaa iyadoo la adeegsanayo AI ku taal Iswiidhan ama Midowga Yurub. Haddii aan ku hadlo luqad kale, qoraalka waxaa loo turjumayaa iswiidhish. Codka isla markiiba waa la tirtirayaa. Qoraalka waxaa lagu kaydinayaa kiiskayga Miljonbemanning. Waan ka tagi karaa inaan diro.",
     consentCheck: "Waan akhriyay qoraalka, waxaanan rabaa inaan duubo",
     consentNeeded: "Calaamadee sanduuqa kore si aad u duubi karto.",
-    tip: "Ha sheegin lambarkaaga shakhsiga. Uma baahnid inaad magacaaga sheegto.",
     recorder: {
       start: "Bilow duubista",
       pause: "Jooji in yar",

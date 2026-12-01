@@ -129,7 +129,6 @@ function Rost({ link, token }: { link: RostLinkView; token: string | undefined }
     content = (
       <Stack>
         <h1 data-step-heading="" tabIndex={-1} className="text-[1.5rem] font-extrabold outline-none">{t.title}</h1>
-        <p>{t.intro}</p>
         <ul className="m-0 flex list-none flex-col gap-2 p-0">
           {t.bullets.map((b, i) => (
             <li key={i} className="flex flex-nowrap items-start gap-2.5">
@@ -150,10 +149,6 @@ function Rost({ link, token }: { link: RostLinkView; token: string | undefined }
             Samtyckestext {link.consentVersion}
           </span>
         </section>
-        <p className="flex items-start gap-2 text-body">
-          <Icon name="shield" className="mt-1 flex-none" />
-          {t.tip}
-        </p>
         {!consent && <p className="text-body font-bold">{t.consentNeeded}</p>}
         <Recorder
           idPrefix="rost-rec"

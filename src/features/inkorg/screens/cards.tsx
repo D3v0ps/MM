@@ -133,7 +133,7 @@ export function AckCard({ a, c }: { a: AckView; c: ItemCase | null }) {
         <div className="text-body text-text-muted">Till {a.to}</div>
         <Quote>{a.body}</Quote>
         {a.leak ? (
-          <Notice tone="critical" title="Personuppgifter i utskicket">Texten innehåller namn eller personnummer. Det får aldrig hända – anmäl till systemadministratören.</Notice>
+          <Notice tone="critical" title="Utskicket innehåller namn eller personnummer – anmäl till systemadministratören." />
         ) : (
           <IconLine icon="shield">Inga personuppgifter.</IconLine>
         )}
