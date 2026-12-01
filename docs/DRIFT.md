@@ -452,7 +452,6 @@ SPEC beslutet 2026-12-01 och §7.17: punkten **Genomförd teknisk kompetensutvec
 Kontroll efteråt (i SQL Editor):
 
 - `select pg_get_constraintdef(oid) like '%teknisk_kompetens%' from pg_constraint where conname = 'progress_goals_step_items_check';` svarar `true`, och `select count(*) from pg_constraint where conname = 'progress_goals_step_items_check';` svarar 1.
-- `select current_setting('lock_timeout'), current_setting('statement_timeout');` i samma flik efter 0048 svarar `0` och `0`.
 - Efter den manuella filen: `select step_items, updated_by from public.progress_goals where id = 'pg-c-bot-27';` svarar `{teknisk_kompetens}` och `system`, och `select action, details from public.audit_log where id like 'log-teknisk-kompetens-2026-12-01-%';` ger en rad.
 - Prova i appen: som avtalsansvarig visar **Avtalet → Delmål** delmålet Genomfört teknisk kompetensutveckling med märket **Steg 2 · Genomförd teknisk kompetensutveckling**, och Lägg till delmål har rutan sist under steg 2. Som coach visar deltagarkortets **Progression och resultat** punkten sist i steg 2; ett klick öppnar dialogen med delmålet. Som kommunens handläggare syns punkten bara i ett skickat underlag om steg 2 (Uppfyllt), aldrig delmålet.
 
