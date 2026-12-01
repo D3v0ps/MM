@@ -106,6 +106,17 @@ test("utan samtycke spelas inget in – samtycket registreras i rutan (Elif)", a
   await expect(btn(page, "Deltagaren säger ja")).toBeVisible();
   await expect(btn(page, "Starta inspelning")).toHaveCount(0);
   await expect(btn(page, "Simulera en inspelning")).toHaveCount(0);
+  // Ja, sedan återkallat i samma besök: frågan ligger bakom "Deltagaren vill ändra sitt svar" och börjar från en tom kryssruta
+  // (frivilligheten som layout, granskningen 2026-12-01).
+  await page.locator("#cons-informed").check();
+  await btn(page, "Deltagaren säger ja").click();
+  await btn(page, "Deltagaren återkallar").click();
+  await btn(page, "Med AI-stöd").click();
+  await expect(page.getByText("Deltagaren har återkallat sitt samtycke.")).toBeVisible();
+  await expect(btn(page, "Deltagaren säger ja")).toHaveCount(0);
+  await btn(page, "Deltagaren vill ändra sitt svar").click();
+  await expect(page.locator("#cons-informed")).not.toBeChecked();
+  await expect(btn(page, "Deltagaren säger ja")).toBeDisabled();
   expect(relevant(errors)).toEqual([]);
 });
 

@@ -1169,10 +1169,12 @@ function ConsentPanel({
             kind="secondary"
             icon={asking ? "chevron-up" : "refresh"}
             aria-expanded={asking}
-            aria-controls="cons-ask"
+            aria-controls={asking ? "cons-ask" : undefined}
             onClick={() => {
               if (asking) close();
               else {
+                // Alltid från en tom kryssruta – också efter ett ja som sedan återkallades i samma besök.
+                setInformed(false);
                 setAsking(true);
                 focusSoon("cons-ask");
               }
