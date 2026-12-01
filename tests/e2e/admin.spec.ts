@@ -419,6 +419,9 @@ test("mallar: personuppgiftskontroll, ny version och utskickslogg", async ({ pag
   await switchTo(page, info, "/admin/mallar", ROBIN);
   await btn(page, /Pulslänk/).click();
   await page.locator("#tpl-body").fill("Hej {namn}! Svara på fem korta frågor: {lank}");
+  // SMS:ets antal tecken hör ihop med textfältet för skärmläsare (data, inte hjälptext).
+  await expect(page.locator("#tpl-body")).toHaveAttribute("aria-describedby", /\btpl-body-tecken\b/);
+  await expect(page.locator("#tpl-body-tecken")).toHaveText("45 av 160");
   await expect(main(page)).toContainText("Innehåller personuppgifter – kan inte sparas");
   await expect(page.getByRole("button", { name: /Spara som version/ })).toBeDisabled();
   await page.locator("#tpl-body").fill("Hej! Hur går det hos oss? Svara på fem korta frågor: {lank} Länken gäller i 7 dagar. Det är frivilligt och påverkar inte din insats.");

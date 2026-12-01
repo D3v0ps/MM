@@ -241,13 +241,23 @@ function TemplateEditor({ tpl, all, canEdit, onDirty }: { tpl: TemplateView; all
         {!tpl.fixed && (
           <>
             <Field id="tpl-body" label="Text">
-              <TextArea rows={tpl.channel === "sms" ? 4 : 7} value={body} onValueChange={setBody} invalid={!chk.ok} />
+              <TextArea
+                rows={tpl.channel === "sms" ? 4 : 7}
+                value={body}
+                onValueChange={setBody}
+                invalid={!chk.ok}
+                aria-describedby={tpl.channel === "sms" ? "tpl-body-tecken-etikett tpl-body-tecken" : undefined}
+              />
             </Field>
-            {/* De tillåtna platshållarna och SMS:ets längd är data – rader, inte hjälptext vid fältet. */}
+            {/* De tillåtna platshållarna och SMS:ets längd är data – rader, inte hjälptext vid fältet. Antalet tecken hör ihop
+                med textfältet för skärmläsare (aria-describedby: "Tecken 45 av 160" när fältet får fokus). */}
             <KV
               items={[
                 ["Tillåtna platshållare", ALLOWED_PLACEHOLDERS.map((p) => `{${p}}`).join(", ")],
-                tpl.channel === "sms" && ["Tecken", `${body.length} av 160`],
+                tpl.channel === "sms" && [
+                  <span key="k" id="tpl-body-tecken-etikett">Tecken</span>,
+                  <span key="v" id="tpl-body-tecken">{`${body.length} av 160`}</span>,
+                ],
               ]}
             />
           </>
