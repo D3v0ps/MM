@@ -3,9 +3,11 @@
 // publiceras automatiskt när alla hennes deltagare är registrerade. Coach (ärenden där hen är huvudcoach) och handledare (teamärenden)
 // – listan följer tilldelningen även om alla ärenden i avtalet är läsbara (beslut 2026-10-09).
 // Port av prototypens coach.narvaro och åtgärden coach.attendanceSet.
-// UX-genomgången, paket 1 (C5), och Karims designregel (2026-11-11, 2026-11-27): inget ögonbryn, ingen ingress, ingen
+// UX-genomgången, paket 1 (C4, C5), och Karims designregel (2026-11-11, 2026-11-27): inget ögonbryn, ingen ingress, ingen
 // ruta som förklarar registreringen – en sista tid (räknaren), ett rött ämne (SLA-märket) och ingen märkning "Ej registrerad"
 // på varje rad (knappgruppen utan val säger det; skärmläsaren får texten).
+//   * Räknarens sista tid är den som har verkan (attendanceDueText): med automatisk närvaro "registrera frånvaro senast kl. <tid>
+//     samma dag" – klockslaget från samma källa som jobbet auto_attendance (NarvaroView.autoAttendance) – annars veckans sista tid.
 //   * Listan först. Vecka, Visa, Dag och Yrkesområde/Nivå/Tagg ligger bakom knappen Filtrera – de valda filtren står som text.
 //   * "Markera övriga som närvarande (N)" gäller hela den visade listan (ett kommando per dag, coach.attendanceSetAll – redan
 //     registrerade ändras aldrig, enskilda rättas efteråt med radens knappar). Bekräftelsen finns kvar: Ångra skulle kräva att
@@ -26,7 +28,7 @@ import { activityRemove } from "@/features/arenden/api";
 import { ActivityModal } from "@/features/arenden/screens/kort-start";
 import { useGroupingFilter } from "@/features/grupper/screens/grouping-filter";
 import { attendanceSet, attendanceSetAll, narvaroView, type NarvaroRow, type NarvaroView } from "../api";
-import { ATT_OPTIONS, AutoBadge, dayLabel, kindOf, MIN_VECKA_CRUMB, PageState, Persp } from "./shared";
+import { ATT_OPTIONS, attendanceDueText, AutoBadge, dayLabel, kindOf, MIN_VECKA_CRUMB, PageState, Persp } from "./shared";
 
 type Week = "last" | "this";
 type Show = "open" | "all";
@@ -425,7 +427,9 @@ function Narvaro({ v, initial, caseId, whose, filters, filterLabels = [] }: { v:
             </span>
             <div className="flex min-w-0 flex-[1_1_240px] flex-col gap-1">
               <div className="text-[1.125rem] font-bold">
-                {open.length === 0 ? `Alla passerade tillfällen vecka ${wk.no} är registrerade` : `${plural(open.length, "tillfälle", "tillfällen")} kvar – senast ${v.dueText}`}
+                {open.length === 0
+                  ? `Alla passerade tillfällen vecka ${wk.no} är registrerade`
+                  : `${plural(open.length, "tillfälle", "tillfällen")} kvar – ${attendanceDueText(v.autoAttendance, v.dueText)}`}
               </div>
               <div className="text-body text-text-muted">
                 {passed.length - open.length} av {passed.length} passerade tillfällen registrerade

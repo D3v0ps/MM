@@ -50,6 +50,17 @@ export const ATT_OPTIONS: SegOption<AttKey>[] = (["present", "late", "absent_val
 
 /** Text och ikon för närvaro som registrerats automatiskt efter dagens slut (beslut 2026-10-09). */
 export const AUTO_ATTENDANCE_TEXT = "Automatiskt registrerad";
+/** "18:00" -> "18.00" (svensk tid i text). */
+export const clock = (at: string) => at.replace(":", ".");
+/**
+ * Närvarons sista tid – den som har verkan (UX-genomgången C4, granskningen 2026-12-01). Med automatisk närvaro blir det som
+ * saknar registrering vid dagens klockslag Närvarande, och veckorapporten publiceras när veckan är komplett – en senare ändring
+ * ändrar inte rapporten. Då är sista tiden dagens klockslag (samma källa som jobbet auto_attendance, aldrig hårdkodat). Utan
+ * automatisk närvaro: veckans sista tid ur avtalet ("senast måndag 10.00").
+ */
+export function attendanceDueText(auto: { on: boolean; at: string }, weeklyDueText: string): string {
+  return auto.on ? `registrera frånvaro senast kl. ${clock(auto.at)} samma dag` : `senast ${weeklyDueText}`;
+}
 /** Märket för automatisk närvaro (text + ikon). Försvinner när någon ändrar raden – den blir då manuell. */
 export function AutoBadge() {
   return (

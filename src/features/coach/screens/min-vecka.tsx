@@ -22,7 +22,7 @@ import { alertAck } from "@/features/ledning/api";
 import { notifRead } from "@/features/notiser/api";
 import { pendingNotes } from "@/features/rost/api";
 import { minVecka, type CalendarActivity, type MinVeckaView } from "../api";
-import { ATT, kindOf, lc, PageState, Persp } from "./shared";
+import { ATT, attendanceDueText, cap, kindOf, lc, PageState, Persp } from "./shared";
 import { SmsAttSkicka } from "./sms-att-skicka";
 
 export function MinVeckaScreen() {
@@ -91,12 +91,15 @@ function MinVecka({ v }: { v: MinVeckaView }) {
       },
     });
   }
-  // Närvaro att registrera (förra veckan): vilka tillfällen som saknar närvaro – inga regelmeningar (Karims designregel).
+  // Närvaro att registrera (förra veckan): vilka tillfällen som saknar närvaro – inga regelmeningar (Karims designregel). En sista
+  // tid, den som har verkan: med automatisk närvaro dagens klockslag (attendanceDueText, granskningen 2026-12-01), annars veckans.
   if (unreg > 0) {
     parts.push({
       key: "narvaro", dueAt: v.reg.dueAt, weight: W.narvaro,
       item: {
-        id: "mv-narvaro", icon: "check-square", when: by(v.reg.dueAt, now), status: slaToStatus(v.reg.sla),
+        id: "mv-narvaro", icon: "check-square",
+        when: v.autoPresentAt ? cap(attendanceDueText({ on: true, at: v.autoPresentAt }, v.reg.dueText)) : by(v.reg.dueAt, now),
+        status: slaToStatus(v.reg.sla),
         title: `Närvaro att registrera – vecka ${wLast}`,
         notes: [`${plural(unreg, "tillfälle", "tillfällen")} saknar närvaro: ${v.unregistered.byCase.map((r) => `${r.name} (${r.items.length})`).join(", ")}.`],
         action: (

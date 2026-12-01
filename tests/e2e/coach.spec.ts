@@ -85,12 +85,15 @@ test("Min vecka: Att göra i dag sorterad på tid, månadsbedömningar, Följ up
   const errors = await open(page, info, "/min-vecka", COACH);
   await expect(page.getByRole("heading", { level: 1, name: "Min vecka" })).toBeVisible();
   await noBadText(page);
-  // Närvaron med sista tid i dag 10.00 och regeln om automatisk närvaro i en rad. Alla coacher ser alla deltagare i avtalet
-  // (Karims beslut 2026-11-11), så det som är försenat i kollegornas ärenden (Munas insats att starta) står överst.
+  // Närvaron att registrera. Alla coacher ser alla deltagare i avtalet (Karims beslut 2026-11-11), så det som är försenat i
+  // kollegornas ärenden (Munas insats att starta) står överst.
   await expect(todo(page).first()).toContainText("Insats att starta");
   const first = todo(page).filter({ hasText: "Närvaro att registrera – vecka 4" });
   await expect(first).toHaveCount(1);
-  await expect(first).toContainText(/Senast i dag kl\. 10\.00\s*48 min kvar/);
+  // En sista tid, den som har verkan (granskningen 2026-12-01): automatisk närvaro kl. 18.00 (organisationens inställning) –
+  // inte veckans "Senast i dag kl. 10.00". SLA-märket räknar fortfarande mot veckans tid.
+  await expect(first).toContainText(/Registrera frånvaro senast kl\. 18\.00 samma dag\s*48 min kvar/);
+  await expect(first).not.toContainText("Senast i dag kl. 10.00");
   await expect(first).toContainText("6 tillfällen saknar närvaro");
   // Inga regelmeningar under raden (Karims designregel).
   await expect(first).not.toContainText("registreras automatiskt som närvarande");
@@ -191,7 +194,10 @@ test("Närvaro: snabbregistrering vecka 4 publicerar veckorapporterna automatisk
   // Alla deltagare är förvalt (granskningen 2026-11-11: Mina deltagare eller Alla deltagare).
   await expect(page.getByTestId("narvaro-filtertext")).toHaveText("Visar: Förra veckan (v. 4) · Ej registrerade · Hela veckan · Alla deltagare");
   await expect(page.getByRole("group", { name: "Vecka" })).toBeHidden();
-  await expect(page.getByTestId("narvaro-raknare")).toContainText("6 tillfällen kvar – senast måndag 10.00");
+  // Räknarens sista tid är den som har verkan (C4, granskningen 2026-12-01): klockslaget från den automatiska närvarons
+  // inställning (kl. 18.00) – inte veckans "senast måndag 10.00", som inte hjälper när tillfällena redan blivit Närvarande.
+  await expect(page.getByTestId("narvaro-raknare")).toContainText("6 tillfällen kvar – registrera frånvaro senast kl. 18.00 samma dag");
+  await expect(page.getByTestId("narvaro-raknare")).not.toContainText("senast måndag 10.00");
   const rows = page.getByTestId("narvaro-rad");
   await expect(rows).toHaveCount(6);
   // En sista tid på sidan: räknaren och SLA-märket, ingen andra mening "Registrera senast …".
@@ -238,7 +244,7 @@ test("Närvaro: rollen handledare finns inte – Petra (coach utan egna ärenden
 
 test("Närvaro: 'Markera övriga som närvarande' för hela den visade listan – bekräftelse med namnen, ett kommando per dag, enskilda rättas efteråt och chefen ser loggraderna", async ({ page }, info) => {
   const errors = await open(page, info, "/narvaro?vecka=forra", COACH);
-  await expect(page.getByTestId("narvaro-raknare")).toContainText("6 tillfällen kvar – senast måndag 10.00");
+  await expect(page.getByTestId("narvaro-raknare")).toContainText("6 tillfällen kvar – registrera frånvaro senast kl. 18.00 samma dag");
   // Smal skärm (390 px): knappen är minst 44 px hög och sidan skrollar inte i sidled.
   await page.setViewportSize({ width: 390, height: 844 });
   const markButton = page.getByRole("button", { name: "Markera övriga som närvarande (6)" });
@@ -272,7 +278,7 @@ test("Närvaro: 'Markera övriga som närvarande' för hela den visade listan �
   await dialog.getByRole("button", { name: "Markera 3 som närvarande" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByRole("status").filter({ hasText: "3 av 3 tillfällen markerade som närvarande" })).toBeVisible();
-  await expect(page.getByTestId("narvaro-raknare")).toContainText("3 tillfällen kvar – senast måndag 10.00");
+  await expect(page.getByTestId("narvaro-raknare")).toContainText("3 tillfällen kvar – registrera frånvaro senast kl. 18.00 samma dag");
   // De tre raderna står kvar med sina knappar: Närvarande valt – rättas med samma knappar som förut.
   const rows = page.getByTestId("narvaro-rad");
   await expect(rows).toHaveCount(3);

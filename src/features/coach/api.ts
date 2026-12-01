@@ -418,7 +418,10 @@ export type CalendarActivity = {
 };
 export type MinVeckaView = {
   now: LocalDateTime;
-  /** Automatisk närvaro (Karims beslut 2026-10-09): klockslaget då saknad närvaro registreras som närvarande, "18:00". null = avstängd. */
+  /**
+   * Automatisk närvaro (Karims beslut 2026-10-09): klockslaget då saknad närvaro registreras som närvarande, "18:00". null = avstängd.
+   * Raden Närvaro att registrera visar då den sista tiden "Registrera frånvaro senast kl. <tid> samma dag" (attendanceDueText).
+   */
   autoPresentAt: string | null;
   /** Förra veckan: veckonummer och måndag. */
   lastWeek: { no: number; mon: LocalDate };
@@ -592,8 +595,8 @@ export type NarvaroView = {
   repeatedRule: { absentInvalid: number; withinDays: number };
   /**
    * Automatisk närvaro (Karims beslut 1, 2026-10-09): på eller av och klockslaget då dagen räknas som slut ("18:00") – samma
-   * källa som jobbet auto_attendance (organisationens inställningar, autoAttendanceOf). Sidans ingress och "Så fungerar
-   * registreringen" bygger på den – klockslaget hårdkodas aldrig.
+   * källa som jobbet auto_attendance (organisationens inställningar, autoAttendanceOf). Räknarens sista tid bygger på den
+   * (attendanceDueText) – klockslaget hårdkodas aldrig.
    */
   autoAttendance: { on: boolean; at: string };
   caseCount: number;

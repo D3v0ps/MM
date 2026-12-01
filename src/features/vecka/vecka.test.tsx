@@ -234,11 +234,14 @@ describe("Min vecka per roll", () => {
     // Borttaget för coachen: Rapporter som förfaller (de står i listan) och de tre korten i högerkolumnen.
     for (const t of ["Rapporter som förfaller", "Påminnelser", "Egna flaggor", "Olästa notiser", "Meddelanden från kommunen"]) expect(h, t).not.toContain(t);
     const rows = [...document.querySelectorAll<HTMLElement>('ol[aria-label="Att göra i dag"] > li')];
-    // Närvaron (sista tid i dag 10.00) med regeln om automatisk närvaro i en rad. Sedan Karims beslut 2026-11-11 står alla deltagare i
+    // Närvaron att registrera. Sedan Karims beslut 2026-11-11 står alla deltagare i
     // avtalet i listan, så det som är försenat i kollegornas ärenden (t.ex. ett första möte som har varit) kan stå före.
     const att = rows.find((r) => (r.textContent ?? "").includes("Närvaro att registrera – vecka 4"))!;
     expect(att).toBeTruthy();
     expect(att.textContent).toContain("6 tillfällen saknar närvaro");
+    // En sista tid, den som har verkan: automatisk närvaro är på i testdatat (kl. 18.00) – inte veckans "Senast i dag kl. 10.00".
+    expect(att.textContent).toContain("Registrera frånvaro senast kl. 18.00 samma dag");
+    expect(att.textContent).not.toContain("Senast i dag kl. 10.00");
     // Inga regelmeningar under raden (Karims designregel).
     expect(att.textContent).not.toContain("registreras automatiskt som närvarande");
     expect(att.textContent).not.toContain("publiceras när dina tillfällen");
