@@ -329,7 +329,58 @@ const PulseSchema = z.strictObject({
   /** Aggregat visas först från så här många svar. */
   minNForAggregate: PosInt,
 });
-const StatisticsSchema = z.strictObject({ onRequestMaxPerYear: PosInt, free: z.boolean() });
+// ---- Statistik i rapporterna (Karims beslut 2026-11-25)
+/** Längsta namnet på en kommundel, ett område eller en åldersgrupp. */
+export const STAT_LABEL_MAX = 60;
+/** Kommundelens och områdets nyckel – samma form som kontrollen cases_home_district_format (0046). */
+export const DistrictKeySchema = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/, "Nyckel: gemener, siffror och understreck, börjar med en bokstav (högst 40 tecken)");
+const StatLabelSchema = z.string().min(1).max(STAT_LABEL_MAX).refine((s) => s.trim() === s, "Namnet får inte börja eller sluta med mellanslag");
+/**
+ * Kommunens indelning i kommundelar (Karims beslut 2026-11-25): områdena (regions, t.ex. norra och södra Botkyrka) i den ordning
+ * de visas, och kommundelarna (items) med sitt område. Kommunen väljer kommundel i beställningen (cases.home_district = nyckeln);
+ * statistiken räknar delsummor per område i den här ordningen. Inget område eller ingen kommundel hårdkodas – bara "Uppgift
+ * saknas" finns i koden. Ett avtal utan avsnittet frågar inte efter kommundel och visar ingen tabell för den.
+ */
+const DistrictsSchema = z
+  .strictObject({
+    regions: z.array(z.strictObject({ key: DistrictKeySchema, label: StatLabelSchema })),
+    items: z.array(z.strictObject({ key: DistrictKeySchema, label: StatLabelSchema, region: DistrictKeySchema })),
+  })
+  .superRefine((d, ctx) => {
+    if (!d.regions.length) ctx.addIssue({ code: "custom", message: "Kommundelarna behöver minst ett område", path: ["regions"] });
+    const dup = (xs: readonly string[]) => new Set(xs).size !== xs.length;
+    if (dup(d.regions.map((r) => r.key))) ctx.addIssue({ code: "custom", message: "Områdenas nycklar måste vara unika", path: ["regions"] });
+    if (dup(d.regions.map((r) => r.label.toLowerCase()))) ctx.addIssue({ code: "custom", message: "Områdenas namn måste vara unika", path: ["regions"] });
+    if (dup(d.items.map((x) => x.key))) ctx.addIssue({ code: "custom", message: "Kommundelarnas nycklar måste vara unika", path: ["items"] });
+    if (dup(d.items.map((x) => x.label.toLowerCase()))) ctx.addIssue({ code: "custom", message: "Kommundelarnas namn måste vara unika", path: ["items"] });
+    const regions = new Set(d.regions.map((r) => r.key));
+    d.items.forEach((x, i) => {
+      if (!regions.has(x.region)) ctx.addIssue({ code: "custom", message: `Området ${x.region} finns inte`, path: ["items", i, "region"] });
+    });
+  });
+/**
+ * En åldersgrupp i statistiken: från och med min till och med max år (max saknas = och äldre, bara i den sista gruppen).
+ * Åldern är rapportmånadens år minus födelseåret (src/core/statistics.ts).
+ */
+const AgeGroupSchema = z
+  .strictObject({ label: StatLabelSchema, min: z.int().min(0).max(130), max: z.int().min(0).max(130).optional() })
+  .refine((g) => g.max === undefined || g.max >= g.min, { message: "max måste vara minst min", path: ["max"] });
+const StatisticsSchema = z
+  .strictObject({
+    onRequestMaxPerYear: PosInt,
+    free: z.boolean(),
+    /** Åldersgrupperna i statistiken, stigande och utan överlapp (Karims beslut 2026-11-25). Saknas = ingen tabell för ålder. */
+    ageGroups: z.array(AgeGroupSchema).min(1).optional(),
+  })
+  .superRefine((st, ctx) => {
+    const gs = st.ageGroups ?? [];
+    gs.forEach((g, i) => {
+      if (g.max === undefined && i !== gs.length - 1) ctx.addIssue({ code: "custom", message: "Bara den sista åldersgruppen kan sakna max", path: ["ageGroups", i, "max"] });
+      const prev = gs[i - 1];
+      if (prev && (prev.max === undefined || g.min <= prev.max)) ctx.addIssue({ code: "custom", message: "Åldersgrupperna ska vara stigande och utan överlapp", path: ["ageGroups", i, "min"] });
+    });
+    if (new Set(gs.map((g) => g.label.toLowerCase())).size !== gs.length) ctx.addIssue({ code: "custom", message: "Åldersgruppernas namn måste vara unika", path: ["ageGroups"] });
+  });
 const TerminationSchema = z.strictObject({ returnDataWithinDays: PosInt, deleteAfterReturn: z.boolean() });
 const EscalationStepSchema = z.strictObject({ step: z.int().min(0), level: EscalationLevelSchema, text: z.string().min(1) });
 const PenaltiesSchema = z.strictObject({
@@ -498,6 +549,8 @@ const ContractConfigBase = z.strictObject({
   bonus: BonusSchema.optional(),
   pulse: PulseSchema.optional(),
   statistics: StatisticsSchema.optional(),
+  /** Kommunens kommundelar och områden (Karims beslut 2026-11-25). Valfritt – utan avsnittet frågas inte efter kommundel. */
+  districts: DistrictsSchema.optional(),
   termination: TerminationSchema.optional(),
   retention: z.string().min(1).optional(),
   /** Äldre, läses inte (beslut 5, 2026-10-08). */
@@ -628,6 +681,30 @@ export function customerSafeConfig<C extends ContractConfig>(cfg: C): C {
   return out as C;
 }
 export type PulseConfig = OperationalConfig["pulse"];
+/** Kommunens kommundelar (valfritt avsnitt). */
+export type DistrictsConfig = NonNullable<ContractConfig["districts"]>;
+export type DistrictRegion = DistrictsConfig["regions"][number];
+export type DistrictItem = DistrictsConfig["items"][number];
+/** Statistikens åldersgrupper (valfritt i statistics). */
+export type AgeGroup = NonNullable<NonNullable<ContractConfig["statistics"]>["ageGroups"]>[number];
+/** Avtalets kommundelar, eller null när avtalet inte har avsnittet (eller inga kommundelar) – då frågas inte efter kommundel. */
+export function districtsOf(cfg: Pick<ContractConfig, "districts"> | null | undefined): DistrictsConfig | null {
+  const d = cfg?.districts;
+  return d && d.items.length ? d : null;
+}
+/** Kommundelen med nyckeln, eller null om nyckeln inte finns i avtalet. */
+export const districtItem = (cfg: Pick<ContractConfig, "districts"> | null | undefined, key: string | null | undefined): DistrictItem | null =>
+  (key && districtsOf(cfg)?.items.find((x) => x.key === key)) || null;
+/** Kommundelens namn, eller null om nyckeln saknas eller inte finns i avtalet. */
+export const districtLabel = (cfg: Pick<ContractConfig, "districts"> | null | undefined, key: string | null | undefined): string | null => districtItem(cfg, key)?.label ?? null;
+/** Kommundelarna grupperade per område i avtalets ordning. Ett område utan kommundelar tas inte med. */
+export function districtGroups(cfg: Pick<ContractConfig, "districts"> | null | undefined): { region: DistrictRegion; items: DistrictItem[] }[] {
+  const d = districtsOf(cfg);
+  if (!d) return [];
+  return d.regions.map((region) => ({ region, items: d.items.filter((x) => x.region === region.key) })).filter((g) => g.items.length > 0);
+}
+/** Åldersgrupperna, eller null när avtalet inte har dem – då visas ingen tabell för ålder. */
+export const ageGroupsOf = (cfg: Pick<ContractConfig, "statistics"> | null | undefined): readonly AgeGroup[] | null => cfg?.statistics?.ageGroups?.length ? cfg.statistics.ageGroups : null;
 export type EscalationStep = OperationalConfig["escalationLadder"][number];
 /** AI-avsnittet (leverantör, inspelningsflöden, maxlängd, språk, länkens giltighet). */
 export type AiConfig = OperationalConfig["ai"];
@@ -973,7 +1050,32 @@ export const BOTKYRKA_CONFIG: OperationalConfig = /*#__PURE__*/ deepFreeze(
       stepItemMin: { ansokningshandlingar: 2 },
     },
     pulse: { occasions: ["week2", "exit"], periodicEveryDays: 30, languages: ["sv", "en", "ar", "so"], minNForAggregate: 5 },
-    statistics: { onRequestMaxPerYear: 2, free: true },
+    // Åldersgrupperna i statistiken (Karims beslut 2026-11-25). Produktionen: supabase/manual/2026-11-kommundelar-botkyrka.sql.
+    statistics: {
+      onRequestMaxPerYear: 2, free: true,
+      ageGroups: [
+        { label: "18–24", min: 18, max: 24 }, { label: "25–29", min: 25, max: 29 }, { label: "30–39", min: 30, max: 39 },
+        { label: "40–49", min: 40, max: 49 }, { label: "50–59", min: 50, max: 59 }, { label: "60 år och äldre", min: 60 },
+      ],
+    },
+    // Kommundelarna (Karims beslut 2026-11-25): Botkyrkas sex kommundelar (Hallunda–Norsborg, Fittja, Alby, Tumba, Tullinge och
+    // Vårsta–Grödinge, botkyrka.se) med Hallunda och Norsborg, Vårsta och Grödinge var för sig och Storvreten i Tumba, uppdelade
+    // i norra och södra Botkyrka. Deltagare som bor utanför kommunen räknas för sig. Produktionen: supabase/manual/2026-11-kommundelar-botkyrka.sql.
+    districts: {
+      regions: [{ key: "norra", label: "Norra Botkyrka" }, { key: "sodra", label: "Södra Botkyrka" }, { key: "utanfor", label: "Utanför Botkyrka" }],
+      items: [
+        { key: "alby", label: "Alby", region: "norra" },
+        { key: "fittja", label: "Fittja", region: "norra" },
+        { key: "hallunda", label: "Hallunda", region: "norra" },
+        { key: "norsborg", label: "Norsborg", region: "norra" },
+        { key: "grodinge", label: "Grödinge", region: "sodra" },
+        { key: "storvreten", label: "Storvreten", region: "sodra" },
+        { key: "tullinge", label: "Tullinge", region: "sodra" },
+        { key: "tumba", label: "Tumba", region: "sodra" },
+        { key: "varsta", label: "Vårsta", region: "sodra" },
+        { key: "utanfor_botkyrka", label: "Utanför Botkyrka", region: "utanfor" },
+      ],
+    },
     termination: { returnDataWithinDays: 31, deleteAfterReturn: true },
     retention: "ATT_FASTSTÄLLA enligt PUB-avtalet",
     // Bilagor till beställningen gallras inte automatiskt (beslut 5, 2026-10-08) – ingen retentionRules.

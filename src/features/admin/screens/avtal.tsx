@@ -5,7 +5,7 @@
 // systemadministratören når den från Användare och roller. Avtalsväljaren visas bara när det finns fler än ett avtal.
 // Alla värden kommer från contracts.config via frågorna – inget avtalsvärde är hårdkodat här.
 import { useState, type ReactNode } from "react";
-import { aiProviderText, isUnset, progressionRuleText, unsetHint, type ContractConfig } from "@/core/config";
+import { ageGroupsOf, aiProviderText, districtGroups, isUnset, progressionRuleText, unsetHint, type ContractConfig } from "@/core/config";
 import { kr, pct, plural } from "@/core/format";
 import { endReasonLabel } from "@/core/labels";
 import { swedishPhoneText } from "@/core/phone";
@@ -588,6 +588,9 @@ const CARDS: Record<string, CardDef> = {
         items={[
           ["På begäran", `Högst ${c.statistics!.onRequestMaxPerYear} gånger per år, även ett år efter avtalsslut`],
           ["Kostnadsfritt", <YesNo key="v" v={!!c.statistics!.free} />],
+          // Karims beslut 2026-11-25: åldersgrupperna och kommundelarna per område, i avtalets ordning.
+          ...(ageGroupsOf(c) ? [["Åldersgrupper", ageGroupsOf(c)!.map((g) => g.label).join(", ")] as [string, string]] : []),
+          ...districtGroups(c).map((g): [string, string] => [g.region.label, g.items.map((x) => x.label).join(", ")]),
         ]}
       />
     ),

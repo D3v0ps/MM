@@ -25,6 +25,7 @@
 //                    flödet att prova) och avtalets intagsansvarige (tar emot nya beställningar)
 //   decisions-2026-11-11.ts  granskningen 2026-11-11: inget mejl om veckorapporten (avtalet lämnar den inte med e-post)
 //   decisions-2026-11-11-delmal.ts  Karims beslut 2026-11-11: delmålen – startlistan, delmål på återkommande aktiviteter och lägen i två ärenden
+//   decisions-2026-11-25-statistik.ts  Karims beslut 2026-11-25: kommundel i ärendena (statistiken i rapporterna)
 import type { MemoryData } from "../memory";
 import type { Tables } from "../schema";
 import { NOW } from "./constants";
@@ -43,6 +44,7 @@ import { applyDecisions20261104 } from "./decisions-2026-11-04";
 import { applyDecisions20261109, applyIntakeCoach } from "./decisions-2026-11-09";
 import { applyDecisions20261111 } from "./decisions-2026-11-11";
 import { applyDecisions20261111Delmal } from "./decisions-2026-11-11-delmal";
+import { applyDecisions20261125Statistik } from "./decisions-2026-11-25-statistik";
 import { addCaseNotes } from "./gen-notes";
 import { addSavedReports } from "./gen-saved-reports";
 import { addVoiceData } from "./gen-voice";
@@ -98,6 +100,8 @@ export function createSeed(): MemoryData<Tables> {
   applyDecisions20261111(db);
   // Delmålen (Karims beslut 2026-11-11): efter gruppaktiviteterna (seriens tillfällen får delmålen) och bonusanspråken.
   applyDecisions20261111Delmal(db);
+  // Statistiken (Karims beslut 2026-11-25): kommundelen i ärendena.
+  applyDecisions20261125Statistik(db);
   return db;
 }
 
