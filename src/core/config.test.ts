@@ -109,12 +109,15 @@ describe("avtalskonfigurationen – samma värden som den gamla prototypen", () 
     const { texts, ai, customerVisibility, reportSchedule, progression, orderPeriods, selfRegistration, billing, activities, bonus, reportDelivery, ...restAll } = BOTKYRKA_CONFIG;
     const { weeklyAttendanceEmail, ...delivery } = reportDelivery;
     expect(weeklyAttendanceEmail).toBe(false);
+    // Tillägg (Karims beslut 2026-11-25): attendance.invalidAbsenceDeviation – avvikelse vid ogiltig frånvaro över 20 % (deviations.test.ts).
+    const { invalidAbsenceDeviation, ...attendanceRest } = restAll.attendance;
+    expect(invalidAbsenceDeviation).toStrictEqual({ percentAbove: 20, minSessions: 5 });
     // Tillägg (Karims beslut 2026-11-25): Puls & kvalitetsmätningen – skalan 1–6 (nöjd 4–6), decemberutskicket och nöjdhetens
     // etikett "Nöjdhet (andel 4–6)". Se testerna för pulse nedan.
     const { scaleMax, satisfiedFrom, campaigns, ...pulse } = restAll.pulse;
     expect([scaleMax, satisfiedFrom, campaigns?.map((c) => c.key)]).toEqual([6, 4, ["2026-12"]]);
     const kpis = restAll.kpis.map((k) => (k.key === "nojdhet" ? { ...k, label: k.label?.replace("4–6", "4–5") } : k));
-    const rest = { ...restAll, reportDelivery: delivery, pulse, kpis };
+    const rest = { ...restAll, reportDelivery: delivery, attendance: attendanceRest, pulse, kpis };
     void reportSchedule;
     void activities;
     void orderPeriods;

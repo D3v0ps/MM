@@ -10,7 +10,8 @@
 // läsare i vy-modellen (behörigheten avgör om det är namnet eller "Skyddade personuppgifter").
 import { levelIsClear, progressionFlags, pulseScale, type OperationalConfig } from "@/core/config";
 import { activitiesOf, attendanceFor, byId, groupedBy } from "@/core/db-index";
-import { pct } from "@/core/format";
+import { deviationsByKind, invalidAbsenceRule } from "@/core/deviations";
+import { pct, plural } from "@/core/format";
 import { kpiValue, type KpiDb } from "@/core/kpi";
 import { pulseAnswerView, satisfiedRangesText } from "@/core/pulse";
 import { areaName, endReasonLabel, eventLabel, isAbortEndReason, personName } from "@/core/labels";
@@ -114,6 +115,12 @@ export type SummaryModel = {
   noProgression?: number;
   /** Ärenden avslutade under månaden med en avslutsorsak som är avbrott och utan resultat (resultClass inte 'result'). Som ovan. */
   avbrottNoResult?: number;
+  /**
+   * Avvikelserna på deltagarnivå per typ (Karims beslut 2026-11-25, migration 0045): absence = ogiltig frånvaro över avtalets gräns,
+   * other = övriga (övriga och Röd samlad status). absencePercentAbove = avtalets gräns (null när regeln saknas – raden visas inte).
+   * deviations (summan) står kvar. Saknas i ögonblicksbilder från före beslutet – då visas den gamla raden med summan.
+   */
+  deviationsByKind?: { absence: number; other: number; absencePercentAbove: number | null };
   /**
    * satisfiedRange: intervallet som andelen nöjda räknar ("4–6", Karims beslut 2026-11-25 – ur avtalets skala, eller "4–5 och 4–6"
    * när svar på den äldre enkäten ingår). Saknas i ögonblicksbilder från före beslutet – de visar "4–5" (den äldre enkätens skala).
@@ -635,9 +642,13 @@ function buildOrder(src: Src, r: Report): OrderModel | null {
 
 // ================================================================ Beställarrapport (lämnas till kommunen av avtalsansvarig)
 
-/** Förslag till sammanfattning ur rapportens siffror (avsnitt 1–6). Exakta antal (Karims beslut 2026-11-25). Nämner aldrig det interna målet. */
+/**
+ * Förslag till sammanfattning ur rapportens siffror (avsnitt 1–6). Exakta antal (Karims beslut 2026-11-25). Nämner aldrig det interna
+ * målet. Avvikelserna: bara att de registrerades – den automatiska vid ogiltig frånvaro och Övrig avvikelse skapas utan åtgärd
+ * (Karims beslut 2026-11-25), så meningen säger inte att de har hanterats med åtgärd.
+ */
 export function summaryFromNumbers(m: SummaryModel): string {
-  return `Under ${monthName(m.month)} var ${m.active} deltagare aktiva och ${m.started} nya insatser startade. ${m.closed} insatser avslutades, varav ${m.result.month.num} till arbete eller studier. Närvarograden var ${pct(m.attendanceRate)}. ${m.deviations > 0 ? `${m.deviations} avvikelser på deltagarnivå har hanterats med åtgärd.` : "Inga avvikelser på deltagarnivå registrerades."}`;
+  return `Under ${monthName(m.month)} var ${m.active} deltagare aktiva och ${m.started} nya insatser startade. ${m.closed} insatser avslutades, varav ${m.result.month.num} till arbete eller studier. Närvarograden var ${pct(m.attendanceRate)}. ${m.deviations > 0 ? `${plural(m.deviations, "avvikelse", "avvikelser")} på deltagarnivå registrerades.` : "Inga avvikelser på deltagarnivå registrerades."}`;
 }
 
 /** SLA-nyckeltal som kommunen ser om avtalet säger det (customerVisibility.seesSlaStats). */
@@ -691,11 +702,14 @@ function buildSummary(src: Src, env: ReportEnv, r: Report, frozen: boolean): Sum
     first_meeting_no_shows: src.db.first_meeting_no_shows,
   };
   const kpiEnv = { cfg, now: env.now, contractStart: env.contract.startsOn };
+  const devsInMonth = src.db.deviations.filter((x) => dayOf(x.createdAt) >= start && dayOf(x.createdAt) <= end && src.ok(x.createdAt));
   const m: SummaryModel = {
     kind: "customer_summary", month: mk, minN, resultMinN: k?.minN ?? 0, active: active.length, started: started.size, closed: closed.size, byArea, byTrack,
     result: { month: rate(start, end), rolling: rate(`${addMonths(mk, -5)}-01`, end), sinceStart: rate(env.contract.startsOn, end), contractTarget: k?.contractTarget ?? 0 },
     progression: { assessed: mas.length, clear, areaDist }, attendance: att, attendanceRate: att.rate,
-    deviations: src.db.deviations.filter((x) => dayOf(x.createdAt) >= start && dayOf(x.createdAt) <= end && src.ok(x.createdAt)).length,
+    deviations: devsInMonth.length,
+    // Karims beslut 2026-11-25: ogiltig frånvaro över avtalets gräns för sig, övriga för sig (gränsen ur konfigurationen).
+    deviationsByKind: { ...deviationsByKind(devsInMonth), absencePercentAbove: invalidAbsenceRule(cfg)?.percentAbove ?? null },
     contractDeviations: src.db.contract_deviations.filter((x) => dayOf(x.raisedAt) >= start && dayOf(x.raisedAt) <= end && src.ok(x.raisedAt)).length,
     // Karims beslut 2026-11-25: bara godkända bedömningar (en per ärende och månad); de valfria områdena räknas aldrig.
     noProgression: new Set(mas.filter((m) => !progressionFlags(cfg, m.areas).any).map((m) => m.caseId)).size,
@@ -826,9 +840,9 @@ export function canonicalJson(v: unknown): string {
 }
 
 /**
- * Beställarrapportens fält från Karims beslut 2026-11-25 (avbrott, noProgression, avbrottNoResult och nöjdhetens intervall
- * pulse.satisfiedRange) finns inte i ögonblicksbilder från före besluten. Den ombyggda modellen jämförs då utan dem – annars ser
- * varje sådan rapport ut att ha ändrats ("Underlaget har ändrats efter leveransen").
+ * Beställarrapportens fält från Karims beslut 2026-11-25 (avbrott, noProgression, avbrottNoResult, deviationsByKind och nöjdhetens
+ * intervall pulse.satisfiedRange) finns inte i ögonblicksbilder från före besluten. Den ombyggda modellen jämförs då utan dem – annars
+ * ser varje sådan rapport ut att ha ändrats ("Underlaget har ändrats efter leveransen").
  */
 function likeSnapshot(built: ReportModel, frozen: ReportModel): ReportModel {
   if (built.kind !== "customer_summary" || frozen.kind !== "customer_summary") return built;
@@ -845,6 +859,11 @@ function likeSnapshot(built: ReportModel, frozen: ReportModel): ReportModel {
   };
   if (f.noProgression === undefined) delete m.noProgression;
   if (f.avbrottNoResult === undefined) delete m.avbrottNoResult;
+  // Typerna (Karims beslut 2026-11-25) finns inte i ögonblicksbilder från före beslutet – en verklig ändring syns ändå i summan.
+  if (f.deviationsByKind === undefined) delete m.deviationsByKind;
+  // Gränsen är avtalets konfiguration vid leveransen, inte underlag: att regeln slås på eller av (den manuella filen, eller
+  // återställningen i docs/DRIFT.md) är ingen ändring av rapporten. Antalen per typ jämförs fortfarande.
+  else if (m.deviationsByKind) m.deviationsByKind = { ...m.deviationsByKind, absencePercentAbove: f.deviationsByKind.absencePercentAbove };
   if (f.pulse && f.pulse.satisfiedRange === undefined && m.pulse) {
     const { satisfiedRange, ...pulse } = m.pulse;
     void satisfiedRange;

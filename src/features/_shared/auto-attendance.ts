@@ -7,6 +7,8 @@
 //   - minnesläget och prototypen (src/data/memory-runtime.ts) när demoklockan passerar dagens slut – före rapportutkasten
 //   - "Kör nu" på Underbiträden och integrationer (admin.runJob, nyckeln auto_attendance): minnesläget kör direkt, supabase-läget
 //     lägger ett jobb. En manuell körning har inget golv (som produktionen).
+// Efter närvaron: avvikelse vid ogiltig frånvaro över avtalets gräns och omkontrollen av innevarande och föregående månad (Karims
+// beslut 2026-11-25, src/features/_shared/absence-deviation.ts).
 //
 // Reglerna finns i src/core/auto-attendance.ts. ctx.system används för allt (systemsteg utan användare, motsvarar service
 // role): raderna skrivs med källan "auto" och registeredBy "system" – RLS låter bara servern skriva sådana rader. Funktionen
@@ -23,6 +25,7 @@ import type { WeekKey } from "@/data/schema";
 import { orgSettingsFor } from "./context";
 import { refreshPrefillAfterAttendance } from "./monthly-prefill";
 import { trainFromAttendance } from "./progress-goals";
+import { checkAbsenceDeviations, recheckAbsenceDeviations, type AbsenceTouch } from "./absence-deviation";
 import { publishWeeklyIfComplete } from "./weekly";
 
 /** Felets kod eller namn till loggen – aldrig meddelandet (det kan innehålla värden). */
@@ -49,15 +52,18 @@ export type AutoAttendanceRun = {
   registered: number;
   /** Veckorapporter som publicerades för att närvaron blev komplett. */
   published: number;
+  /** Avvikelser vid ogiltig frånvaro över avtalets gräns som skapades (Karims beslut 2026-11-25). */
+  deviations: number;
 };
 
 export async function runAutoAttendance(ctx: Ctx, opts: { floor?: LocalDateTime | null; manual?: boolean } = {}): Promise<AutoAttendanceRun> {
   const s = ctx.system;
   const now = ctx.now();
   const from = autoAttendanceFrom(now);
-  const run: AutoAttendanceRun = { contracts: [], registered: 0, published: 0 };
+  const run: AutoAttendanceRun = { contracts: [], registered: 0, published: 0, deviations: 0 };
   const contracts = await s.table("contracts").list({ status: "active" }, { orderBy: "id" });
   if (!contracts.length) return run;
+  const touched: AbsenceTouch[] = [];
   // Tillfällen från måndag förra veckan till nu (alla avtal) – avtalet avgörs av ärendet.
   const [activities, holidays] = await Promise.all([
     s.table("activities").list({ startsAt: { gte: `${from}T00:00`, lte: now } }),
@@ -128,6 +134,13 @@ export async function runAutoAttendance(ctx: Ctx, opts: { floor?: LocalDateTime 
     // Delmålen (Karims beslut 2026-11-11): den automatiska närvaron ger Tränar automatiskt för tillfällen som tränar delmål – bästa
     // försök, som förifyllningen. En omkörning hittar inga nya närvarorader; ett läge som inte skrevs nu sätts vid nästa närvaro.
     await trainFromAttendance(ctx, written.map((d) => d.activityId));
+    for (const d of written) touched.push({ caseId: d.caseId, startsAt: startsOf.get(d.activityId) ?? `${d.day}T00:00` });
   }
+  // Ogiltig frånvaro över avtalets gräns (Karims beslut 2026-11-25): de automatiskt registrerade tillfällena (fler registrerade kan ge
+  // avtalets minsta antal), och sedan en omkontroll av innevarande och föregående månad för alla pågående ärenden i avtal med regeln –
+  // en missad eller misslyckad kontroll lagas så av nästa körning. Bästa försök (kastar aldrig), med samma golv som närvaron.
+  const created = await checkAbsenceDeviations(ctx, touched);
+  const repaired = await recheckAbsenceDeviations(ctx, { floor: opts.floor ?? null });
+  run.deviations = created.length + repaired.length;
   return run;
 }

@@ -288,6 +288,32 @@ select (c ->> 'phone') ~ '^\+46[1-9][0-9]{6,8}$' as phone_ok,
 - Ta bort med SQL: `update public.contracts set config = config - 'customerContact' where contract_number = '332026110';`
 - Prova i appen: avtalssidan visar namnet, numret som 070-123 45 67 och adressen som text (inga länkar), och **Revisionslogg** visar "Ändrade kommunens avtalsansvarig" med "Fält: namn, telefon, e-post" – aldrig värdena.
 
+### Migration 0045 och regeln för ogiltig frånvaro över 20 % – 0045 FÖRE koden, regeln EFTER koden
+
+Karims beslut 2026-11-25 (SPEC beslutet 2026-11-25 om ogiltig frånvaro, §6.1, §6.2, §7.6, §7.7, §7.11 e och §7.12): över 20 % ogiltig frånvaro i en kalendermånad ger en avvikelse, Övrig avvikelse i månadsbedömningen och beställarrapportens avvikelser per typ. **Inte applicerad än** – appliceras av samordnaren efter Karims ja. Tre steg, i den här ordningen:
+
+1. **`supabase/migrations/0045_avvikelsetyp.sql`** i *SQL Editor* (hela filen – den tål att köras igen, och en andra körning ändrar ingenting). Körs efter 0044 – kör migrationerna i nummerordning (0046 och 0047 är reserverade för statistiken och uteblivet första möte).
+   - **Nytt:** kolumnen `deviations.kind` (text, inte null, standard `'other'` – ingen omskrivning av tabellen) och kontrollen `deviations_kind_check` (`absence`, `red_status`, `other`). Rader med en avstämning (`check_in_id`) får `red_status`.
+   - **Oförändrat:** policyerna (RLS) för `deviations`, rättigheterna och alla andra tabeller. Inga rader raderas. Kod från före migrationen skriver utan `kind` och får `other`.
+   - **Lås:** filen sätter `lock_timeout = '5s'` och `statement_timeout = '60s'` överst (återställs sist). Kontrollen läser tabellen under ett starkt lås tills filen är klar – avvikelserna är få. Får en sats inte sitt lås inom 5 sekunder avbryts körningen med felkod **55P03** – kör då filen igen.
+2. **Koden** driftsätts. Utan regeln i avtalet (steg 3) skapas inga automatiska avvikelser; Övrig avvikelse, Fyll i åtgärd och beställarrapportens rad Övriga avvikelser fungerar direkt. En beställarrapport som lämnas mellan steg 2 och steg 3 (till exempel novembers) behöver inte vänta: gränsen i ögonblicksbilden är konfigurationen vid leveransen, så när regeln slås på i steg 3 ser rapporten inte ut att ha ändrats (ingen Rätta).
+3. **`supabase/manual/2026-11-franvaro-avvikelse-botkyrka.sql`** – körs en gång för hand i produktionen efter Karims ja, aldrig automatiskt. Sätter `attendance.invalidAbsenceDeviation` till `{"percentAbove": 20, "minSessions": 5}` i avtalet med avtalsnummer 332026110 (samma som `BOTKYRKA_CONFIG`) och skriver en rad i revisionsloggen (`contract.config_updated` – bara nyckeln och beslutets datum). Vägrar om 0045 saknas, om det inte finns exakt ett avtal med numret eller om avtalet saknar avsnittet `attendance`. Tål att köras igen. Prövas i `src/data/supabase/manual-franvaro-avvikelse.test.ts`. Från nästa närvaroregistrering (och jobbet 18:00, som kontrollerar innevarande och föregående månad) skapas avvikelserna – också för månader som redan är över gränsen.
+
+**Driftordning:** 0045 **före** koden – koden skriver `deviations.kind`. Regeln **efter** koden: den äldre koden har ett strikt zod-schema för avsnittet `attendance` och godtar inte nyckeln – står den i avtalet medan den äldre koden körs kan avtalskonfigurationen inte läsas där den prövas, bland annat **självregistreringen** (inga nya handläggare kan skapa konto).
+
+**Återställning:** ta bort nyckeln **först**, sedan den äldre koden. 0045 kan ligga kvar (den äldre koden skriver utan `kind`). Medan den nya koden körs utan nyckeln räknas de automatiska avvikelserna med i beställarrapportens och APT-sammanställningens Övriga avvikelser (raderna blir summan), och lämnade beställarrapporter ser inte ut att ha ändrats:
+
+```sql
+update public.contracts set config = config #- '{attendance,invalidAbsenceDeviation}' where contract_number = '332026110';
+```
+
+Kontroll efteråt (i SQL Editor):
+
+- `select kind, count(*) from public.deviations group by kind order by kind;` – `red_status` för avvikelserna från mötesrapporter, `other` för resten (före regeln ingen `absence`).
+- `select conname from pg_constraint where conname = 'deviations_kind_check';` ger en rad, och `select count(*) from pg_policies where tablename = 'deviations';` svarar 3 (som före 0045).
+- Efter regeln: `select config -> 'attendance' -> 'invalidAbsenceDeviation' from public.contracts where contract_number = '332026110';` svarar `{"minSessions": 5, "percentAbove": 20}`.
+- Prova i appen: som coach visar deltagarkortet (Mer → Avvikelser) en automatisk avvikelse med märket Automatiskt, raden "Ogiltig frånvaro: … av … registrerade tillfällen" och Fyll i åtgärd; Min vecka → Följ upp har Avvikelse att åtgärda. Som kommunens handläggare står avvikelsen i månadsrapportens avsnitt 6 utan antal.
+
 ### Puls & kvalitetsmätning – decemberutskicket (Karims beslut 2026-11-25) – ingen migration, koden FÖRE SQL:en
 
 Decemberutskicket ska vara på plats **senast fredag 11 december**; mejlen går **måndag 14 december kl. 09.00** (påminnelse måndag 21 december 09.00, länken gäller till och med söndag 3 januari). Jobbet `pulse_campaign` läggs av jobbkörningen (cron varje minut) och skickar bara vardagar 08–20 som inte är helgdagar – en missad körning tas igen vid nästa tillåtna. Ingen migration: kolumnerna `pulse_invites.channel` och `occasion` är text, och svaren (jsonb) sparar skalan.

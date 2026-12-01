@@ -11,6 +11,7 @@
 // utkast" behåller minnet. Samma utkast i en annan flik: servern svarar conflict (versionen, 0022) och inget skrivs över.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AUTOSAVE_CHECKIN } from "@/api/invalidation";
+import { DEVIATION_PNR_TEXT, deviationHasPnr } from "@/core/deviations";
 import { fmtDuration, pct, plural } from "@/core/format";
 import { addDays, dayOf, fmtDate, fmtDateShort, fmtDateTime, fmtDateTimeLong, fmtWeekday, fmtWeekKey, monday } from "@/core/time";
 import { newEditSession, useAutosave, type AutosaveResult } from "@/shell/autosave";
@@ -515,6 +516,9 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
     if (form.overallStatus === "red") {
       if (!dev.description.trim()) e.devDescription = "Beskriv avvikelsen.";
       if (!dev.action.trim()) e.devAction = "Skriv vilken åtgärd som ska göras.";
+      // Samma personnummerkontroll som servern (checkinSave och deviationSave) – felet vid fältet.
+      if (deviationHasPnr({ description: dev.description })) e.devDescription = DEVIATION_PNR_TEXT;
+      if (deviationHasPnr({ action: dev.action })) e.devAction = DEVIATION_PNR_TEXT;
       if (!dev.ownerId) e.devOwner = "Välj ansvarig.";
       if (!dev.followUpOn) e.devFollow = "Välj datum för uppföljning.";
       if (!dev.needsCustomerDecision) e.devCust = "Välj om kommunen behöver fatta beslut.";
@@ -522,7 +526,8 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
     return e;
   };
   const shown: Record<string, string> = attempt === null ? errors : { ...validate(attempt), ...errors };
-  const devMissing = Object.keys(DEV_MISSING).filter((k) => shown[k]).map((k) => DEV_MISSING[k]);
+  // Det som saknas i avvikelsen – ett personnummer i texten är inget som saknas (felet står vid fältet).
+  const devMissing = Object.keys(DEV_MISSING).filter((k) => shown[k] && shown[k] !== DEVIATION_PNR_TEXT).map((k) => DEV_MISSING[k]);
   const summary = Object.entries(shown).map(([k, text]) => ({ id: k === "ai" ? (pendingAi[0] ? FIELD_ID[pendingAi[0]] : "ci-goal") : (ERROR_FIELD[k] ?? "ci-goal"), text }));
   const changeKey = JSON.stringify([form, dev]);
   const dirty = changeKey !== baseline;
@@ -541,7 +546,9 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
     save: async ({ keepalive }): Promise<AutosaveResult> => {
       const snapshot = JSON.stringify([form, dev]);
       if (unopenedDraft) return { ok: false, reason: "invalid", text: UNOPENED_DRAFT };
-      if (Object.keys(validate(false)).length) return { ok: false, reason: "invalid", text: "Sparas inte automatiskt förrän avvikelsen är ifylld" };
+      const invalid = validate(false);
+      if (Object.values(invalid).includes(DEVIATION_PNR_TEXT)) return { ok: false, reason: "invalid", text: DEVIATION_PNR_TEXT };
+      if (Object.keys(invalid).length) return { ok: false, reason: "invalid", text: "Sparas inte automatiskt förrän avvikelsen är ifylld" };
       if (aiActive && !aiAllowed) return { ok: false, reason: "invalid", text: "Sparas inte automatiskt – AI-stöd kräver samtycke" };
       const res = await draftSave
         .run(
@@ -552,6 +559,7 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
       if (!res) return { ok: false, reason: "failed" };
       if (!res.ok) {
         if (res.error === "deviation_required") return { ok: false, reason: "invalid", text: "Sparas inte automatiskt förrän avvikelsen är ifylld" };
+        if (res.error === "pnr") return { ok: false, reason: "invalid", text: res.message ?? DEVIATION_PNR_TEXT };
         if (res.error === "ai_not_allowed") return { ok: false, reason: "invalid", text: AI_BLOCKED };
         if (res.error === "approved") return { ok: false, reason: "invalid", text: ALREADY_APPROVED };
         if (res.error === "conflict") return { ok: false, reason: "invalid", text: CONFLICT_TEXT };
@@ -634,6 +642,12 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
       if (res.error === "deviation_required") {
         setErrors({ devDescription: "Röd status kräver en avvikelse med åtgärd, ansvarig och uppföljningsdatum." });
         toast("Röd status kräver en avvikelse.", "error");
+      } else if (res.error === "pnr") {
+        // Personnummer i avvikelsens text: felet vid fältet (åtgärden om det är där, annars beskrivningen) och fokus dit.
+        const text = res.message ?? DEVIATION_PNR_TEXT;
+        setErrors(deviationHasPnr({ action: dev.action }) && !deviationHasPnr({ description: dev.description }) ? { devAction: text } : { devDescription: text });
+        toast(text, "error");
+        focusFirstError(document.getElementById("main"));
       } else if (res.error === "ai_not_allowed") toast(AI_BLOCKED, "error");
       else if (res.error === "approved" || res.error === "conflict") toast(res.message ?? "Mötesrapporten kunde inte sparas.", "error");
       else toast("Mötesrapporten kunde inte sparas.", "error");

@@ -39,7 +39,8 @@ export type AlertItem = {
 
 export type AlertDb = BillingDb &
   KpiDb &
-  Pick<Db, "check_ins" | "placements" | "pulse_responses" | "inbound_emails" | "alert_acks" | "profiles">;
+  Pick<Db, "check_ins" | "placements" | "pulse_responses" | "inbound_emails" | "alert_acks" | "profiles"> &
+  Partial<Pick<Db, "deviations">>;
 /**
  * hideCommercial = begränsad testare i testmiljön (src/api/tester-access.ts): inga flaggor som bygger på Miljonbemannings
  * interna mål (Bevaka: resultatgrad och månads-KPI:er under internt mål) och inga flaggor om ofakturerade veckor (belopp i
@@ -131,6 +132,18 @@ export function alerts(db: AlertDb, opts: AlertOpts, env: DomainEnv): AlertItem[
         caseId: c.id, roles: ["samordnare", "coach"], coachId: c.leadCoachId, createdAt: `${addDays(dayOf(c.referredAt), after)}T08:00`, link: viewLink("arende.kort", { caseId: c.id }),
       });
     }
+  }
+
+  // Avvikelse att åtgärda (Karims beslut 2026-11-25): en öppen avvikelse utan åtgärd – till exempel den automatiska vid ogiltig
+  // frånvaro över avtalets gräns. Texten är ärendenumret och avvikelsens text (utan antal), ingen instruktion.
+  for (const dv of db.deviations ?? []) {
+    if (dv.status !== "open" || dv.action.trim()) continue;
+    const c = cases.get(dv.caseId);
+    if (!c || c.status === "closed") continue;
+    add({
+      key: `deviation_action:${dv.id}`, kind: "deviation_action", severity: "warning", title: "Avvikelse att åtgärda", text: `${c.caseNumber}: ${dv.description}`,
+      caseId: c.id, roles: ["coach"], coachId: c.leadCoachId, createdAt: dv.createdAt, link: viewLink("arende.kort", { caseId: c.id, tab: "avvikelser" }),
+    });
   }
 
   // Inskrivna ärenden utan mottagare för veckorapporten (rapportarbetet steg 1): veckorapporten går till handläggaren som

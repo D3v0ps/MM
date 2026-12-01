@@ -4,6 +4,7 @@ import { command, query, type Fail, type Result } from "@/api/contract";
 import { BONUS, CASE_FACTS, CASE_STATS, CASES, COACH, GRUPPER, INBOX, LOG, MGMT, NAV, PORTAL, REPORTS, START } from "@/api/invalidation";
 import type { SlaTone } from "@/core/sla";
 import type { ProgressionRuleText } from "@/core/config";
+import type { OtherDeviationLock } from "@/core/deviations";
 import {
   AI_DECISIONS, AI_RUN_KINDS, ATTENDANCE_STATUSES, CHECK_IN_MODES, DEVIATION_STATUSES, EMPLOYER_CONTACT_COUNTS, GOAL_STATUSES, INPUT_METHODS, LEVEL_SOURCES, OUTCOME_EVENT_KINDS,
   TRAFFIC_LIGHTS, type LevelSource, type MonthlyPrefill, type ActivityKind, type AiConsentStatus, type AttendanceSource, type AttendanceStatus, type CaseStatus, type CheckInMode, type EmployerContacts, type EndReason,
@@ -29,6 +30,8 @@ export type { WeeklyPublished } from "../_shared/weekly";
  * Registrera närvaro (prototypens attendance.set och coach.attendanceSet). Veckorapporten till handläggaren publiceras
  * automatiskt när all närvaro för hennes deltagare är registrerad – kontrollen görs mot färska data i samma kommando.
  * published = rapporten som publicerades (för meddelandet "Veckorapporten för v. 4 2027 till … publicerades automatiskt.").
+ * Ett tillfälle som inte har startat registreras inte (not_started – samma vakt som attendanceSetAll). Efter registreringen
+ * kontrolleras ogiltig frånvaro över avtalets gräns (Karims beslut 2026-11-25, src/features/_shared/absence-deviation.ts).
  */
 // Omräkning CASE_FACTS (brett med flit): närvaron styr veckorapporter, fakturaunderlag, flaggor, sidopanelens räknare och KPI:er.
 export const attendanceSet = command("coach.attendanceSet", z.object({
@@ -37,7 +40,7 @@ export const attendanceSet = command("coach.attendanceSet", z.object({
   /** Frånvaroorsak (giltig frånvaro). */
   reason: ShortText.optional(),
 // Samordnaren registrerar också (aktivitetsvyn, beslut 2026-10-09): hennes orderbekräftelse i inkorgen läser rapporterna.
-}), { invalidates: [...CASE_FACTS, "inkorg.confirmation"] }).returns<Result<{ attendanceId: string; published: WeeklyPublished | null }, "not_found">>();
+}), { invalidates: [...CASE_FACTS, "inkorg.confirmation"] }).returns<Result<{ attendanceId: string; published: WeeklyPublished | null }, "not_found" | "not_started">>();
 
 /**
  * Markera alla oregistrerade tillfällen en dag som närvarande (beslut 2026-10-02, kommun-och-mobil-18). Samma regler som
@@ -141,19 +144,26 @@ export const checkinSave = command("coach.checkinSave", z.object({
   })).max(20).optional(),
   ...AutosaveFields,
 }), { invalidates: ["coach.minVecka", "coach.smsAttSkicka", "coach.casePicker", "coach.checkInPage", "coach.checkInReceipt", "coach.assessmentPage", "coach.intakePage", CASES, PORTAL, REPORTS, MGMT, ...START, "notiser.", ...CASE_STATS, NAV, GRUPPER, BONUS, ...LOG] }).returns<
-  Result<{ checkInId: string; deviationId: string | null; rawTranscriptDeletedAt: string | null } & SavedInfo, "not_found" | "forbidden" | "deviation_required" | "ai_not_allowed" | "invalid" | "approved" | "conflict">
+  Result<{ checkInId: string; deviationId: string | null; rawTranscriptDeletedAt: string | null } & SavedInfo, "not_found" | "forbidden" | "deviation_required" | "ai_not_allowed" | "invalid" | "approved" | "conflict" | "pnr">
 >();
 
-/** Spara (eller stäng) en avvikelse (prototypens deviation.save). Kräver den beslut av kommunen skapas en uppgift till handläggaren. */
+/**
+ * Spara (eller stäng) en avvikelse (prototypens deviation.save). Kräver den beslut av kommunen skapas en uppgift till handläggaren.
+ * Typen sätts bara av servern (0045): en ny avvikelse härifrån är "other", en befintlig behåller sin typ – ett fält kind i data tas
+ * bort av zod. Personnummer stoppas i beskrivning, bedömning och åtgärd (pnr).
+ * month (Karims beslut 2026-11-25): Övrig avvikelse i månadsbedömningen – en per ärende och månad (id dev-ovrig-<ärende>-<månad>,
+ * att spara igen ändrar samma), daterad i månaden, låst med samma regler som sidan (locked). Beskrivningen krävs (empty).
+ */
 // Omräkning brett med flit: avvikelsen kan skapa en uppgift till kommunen – deadlines och räknare kan läsa den.
 export const deviationSave = command("coach.deviationSave", z.object({
   id: IdSchema.optional(),
   caseId: IdSchema,
+  month: MonthKeySchema.optional(),
   data: DeviationInputSchema.partial().extend({
     followUpMeetingAt: LocalDateTimeSchema.nullable().optional(),
     status: z.enum(DEVIATION_STATUSES).optional(),
   }),
-}), { invalidates: [CASES, COACH, PORTAL, REPORTS, MGMT, ...START, NAV, ...LOG] }).returns<Result<{ deviationId: string }, "not_found" | "forbidden">>();
+}), { invalidates: [CASES, COACH, PORTAL, REPORTS, MGMT, ...START, NAV, ...LOG] }).returns<Result<{ deviationId: string }, "not_found" | "forbidden" | "pnr" | "locked" | "empty">>();
 
 /** Kalla kommunen till uppföljning (AFK 7.8): säkert meddelande + mejl utan personuppgifter (prototypens deviation.callCustomer). */
 export const deviationCallCustomer = command("coach.deviationCallCustomer", z.object({
@@ -788,6 +798,11 @@ export type AssessmentPage = Gated<{
   } | null;
   /** AI-stödet är inte kopplat (produktion utan leverantör, beslut 2026-10-08): inga AI-utkast – skärmen säger det i klarspråk. */
   aiOff: boolean;
+  /**
+   * Övrig avvikelse för månaden (Karims beslut 2026-11-25): den sparade beskrivningen (null = ingen) och låsningen – samma regler
+   * som coach.deviationSave med månad (otherDeviationLock i src/core/deviations.ts). null = öppen.
+   */
+  otherDeviation: { description: string | null; lock: OtherDeviationLock | null };
 }>;
 export const assessmentPage = query("coach.assessmentPage", z.object({ caseId: IdSchema, month: MonthKeySchema.optional() })).returns<AssessmentPage>();
 

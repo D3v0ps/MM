@@ -13,7 +13,8 @@
 //      skapade dem). En lämnad eller godkänd rapport, en godkänd bedömning och en bedömning som coachen sparat stoppade ändringen i
 //      kontrollen; en bedömning som coachen hann spara efter kontrollen ligger kvar (keptAssessmentIds). Planen för månaden är
 //      planen för nästa månad och ligger kvar när nästa månad får en rapport.
-//   c. månadsbedömningarnas förifyllda närvaro följer de borttagna tillfällena (refreshPrefillAfterAttendance).
+//   c. månadsbedömningarnas förifyllda närvaro följer de borttagna tillfällena (refreshPrefillAfterAttendance), och andelen ogiltig
+//      frånvaro i månaderna kontrolleras igen (checkAbsenceDeviations, Karims beslut 2026-11-25).
 //   d. rapporter som redan är lämnade till kommunen och räknade med ett annat startdatum än det nya: samordnaren får en uppgift att
 //      rätta dem (tasks, kind report_correction – ärendenumret och perioderna, aldrig namn). Ärendets tidigare öppna uppgift stängs
 //      (den gällde ett annat startdatum) – flyttas starten tillbaka behövs ofta ingen rättelse alls.
@@ -35,6 +36,7 @@ import type { AppRepo, Case, CaseStartChange, Report, Task } from "@/data/schema
 import { removeParticipantRow, syncAudienceInvites } from "../aktiviteter/audience-sync";
 import { supersedeTasks } from "../aktiviteter/notify-all";
 import { refreshPrefillAfterAttendance } from "../_shared/monthly-prefill";
+import { checkAbsenceDeviations } from "../_shared/absence-deviation";
 
 /** Felets kod eller namn till loggen – aldrig meddelandet (det kan innehålla värden). */
 const errorCode = (e: unknown): string => {
@@ -175,8 +177,10 @@ export async function finishStartChange(ctx: Ctx, c: Case, change: CaseStartChan
       for (const id of d.planIds) if (await removeIfThere(ctx.system, "monthly_plans", id)) drafts.planIds.push(id);
       drafts.months = uniq([...drafts.reportIds, ...drafts.assessmentIds, ...drafts.planIds].map((id) => monthOf.get(id)).filter((m): m is MonthKey => !!m)).sort();
     }
-    // c. Månadsbedömningarnas förifyllda närvaro följer de borttagna tillfällena (bästa försök – loggar själv, kastar aldrig).
+    // c. Månadsbedömningarnas förifyllda närvaro följer de borttagna tillfällena (bästa försök – loggar själv, kastar aldrig). Färre
+    //    registrerade tillfällen kan ge en högre andel ogiltig frånvaro i månaden – kontrollen (Karims beslut 2026-11-25, bästa försök).
     await refreshPrefillAfterAttendance(ctx, removedStarts.map((startsAt) => ({ caseId: c.id, contractId: c.contractId, startsAt })));
+    await checkAbsenceDeviations(ctx, removedStarts.map((startsAt) => ({ caseId: c.id, startsAt })));
     // d. Rapporter som redan är lämnade till kommunen och räknade med ett annat startdatum än det nya: samordnaren får en uppgift
     //    att rätta dem, och ärendets tidigare öppna uppgift stängs.
     const changes = await ctx.system.table("case_start_changes").list({ caseId: c.id });

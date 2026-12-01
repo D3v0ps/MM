@@ -147,11 +147,12 @@ const WRITES: Record<string, string[]> = {
   "arenden.caseSetContact": ["persons", AUDIT_CASE, AUDIT],
   "arenden.messageRead": ["messages"], "arenden.consentSet": ["consents", "cases", AUDIT_CASE, AUDIT], "arenden.noteSave": ["case_notes", AUDIT_CASE, AUDIT],
   "arenden.noteRemove": ["case_notes", AUDIT_CASE, AUDIT], "arenden.visaPersonnummer": [AUDIT_CASE, AUDIT],
-  // Närvaro på ett tillfälle som tränar delmål ger Tränar automatiskt (Karims beslut 2026-11-11).
-  "coach.attendanceSet": ["attendance", "reports", "outbound_messages", "case_progress_goals", AUDIT_CASE, AUDIT],
+  // Närvaro på ett tillfälle som tränar delmål ger Tränar automatiskt (Karims beslut 2026-11-11). Ogiltig frånvaro över avtalets
+  // gräns ger en avvikelse i ett systemsteg (Karims beslut 2026-11-25).
+  "coach.attendanceSet": ["attendance", "reports", "outbound_messages", "case_progress_goals", "deviations", AUDIT_CASE, AUDIT],
   // SMS att skicka (Karims beslut 2026-11-11): raden i utskicksloggen och samordnarens uppgift att ringa deltagaren.
   "coach.smsMarkSent": ["outbound_messages", "tasks", AUDIT_CASE, AUDIT],
-  "coach.attendanceSetAll": ["attendance", "reports", "outbound_messages", "case_progress_goals", AUDIT_CASE, AUDIT],
+  "coach.attendanceSetAll": ["attendance", "reports", "outbound_messages", "case_progress_goals", "deviations", AUDIT_CASE, AUDIT],
   "coach.checkinSave": ["check_ins", "cases", "ai_field_decisions", "ai_runs", "deviations", "tasks", "monthly_assessments", "monthly_plans", AUDIT_CASE, AUDIT],
   "coach.deviationSave": ["deviations", "tasks", AUDIT_CASE, AUDIT], "coach.deviationCallCustomer": ["deviations", "messages", "outbound_messages", AUDIT_CASE, AUDIT],
   "coach.assessmentSave": ["monthly_assessments", "monthly_plans", "reports", AUDIT_CASE, AUDIT], "coach.intakeSave": ["intake_assessments", "cases", AUDIT_CASE, AUDIT],
@@ -212,7 +213,7 @@ const WRITES: Record<string, string[]> = {
   // nya datumet, utkasten till månadsrapport, månadsbedömning och plan för en månad som blir utan månadsrapport (och den förifyllda
   // bedömningens närvaro), uppgiften att rätta lämnade rapporter, uppgifterna om inbjudan och inbjudningarna (syncAudienceInvites).
   "arenden.andraStartdatum": [
-    "case_notes", "case_start_changes", "cases", "activities", "attendance", "reports", "monthly_assessments", "monthly_plans", "outbound_messages", "tasks", AUDIT_CASE, AUDIT,
+    "case_notes", "case_start_changes", "cases", "activities", "attendance", "reports", "monthly_assessments", "monthly_plans", "outbound_messages", "tasks", "deviations", AUDIT_CASE, AUDIT,
   ],
   // Bonusstegen (Karims beslut 2026-11-04): anspråket, kommunens beslut (som ändrar anspråket i samma transaktion), mejlet till
   // handläggaren och notisen till huvudcoachen.

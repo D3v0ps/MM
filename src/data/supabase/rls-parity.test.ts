@@ -600,6 +600,55 @@ describe("kommunen läser inte tillfällen, närvaro eller mötesrapporter (0044
   });
 });
 
+// ================================================================ Avvikelsens typ (0045)
+describe("avvikelsens typ (0045, Karims beslut 2026-11-25): policyerna oförändrade – samma läsning i RLS och policy.ts", () => {
+  const ABSENCE = data.deviations.find((d) => d.id === "dev-franvaro-case-260030-2026-11");
+  const pgDevs = (userId: string) => asPersona(findPersona(userId), async (tx) => (await tx.query<{ id: string; kind: string }>("select id, kind from public.deviations order by id")).rows);
+  const memDevs = (userId: string) => data.deviations.filter((d) => canReadRow("deviations", d, actorOf(findPersona(userId)), raw)).map((d) => d.id).sort();
+
+  it("testdatat har automatiska avvikelser (typen absence) – kommunen läser inga avvikelser, Miljonbemanning läser dem med typen", async () => {
+    expect(ABSENCE?.kind).toBe("absence");
+    expect(data.deviations.filter((d) => d.kind === "absence").map((d) => d.id).sort()).toEqual([
+      "dev-franvaro-case-260030-2026-11", "dev-franvaro-case-260107-2026-12", "dev-franvaro-case-260148-2027-01", "dev-franvaro-case-260159-2027-01",
+    ]);
+    const referrer = data.cases.find((c) => c.id === ABSENCE!.caseId)!.referrerId!;
+    expect(referrer.startsWith("k-")).toBe(true);
+    for (const userId of ["k-maria", "k-ahmed", "k-linda", "k-omar"]) {
+      expect([userId, await pgDevs(userId)]).toEqual([userId, []]);
+      expect([userId, memDevs(userId)]).toEqual([userId, []]);
+    }
+    for (const userId of ["u-amira", "u-sara", "u-johan"]) {
+      const rows = await pgDevs(userId);
+      expect([userId, rows.map((r) => r.id)]).toEqual([userId, memDevs(userId)]);
+      expect([userId, rows.find((r) => r.id === ABSENCE!.id)?.kind]).toEqual([userId, "absence"]);
+    }
+    // Ekonomen läser inga avvikelser (som förut).
+    expect(await pgDevs("u-lars")).toEqual([]);
+    expect(memDevs("u-lars")).toEqual([]);
+  });
+
+  it("en ny avvikelse utan typ (kod från före 0045) får other; kontrollen stoppar en okänd typ", async () => {
+    const c = data.cases.find((x) => x.status === "active" && x.leadCoachId === "u-amira")!;
+    const res = await asPersona(findPersona("u-amira"), async (tx) => {
+      const ins = await attempt(tx, `insert into public.deviations (id, case_id, created_at, description, assessment, action, owner_id, follow_up_on, needs_customer_decision, follow_up_meeting_at, status, check_in_id, closed_at)
+        values ('dev-rls-0045', $1, now(), 'Hinder', '', 'Ny plan', null, null, false, null, 'open', null, null)`, [c.id], { keep: true });
+      const kind = (await tx.query<{ kind: string }>("select kind from public.deviations where id = 'dev-rls-0045'")).rows[0]?.kind ?? null;
+      const bad = await attempt(tx, "update public.deviations set kind = 'okand' where id = 'dev-rls-0045'");
+      return { ins: ins.ok, kind, bad: bad.ok ? "ok" : bad.code };
+    });
+    expect(res).toEqual({ ins: true, kind: "other", bad: "23514" });
+  });
+
+  it("policyerna för avvikelserna: Miljonbemanning med full eller team, aldrig ekonomen – oförändrade sedan 0005", async () => {
+    const r = await db.query<{ policyname: string; qual: string | null; with_check: string | null }>("select policyname, qual, with_check from pg_policies where tablename = 'deviations' order by policyname");
+    expect(r.rows.map((x) => x.policyname)).toEqual(["deviations_insert", "deviations_select", "deviations_update"]);
+    const sel = r.rows.find((x) => x.policyname === "deviations_select")!;
+    expect(sel.qual).toContain("{full,team}");
+    expect(sel.qual).toContain("ekonom");
+    expect(sel.qual ?? "").not.toContain("customer");
+  });
+});
+
 // ================================================================ Bilagor till beställningen (0024)
 describe("bilagor till beställningen (0024): läsning och skrivning – samma regler i RLS och policy.ts", () => {
   const pgAtt = (userId: string) => asPersona(findPersona(userId), async (tx) => (await tx.query<{ id: string }>("select id from public.case_attachments order by id")).rows.map((r) => r.id));

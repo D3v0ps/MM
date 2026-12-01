@@ -12,6 +12,7 @@ import { paritySections, type Facit } from "./parity/sections";
 import { createSeed } from "@/data/seed";
 import { withoutAreaChanges } from "@/data/seed/decisions-2026-10-22";
 import { withoutFirstMeetingDemo } from "@/data/seed/decisions-2026-11-09";
+import { withoutAbsenceDeviationDemo } from "@/data/seed/decisions-2026-11-25";
 import { withoutPulseCampaign } from "@/data/seed/decisions-2026-11-25-puls";
 import { emptyDb, type Db } from "@/data/schema";
 
@@ -39,7 +40,8 @@ function loadSeed(): Db | null {
     if (!Array.isArray(raw.cases) || raw.cases.length === 0) return null;
     // Byt yrkesområde (Karims beslut 2026-10-22), ett första möte som har varit (Karims beslut 2026-11-09) och Puls &
     // kvalitetsmätningens decemberutskick (Karims beslut 2026-11-25) finns inte i den gamla prototypen: jämförelsen görs utan dem.
-    return withoutPulseCampaign(withoutFirstMeetingDemo(withoutAreaChanges({ ...emptyDb(), ...raw } as Db)));
+    // Avvikelsen vid ogiltig frånvaro över 20 % (Karims beslut 2026-11-25) finns inte heller i den gamla prototypen.
+    return withoutAbsenceDeviationDemo(withoutPulseCampaign(withoutFirstMeetingDemo(withoutAreaChanges({ ...emptyDb(), ...raw } as Db))));
   } catch {
     return null;
   }

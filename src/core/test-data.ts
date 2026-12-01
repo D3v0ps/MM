@@ -80,7 +80,7 @@ export const mkBillingRun = (p: Partial<BillingRun> & { month: string }): Billin
 });
 
 export const mkDeviation = (p: Partial<Deviation> & { id: string; caseId: string; createdAt: LocalDateTime }): Deviation => ({
-  description: "Avvikelse", assessment: "", action: "", ownerId: "u-amira", followUpOn: null, needsCustomerDecision: false, followUpMeetingAt: null, status: "open", checkInId: null, ...p,
+  description: "Avvikelse", assessment: "", action: "", ownerId: "u-amira", followUpOn: null, needsCustomerDecision: false, followUpMeetingAt: null, status: "open", checkInId: null, kind: "other", ...p,
 });
 
 export const mkPlacement = (p: Partial<Placement> & { id: string; caseId: string }): Placement => ({

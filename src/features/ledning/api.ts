@@ -362,6 +362,11 @@ export type CdevMonth = {
   openAtEnd: number;
   closed: number;
   participantDeviations: number;
+  /**
+   * Avvikelserna på deltagarnivå per typ (Karims beslut 2026-11-25): ogiltig frånvaro över avtalets gräns och övriga (övriga och
+   * Röd samlad status). absencePercentAbove = avtalets gräns, null när regeln saknas (rutan och raden visas inte).
+   */
+  participantDeviationsByKind: { absence: number; other: number; absencePercentAbove: number | null };
   /** Nya och öppna (unika), i prototypens ordning. */
   items: CdevMonthItem[];
   actions: { id: string; actionPlan: string; actionPlanDue: string | null; statusKey: CdStatusKey }[];

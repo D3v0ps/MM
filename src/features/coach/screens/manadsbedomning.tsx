@@ -11,6 +11,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AUTOSAVE_ASSESSMENT } from "@/api/invalidation";
 import { pct, plural } from "@/core/format";
+import { DEVIATION_PNR_TEXT, deviationHasPnr } from "@/core/deviations";
 import { isAutoObservation } from "@/core/monthly-prefill";
 import { addMonths, fmtDateShort, fmtDateTime, fmtWeekday, MONTHS, monthName } from "@/core/time";
 import { newEditSession, useAutosave, type AutosaveResult } from "@/shell/autosave";
@@ -21,7 +22,7 @@ import {
   AiBox, AiTag, AutosaveStatus, Badge, Button, Card, Check, cn, DateInput, Divider, Field, Grid, Icon, Input, Kpi, Kv, Notice, Page, Row, Seg, Select, Split, Stack, Status,
   STATUS_ICON, STATUS_TEXT, Table, TextArea, toast, type SegOption,
 } from "@/ui";
-import { appendToSummary, ASSESSMENT_SUMMARY_MAX, assessmentPage, assessmentSave, canAppendToSummary, minVecka, monthlyDraft, noteInSummary, type AssessmentPage } from "../api";
+import { appendToSummary, ASSESSMENT_SUMMARY_MAX, assessmentPage, assessmentSave, canAppendToSummary, deviationSave, minVecka, monthlyDraft, noteInSummary, type AssessmentPage } from "../api";
 import { breakable, CaseHeadView, caseCrumbs, CasePicker, Chips, customerPerspective, GateView, PageState, Persp, ToCaseButton, useCaseView } from "./shared";
 
 type Ok = Extract<AssessmentPage, { kind: "ok" }>;
@@ -440,6 +441,7 @@ function ManadForm({ v }: { v: Ok }) {
             <p className="whitespace-pre-line">{ma0.summary || "–"}</p>
           </Stack>
         </Card>
+        <OtherDeviation v={v} />
         <NotesPanel v={v} />
       </Page>
     );
@@ -841,6 +843,7 @@ function ManadForm({ v }: { v: Ok }) {
           </Stack>
         </Card>
       </Split>
+      <OtherDeviation v={v} />
 
       {Object.keys(errors).length > 0 && (
         <Notice tone="critical" title="Bedömningen är inte komplett">
@@ -885,6 +888,64 @@ function ManadForm({ v }: { v: Ok }) {
         </div>
       </div>
     </Page>
+  );
+}
+
+/**
+ * ÖVRIG AVVIKELSE (Karims beslut 2026-11-25): "Övriga avvikelser, där kan coachen klicka i månadsrapporten … t.ex. att hon inte vill
+ * ta del av tjänsten." Kryssrutan visar ett fält och en knapp; sparas med coach.deviationSave och månaden (en per ärende och månad –
+ * att spara igen ändrar samma). Den kommer med i månadsrapportens avsnitt 6. Låst med samma regler som servern
+ * (otherDeviation.lock): låst utan sparad avvikelse visas ingenting, låst med en visas texten.
+ */
+function OtherDeviation({ v }: { v: Ok }) {
+  const save = useCommand(deviationSave);
+  const saved = v.otherDeviation.description;
+  const [on, setOn] = useState(saved != null);
+  const [text, setText] = useState(saved ?? "");
+  const [err, setErr] = useState<string | null>(null);
+  if (v.otherDeviation.lock) {
+    if (saved == null) return null;
+    return (
+      <Card title="Övrig avvikelse" icon="flag">
+        <p className="m-0 whitespace-pre-line" data-testid="ovrig-avvikelse">{saved}</p>
+      </Card>
+    );
+  }
+  const submit = async () => {
+    const t = text.trim();
+    if (!t) return setErr("Skriv vad som har hänt.");
+    if (deviationHasPnr({ description: t })) return setErr(DEVIATION_PNR_TEXT);
+    setErr(null);
+    const res = await save.run({ caseId: v.head.caseId, month: v.month, data: { description: t } }).catch(() => null);
+    if (!res || !res.ok) {
+      setErr((res && !res.ok ? res.message : null) ?? "Avvikelsen sparades inte.");
+      return;
+    }
+    toast("Avvikelsen är sparad.");
+  };
+  return (
+    <Card title="Övrig avvikelse" icon="flag">
+      <Stack gap="sm">
+        <Check id="cm-ovrig" checked={on} disabled={saved != null} onCheckedChange={setOn} className="self-start pr-2">
+          Övrig avvikelse
+        </Check>
+        {on && (
+          <>
+            <Field label="Vad har hänt?" id="cm-ovrig-text" required error={err}>
+              <TextArea rows={3} value={text} onValueChange={(x) => {
+                setText(x);
+                if (err) setErr(null);
+              }} maxLength={2000} />
+            </Field>
+            <Row>
+              <Button kind="secondary" icon="check" pending={save.pending} onClick={() => void submit()}>
+                Spara avvikelsen
+              </Button>
+            </Row>
+          </>
+        )}
+      </Stack>
+    </Card>
   );
 }
 

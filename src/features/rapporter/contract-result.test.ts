@@ -263,7 +263,7 @@ describe("avvikelser_oppna: öppna vid månadens slut", () => {
     // Avvikelsen registrerades 30 januari (öppen). Den 1 februari stänger coachen den och januarirapporten levereras samma dag.
     rt.store.insertRow("deviations", {
       id: "dev-jan30", caseId: NADIA, createdAt: "2027-01-30T10:00", description: "Uteblev två gånger.", assessment: "", action: "Samtal.", ownerId: "u-amira",
-      followUpOn: null, needsCustomerDecision: false, followUpMeetingAt: null, status: "open", checkInId: null,
+      followUpOn: null, needsCustomerDecision: false, followUpMeetingAt: null, status: "open", checkInId: null, kind: "other",
     });
     /** Tidpunkten då avvikelsen sparades (hanterarens ctx.now() – samma som i revisionsloggen). */
     const savedAt = (id: string) => rows("audit_log").filter((l) => l.action === "deviation.saved" && l.entityId === id).at(-1)!.occurredAt;

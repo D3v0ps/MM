@@ -14,6 +14,7 @@ import { deviationCallCustomer, deviationSave } from "@/features/coach/api";
 import { EndPlacementModal, PlacementModal } from "@/features/praktik/screens/placement-modal";
 import { caseDeviations, caseEvents, casePlacements, type CaseDeviationRow, type CaseDeviations } from "../api";
 import { canOpen, caseLink, clip, fd, FOUR, Label, MiniList, PLACEMENT, PNR_ERROR, PNR_RE, TabQuery, withDot } from "./common";
+import { deviationHasPnr } from "@/core/deviations";
 import { CustSwitch, type TabProps } from "./kort";
 import { BonusCard } from "@/features/bonus/screens/kort-bonus";
 
@@ -145,6 +146,8 @@ function Deviations({ card, m }: { card: TabProps["card"]; m: CaseDeviations }) 
   const confirm = useConfirm();
   const save = useCommand(deviationSave);
   const [form, setForm] = useState(false);
+  // Avvikelsen som fylls i eller ändras (Fyll i åtgärd / Ändra – Karims beslut 2026-11-25).
+  const [editing, setEditing] = useState<string | null>(null);
   const [call, setCall] = useState<{ id: string } | null>(null);
   const [sent, setSent] = useState<string | null>(null);
   const devs = m.deviations;
@@ -152,26 +155,15 @@ function Deviations({ card, m }: { card: TabProps["card"]; m: CaseDeviations }) 
   const k = card.referrer;
   const cr = card.customerRole;
   const close = async (dv: CaseDeviationRow) => {
-    const ok = await confirm({
-      title: "Markera avvikelsen som åtgärdad?",
-      confirmLabel: "Markera som åtgärdad",
-      body: (
-        <>
-          <p>{dv.description}</p>
-          <p className="text-text-muted">Avvikelsen finns kvar i historiken och i rapporterna.</p>
-        </>
-      ),
-    });
+    void dv;
+    const ok = await confirm({ body: <p>Markera avvikelsen som åtgärdad?</p>, confirmLabel: "Markera som åtgärdad" });
     if (!ok) return;
     await save.run({ id: dv.id, caseId: card.caseId, data: { status: "closed" } }).catch(() => null);
     toast("Avvikelsen är markerad som åtgärdad.");
   };
   return (
     <Stack>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="max-w-[70ch] text-text-muted">
-          En avvikelse är alltid en åtgärd: vad har hänt, vad gör vi, vem ansvarar och när följer vi upp. Röd samlad status i en mötesrapport skapar en avvikelse automatiskt.
-        </p>
+      <div className="flex flex-wrap items-center justify-end gap-3">
         {card.edit && (
           <div className="flex flex-wrap items-center gap-1.5">
             <Button kind="primary" icon="calendar" className="whitespace-normal" onClick={() => setCall({ id: open[0] ? open[0].id : "" })}>
@@ -213,12 +205,12 @@ function Deviations({ card, m }: { card: TabProps["card"]; m: CaseDeviations }) 
       )}
       {m.repeated && open.length === 0 && (
         <Notice tone="warn" title="Upprepad ogiltig frånvaro är flaggad">
-          {m.repeated.count} ogiltiga frånvarotillfällen inom {m.repeated.withinDays} dagar. Registrera en avvikelse med åtgärd och kalla kommunen till uppföljning.
+          {m.repeated.count} ogiltiga frånvarotillfällen inom {m.repeated.withinDays} dagar.
         </Notice>
       )}
       {devs.length === 0 && !form && (
         <Card>
-          <Empty icon="flag" title="Inga avvikelser registrerade">Avvikelser skapas här eller automatiskt när en mötesrapport får röd samlad status.</Empty>
+          <Empty icon="flag" title="Inga avvikelser." />
         </Card>
       )}
       {devs.map((dv) => (
@@ -229,23 +221,45 @@ function Deviations({ card, m }: { card: TabProps["card"]; m: CaseDeviations }) 
           title={dv.open ? "Öppen avvikelse" : "Åtgärdad avvikelse"}
           icon={dv.open ? "alert-circle" : "check-circle"}
           actions={
-            <span className="text-small text-text-muted">
+            <span className="inline-flex flex-wrap items-center gap-1.5 text-small text-text-muted">
+              {dv.automatic && (
+                <Badge tone="outline" icon="refresh">
+                  Automatiskt
+                </Badge>
+              )}
               {fmtDateTime(dv.createdAt)}
               {dv.fromCheckIn ? " · från möte" : ""}
             </span>
           }
           foot={
             card.edit &&
-            dv.open && (
+            editing !== dv.id && (
               <>
-                <Button icon="calendar" onClick={() => setCall({ id: dv.id })}>Kalla kommunen</Button>
-                <Button kind="ghost" icon="check" onClick={() => void close(dv)}>Markera som åtgärdad</Button>
+                <Button icon="edit" onClick={() => setEditing(dv.id)}>{dv.action ? "Ändra" : "Fyll i åtgärd"}</Button>
+                {dv.open && (
+                  <>
+                    <Button icon="calendar" onClick={() => setCall({ id: dv.id })}>Kalla kommunen</Button>
+                    <Button kind="ghost" icon="check" onClick={() => void close(dv)}>Markera som åtgärdad</Button>
+                  </>
+                )}
               </>
             )
           }
         >
+          {editing === dv.id ? (
+            <DeviationForm
+              card={card}
+              m={m}
+              edit={dv}
+              onDone={(id, needsCust) => {
+                setEditing(null);
+                if (id && needsCust && dv.open) setCall({ id });
+              }}
+            />
+          ) : (
           <Stack gap="sm">
             <div className="text-h3 font-bold">{dv.description}</div>
+            {dv.counts && <div data-testid="avvikelse-antal">{dv.counts}</div>}
             <Kv
               items={[
                 dv.assessment ? ["Bedömning", dv.assessment] : null,
@@ -267,9 +281,9 @@ function Deviations({ card, m }: { card: TabProps["card"]; m: CaseDeviations }) 
               ]}
             />
           </Stack>
+          )}
         </Card>
       ))}
-      {card.readOnly && devs.length > 0 && <p className="text-text-muted">Läsläge – avvikelser hanteras av coach och samordnare.</p>}
       {call && (
         <CallModal
           card={card}
@@ -288,9 +302,21 @@ function Deviations({ card, m }: { card: TabProps["card"]; m: CaseDeviations }) 
 
 type DevForm = { description: string; assessment: string; action: string; ownerId: string; followUpOn: string; needsCustomerDecision: boolean };
 
-function DeviationForm({ card, m, onDone }: { card: TabProps["card"]; m: CaseDeviations; onDone: (id: string | null, needsCust?: boolean) => void }) {
+/**
+ * Ny avvikelse, eller en befintlig som fylls i eller ändras (edit – Fyll i åtgärd / Ändra, Karims beslut 2026-11-25). En befintlig
+ * behåller sin status och typ; beskrivningen ändras inte när den är låst (systemets text, eller en övrig avvikelse i en låst månad).
+ */
+function DeviationForm({ card, m, edit, onDone }: { card: TabProps["card"]; m: CaseDeviations; edit?: CaseDeviationRow; onDone: (id: string | null, needsCust?: boolean) => void }) {
   const save = useCommand(deviationSave);
-  const [f, setF] = useState<DevForm>({ description: "", assessment: "", action: "", ownerId: m.defaultOwnerId ?? "", followUpOn: m.defaultFollowUpOn, needsCustomerDecision: false });
+  const [f, setF] = useState<DevForm>(
+    edit
+      ? {
+          description: edit.description, assessment: edit.assessment, action: edit.action, ownerId: edit.ownerId ?? m.defaultOwnerId ?? "", followUpOn: edit.followUpOn ?? m.defaultFollowUpOn,
+          needsCustomerDecision: edit.needsCustomerDecision,
+        }
+      : { description: "", assessment: "", action: "", ownerId: m.defaultOwnerId ?? "", followUpOn: m.defaultFollowUpOn, needsCustomerDecision: false },
+  );
+  const lockedText = !!edit?.descriptionLocked;
   const [err, setErr] = useState<Partial<Record<keyof DevForm, string | null>>>({});
   const set = <K extends keyof DevForm>(k2: K) => (v: DevForm[K]) => {
     setF((cur) => ({ ...cur, [k2]: v }));
@@ -299,48 +325,54 @@ function DeviationForm({ card, m, onDone }: { card: TabProps["card"]; m: CaseDev
   const submit = async (e?: FormEvent) => {
     e?.preventDefault();
     const x: Partial<Record<keyof DevForm, string>> = {};
-    if (!f.description.trim()) x.description = "Beskriv vad som har hänt.";
+    if (!lockedText && !f.description.trim()) x.description = "Beskriv vad som har hänt.";
     if (!f.action.trim()) x.action = "En avvikelse ska alltid ha en åtgärd.";
     if (!f.ownerId) x.ownerId = "Välj vem som ansvarar för åtgärden.";
     if (!f.followUpOn) x.followUpOn = "Välj datum för uppföljning.";
-    else if (f.followUpOn < m.today) x.followUpOn = "Datumet har redan passerat.";
-    if (PNR_RE.test(`${f.description} ${f.assessment} ${f.action}`)) x.description = PNR_ERROR;
+    else if (f.followUpOn < m.today && f.followUpOn !== edit?.followUpOn) x.followUpOn = "Datumet har redan passerat.";
+    // Samma personnummerkontroll som servern, på alla textfält.
+    if (deviationHasPnr({ description: f.description })) x.description = PNR_ERROR;
+    if (deviationHasPnr({ assessment: f.assessment })) x.assessment = PNR_ERROR;
+    if (deviationHasPnr({ action: f.action })) x.action = PNR_ERROR;
     setErr(x);
     if (Object.values(x).some(Boolean)) return;
+    const data = {
+      ...(lockedText ? {} : { description: f.description.trim() }), assessment: f.assessment.trim(), action: f.action.trim(), ownerId: f.ownerId, followUpOn: f.followUpOn,
+      needsCustomerDecision: !!f.needsCustomerDecision,
+    };
     const res = await save
-      .run({
-        caseId: card.caseId,
-        data: {
-          description: f.description.trim(), assessment: f.assessment.trim(), action: f.action.trim(), ownerId: f.ownerId, followUpOn: f.followUpOn,
-          needsCustomerDecision: !!f.needsCustomerDecision, followUpMeetingAt: null, status: "open",
-        },
-      })
+      .run(edit ? { id: edit.id, caseId: card.caseId, data } : { caseId: card.caseId, data: { ...data, followUpMeetingAt: null, status: "open" } })
       .catch(() => null);
     if (!res || !res.ok) {
-      toast("Avvikelsen sparades inte.", "error");
+      toast((res && !res.ok ? res.message : null) ?? "Avvikelsen sparades inte.", "error");
       return;
     }
     toast(`Avvikelsen är sparad. Uppföljning senast ${fmtDate(f.followUpOn)}.`);
-    onDone(res.deviationId, f.needsCustomerDecision);
+    onDone(res.deviationId, f.needsCustomerDecision && !edit?.needsCustomerDecision);
   };
   return (
     <form className="flex flex-col gap-4" onSubmit={(e) => void submit(e)} noValidate>
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span className="text-small text-text-muted">Vanliga avvikelser:</span>
-        {DEV_SUGGEST.map((s) => (
-          <Button key={s} kind="ghost" className="h-auto max-w-full px-2.5 py-1.5 text-left whitespace-normal" onClick={() => set("description")(s)}>
-            {s}
-          </Button>
-        ))}
-      </div>
+      {!edit && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {DEV_SUGGEST.map((s) => (
+            <Button key={s} kind="ghost" className="h-auto max-w-full px-2.5 py-1.5 text-left whitespace-normal" onClick={() => set("description")(s)}>
+              {s}
+            </Button>
+          ))}
+        </div>
+      )}
       <FormGrid>
-        <Field label="Vad har hänt?" id="arn-dev-desc" required full error={err.description} help="Sakligt och funktionellt. Inga diagnoser eller omdömen om personen.">
-          <TextArea value={f.description} onValueChange={set("description")} rows={2} />
-        </Field>
-        <Field label="Bedömning" id="arn-dev-assess" full help="Vad betyder det för insatsen? Till exempel risk för avbrott.">
+        {lockedText ? (
+          <div className="col-span-full text-h3 font-bold">{f.description}</div>
+        ) : (
+          <Field label="Vad har hänt?" id="arn-dev-desc" required full error={err.description}>
+            <TextArea value={f.description} onValueChange={set("description")} rows={2} />
+          </Field>
+        )}
+        <Field label="Bedömning" id="arn-dev-assess" full error={err.assessment}>
           <TextArea value={f.assessment} onValueChange={set("assessment")} rows={2} />
         </Field>
-        <Field label="Åtgärd" id="arn-dev-action" required full error={err.action} help="Vad gör vi nu? En avvikelse utan åtgärd kan inte sparas.">
+        <Field label="Åtgärd" id="arn-dev-action" required full error={err.action}>
           <TextArea value={f.action} onValueChange={set("action")} rows={2} />
         </Field>
         <Field label="Ansvarig" id="arn-dev-owner" required error={err.ownerId}>
@@ -351,7 +383,7 @@ function DeviationForm({ card, m, onDone }: { card: TabProps["card"]; m: CaseDev
         </Field>
         <div className="col-span-full">
           <Check id="arn-dev-cust" checked={f.needsCustomerDecision} onCheckedChange={set("needsCustomerDecision")}>
-            Kräver beslut av kommunen (till exempel ändrad plan eller avbrott)
+            Kräver beslut av kommunen
           </Check>
         </div>
       </FormGrid>
@@ -430,9 +462,8 @@ function CallModal({
         </>
       }
     >
-      <p>Enligt avtalet kallar vi kommunen till uppföljning när en avvikelse kräver dialog eller beslut. Kontrollera texten och skicka.</p>
       <FormGrid>
-        <Field label="Gäller avvikelse" id="arn-call-dev" help="Texten fylls i utifrån avvikelsen du väljer.">
+        <Field label="Gäller avvikelse" id="arn-call-dev">
           <Select
             value={devId}
             onValueChange={(v) => {
@@ -453,7 +484,7 @@ function CallModal({
             }}
           />
         </Field>
-        <Field label="Meddelande till kommunen" id="arn-call-body" required full error={err.body} help="Du kan ändra texten.">
+        <Field label="Meddelande till kommunen" id="arn-call-body" required full error={err.body}>
           <TextArea
             value={body}
             onValueChange={(v) => {

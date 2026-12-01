@@ -23,6 +23,9 @@ import {
 } from "./api";
 import { publishWeeklyIfComplete, type WeeklyPublished } from "../_shared/weekly";
 import { trainFromAttendance } from "../_shared/progress-goals";
+import { checkAbsenceDeviations } from "../_shared/absence-deviation";
+import { otherDeviationLockFor } from "../_shared/other-deviation";
+import { DEVIATION_PNR_TEXT, deviationHasPnr, OTHER_DEVIATION_LOCK_TEXT, otherDeviationCreatedAt, otherDeviationId, otherDeviationMonth } from "@/core/deviations";
 // Frågorna för coachens skärmar (vy-modellerna).
 import "./query-handlers";
 // Röstinspelning: inspelad avstämning och AI-utkast till månadsbedömningen.
@@ -84,6 +87,7 @@ function defined<T extends object>(o: T): Partial<T> {
 
 // ---------------------------------------------------------------- attendance.set (+ coach.attendanceSet)
 const ACTIVITY_NOT_FOUND = "Tillfället finns inte, eller så har du inte behörighet till det.";
+const NOT_STARTED = "Ett tillfälle som inte har startat kan inte registreras ännu.";
 type AttendanceReg = Pick<Attendance, "status" | "reason" | "registeredBy" | "registeredAt">;
 /**
  * Närvaroraden för ett tillfälle: uppdaterar den som finns, annars skapas den. Samma rad från enskild registrering och
@@ -118,6 +122,9 @@ handleCommand(attendanceSet, { roles: ATTENDANCE_ROLES }, async (ctx, p) => {
   const c = await ctx.repo.table("cases").get(act.caseId);
   if (!c) return fail("not_found", NOT_FOUND);
   const now = ctx.now();
+  // Samma vakt som "Markera alla som närvarande": ett tillfälle som inte har startat registreras inte (Karims beslut 2026-11-25 –
+  // andelen ogiltig frånvaro räknas bara på tillfällen som har startat).
+  if (act.startsAt >= now) return fail("not_started", NOT_STARTED);
   const existing = await ctx.repo.table("attendance").first({ activityId: act.id });
   const attendanceId = await writeAttendance(ctx, act, existing, { status: p.status, reason: p.reason || "", registeredBy: ctx.actor.userId, registeredAt: now });
   // wasAuto: en automatiskt registrerad rad som ändrades (blir manuell) – bara id:n och källan i loggen.
@@ -132,6 +139,8 @@ handleCommand(attendanceSet, { roles: ATTENDANCE_ROLES }, async (ctx, p) => {
   await refreshPrefillAfterAttendance(ctx, [{ caseId: c.id, contractId: c.contractId, startsAt: act.startsAt }]);
   // Delmålen (Karims beslut 2026-11-11): närvaro på ett tillfälle som tränar delmål ger Tränar automatiskt – bästa försök, systemsteg.
   if (p.status === "present" || p.status === "late") await trainFromAttendance(ctx, [act.id]);
+  // Ogiltig frånvaro över avtalets gräns i tillfällets månad ger en avvikelse (Karims beslut 2026-11-25) – bästa försök, systemsteg.
+  await checkAbsenceDeviations(ctx, [{ caseId: act.caseId, startsAt: act.startsAt }]);
   return ok({ attendanceId, published });
 });
 
@@ -144,7 +153,7 @@ handleCommand(attendanceSetAll, { roles: ATTENDANCE_ROLES }, async (ctx, p) => {
   if (acts.length !== ids.length) return fail("not_found", "Något tillfälle finns inte längre eller får inte registreras av dig. Ladda om sidan.");
   const now = ctx.now();
   if (acts.some((a) => dayOf(a.startsAt) !== p.day)) return fail("wrong_day", "Alla tillfällen måste ligga på samma dag. Ladda om sidan.");
-  if (acts.some((a) => a.startsAt >= now)) return fail("not_started", "Ett tillfälle som inte har startat kan inte registreras ännu.");
+  if (acts.some((a) => a.startsAt >= now)) return fail("not_started", NOT_STARTED);
   const caseIds = uniq(acts.map((a) => a.caseId));
   const cases = await ctx.repo.table("cases").list({ id: { in: caseIds } });
   if (cases.length !== caseIds.length) return fail("not_found", NOT_FOUND);
@@ -195,6 +204,8 @@ handleCommand(attendanceSetAll, { roles: ATTENDANCE_ROLES }, async (ctx, p) => {
   await refreshPrefillAfterAttendance(ctx, acts.filter((a) => marked.includes(a.id)).map((a) => ({ caseId: a.caseId, contractId: contractOfAct(a), startsAt: a.startsAt })));
   // Delmålen: de markerade tillfällena som tränar delmål ger Tränar automatiskt (bästa försök, systemsteg).
   await trainFromAttendance(ctx, marked);
+  // Fler registrerade tillfällen kan ge avtalets minsta antal – kontrollen av ogiltig frånvaro (bästa försök, systemsteg).
+  await checkAbsenceDeviations(ctx, acts.filter((a) => marked.includes(a.id)).map((a) => ({ caseId: a.caseId, startsAt: a.startsAt })));
   return ok({ marked, skipped, published, registeredAt: now });
 });
 
@@ -221,6 +232,8 @@ handleCommand(checkinSave, { roles: ["coach"] }, async (ctx, p) => {
   if (d.overallStatus === "red" && (!p.deviation || !p.deviation.description.trim() || !p.deviation.action.trim())) {
     return fail("deviation_required", "Röd status kräver en avvikelse med åtgärd, ansvarig och uppföljningsdatum.");
   }
+  // Samma personnummerkontroll som coach.deviationSave på avvikelsens alla textfält – innan något sparas.
+  if (d.overallStatus === "red" && p.deviation && deviationHasPnr(p.deviation)) return fail("pnr", DEVIATION_PNR_TEXT);
   const person = await ctx.repo.table("persons").get(c.personId);
   if (d.inputMethod && d.inputMethod !== "manual" && !aiAllowed(c, person)) return fail("ai_not_allowed", AI_BLOCKED);
 
@@ -296,7 +309,8 @@ handleCommand(checkinSave, { roles: ["coach"] }, async (ctx, p) => {
       // Manuell sparning och godkännande loggas; en autosparning av samma avvikelse loggas inte (check_in.saved täcker besöket).
       if (!p.autosave) await ctx.audit({ action: "deviation.saved", entity: "deviation", entityId: dv.id, contractId: c.contractId, details: { caseId: c.id, status: dv.status, fromCheckIn: ci.id } });
     } else {
-      dv = { id: ctx.newId("dev"), caseId: c.id, createdAt: now, ...values, followUpMeetingAt: null, status: "open", checkInId: ci.id };
+      // Typen sätts av servern (0045): Röd samlad status.
+      dv = { id: ctx.newId("dev"), caseId: c.id, createdAt: now, ...values, followUpMeetingAt: null, status: "open", checkInId: ci.id, kind: "red_status" };
       await devs.insert(dv);
       await ctx.audit({ action: "deviation.created", entity: "deviation", entityId: dv.id, contractId: c.contractId, details: { caseId: c.id, fromCheckIn: ci.id } });
     }
@@ -321,11 +335,34 @@ handleCommand(deviationSave, { roles: CASE_EDITORS }, async (ctx, p) => {
   if (!c) return fail("not_found", NOT_FOUND);
   if (!(await canEditCase(ctx, c))) return fail("forbidden", NO_EDIT);
   const table = ctx.repo.table("deviations");
-  const existing = p.id ? await table.get(p.id) : null;
-  if (p.id && (!existing || existing.caseId !== c.id)) return fail("not_found", "Avvikelsen finns inte.");
+  // Övrig avvikelse i månadsbedömningen: det fasta id:t för ärendet och månaden (att spara igen ändrar samma avvikelse).
+  const id = p.month ? otherDeviationId(c.id, p.month) : p.id;
+  const existing = id ? await table.get(id) : null;
+  if (p.id && !p.month && (!existing || existing.caseId !== c.id)) return fail("not_found", "Avvikelsen finns inte.");
+  if (existing && existing.caseId !== c.id) return fail("not_found", "Avvikelsen finns inte.");
   const data = defined(p.data);
+  // Den automatiska avvikelsens text är systemets (utan antal – kommunen läser den i avsnitt 6) och ändras inte.
+  if (existing?.kind === "absence") delete data.description;
+  for (const k of ["description", "assessment", "action"] as const) if (typeof data[k] === "string") data[k] = data[k].trim();
+  // Samma personnummerkontroll på avvikelsens alla textfält som mötesrapportens avvikelse.
+  if (deviationHasPnr(data)) return fail("pnr", DEVIATION_PNR_TEXT);
+  // Övrig avvikelse: samma låsning som sidan – också när beskrivningen ändras från deltagarkortet.
+  const otherMonth = p.month ?? (existing ? otherDeviationMonth(existing.id) : null);
+  if (otherMonth && (p.month || (data.description !== undefined && data.description !== existing?.description))) {
+    const lock = await otherDeviationLockFor(ctx, c, otherMonth);
+    if (lock) return fail("locked", OTHER_DEVIATION_LOCK_TEXT[lock]);
+  }
+  if (p.month && !data.description) return fail("empty", "Skriv vad som har hänt.");
   let dv: Deviation;
-  if (existing) {
+  if (p.month && !existing) {
+    // Daterad i månaden (nu om månaden pågår, annars månadens sista minut) – den hör till månadens rapport. Typen "other".
+    const createdAt = otherDeviationCreatedAt(p.month, ctx.now());
+    dv = {
+      id: otherDeviationId(c.id, p.month), caseId: c.id, createdAt, description: data.description ?? "", assessment: "", action: "", ownerId: null, followUpOn: null,
+      needsCustomerDecision: false, followUpMeetingAt: null, status: "open", checkInId: null, kind: "other",
+    };
+    await table.insert(dv);
+  } else if (existing) {
     // När avvikelsen stängdes (resultatfilens avvikelser_oppna = öppna vid månadens slut). Öppnas den igen nollställs tiden.
     const closing = data.status === "closed" && existing.status !== "closed";
     const reopening = data.status === "open" && existing.status === "closed";
@@ -333,13 +370,18 @@ handleCommand(deviationSave, { roles: CASE_EDITORS }, async (ctx, p) => {
   } else {
     dv = {
       id: ctx.newId("dev"), caseId: c.id, createdAt: ctx.now(), description: "", assessment: "", action: "", ownerId: null, followUpOn: null,
-      needsCustomerDecision: false, followUpMeetingAt: null, status: "open", checkInId: null, ...data,
+      needsCustomerDecision: false, followUpMeetingAt: null, status: "open", checkInId: null, ...data, kind: "other",
       ...(data.status === "closed" ? { closedAt: ctx.now() } : {}),
     };
     await table.insert(dv);
   }
-  await ctx.audit({ action: "deviation.saved", entity: "deviation", entityId: dv.id, contractId: c.contractId, details: { caseId: c.id, status: dv.status } });
-  if (dv.needsCustomerDecision) await customerDecisionTask(ctx, c, dv);
+  await ctx.audit({
+    action: "deviation.saved", entity: "deviation", entityId: dv.id, contractId: c.contractId,
+    details: { caseId: c.id, status: dv.status, kind: dv.kind, ...(p.month ? { month: p.month } : {}) },
+  });
+  // Uppgiften och mejlet till kommunen: bara när avvikelsen är ny eller Kräver beslut av kommunen just kryssats i. Varje Ändra eller
+  // Fyll i åtgärd skickar annars mejlet igen i ett ärende utan handläggarkonto (då finns ingen uppgift som stoppar en andra).
+  if (dv.needsCustomerDecision && existing?.needsCustomerDecision !== true) await customerDecisionTask(ctx, c, dv);
   return ok({ deviationId: dv.id });
 });
 

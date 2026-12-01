@@ -236,6 +236,13 @@ export type OutcomeEventKind = (typeof OUTCOME_EVENT_KINDS)[number];
 
 export const DEVIATION_STATUSES = ["open", "closed"] as const;
 export type DeviationStatus = (typeof DEVIATION_STATUSES)[number];
+/**
+ * Avvikelsens typ (0045, Karims beslut 2026-11-25) – sätts bara av servern: "absence" = automatisk vid ogiltig frånvaro över
+ * avtalets gräns, "red_status" = från en mötesrapport med Röd samlad status, "other" = övriga (deltagarkortet och Övrig
+ * avvikelse i månadsbedömningen). Databasens standard är "other".
+ */
+export const DEVIATION_KINDS = ["absence", "red_status", "other"] as const;
+export type DeviationKind = (typeof DEVIATION_KINDS)[number];
 
 export const CONTRACT_DEVIATION_SOURCES = ["beställare", "intern", "deltagare", "arbetsgivare"] as const;
 export type ContractDeviationSource = (typeof CONTRACT_DEVIATION_SOURCES)[number];
@@ -337,6 +344,8 @@ export const ALERT_KINDS = [
   "unbilled", "pulse_contact", "pulse_low", "protected_order", "ai_draft",
   // Rapportarbetet steg 1: inskrivet ärende utan handläggare med aktivt konto – ingen veckorapport tar med deltagaren.
   "no_report_recipient",
+  // Karims beslut 2026-11-25: en öppen avvikelse utan åtgärd (till exempel den automatiska vid ogiltig frånvaro över 20 %).
+  "deviation_action",
 ] as const;
 export type AlertKind = (typeof ALERT_KINDS)[number];
 export const ALERT_SEVERITIES = ["critical", "warning", "info"] as const;
@@ -1118,6 +1127,8 @@ export type Deviation = {
   /** Avstämningen där avvikelsen registrerades (vid Röd). */
   checkInId: string | null;
   closedAt?: LocalDateTime | null;
+  /** Typen (0045) – sätts bara av servern. */
+  kind: DeviationKind;
 };
 
 /** Avtalsavvikelser, varningar och klagomål (SPEC §7.16). */
