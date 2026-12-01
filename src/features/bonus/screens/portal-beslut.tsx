@@ -16,6 +16,10 @@ import { useUnsavedGuard } from "@/shell/guard";
 import type { ScreenProps } from "@/shell/routes";
 import { fmtDateFull } from "@/core/time";
 import { Button, Card, ErrorNotice, Field, Kv, Loading, Notice, Row, Seg, Stack, TextArea, useAuditView } from "@/ui";
+import { KomHead, KomPage } from "@/features/kommun/screens/parts";
+import { bonusDecide, bonusPortal, bonusUnderlag, type BonusPortalView } from "../api";
+import { BonusStatusBadge } from "./kort-bonus";
+import { UnderlagPaper, UnderlagPdfButton } from "./underlag";
 
 /**
  * Underlaget i portalens 18 px (U31): papperet har 13–15 px för MB:s skärmar och PDF:en. Bara här, utan att ändra papperet eller
@@ -23,10 +27,6 @@ import { Button, Card, ErrorNotice, Field, Kv, Loading, Notice, Row, Seg, Stack,
  */
 const PAPER_PORTAL =
   "[&_article]:text-portal! [&_table]:text-portal! [&_p]:text-portal! [&_.text-meta]:text-portal! [&_.text-small]:text-portal! [&_h2]:text-body!";
-import { KomHead, KomPage } from "@/features/kommun/screens/parts";
-import { bonusDecide, bonusPortal, bonusUnderlag, type BonusPortalView } from "../api";
-import { BonusStatusBadge } from "./kort-bonus";
-import { UnderlagPaper, UnderlagPdfButton } from "./underlag";
 
 const STEPS = ["lasa", "beslut", "bekrafta"] as const;
 type Decision = "approved" | "rejected";
