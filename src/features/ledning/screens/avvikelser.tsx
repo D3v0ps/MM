@@ -465,19 +465,37 @@ function NewDeviationModal({ form, onClose }: { form: CdevForm; onClose: () => v
           <Field label="Åtgärderna klara senast" id="cd-due" error={err.actionPlanDue}>
             <DateInput value={f.actionPlanDue} onValueChange={set("actionPlanDue")} />
           </Field>
-          <div className="col-span-full flex flex-col gap-2">
-            {/* Avsnittsetikett. Den som inte får registrera sanktioner ser dem avstängda – skälet står i etiketten. */}
-            <span className="text-label font-extrabold tracking-[0.1em] text-text-muted uppercase">
-              {can ? "Sanktioner från kommunen" : "Sanktioner från kommunen – registreras av avtalsansvarig eller chef"}
-            </span>
-            <Check id="cd-warning" checked={f.warningIssued} disabled={!(step != null && isWarnStep(step)) || !can} onCheckedChange={set("warningIssued")}>
+          {/* Sanktionerna är en grupp: avsnittsetiketten är legenden. Den som inte får registrera dem ser dem avstängda – skälet står
+              i legenden i vanlig text (16 px) och de avstängda valen pekar på det (aria-describedby), så att skärmläsaren läser det. */}
+          <fieldset className="col-span-full m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
+            <legend className="mb-1 p-0">
+              <span className="block text-label font-extrabold tracking-[0.1em] text-text-muted uppercase">Sanktioner från kommunen</span>
+              {!can && (
+                <span id="cd-sanctions-who" className="mt-1 block text-body">
+                  Registreras av avtalsansvarig eller chef
+                </span>
+              )}
+            </legend>
+            <Check
+              id="cd-warning"
+              checked={f.warningIssued}
+              disabled={!(step != null && isWarnStep(step)) || !can}
+              onCheckedChange={set("warningIssued")}
+              aria-describedby={can ? undefined : "cd-sanctions-who"}
+            >
               Kommunen har gett en skriftlig varning (räknas mot {form.warningsBeforeTermination})
               {can && !(step != null && isWarnStep(step)) ? ` – bara på steg ${ws.min}–${ws.max}` : ""}
             </Check>
             {/* Vitesvalet saknas för begränsade testare. Beloppet visas aldrig här (beslut 5) – det står i avtalet. */}
             {form.penaltyChoice && (
               <Field label="Har kommunen tagit ut vite?" id="cd-penalty">
-                <Select value={f.penaltyKind} onValueChange={(v) => set("penaltyKind")(v as Penalty)} disabled={!can} options={PENALTY_OPTIONS} />
+                <Select
+                  value={f.penaltyKind}
+                  onValueChange={(v) => set("penaltyKind")(v as Penalty)}
+                  disabled={!can}
+                  options={PENALTY_OPTIONS}
+                  aria-describedby={can ? undefined : "cd-sanctions-who"}
+                />
               </Field>
             )}
             {form.penaltyChoice && f.penaltyKind && (
@@ -485,10 +503,10 @@ function NewDeviationModal({ form, onClose }: { form: CdevForm; onClose: () => v
                 <Select value={f.penaltyOffsetMonth} onValueChange={set("penaltyOffsetMonth")} placeholder="Inte bestämt" options={monthOptions(form.offsetMonths)} />
               </Field>
             )}
-            <Check id="cd-stop" checked={f.orderStop} disabled={!can} onCheckedChange={set("orderStop")}>
+            <Check id="cd-stop" checked={f.orderStop} disabled={!can} onCheckedChange={set("orderStop")} aria-describedby={can ? undefined : "cd-sanctions-who"}>
               Kommunen har beslutat om avropsstopp
             </Check>
-          </div>
+          </fieldset>
         </FormGrid>
       </Stack>
     </Modal>

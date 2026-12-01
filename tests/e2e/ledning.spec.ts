@@ -385,8 +385,12 @@ test("avtalsavvikelser: samordnaren kan registrera men inte sätta varning, vite
   await expect(page.locator("#cd-warning")).toBeDisabled();
   await expect(page.locator("#cd-penalty")).toBeDisabled();
   await expect(page.locator("#cd-stop")).toBeDisabled();
-  // Skälet till att valen är avstängda står i avsnittets etikett (ingen hjälptext under).
-  await expect(dialog(page)).toContainText("Sanktioner från kommunen – registreras av avtalsansvarig eller chef");
+  // Skälet till att valen är avstängda står i gruppens legend, och de avstängda valen pekar på det (skärmläsaren läser det).
+  const sanctions = dialog(page).getByRole("group", { name: /Sanktioner från kommunen/ });
+  await expect(sanctions).toContainText("Registreras av avtalsansvarig eller chef");
+  for (const id of ["#cd-warning", "#cd-penalty", "#cd-stop"]) {
+    await expect(page.locator(id)).toHaveAccessibleDescription(/Registreras av avtalsansvarig eller chef/);
+  }
   await dialog(page).getByRole("button", { name: "Avbryt" }).click();
   await expect(dialog(page)).toHaveCount(0);
   // Detaljvyn: ingen Ändra-knapp för sanktioner
