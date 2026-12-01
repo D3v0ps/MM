@@ -22,13 +22,13 @@ export function GroupDayRow({ g, now, isNext }: { g: TodayGroupActivity; now: st
     >
       <div className="flex w-16 flex-none flex-col gap-0.5">
         <span className="text-[1.0625rem] font-extrabold tabular-nums">{fmtTime(g.startsAt)}</span>
-        <span className="text-small text-text-muted">{fmtDuration(g.durationMin)}</span>
+        <span className="text-body text-text-muted">{fmtDuration(g.durationMin)}</span>
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-[3px]">
         <div className="font-bold">
           <TitleLink to={href}>{g.name}</TitleLink>
         </div>
-        <div className="text-small text-text-muted">
+        <div className="text-body text-text-muted">
           Gruppaktivitet · {GROUP_KIND_LABEL[g.kind]} · {g.location}
           {g.responsibleName ? ` · ansvarig ${g.responsibleName}` : ""}
         </div>

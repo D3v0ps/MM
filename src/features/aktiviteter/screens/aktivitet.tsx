@@ -10,7 +10,8 @@
 // (de bjuds in automatiskt). Ett tillfälle i en återkommande aktivitet visar "Del av återkommande aktivitet: tisdag och torsdag 10.00",
 // "Ställ in bara det här tillfället" och "Avsluta hela serien"; dag, tid och längd är seriens.
 // UX-genomgången, paket 1 (C11): överst bara Bjud in deltagare och Ändra – Ställ in, Ändra alla kommande tillfällen och Avsluta
-// hela serien ligger under Fler val. Förklaringen om automatisk inbjudan står en gång ovanför listan, inte vid varje deltagare.
+// hela serien ligger under Fler val. Inga hjälptexter (Karims designregel 2026-11-27): märket "Inbjuden automatiskt" vid deltagaren
+// säger att målgruppen bjöd in hen (då finns ingen Ta bort-knapp), och statusraderna säger bara läget.
 import { useRef, useState } from "react";
 import { GROUP_KIND_LABEL } from "@/core/group-activities";
 import { plural } from "@/core/format";
@@ -199,7 +200,7 @@ function Aktivitet({ v }: { v: Ok }) {
       body: (
         <Stack gap="sm">
           <p className="m-0">{`${p.name} (${p.caseNumber}) tas bort från ${a.name}. Tillfället försvinner ur deltagarens närvaro.`}</p>
-          {upcoming && <ConfirmCheck id="akt-ta-bort-meddela" boxRef={notifyBox} label="Meddela deltagaren att aktiviteten är inställd för hen (e-post eller SMS med tid och plats)" />}
+          {upcoming && <ConfirmCheck id="akt-ta-bort-meddela" boxRef={notifyBox} label="Meddela deltagaren att aktiviteten är inställd för hen" />}
         </Stack>
       ),
       confirmLabel: "Ta bort",
@@ -231,7 +232,7 @@ function Aktivitet({ v }: { v: Ok }) {
             ))}
           </ul>
           {upcoming && (
-            <ConfirmCheck id="akt-ersatt-meddela" boxRef={notifyBox} initial={a.notify} label="Skicka inbjudan till deltagarna (e-post eller SMS med tid och plats)" />
+            <ConfirmCheck id="akt-ersatt-meddela" boxRef={notifyBox} initial={a.notify} label="Skicka inbjudan till deltagarna" />
           )}
         </Stack>
       ),
@@ -252,7 +253,7 @@ function Aktivitet({ v }: { v: Ok }) {
         <Stack gap="sm">
           <p className="m-0">{`${a.name} ${fmtDateTimeLong(a.startsAt)} ställs in. ${parts.length ? `Tillfället tas bort ur närvaron för ${plural(parts.length, "deltagare", "deltagare")}.` : ""}`}</p>
           {upcoming && parts.length > 0 && (
-            <ConfirmCheck id="akt-stall-in-meddela" boxRef={notifyBox} label="Meddela deltagarna att aktiviteten är inställd (e-post eller SMS med tid och plats)" />
+            <ConfirmCheck id="akt-stall-in-meddela" boxRef={notifyBox} label="Meddela deltagarna att aktiviteten är inställd" />
           )}
         </Stack>
       ),
@@ -316,57 +317,38 @@ function Aktivitet({ v }: { v: Ok }) {
       </MoreActions>
     </Row>
   ) : undefined;
-  /** Förklaringen om automatisk inbjudan – en gång ovanför listan i stället för vid varje deltagare (C11). */
-  const autoInvited = v.canEdit && !!a.audience && parts.some((p) => !p.attendance && p.audienceMember);
-
   return (
-    <Page
-      eyebrow={`Aktivitet · ${GROUP_KIND_LABEL[a.kind]}`}
-      title={a.name}
-      lead={`${fmtDateTimeLong(a.startsAt)} · ${durationLabel(a.durationMin)} · ${a.location}`}
-      crumbs={[CRUMB, { label: a.name }]}
-      actions={actions}
-    >
-      {a.cancelledAt && (
-        <Notice tone="warn" icon="x-circle" title="Inställd">
-          Aktiviteten ställdes in {fmtDateTime(a.cancelledAt)}. Deltagarnas tillfällen är borttagna.
-        </Notice>
-      )}
+    <Page title={a.name} crumbs={[CRUMB, { label: a.name }]} actions={actions}>
+      {a.cancelledAt && <Notice tone="warn" icon="x-circle" title={`Inställd ${fmtDateTime(a.cancelledAt)}`} />}
       {series && (
         <Notice tone="info" icon="refresh" title={`Del av återkommande aktivitet: ${series.schedule}`}>
-          <Stack gap="sm">
-            <span>
-              {series.ended
-                ? `Den återkommande aktiviteten är avslutad${series.endsOn ? ` ${fmtDate(series.endsOn)}` : ""}.`
-                : `Ändringar här gäller bara det här tillfället. ${v.canEdit ? "Under Fler val ändrar du alla kommande tillfällen (namn, plats, ansvarig och gruppmål) eller avslutar hela serien. " : ""}Hela seriens dag, tid och längd ändras inte här – ska de ändras avslutar du serien och skapar en ny.`}
-            </span>
-            {v.canEdit && !series.ended && (
-              <div>
-                <Button kind="ghost" icon="list" to="/aktiviteter">
-                  Alla återkommande aktiviteter
-                </Button>
-              </div>
-            )}
-          </Stack>
+          {series.ended ? (
+            `Den återkommande aktiviteten är avslutad${series.endsOn ? ` ${fmtDate(series.endsOn)}` : ""}.`
+          ) : v.canEdit ? (
+            <div>
+              <Button kind="ghost" icon="list" to="/aktiviteter">
+                Alla återkommande aktiviteter
+              </Button>
+            </div>
+          ) : null}
         </Notice>
       )}
+      {/* Status: på en helgdag registreras närvaron inte automatiskt (automatiska standardval märks, CLAUDE.md punkt 5). */}
       {a.holiday && !a.cancelledAt && (
         <Notice tone="warn" icon="calendar" title="Helgdag">
-          {fmtDate(day)} är en helgdag ({a.holiday}). Närvaron registreras inte automatiskt – registrera den här.
+          {fmtDate(day)} är en helgdag ({a.holiday}). Närvaron registreras inte automatiskt.
         </Notice>
       )}
       <Card title="Om aktiviteten" icon="info">
         <Kv
           items={[
             ["Tid", `${fmtDateTimeLong(a.startsAt)}, ${durationLabel(a.durationMin)}`],
+            ["Typ", GROUP_KIND_LABEL[a.kind]],
             ["Plats", a.location],
             ["Ansvarig", a.responsibleName ?? "Ingen ansvarig"],
             ["Gruppmål", a.goal ?? "Inget gruppmål"],
             ["Tränar delmål", a.goalLabels.length ? a.goalLabels.join(", ") : "Inga delmål"],
-            [
-              "Målgrupp",
-              a.audience ? (a.cancelledAt ? a.audience.label : `${a.audience.label} – de som tillkommer bjuds in automatiskt fram till aktiviteten`) : "Inbjudna en och en",
-            ],
+            ["Målgrupp", a.audience ? a.audience.label : "Inbjudna en och en"],
             ["Skapad av", a.createdByName],
           ]}
         />
@@ -386,22 +368,21 @@ function Aktivitet({ v }: { v: Ok }) {
         }
       >
         <div className="flex flex-col gap-1 border-b border-ljusgra px-[18px] py-3">
-          <p className="m-0 text-body">
-            {parts.length === 0
-              ? a.cancelledAt || v.audienceBusy.length || !upcoming
-                ? "Inga deltagare är inbjudna."
-                : "Inga deltagare är inbjudna än."
-              : !started
-                ? "Närvaron registreras när aktiviteten har startat. Markera de som är sena eller frånvarande och sedan övriga som närvarande."
+          {/* Bara läget (status) – inga instruktioner. Före start finns inget att registrera, då står ingen rad. */}
+          {(parts.length === 0 || started) && (
+            <p className="m-0 text-body">
+              {parts.length === 0
+                ? a.cancelledAt || v.audienceBusy.length || !upcoming
+                  ? "Inga deltagare är inbjudna."
+                  : "Inga deltagare är inbjudna än."
                 : open.length === 0
                   ? "Närvaron är registrerad för alla deltagare."
-                  : `${parts.length - open.length} av ${parts.length} registrerade. Markera sena och frånvarande först, sedan övriga som närvarande.`}
-          </p>
-          {a.goal && parts.length > 0 && (
+                  : `${parts.length - open.length} av ${parts.length} registrerade.`}
+            </p>
+          )}
+          {a.goal && parts.length > 0 && started && (
             <p className="m-0 text-body" data-testid="gruppmal-summa">
-              {started
-                ? `Gruppmål: ${goalDone} av ${goalParts.length} klarade. Alla klarar målet automatiskt – markera den som inte klarade det.`
-                : "Gruppmålet markeras när aktiviteten har startat. Alla klarar målet automatiskt."}
+              {`Gruppmål: ${goalDone} av ${goalParts.length} klarade.`}
             </p>
           )}
           {v.audienceBusy.length > 0 && (
@@ -423,11 +404,6 @@ function Aktivitet({ v }: { v: Ok }) {
               )}
             </div>
           )}
-          {autoInvited && a.audience && (
-            <p className="m-0 text-body text-text-muted" data-testid="automatisk-hjalp">
-              {`Inbjudna automatiskt via ${a.audience.kind === "area" ? "yrkesområdet" : "nivån"} kan inte tas bort här. Kommer deltagaren inte: registrera frånvaro när aktiviteten har börjat. Hör deltagaren inte längre hit: byt ${a.audience.kind === "area" ? "yrkesområde" : "nivå"} på deltagarkortet.`}
-            </p>
-          )}
           {/* Statusraden finns alltid (tom tills något markerats), så att skärmläsare läser upp resultatet. */}
           <p role="status" aria-live="polite" className="m-0 text-body font-bold">
             {bulk}
@@ -443,7 +419,7 @@ function Aktivitet({ v }: { v: Ok }) {
                   <CaseLink caseId={p.caseId} caseNumber={p.caseNumber} className="-ml-1.5 font-bold">
                     {p.name}
                   </CaseLink>
-                  <span className="text-small text-text-muted tabular-nums">{p.caseNumber}</span>
+                  <span className="text-body text-text-muted tabular-nums">{p.caseNumber}</span>
                 </div>
                 <Row gap="sm">
                   {started ? (
@@ -473,7 +449,7 @@ function Aktivitet({ v }: { v: Ok }) {
                   />
                   {isPending && (
                     <div role="group" aria-label="Orsak till giltig frånvaro" className="flex flex-col gap-1.5 rounded-mb border-[1.5px] border-antracit px-3 py-2.5">
-                      <span className="text-body font-bold">Välj orsak (inga andra detaljer):</span>
+                      <span className="text-body font-bold">Välj orsak</span>
                       <Seg
                         ariaLabel="Orsak"
                         value={p.attendance?.status === "absent_valid" ? p.attendance.reason : null}
@@ -495,14 +471,14 @@ function Aktivitet({ v }: { v: Ok }) {
                 <ul className="m-0 flex list-none flex-col gap-1 p-0">
                   {p.notes.map((n) => (
                     <li key={n.id} className="text-body">
-                      <span className="text-small text-text-muted">{n.authorName}: </span>
+                      <span className="text-text-muted">{n.authorName}: </span>
                       {n.body}
                     </li>
                   ))}
                 </ul>
               )}
               {v.canEdit && notesOpen && (
-                <Field id={`akt-anteckning-${p.caseId}`} label={`Anteckning för ${p.name}`} help={`Sparas i deltagarkortet med datumet ${fmtDate(day)}.`}>
+                <Field id={`akt-anteckning-${p.caseId}`} label={`Anteckning för ${p.name}`}>
                   <Input value={notes[p.caseId] ?? ""} onValueChange={(t) => setNotes((x) => ({ ...x, [p.caseId]: t }))} maxLength={ACTIVITY_NOTE_MAX} />
                 </Field>
               )}
@@ -520,11 +496,9 @@ function Aktivitet({ v }: { v: Ok }) {
               <Button kind="primary" icon="edit" pending={saveNotes.pending} disabled={!filledNotes.length} onClick={() => void submitNotes()}>
                 {filledNotes.length ? `Spara ${plural(filledNotes.length, "anteckning", "anteckningar")}` : "Spara anteckningar"}
               </Button>
-              <span className="text-body text-text-muted">Tomma rader sparas inte. Skriv aldrig personnummer – ärendenumret räcker.</span>
             </Row>
           </div>
         )}
-        {v.canEdit && !notesOpen && parts.length > 0 && <p className="m-0 border-t border-ljusgra px-[18px] py-3 text-body text-text-muted">Anteckningar skrivs från aktivitetens dag.</p>}
       </Card>
       {editing && <EditModal v={v} onClose={() => setEditing(false)} />}
       {editingSeries && series && <SeriesEditModal s={series} onClose={() => setEditingSeries(false)} />}
@@ -533,7 +507,7 @@ function Aktivitet({ v }: { v: Ok }) {
         <Button kind="ghost" icon="arrow-left" onClick={() => nav.push("/aktiviteter")}>
           Alla aktiviteter
         </Button>
-        <span className="text-small text-text-muted">Uppdaterad {fmtTime(v.now)}</span>
+        <span className="text-body text-text-muted">Uppdaterad {fmtTime(v.now)}</span>
       </Row>
     </Page>
   );
@@ -592,19 +566,13 @@ function EditModal({ v, onClose }: { v: Ok; onClose: () => void }) {
         error ? <ErrorNotice error={error as Error} onRetry={retry} /> : <Loading />
       ) : (
         <Stack>
-          <p className="m-0 text-body">
-            {v.activity.series
-              ? "Ändringen gäller bara det här tillfället – kommande tillfällen ändras med Ändra alla kommande tillfällen. Plats och typ ändras för alla deltagare."
-              : "Tid, längd, plats och typ ändras för alla deltagare. Tiden kan inte flyttas när närvaro är registrerad."}
-            {v.activity.audience ? " Den som bjöds in automatiskt och inte kan vara med vid en ny tid tas bort ur aktiviteten." : ""}
-          </p>
           <ActivityFields
             form={data}
             value={value}
             onChange={setValue}
             tried={tried}
             idPrefix="andra-akt"
-            lockSchedule={scheduleLocked ? "Tillfället har redan börjat eller har registrerad närvaro." : undefined}
+            lockSchedule={scheduleLocked ? "låst: tillfället har börjat eller har närvaro" : undefined}
           />
           {/* Ny tid eller plats: rutan står alltid och är förvald – också för ett tillfälle i en återkommande aktivitet (Karims beslut 2026-11-11). */}
           {timeOrPlace && v.participants.length > 0 && (
@@ -675,11 +643,7 @@ function InviteModal({ v, onClose }: { v: Ok; onClose: () => void }) {
         error ? <ErrorNotice error={error as Error} onRetry={retry} /> : <Loading />
       ) : (
         <Stack>
-          {v.activity.audience && (
-            <Notice tone="info" icon="users" title={`Målgrupp: ${v.activity.audience.label}`}>
-              De som tillkommer bjuds in automatiskt fram till aktiviteten. Här bjuder du in fler en och en.
-            </Notice>
-          )}
+          {v.activity.audience && <Notice tone="info" icon="users" title={`Målgrupp: ${v.activity.audience.label}`} />}
           <InviteParticipants
             form={data}
             day={dayOf(v.activity.startsAt)}
@@ -707,7 +671,7 @@ function InviteModal({ v, onClose }: { v: Ok; onClose: () => void }) {
 function GoalRow({ p, canEdit, busy, onPick }: { p: GroupParticipant; canEdit: boolean; busy: boolean; onPick: (achieved: boolean) => void }) {
   const g = p.goal!;
   const auto = g.auto ? (
-    <Badge tone="outline" icon="refresh" title="Alla klarar gruppmålet automatiskt. Markera Klarade inte om deltagaren inte klarade det.">
+    <Badge tone="outline" icon="refresh">
       Automatiskt
     </Badge>
   ) : null;

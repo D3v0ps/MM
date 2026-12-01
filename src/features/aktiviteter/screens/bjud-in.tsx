@@ -116,14 +116,14 @@ function AudiencePicker({
 }: { form: FormData; mode: "omrade" | "niva"; value: InviteChoice; onChange: (c: InviteChoice) => void; prefix: string; resolved: ResolvedChoice; day: LocalDate | null }) {
   const kind = kindOf(mode)!;
   const list = form.groupings.filter((g) => g.kind === kind);
-  const word = mode === "omrade" ? { label: "Yrkesområde", pick: "Välj yrkesområde", help: "Alla aktiva deltagare med yrkesområdet bjuds in." } : { label: "Nivå", pick: "Välj nivå", help: "Alla aktiva deltagare på nivån bjuds in." };
+  const word = mode === "omrade" ? { label: "Yrkesområde", pick: "Välj yrkesområde" } : { label: "Nivå", pick: "Välj nivå" };
   const chosen = list.find((g) => g.id === value.audienceId) ?? null;
   if (!list.length) {
     return <p className="m-0 text-body text-text-muted">{mode === "omrade" ? "Avtalet har inga yrkesområden." : "Avtalet har inga nivåer än."}</p>;
   }
   return (
     <Stack gap="sm">
-      <Field label={word.label} id={`${prefix}-${mode}`} help={`${word.help} De som tillkommer bjuds in automatiskt fram till aktiviteten.`}>
+      <Field label={word.label} id={`${prefix}-${mode}`}>
         <Select
           value={chosen?.id ?? ""}
           placeholder={word.pick}
@@ -137,7 +137,7 @@ function AudiencePicker({
           ? `${word.pick}.`
           : !day
             ? "Välj datum först."
-            : `${plural(resolved.invite.length, "deltagare", "deltagare")} just nu. De som tillkommer bjuds in automatiskt fram till aktiviteten.`}
+            : `${plural(resolved.invite.length, "deltagare", "deltagare")} just nu.`}
       </p>
       {chosen && resolved.invite.length > 0 && (
         <p className="m-0 text-body" data-testid="bjud-in-lista">
@@ -186,7 +186,7 @@ function Individuals({
   });
   return (
     <Stack gap="sm">
-      <Field id={`${prefix}-sok`} label="Sök deltagare" help="Skriv namn eller ärendenummer.">
+      <Field id={`${prefix}-sok`} label="Sök på namn eller ärendenummer">
         <Input type="search" value={search} onValueChange={setSearch} maxLength={60} />
       </Field>
       <Row between>

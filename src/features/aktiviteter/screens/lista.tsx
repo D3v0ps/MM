@@ -18,7 +18,6 @@ export function AktiviteterScreen() {
   return (
     <Page
       title="Aktiviteter"
-      lead="Aktiviteter för flera deltagare. Öppna en aktivitet för att ta närvaro och skriva anteckningar."
       actions={
         v?.canCreate ? (
           <Button kind="primary" icon="plus" to="/aktiviteter/ny">
@@ -36,9 +35,7 @@ export function AktiviteterScreen() {
             <ActivityTable rows={v.upcoming} now={v.now} empty="Inga planerade aktiviteter." caption="Aktiviteter i dag och framåt" />
           </Card>
           {v.upcoming.length === 0 && v.earlier.length === 0 && v.canCreate && (
-            <Empty icon="users" title="Inga aktiviteter än" action={<Button kind="primary" icon="plus" to="/aktiviteter/ny">Ny aktivitet</Button>}>
-              Skapa en aktivitet, bjud in deltagarna och ta närvaro för alla på en gång.
-            </Empty>
+            <Empty icon="users" title="Inga aktiviteter än" action={<Button kind="primary" icon="plus" to="/aktiviteter/ny">Ny aktivitet</Button>} />
           )}
           {v.earlier.length > 0 && (
             <Card title="Tidigare" icon="clock" flush>
@@ -58,18 +55,14 @@ function SeriesCard({ rows, canEdit, now }: { rows: SeriesListRow[]; canEdit: bo
   return (
     <Card title="Återkommande" icon="refresh" id="akt-aterkommande">
       {rows.length === 0 ? (
-        <p className="m-0 text-body text-text-muted">
-          Inga återkommande aktiviteter. Välj Upprepa varje vecka i Ny aktivitet, till exempel för en nivå två gånger i veckan.
-        </p>
+        <p className="m-0 text-body text-text-muted">Inga återkommande aktiviteter.</p>
       ) : (
         <ul className="m-0 flex list-none flex-col p-0" aria-label="Återkommande aktiviteter">
           {rows.map((s) => (
             <li key={s.id} className="flex flex-wrap items-start gap-x-4 gap-y-2 border-b border-ljusgra py-3 last:border-b-0" data-testid="serie">
               <Stack gap="sm" className="min-w-[min(100%,280px)] flex-1">
+                {/* Kortet heter Återkommande – inget märke "Varje vecka" på varje rad (samma sak en gång). */}
                 <span className="flex flex-wrap items-center gap-2">
-                  <Badge tone="outline" icon="refresh">
-                    Varje vecka
-                  </Badge>
                   {s.next ? (
                     <Link to={`/aktiviteter/${encodeURIComponent(s.next.id)}`} className="inline-flex min-h-11 items-center font-bold underline underline-offset-3">
                       {s.name}
@@ -88,7 +81,7 @@ function SeriesCard({ rows, canEdit, now }: { rows: SeriesListRow[]; canEdit: bo
                 </span>
                 <span className="text-body text-text-muted">
                   {s.next ? `Nästa tillfälle ${fmtDateTimeLong(s.next.startsAt)}.` : "Inga kommande tillfällen just nu."}{" "}
-                  {s.notify ? "Deltagarna får meddelande inför varje tillfälle." : "Deltagarna får inget meddelande – coachen ger tiderna."}
+                  {s.notify ? "Deltagarna får meddelande inför varje tillfälle." : "Deltagarna får inget meddelande."}
                 </span>
               </Stack>
               {canEdit && (
