@@ -3,15 +3,13 @@
 // orderbekräftelsen och avslaget (prototypens OriginalCard, ParsedCard, CaseFieldsCard, AckCard, DuplicateCard,
 // ConfirmationCard och DeclinedCard).
 import { useState } from "react";
-import { pct } from "@/core/format";
 import { ORDER_EMAIL } from "@/features/_shared/contact";
 import { useCommand, useQuery } from "@/shell/backend";
 import { AiTag, Badge, Button, Card, CaseLink, CaseStatusBadge, ErrorNotice, Icon, Kv, Loading, Notice, PerspectiveLink } from "@/ui";
 import {
   inboxConfirmation, inboxRevealPnr, type AckView, type CaseFieldsView, type DeclinedView, type DuplicateView, type ItemCase, type OriginalView, type ParsedView,
 } from "../api";
-import { LOW, METHOD } from "../texts";
-import { Caps, FieldRow, GroupTitle, IconLine, KommunSwitch, Legend, Quote, usePersona, useIsDemo, WrapBtns } from "./parts";
+import { FieldRow, GroupTitle, IconLine, KommunSwitch, Legend, Quote, usePersona, useIsDemo, WrapBtns } from "./parts";
 
 export function OriginalCard({ o }: { o: OriginalView }) {
   const reveal = useCommand(inboxRevealPnr);
@@ -26,35 +24,35 @@ export function OriginalCard({ o }: { o: OriginalView }) {
         <dl className="m-0 grid gap-1.5">
           {[["Från", `${o.fromName} <${o.fromAddress}>`], ["Till", ORDER_EMAIL], ["Mottaget", o.receivedLong], ["Ämne", o.subject]].map(([k, v]) => (
             <div key={k} className="flex min-w-0 flex-wrap gap-x-2.5">
-              <dt className="min-w-[84px] font-semibold text-text-muted">{k}</dt>
+              <dt className="min-w-[84px] font-semibold">{k}</dt>
               <dd className="m-0 min-w-0 [overflow-wrap:anywhere]">{v}</dd>
             </div>
           ))}
         </dl>
         <pre className="m-0 rounded-mb bg-ljusgra-ton px-3.5 py-3 [font:inherit] leading-[1.55] whitespace-pre-wrap [overflow-wrap:anywhere]">{shown ?? o.body}</pre>
-        {o.hasPnr && (
-          <div className="flex flex-wrap items-center gap-1.5 text-small text-text-muted">
-            <Icon name="eye-off" />
-            <span>Personnummer i mejltexten visas maskerat.</span>
-            {!shown && o.mayReveal && (
-              <Button kind="ghost" icon="eye" className="px-2 py-1" pending={reveal.pending} onClick={() => void show()}>
-                Visa
-              </Button>
-            )}
-            {shown && <span>(visning loggad)</span>}
+        {/* Personnumret visas maskerat – "Visa" loggas (CLAUDE.md punkt 2). Knappen säger vad den gör, ingen förklaring bredvid. */}
+        {o.hasPnr && !shown && o.mayReveal && (
+          <div>
+            <Button kind="ghost" icon="eye" pending={reveal.pending} onClick={() => void show()}>
+              Visa personnummer
+            </Button>
           </div>
         )}
-        {o.attachments.length > 0 ? (
+        {o.hasPnr && shown && (
+          <div className="flex items-center gap-1.5 text-body text-text-muted">
+            <Icon name="eye" />
+            <span>Visningen är loggad.</span>
+          </div>
+        )}
+        {o.attachments.length > 0 && (
           <div className="flex flex-col gap-1.5">
-            <Caps>Bilagor</Caps>
+            <span className="text-body font-bold">Bilagor</span>
             <div className="flex flex-wrap items-center gap-1.5">
               {o.attachments.map((a) => (
                 <Badge key={a} tone="outline" icon="paperclip">{a}</Badge>
               ))}
             </div>
           </div>
-        ) : (
-          <div className="text-small text-text-muted">Inga bilagor.</div>
         )}
       </div>
     </Card>
@@ -62,16 +60,17 @@ export function OriginalCard({ o }: { o: OriginalView }) {
 }
 
 export function ParsedCard({ p }: { p: ParsedView }) {
-  const head = p.method === "ai" ? <AiTag>Tolkat med AI</AiTag> : <Badge tone="outline" icon="file">Word-mall · utan AI</Badge>;
+  // AI-märkningen står kvar (tolkat med AI ska synas). Word-mallen tolkas utan AI och säker – då ingen märkning (U22).
+  const head = p.method === "ai" ? <AiTag>Tolkat med AI</AiTag> : null;
   return (
     <Card title="Tolkat formulär" icon="clipboard" actions={head} flush>
-      <Legend>
-        {/* Förklaringen är en mening (16 px); antalen bredvid är metadata (14 px). */}
-        <span className="basis-full text-body">{p.help}</span>
-        <span className="inline-flex items-center gap-1.5"><Icon name="alert" /><b>{p.nMissing}</b> saknas</span>
-        <span className="inline-flex items-center gap-1.5"><Icon name="alert-circle" /><b>{p.nLow}</b> osäkra (under {pct(LOW, 0)})</span>
-        {p.aiRun && <span>{p.aiRun}</span>}
-      </Legend>
+      {(p.nMissing > 0 || p.nLow > 0 || p.aiRun) && (
+        <Legend>
+          {p.nMissing > 0 && <span className="inline-flex items-center gap-1.5"><Icon name="alert" /><b>{p.nMissing}</b> saknas</span>}
+          {p.nLow > 0 && <span className="inline-flex items-center gap-1.5"><Icon name="alert-circle" /><b>{p.nLow}</b> osäkra</span>}
+          {p.aiRun && <span>{p.aiRun}</span>}
+        </Legend>
+      )}
       {p.endWarning && (
         <div className="border-b border-ljusgra px-[18px] py-3" data-testid="slutdatum-varning">
           <Notice tone="warn" icon="calendar" title="Slutdatumet används inte">
@@ -91,14 +90,13 @@ export function ParsedCard({ p }: { p: ParsedView }) {
   );
 }
 
-/** Beställning utan mejl (portal eller telefon) – samma tre steg som mallen, utan konfidens. */
+/**
+ * Beställning utan mejl (portal eller telefon) – samma tre steg som mallen, utan konfidens. Portalen, telefon och registrerat av
+ * Miljonbemanning är säkra – inget märke för sättet (U22, samma regel som raden i listan och huvudet).
+ */
 export function CaseFieldsCard({ v }: { v: CaseFieldsView }) {
-  const m = METHOD[v.method];
   return (
-    <Card title={v.title} icon="clipboard" actions={<Badge tone="outline" icon={m.icon}>{m.label}</Badge>} flush>
-      <Legend>
-        <span className="basis-full text-body">{m.help}</span>
-      </Legend>
+    <Card title={v.title} icon="clipboard" flush>
       <div className="@container">
         {v.groups.map((g) => (
           <div key={g.title}>
@@ -130,19 +128,14 @@ export function AckCard({ a, c }: { a: AckView; c: ItemCase | null }) {
           ) : (
             <Badge tone={a.ok ? "blue" : "red"} icon={a.ok ? "check" : "alert"}>{a.ok ? `Skickat automatiskt efter ${a.mins} min` : `Sent – ${a.mins} min`}</Badge>
           )}
-          <span className="text-small text-text-muted">{a.when}{a.registered ? "" : ` · krav: inom ${a.limit} minuter`}</span>
+          <span className="text-body text-text-muted">{a.when}</span>
         </div>
-        <div className="text-small text-text-muted">Till {a.to}</div>
+        <div className="text-body text-text-muted">Till {a.to}</div>
         <Quote>{a.body}</Quote>
         {a.leak ? (
           <Notice tone="critical" title="Personuppgifter i utskicket">Texten innehåller namn eller personnummer. Det får aldrig hända – anmäl till systemadministratören.</Notice>
         ) : (
-          <IconLine icon="shield">
-            <b>Inga personuppgifter.</b>{" "}
-            {a.generic
-              ? "Svaret nämner varken deltagaren eller något ärendenummer, eftersom inget ärende skapas automatiskt."
-              : "Svaret innehåller bara ärendenumret. Kommunen uppmanas använda det i stället för personnummer."}
-          </IconLine>
+          <IconLine icon="shield">Inga personuppgifter.</IconLine>
         )}
       </div>
     </Card>
@@ -153,7 +146,8 @@ export function DuplicateCard({ d }: { d: DuplicateView }) {
   return (
     <Card title="Dubblettkontroll" icon="users">
       {d.dups.length > 0 ? (
-        <Notice tone="warn" title="Personen har redan en aktiv insats">
+        // Avtalets regel i rubriken (SPEC: en person får inte ha två aktiva ärenden samtidigt) – ingen förklarande mening.
+        <Notice tone="warn" title="Personen har redan en aktiv insats – två samtidigt går inte">
           <div className="flex flex-col gap-2">
             <span>
               {d.dups.map((x) => (
@@ -163,13 +157,11 @@ export function DuplicateCard({ d }: { d: DuplicateView }) {
                 </span>
               ))}
             </span>
-            <span>En person får inte ha två aktiva ärenden samtidigt. Avböj med orsaken dubblett, eller kontakta handläggaren.</span>
           </div>
         </Notice>
       ) : (
         <Notice tone="ok" title="Ingen annan aktiv insats" />
       )}
-      <div className="mt-2.5 text-text-muted">Sökningen görs på en krypterad kontrollsumma av personnumret, aldrig i klartext.</div>
     </Card>
   );
 }
@@ -210,7 +202,7 @@ export function ConfirmationCard({ caseId }: { caseId: string }) {
         />
         {v.leadNotif && (
           <Notice tone="ok" icon="bell" title={v.leadNotif.title}>
-            I appen och som e-post utan personuppgifter: <q>{v.leadNotif.emailBody}</q>
+            <q>{v.leadNotif.emailBody}</q>
             {v.leadNotif.others}
           </Notice>
         )}
@@ -230,7 +222,6 @@ export function DeclinedCard({ d }: { d: DeclinedView }) {
       <div className="flex flex-col gap-4">
         <Kv items={[["Avböjt", `${d.when}${d.by ? ` av ${d.by}` : ""}`], ["Orsak", d.reason]]} />
         {d.mail && <IconLine icon="mail"><b>Kommunen fick:</b> {d.mail}</IconLine>}
-        <div className="text-text-muted">Orsaken är loggad och syns för kommunen i portalen. Avböjda avrop följs upp i avtalsuppföljningen.</div>
       </div>
     </Card>
   );

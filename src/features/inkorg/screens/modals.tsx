@@ -250,20 +250,23 @@ function AcceptForm({ f, onClose, onShowEmail, next }: { f: AcceptFormView; onCl
         />
       )}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <span className="text-small text-text-muted">Från {f.from} · {f.displayName}</span>
+        {/* Kommunens önskade start är data om beställningen – den står här i stället för som hjälptext vid datumet. */}
+        <span className="text-body text-text-muted">
+          Från {f.from} · {f.displayName}
+          {f.desiredStart ? ` · önskad start ${fmtDate(f.desiredStart)}` : ""}
+        </span>
         {f.avropSla && <SlaBadge sla={f.avropSla.sla} dueAt={f.avropSla.dueAt} prefix="Svar:" />}
       </div>
       {f.supplementPending && (
         <Notice tone="warn" icon="link" title="En komplettering väntar i inkorgen">
-          Kommunen har skickat en komplettering som väntar i inkorgen. Be samordnaren föra in den innan du tar emot.
+          Samordnaren för in den innan du kan ta emot.
         </Notice>
       )}
       <CaseBackgroundCard bg={f.background} title="Underlag från handläggaren" />
       {f.pendingSup && (
         <Notice tone="info" icon="link" title="Det finns en komplettering att föra in först">
-          {f.pendingSup.fromName} svarade {f.pendingSup.when} med uppgifter som saknas i avropet.
           {onShowEmail && (
-            <div className="mt-2">
+            <div>
               <Button kind="secondary" icon="arrow-right" onClick={() => onShowEmail(f.pendingSup?.id ?? "")}>Visa kompletteringen</Button>
             </div>
           )}
@@ -271,8 +274,8 @@ function AcceptForm({ f, onClose, onShowEmail, next }: { f: AcceptFormView; onCl
       )}
 
       <fieldset className="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0">
-        <legend className="mb-0.5 p-0 text-ui font-bold">
-          Huvudcoach<span aria-hidden="true" className="ml-0.5 text-rod">*</span>
+        <legend className="mb-0.5 p-0 text-body font-bold">
+          Vem blir huvudcoach?<span aria-hidden="true" className="ml-0.5 text-rod">*</span>
           <span className="sr-only">(obligatoriskt)</span>
         </legend>
         {noCoach ? (
@@ -286,11 +289,7 @@ function AcceptForm({ f, onClose, onShowEmail, next }: { f: AcceptFormView; onCl
               )}
             </div>
           </Notice>
-        ) : (
-          <div className="text-text-muted">
-            Samma coach genom hela insatsen. Antal aktiva ärenden visas för att fördela jämnt.{intake ? " Du är förvald – välj en annan coach om någon annan ska ha deltagaren." : ""}
-          </div>
-        )}
+        ) : null}
         <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,200px),1fr))] gap-2">
           {f.coaches.map((u) => (
             <label
@@ -307,13 +306,13 @@ function AcceptForm({ f, onClose, onShowEmail, next }: { f: AcceptFormView; onCl
               />
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="font-bold">{u.name}</span>
-                <span className="text-small text-text-muted">{u.active} aktiva ärenden{u.active === minActive ? " · lägst" : ""}</span>
+                <span className="text-body text-text-muted">{u.active} aktiva ärenden{u.active === minActive ? " · lägst" : ""}</span>
               </span>
             </label>
           ))}
         </div>
         {tried && errs.coach && (
-          <div role="alert" className="flex items-start gap-1.5 text-small font-bold">
+          <div role="alert" className="flex items-start gap-1.5 text-body font-bold">
             <Icon name="alert-circle" className="mt-px text-rod" />
             {errs.coach}
           </div>
@@ -323,8 +322,7 @@ function AcceptForm({ f, onClose, onShowEmail, next }: { f: AcceptFormView; onCl
       {/* Teamet visas bara när det finns kollegor att välja (arbetsgivarmatchare, SYV). Teamvalet Handledare finns inte (beslut 2026-10-09). */}
       {f.staff.length > 0 && (
         <fieldset className="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0">
-          <legend className="mb-0.5 p-0 text-ui font-bold">Team (valfritt)</legend>
-          <div className="text-text-muted">Arbetsgivarmatchare och SYV. De får också en notis om tilldelningen.</div>
+          <legend className="mb-0.5 p-0 text-body font-bold">Team (valfritt)</legend>
           <FormGrid>
             <Field id="ink-matcher" label="Arbetsgivarmatchare (valfritt)">
               <Select
@@ -347,14 +345,11 @@ function AcceptForm({ f, onClose, onShowEmail, next }: { f: AcceptFormView; onCl
       )}
 
       <FormGrid>
-        <Field
-          id="ink-fm-date" label="Första möte – datum" required error={tried ? errs.date : null}
-          help={f.desiredStart ? `Kommunen önskar start ${fmtDate(f.desiredStart)}.` : undefined}
-        >
+        <Field id="ink-fm-date" label="Första möte – datum" required error={tried ? errs.date : null}>
           {/* Förifyllt med kommunens önskade start när den går att boka (Karims beslut 2026-11-11, acceptDefaultDate). */}
           <DateInput value={date} onValueChange={setDate} />
         </Field>
-        <Field id="ink-fm-time" label="Första möte – tid" required help="Mötet hålls i Alby om inget annat bokas." error={tried ? errs.time : null}>
+        <Field id="ink-fm-time" label="Första möte – tid" required error={tried ? errs.time : null}>
           <TimeInput value={time} onValueChange={setTime} />
         </Field>
         {/* Ingen varning för ett datum efter avtalets gräns (Karims beslut 2026-11-11: "Det ska inte vara med"). */}
@@ -363,43 +358,31 @@ function AcceptForm({ f, onClose, onShowEmail, next }: { f: AcceptFormView; onCl
             <Notice tone="warn" title="Inte en arbetsdag">{fmtWeekday(date)} är {holidayName(date)?.toLowerCase() ?? "en helgdag"}. Välj en vardag.</Notice>
           </div>
         )}
-        <Field
-          id="ink-area" label="Avtalsområde" required error={tried ? errs.area : null}
-          help={f.primaryArea ? "Förifyllt från beställningen." : undefined}
-        >
+        <Field id="ink-area" label="Avtalsområde" required error={tried ? errs.area : null}>
           <Select value={area} onValueChange={setArea} placeholder="Välj område" options={f.areas} />
         </Field>
-        <Field id="ink-area2" label="Alternativt område (valfritt)" help="Om det första området inte fungerar." error={tried ? errs.area2 : null}>
+        <Field id="ink-area2" label="Alternativt område (valfritt)" error={tried ? errs.area2 : null}>
           <Select value={area2} onValueChange={setArea2} placeholder="Inget" options={f.areas.filter((a) => a.value !== area)} />
         </Field>
-        <Field
-          id="ink-period" label="Omfattning" required error={tried ? errs.period : null} full
-          help={legacyWeeks ? `Beställningen gäller ${f.plannedWeeks} veckor (äldre beställning). Välj en omfattning om den ska ändras.` : "Förifylld från beställningen."}
-        >
+        {/* En äldre beställning i veckor: veckorna står i etiketten (data) i stället för i en hjälptext. */}
+        <Field id="ink-period" label={legacyWeeks ? `Omfattning (beställningen gäller ${f.plannedWeeks} veckor)` : "Omfattning"} required error={tried ? errs.period : null} full>
           <Seg id="ink-period" ariaLabel="Omfattning" value={period} onValueChange={(v) => setPeriod(v)} options={periodOptions(f.periods)} />
         </Field>
-        {plannedEnd && <p className="col-span-full m-0 text-text-muted">Planerat slut: {fmtDate(plannedEnd)}.</p>}
+        {plannedEnd && <p className="col-span-full m-0">Planerat slut: {fmtDate(plannedEnd)}.</p>}
         {other && (
           <>
-            <Field id="ink-end" label="Slutdatum" required help="Den sista dagen i insatsen." error={tried ? errs.end : null}>
+            <Field id="ink-end" label="Slutdatum" required error={tried ? errs.end : null}>
               <DateInput value={end} onValueChange={setEnd} />
             </Field>
-            <Field id="ink-reason" label="Motivering" required help="Varför insatsen behöver en annan längd." error={tried ? errs.reason : null} full>
+            <Field id="ink-reason" label="Varför behöver insatsen en annan längd?" required error={tried ? errs.reason : null} full>
               <TextArea value={reason} onValueChange={setReason} rows={2} maxLength={ORDER_REASON_MAX} />
             </Field>
           </>
         )}
-        <Field
-          id="ink-ref" label="Beställarreferens (valfritt)" error={refErr}
-          help={`${f.refLen} siffror. Kan också fyllas i på fakturan.`}
-        >
+        <Field id="ink-ref" label="Beställarreferens (valfritt)" error={refErr}>
           <Input value={ref} inputMode="numeric" maxLength={12} onValueChange={(v) => { setRef(v); setRefServerErr(null); }} />
         </Field>
       </FormGrid>
-
-      <Notice tone="info" icon="bell" title={intake ? "När du tar emot" : "När du accepterar"}>
-        Orderbekräftelsen publiceras i portalen, teamet får en notis och deltagaren får kallelse.{intake ? " Samordnarna får en notis i appen om att deltagaren är mottagen." : ""}
-      </Notice>
     </Modal>
   );
 }
@@ -438,21 +421,14 @@ export function DeclineModal({ caseId, caseNumber, onClose }: { caseId: string; 
         </>
       }
     >
-      <Notice tone="warn" title="Avböj bara om vi verkligen inte kan ta uppdraget">
-        Hittills i avtalet: {f.declined} av {f.total} avrop avböjda.
-      </Notice>
-      <Field id="ink-decline-reason" label="Orsak" required help="Syns för kommunen i portalen." error={tried ? errs.reason : null}>
+      <p className="m-0">Avböjda hittills i avtalet: {f.declined} av {f.total}.</p>
+      {/* Orsaken och beskrivningen lämnar Miljonbemanning (kommunen läser dem i portalen) – det står i etiketterna. */}
+      <Field id="ink-decline-reason" label="Vilken orsak ska kommunen se?" required error={tried ? errs.reason : null}>
         <Select value={reason} onValueChange={setReason} placeholder="Välj orsak" options={DECLINE_REASONS.map((r) => ({ value: r, label: r }))} />
       </Field>
-      <Field
-        id="ink-decline-text" label={other ? "Beskrivning" : "Beskrivning (valfritt)"} required={other}
-        help="Skriv kort och sakligt. Inga uppgifter om deltagarens hälsa eller andra känsliga uppgifter." error={tried ? errs.text : null}
-      >
+      <Field id="ink-decline-text" label={other ? "Beskrivning till kommunen" : "Beskrivning till kommunen (valfritt)"} required={other} error={tried ? errs.text : null}>
         <TextArea value={text} onValueChange={setText} rows={3} maxLength={400} />
       </Field>
-      <div className="text-text-muted">
-        Kommunen får ett mejl utan personuppgifter: <q>Vi kan tyvärr inte ta emot beställning {caseNumber}. Logga in i portalen för att läsa orsaken.</q>
-      </div>
     </Modal>
   );
 }
@@ -463,7 +439,16 @@ export function CorrectModal({ f, onClose }: { f: CorrectForm; onClose: () => vo
   const [v, setV] = useState<Record<OrderFieldKey, string>>(f.init);
   const [tried, setTried] = useState(false);
   const set = (k: OrderFieldKey) => (val: string) => setV({ ...v, [k]: val });
-  const low = (k: OrderFieldKey) => f.lowNotes[k] ?? "";
+  /**
+   * Där AI var osäker står det som status i etiketten – ingen hjälptext under fältet: "Omfattning (osäker tolkning, 62 %)".
+   * Procenten läses ur serverns text (lowNotes); texten och API:t är oförändrade.
+   */
+  const lab = (base: string, k: OrderFieldKey) => {
+    const note = f.lowNotes[k];
+    if (!note) return base;
+    const p = /\((\d+[\s\u00a0]?%)\)/.exec(note);
+    return `${base} (osäker tolkning${p ? `, ${p[1]}` : ""})`;
+  };
   const other = v.orderPeriod === OTHER;
   const errs = {
     buyerReference: v.buyerReference ? refErrorMB(v.buyerReference, f.refPattern, f.refLen) : null,
@@ -501,27 +486,24 @@ export function CorrectModal({ f, onClose }: { f: CorrectForm; onClose: () => vo
         </>
       }
     >
-      <p className="text-text-muted">
-        Jämför med originalmejlet. Det du sparar markeras som kontrollerat av dig och loggas. Uppgifter om deltagaren rättas i deltagarkortet. Avtalsområdet väljer du när du accepterar.
-      </p>
       <FormGrid>
-        <Field id="ink-c-start" label="Önskat startdatum" help={`Kommunens önskemål.${low("desiredStart")}`}>
+        <Field id="ink-c-start" label={lab("Önskat startdatum", "desiredStart")}>
           <DateInput value={v.desiredStart} onValueChange={set("desiredStart")} />
         </Field>
-        <Field id="ink-c-period" label="Omfattning" help={`6 eller 12 månader, eller annan tidsperiod med motivering.${low("orderPeriod")}`} full>
+        <Field id="ink-c-period" label={lab("Omfattning", "orderPeriod")} full>
           <Seg id="ink-c-period" ariaLabel="Omfattning" value={v.orderPeriod} onValueChange={set("orderPeriod")} options={periodOptions(f.periods)} />
         </Field>
         {other && (
           <>
-            <Field id="ink-c-end" label="Slutdatum" help={`Den sista dagen i insatsen.${low("plannedEnd")}`} error={tried ? errs.plannedEnd : null}>
+            <Field id="ink-c-end" label={lab("Slutdatum", "plannedEnd")} error={tried ? errs.plannedEnd : null}>
               <DateInput value={v.plannedEnd} onValueChange={set("plannedEnd")} />
             </Field>
-            <Field id="ink-c-reason" label="Motivering" help={`Varför insatsen behöver en annan längd.${low("orderPeriodReason")}`} error={tried ? errs.orderPeriodReason : null} full>
+            <Field id="ink-c-reason" label={lab("Varför behöver insatsen en annan längd?", "orderPeriodReason")} error={tried ? errs.orderPeriodReason : null} full>
               <TextArea value={v.orderPeriodReason} onValueChange={set("orderPeriodReason")} rows={2} maxLength={ORDER_REASON_MAX} />
             </Field>
           </>
         )}
-        <Field id="ink-c-ref" label="Beställarreferens (valfritt)" help={`${f.refLen} siffror, bara siffror – om kommunen har angett en.${low("buyerReference")}`} error={tried ? errs.buyerReference : null}>
+        <Field id="ink-c-ref" label={lab("Beställarreferens (valfritt)", "buyerReference")} error={tried ? errs.buyerReference : null}>
           <Input value={v.buyerReference} inputMode="numeric" maxLength={12} onValueChange={set("buyerReference")} />
         </Field>
       </FormGrid>

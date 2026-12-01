@@ -18,13 +18,11 @@ import { CASE_NOTE_KINDS, type CaseNoteKind } from "@/data/schema";
 import { defaultMassNoteScope, massNotePage, massNoteSave, MASS_NOTE_SCOPES, type GroupingCatalog, type MassNotePage, type MassNoteScope } from "../api";
 
 const SCOPE_LABEL: Record<MassNoteScope, string> = { alla: "Alla deltagare", mina: "Mina ärenden", niva: "En nivå", omrade: "Ett yrkesområde", tagg: "En tagg" };
-const CHOICE_LABEL: Record<Exclude<MassNoteScope, "mina" | "alla">, { field: string; placeholder: string; empty: string; help: string }> = {
-  niva: { field: "Nivå", placeholder: "Välj nivå", empty: "Välj en nivå", help: "Välj nivå i rutan Nivå ovanför. Då visas nivåns deltagare med en rad var." },
-  omrade: {
-    field: "Yrkesområde", placeholder: "Välj yrkesområde", empty: "Välj ett yrkesområde",
-    help: "Välj yrkesområde i rutan Yrkesområde ovanför, till exempel efter en yrkesområdesträff. Då visas yrkesområdets deltagare med en rad var.",
-  },
-  tagg: { field: "Tagg", placeholder: "Välj tagg", empty: "Välj en tagg", help: "Välj tagg i rutan Tagg ovanför. Då visas deltagarna med taggen med en rad var." },
+/** Valet efter Visa: fältets etikett, platshållaren och den tomma rutans rubrik (ingen hjälptext – Karims designregel 2026-11-27). */
+const CHOICE_LABEL: Record<Exclude<MassNoteScope, "mina" | "alla">, { field: string; placeholder: string; empty: string }> = {
+  niva: { field: "Nivå", placeholder: "Välj nivå", empty: "Välj en nivå" },
+  omrade: { field: "Yrkesområde", placeholder: "Välj yrkesområde", empty: "Välj ett yrkesområde" },
+  tagg: { field: "Tagg", placeholder: "Välj tagg", empty: "Välj en tagg" },
 };
 
 export function AnteckningarScreen({ query }: ScreenProps) {
@@ -48,15 +46,11 @@ export function AnteckningarScreen({ query }: ScreenProps) {
   const contracts = q.data.catalog?.contracts ?? [];
   const contractId = q.data.catalog?.contractId ?? "";
   return (
-    <Page
-      title="Anteckningar"
-      lead="Skriv en rad per deltagare, till exempel efter en gruppträff. Varje rad sparas som en anteckning i deltagarens kort."
-      actions={actions}
-    >
+    <Page title="Anteckningar" actions={actions}>
       <Card title="Välj deltagare" icon="filter">
         <FormGrid>
           {contracts.length > 1 && (
-            <Field label="Avtal" id="mn-avtal" help="Varje avtal har sina egna nivåer, yrkesområden och taggar.">
+            <Field label="Avtal" id="mn-avtal">
               <Select value={contractId} onValueChange={(v) => patch({ avtal: v || null, id: null })} options={contracts.map((c) => ({ value: c.id, label: c.name }))} />
             </Field>
           )}
@@ -64,7 +58,7 @@ export function AnteckningarScreen({ query }: ScreenProps) {
             <Select value={urval} onValueChange={(v) => patch({ urval: v === def ? null : v, id: null })} options={MASS_NOTE_SCOPES.map((s) => ({ value: s, label: SCOPE_LABEL[s] }))} />
           </Field>
           {!listed && (
-            <Field label={CHOICE_LABEL[urval].field} id="mn-id" help="Antalet är deltagarna som får anteckningen: insatsen pågår, är pausad eller väntar på start.">
+            <Field label={CHOICE_LABEL[urval].field} id="mn-id">
               <Select value={chosenId} placeholder={CHOICE_LABEL[urval].placeholder} onValueChange={(v) => patch({ id: v || null })} options={choices} />
             </Field>
           )}
@@ -72,9 +66,7 @@ export function AnteckningarScreen({ query }: ScreenProps) {
       </Card>
       {urval !== "mina" && urval !== "alla" && !chosenId ? (
         <Card>
-          <Empty icon="users" title={CHOICE_LABEL[urval].empty}>
-            {CHOICE_LABEL[urval].help}
-          </Empty>
+          <Empty icon="users" title={CHOICE_LABEL[urval].empty} />
         </Card>
       ) : q.isPlaceholderData ? (
         // Det nya urvalet hämtas: förra urvalets deltagare visas aldrig under det nya – en rad som fylls i nu skulle annars
@@ -162,9 +154,7 @@ function Rows({ data, draftKey, mine }: { data: MassNotePage; draftKey: string; 
     return (
       <Card>
         <Empty icon="users" title="Inga deltagare">
-          {mine
-            ? "Du har inga pågående ärenden där du är huvudcoach eller ingår i teamet. Välj Ett yrkesområde, En nivå eller En tagg under Visa."
-            : "Det finns inga pågående ärenden i urvalet."}
+          {mine ? "Du har inga pågående ärenden där du är huvudcoach eller ingår i teamet." : "Det finns inga pågående ärenden i urvalet."}
         </Empty>
       </Card>
     );
@@ -173,10 +163,10 @@ function Rows({ data, draftKey, mine }: { data: MassNotePage; draftKey: string; 
     <>
       <Card title="Typ och datum" icon="calendar">
         <FormGrid>
-          <Field label="Typ" id="mn-typ" help="Gäller alla rader.">
+          <Field label="Typ" id="mn-typ">
             <Select value={kind} onValueChange={(v) => d.set((x) => ({ ...x, kind: v as CaseNoteKind }))} options={CASE_NOTE_KINDS.map((k) => ({ value: k, label: CASE_NOTE_KIND_LABEL[k] }))} />
           </Field>
-          <Field label="Datum" id="mn-datum" help="I dag är förvalt. Ändra om anteckningarna gäller en annan dag.">
+          <Field label="Datum" id="mn-datum">
             <DateInput value={date} max={data.today} onValueChange={(v) => d.set((x) => ({ ...x, date: v || data.today }))} />
           </Field>
         </FormGrid>
@@ -192,7 +182,6 @@ function Rows({ data, draftKey, mine }: { data: MassNotePage; draftKey: string; 
         icon="users"
         foot={
           <>
-            <span className="text-small text-text-muted">Tomma rader sparas inte.</span>
             <Spacer />
             <Button kind="primary" icon="check" disabled={!filled.length} pending={save.pending} onClick={() => void submit()}>
               {filled.length === 1 ? "Spara 1 anteckning" : `Spara ${filled.length} anteckningar`}
@@ -211,7 +200,7 @@ function Rows({ data, draftKey, mine }: { data: MassNotePage; draftKey: string; 
               <Stack gap="sm" className="w-[min(100%,260px)] flex-none">
                 <span className="font-bold">{r.name}</span>
                 <Row gap="sm">
-                  <span className="text-small tabular-nums text-text-muted">{r.caseNumber}</span>
+                  <span className="text-body tabular-nums text-text-muted">{r.caseNumber}</span>
                   <CaseStatusBadge status={r.status} />
                 </Row>
                 {r.levelName && (

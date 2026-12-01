@@ -11,6 +11,7 @@
 //                         Byt namn för den som får ändra
 //   Taggar                som förut: byta namn, arkivera, återställa, nytt värde och ny kategori
 // Bara Miljonbemanning – aldrig kommunen eller ekonomen (rutten och frågan). Inget raderas. Allt är internt.
+// Inga ingresser, förklarande stycken eller hjälptexter vid fälten (Karims designregel 2026-11-27): rubrikerna, antalen och knapparna räcker.
 import { useEffect, useState } from "react";
 import { plural } from "@/core/format";
 import { planMeetingDay } from "@/core/audience";
@@ -20,14 +21,14 @@ import type { ScreenProps } from "@/shell/routes";
 import { Link } from "@/shell/nav";
 import { useQueryPatch } from "@/shell/url-state";
 import {
-  Badge, Button, Card, CaseLink, CaseStatusBadge, Disclosure, Empty, ErrorNotice, Field, Input, Loading, Modal, ModalCancelButton, Notice, Page, Row, Select, Seg, Stack, TextArea, toast,
+  Badge, Button, Card, CaseLink, CaseStatusBadge, Disclosure, Empty, ErrorNotice, Field, Icon, Input, Loading, Modal, ModalCancelButton, Notice, Page, Row, Select, Seg, Stack, TextArea,
+  toast,
 } from "@/ui";
 import {
   caseLevelRaise, caseLevelSet, groupingArchive, groupingCreate, groupingDefaults, groupingOverview, groupingRename, type GroupingOption, type GroupingOverview, type OverviewMember,
 } from "../api";
 import { levelChangeText } from "./grouping-card";
 
-const NAME_HELP = "Använd neutrala ord, till exempel ”Körkort”. Aldrig omdömen om personer.";
 const TITLE = "Grupper och nivåer";
 /** Fler yrkesområden än så: listan är ihopfälld när sidan öppnas (avtalets tolv områden A–L). */
 export const AREAS_OPEN_MAX = 6;
@@ -104,14 +105,10 @@ function Overview({ v }: { v: GroupingOverview }) {
   };
 
   return (
-    <Page
-      title={TITLE}
-      lead="Grupperna är yrkesområdena. Varje deltagare har en nivå. Allt här är Miljonbemannings eget arbetsverktyg – kommunen ser det aldrig, och det kommer aldrig med i rapporter eller underlaget till AI."
-      actions={<Button kind="ghost" icon="edit" to="/anteckningar">Anteckningar</Button>}
-    >
+    <Page title={TITLE} actions={<Button kind="ghost" icon="edit" to="/anteckningar">Anteckningar</Button>}>
       {v.contracts.length > 1 && (
         <Card>
-          <Field label="Avtal" id="gr-avtal" help="Varje avtal har sina egna nivåer, yrkesområden och taggar.">
+          <Field label="Avtal" id="gr-avtal">
             <Select value={v.contractId} onValueChange={(x) => patch({ avtal: x || null })} options={v.contracts.map((c) => ({ value: c.id, label: c.name }))} />
           </Field>
         </Card>
@@ -119,7 +116,6 @@ function Overview({ v }: { v: GroupingOverview }) {
       {v.missingDefaults && v.canEdit && (
         <Notice tone="warn" title="Avtalet saknar nivåerna">
           <Row gap="sm">
-            <span>Lägg in de fem nivåerna och taggen Vill arbeta.</span>
             <Button
               kind="secondary"
               pending={defaults.pending}
@@ -132,7 +128,6 @@ function Overview({ v }: { v: GroupingOverview }) {
       )}
 
       <Card title={`Utan nivå – att kartlägga (${v.unplaced.length})`} icon="clipboard" id="gr-utan-niva">
-        <p className="mb-2 text-body text-text-muted">Insatser som pågår eller väntar på start och saknar nivå. Nivån väljs i kartläggningen innan den godkänns.</p>
         {v.unplaced.length ? (
           <ul className="m-0 flex list-none flex-col p-0" aria-label="Deltagare utan nivå">
             {v.unplaced.map((m) => (
@@ -140,7 +135,7 @@ function Overview({ v }: { v: GroupingOverview }) {
                 <CaseLink caseId={m.caseId} caseNumber={m.caseNumber} className="-ml-1.5">
                   {m.name}
                 </CaseLink>
-                <span className="text-small tabular-nums text-text-muted">{m.caseNumber}</span>
+                <span className="text-body tabular-nums text-text-muted">{m.caseNumber}</span>
                 <CaseStatusBadge status={m.status} />
                 <Badge tone="outline" icon={m.intake === "draft" ? "edit" : "circle"}>
                   {m.intake === "draft" ? "Kartläggning pågår" : m.intake === "approved" ? "Kartläggningen är godkänd" : "Inte kartlagd"}
@@ -168,9 +163,6 @@ function Overview({ v }: { v: GroupingOverview }) {
       </Card>
 
       <Card title={`Yrkesområden (${v.areas.length})`} icon="users" id="gr-omraden">
-        <p className="mb-2 text-body text-text-muted">
-          Deltagarens grupp är yrkesområdet i beställningen. En gång i månaden träffas varje yrkesområde. De som tillkommer bjuds in automatiskt fram till träffen.
-        </p>
         <Disclosure
           id="gr-omraden-lista"
           defaultOpen={v.areas.length <= AREAS_OPEN_MAX}
@@ -192,14 +184,14 @@ function Overview({ v }: { v: GroupingOverview }) {
                     {m.items.length ? (
                       m.items.map((g) => (
                         <Link key={g.id} to={`/aktiviteter/${encodeURIComponent(g.id)}`} className="inline-flex min-h-11 items-center gap-1.5 underline underline-offset-3">
-                          <Badge tone="blue" icon="calendar">Träff</Badge>
+                          <Icon name="calendar" />
                           {g.name} – {fmtDateTimeLong(g.startsAt)}
                         </Link>
                       ))
                     ) : (
                       <>
                         <span className="inline-flex items-center gap-1.5 text-body">
-                          <Badge tone="outline" icon="circle">Ingen träff</Badge>
+                          <Icon name="circle" />
                           Ingen träff planerad i {monthName(m.month)}
                         </span>
                         {v.canPlan && planMeetingDay(m.month, v.today) && (
@@ -218,9 +210,6 @@ function Overview({ v }: { v: GroupingOverview }) {
       </Card>
 
       <Card title={`Nivåer (${v.levels.length})`} icon="layers" id="gr-nivaer">
-        <p className="mb-2 text-body text-text-muted">
-          Fem nivåer: hur nära arbete deltagaren är. Varje deltagare är på exakt en nivå. Nivån väljs i kartläggningen och kan höjas när deltagaren utvecklas. Nivåaktiviteterna återkommer varje vecka och bjuder in nivåns deltagare automatiskt.
-        </p>
         {raised && (
           <div className="mb-2 flex flex-wrap items-center gap-2 rounded-mb border border-ljusgra px-3 py-2" data-testid="senaste-hojning">
             <span role="status" className="text-body">
@@ -247,13 +236,13 @@ function Overview({ v }: { v: GroupingOverview }) {
                   )}
                 </Row>
               </Row>
-              {l.description && <p className="m-0 text-small text-text-muted">{l.description}</p>}
+              {l.description && <p className="m-0 text-body text-text-muted">{l.description}</p>}
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-body font-bold">Återkommande aktiviteter:</span>
                 {l.series.length ? (
                   l.series.map((x) => (
                     <Link key={x.id} to={x.nextId ? `/aktiviteter/${encodeURIComponent(x.nextId)}` : "/aktiviteter"} className="inline-flex min-h-11 items-center gap-1.5 underline underline-offset-3">
-                      <Badge tone="outline" icon="refresh">Varje vecka</Badge>
+                      <Icon name="refresh" />
                       {x.name} – {x.schedule}
                     </Link>
                   ))
@@ -279,7 +268,7 @@ function Overview({ v }: { v: GroupingOverview }) {
                         <CaseLink caseId={m.caseId} caseNumber={m.caseNumber} className="-ml-1.5">
                           {m.name}
                         </CaseLink>
-                        <span className="text-small tabular-nums text-text-muted">{m.caseNumber}</span>
+                        <span className="text-body tabular-nums text-text-muted">{m.caseNumber}</span>
                         <CaseStatusBadge status={m.status} />
                         {v.canPlace && (
                           <span className="ml-auto flex flex-wrap gap-1">
@@ -312,7 +301,6 @@ function Overview({ v }: { v: GroupingOverview }) {
           icon="hash"
           actions={v.canEdit && <Button kind="secondary" icon="plus" onClick={() => setDialog({ mode: "new-tag", category: t.category })}>Nytt värde</Button>}
         >
-          <p className="mb-2 text-small text-text-muted">En deltagare har högst ett värde i kategorin.</p>
           <ul className="flex flex-col" aria-label={`Värden i ${t.category}`}>
             {t.values.map((g) => (
               <li key={g.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-ljusgra py-2.5 last:border-b-0">
@@ -321,9 +309,9 @@ function Overview({ v }: { v: GroupingOverview }) {
                     {g.name}
                     {g.archived && <Badge tone="outline" icon="minus-circle">Arkiverad</Badge>}
                   </span>
-                  {g.description && <span className="text-small text-text-muted">{g.description}</span>}
+                  {g.description && <span className="text-body text-text-muted">{g.description}</span>}
                 </Stack>
-                <span className="text-small text-text-muted">{plural(g.members, "deltagare", "deltagare")}</span>
+                <span className="text-body text-text-muted">{plural(g.members, "deltagare", "deltagare")}</span>
                 {v.canEdit && (
                   <Row gap="sm">
                     <Button kind="ghost" icon="edit" onClick={() => setDialog({ mode: "rename", g })}>
@@ -402,7 +390,7 @@ function ChangeLevelDialog({ member, fromLevelId, levels, onClose }: { member: O
     >
       <Stack>
         {error && <Notice tone="warn" title={error} />}
-        <Field label="Nivå" id="gr-byt-niva" help="Deltagaren bjuds in till den nya nivåns kommande aktiviteter och tas bort ur den gamlas.">
+        <Field label="Vilken nivå?" id="gr-byt-niva">
           <Seg id="gr-byt-niva" ariaLabel="Nivå" value={levelId ?? ""} onValueChange={(x) => x && setLevelId(x)} options={levels.map((l) => ({ value: l.id, label: l.name }))} />
         </Field>
       </Stack>
@@ -450,14 +438,14 @@ function GroupingDialog({ dialog, contractId, onClose }: { dialog: Exclude<Dialo
       <Stack>
         {error && <Notice tone="warn" title={error} />}
         {dialog.mode === "new-tag" && !dialog.category && (
-          <Field label="Kategori" id="gd-kategori" required help="Till exempel ”Körkort”. En deltagare har högst ett värde per kategori.">
+          <Field label="Kategori" id="gd-kategori" required>
             <Input value={category} maxLength={60} onValueChange={setCategory} />
           </Field>
         )}
-        <Field label="Namn" id="gd-namn" required help={NAME_HELP}>
+        <Field label="Namn" id="gd-namn" required>
           <Input value={name} maxLength={80} onValueChange={setName} />
         </Field>
-        <Field label="Beskrivning (valfritt)" id="gd-beskrivning" help="Skriv aldrig personnummer eller namn på deltagare.">
+        <Field label="Beskrivning (valfritt)" id="gd-beskrivning">
           <TextArea rows={2} value={description} maxLength={300} onValueChange={setDescription} />
         </Field>
       </Stack>

@@ -47,9 +47,10 @@ test("byt yrkesområde: motivering krävs, inbjudningarna följer direkt och kom
   // Före bytet: Nadia är inbjuden till G:s träff av målgruppen, inte till F:s.
   const errors = await open(page, info, `/aktiviteter/${G_MEETING}`, COACH);
   await expect(main(page)).toContainText(NADIA_NO);
-  // Den som yrkesområdet bjöd in tas inte bort här: raden säger varför (byt yrkesområde, eller frånvaro när träffen har börjat).
-  await expect(page.getByTestId("automatisk-hjalp")).toHaveCount(1);
-  await expect(page.getByTestId("automatisk-hjalp")).toContainText("Inbjudna automatiskt via yrkesområdet");
+  // Den som yrkesområdet bjöd in är märkt "Inbjuden automatiskt" och har ingen Ta bort-knapp (ingen förklarande text, designregeln).
+  const nadia = page.getByTestId("aktivitet-deltagare").filter({ hasText: NADIA_NO });
+  await expect(nadia).toContainText("Inbjuden automatiskt");
+  await expect(nadia.getByRole("button", { name: /^Ta bort/ })).toHaveCount(0);
   await go(page, info, `/aktiviteter/${F_MEETING}`);
   await expect(main(page)).toContainText("Yrkesområdesträff: lokalvård");
   await expect(main(page)).not.toContainText(NADIA_NO);

@@ -38,7 +38,7 @@ export function useGroupingFilter(query: URLSearchParams): GroupingFilterState {
     d && (d.areas.length || d.levels.length || d.tags.length) ? (
       <>
         {d.areas.length > 0 && (
-          <Field label="Yrkesområde" id="gf-omrade" help="Deltagarens yrkesområde – det är gruppen.">
+          <Field label="Yrkesområde" id="gf-omrade">
             <Select value={area} onValueChange={(v) => patch({ omrade: v || null })} placeholder="Alla yrkesområden" options={d.areas.map((a) => ({ value: a.code, label: a.name }))} />
           </Field>
         )}

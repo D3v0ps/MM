@@ -93,7 +93,7 @@ export function ActivityFields({
   idPrefix: string;
   /** Återkommande aktivitet: datumet är första dagen, och helgdagar hoppas över automatiskt. */
   repeating?: boolean;
-  /** Ett tillfälle i en återkommande aktivitet: dag, tid och längd är seriens (förklaringen visas vid fälten). */
+  /** Dag, tid och längd går inte att ändra: skälet står i datumets etikett så länge fälten är avstängda (ingen hjälptext). */
   lockSchedule?: string;
 }) {
   const errs = tried ? formErrors(value) : {};
@@ -101,46 +101,36 @@ export function ActivityFields({
   const holiday = repeating ? null : holidayOf(form, value.date);
   return (
     <FormGrid>
-      <Field id={`${idPrefix}-namn`} label="Namn" help="Till exempel CV-verkstad. Namnet syns bara för Miljonbemanning." required error={errs.name} full>
+      <Field id={`${idPrefix}-namn`} label="Namn" required error={errs.name} full>
         <Input value={value.name} onValueChange={set("name")} maxLength={120} />
       </Field>
-      <Field id={`${idPrefix}-typ`} label="Typ" help="Typen syns i närvaron och i veckorapporten till kommunen." required>
+      {/* Typen lämnar Miljonbemanning (veckorapporten till kommunen) – det står i etiketten, som för Plats. */}
+      <Field id={`${idPrefix}-typ`} label="Typ (syns för kommunen i veckorapporten)" required>
         <Select value={value.kind} onValueChange={(v) => set("kind")(v as GroupActivityKind)} options={form.kinds} />
       </Field>
-      <Field id={`${idPrefix}-ansvarig`} label="Ansvarig coach" help="Valfritt.">
+      <Field id={`${idPrefix}-ansvarig`} label="Ansvarig coach (valfritt)">
         <Select value={value.responsibleId} onValueChange={set("responsibleId")} placeholder="Ingen ansvarig" options={form.coaches.map((c) => ({ value: c.id, label: c.name }))} />
       </Field>
-      <Field
-        id={`${idPrefix}-datum`}
-        label={repeating ? "Första dagen" : "Datum"}
-        help={lockSchedule ?? (repeating ? "Första tillfället blir den första valda veckodagen från och med den här dagen. Helgdagar hoppas över." : undefined)}
-        required
-        error={errs.date}
-      >
+      <Field id={`${idPrefix}-datum`} label={lockSchedule ? `${repeating ? "Första dagen" : "Datum"} (${lockSchedule})` : repeating ? "Första dagen" : "Datum"} required error={errs.date}>
         <DateInput value={value.date} onValueChange={set("date")} disabled={!!lockSchedule} />
       </Field>
-      <Field id={`${idPrefix}-tid`} label="Tid" help={repeating ? "När aktiviteten börjar varje gång." : "När aktiviteten börjar."} required error={errs.time}>
+      <Field id={`${idPrefix}-tid`} label="Börjar klockan" required error={errs.time}>
         <TimeInput value={value.time} onValueChange={set("time")} disabled={!!lockSchedule} />
       </Field>
       <Field id={`${idPrefix}-langd`} label="Längd" required>
         <Select value={String(value.durationMin)} onValueChange={(v) => set("durationMin")(Number(v))} options={durationOptions(value.durationMin)} disabled={!!lockSchedule} />
       </Field>
-      <Field id={`${idPrefix}-plats`} label="Plats" help="Platsen står i inbjudan till deltagarna." required error={errs.location}>
+      <Field id={`${idPrefix}-plats`} label="Plats (står i inbjudan till deltagarna)" required error={errs.location}>
         <Input value={value.location} onValueChange={set("location")} maxLength={200} />
       </Field>
-      <Field
-        id={`${idPrefix}-mal`}
-        label="Gruppmål"
-        help="Valfritt. Ett mål för hela gruppen, till exempel Alla skriver ett CV. Alla räknas som att de klarade målet tills du markerar något annat. Syns bara för Miljonbemanning."
-        full
-      >
+      <Field id={`${idPrefix}-mal`} label="Gruppmål (valfritt)" full>
         <Input value={value.goal} onValueChange={set("goal")} maxLength={GROUP_GOAL_MAX} />
       </Field>
       <GoalPicker areas={form.goals} value={value.progressGoalIds} onChange={set("progressGoalIds")} idPrefix={idPrefix} />
       {holiday && (
         <div className="col-span-full">
           <Notice tone="warn" icon="calendar" title="Helgdag">
-            {fmtDate(value.date)} är en helgdag ({holiday}). Du får bekräfta om aktiviteten ska ligga där ändå. Närvaron registreras inte automatiskt på helgdagar.
+            {fmtDate(value.date)} är en helgdag ({holiday}).
           </Notice>
         </div>
       )}
@@ -209,24 +199,21 @@ export function useActivityConfirm() {
 export const isUpcoming = (startsAt: string, now: string): boolean => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(startsAt) && startsAt > now;
 
 /**
- * Kryssrutan för meddelandet till deltagarna (förvald). Bara för en aktivitet som inte har börjat – annars en mening om att
- * inget skickas. Meddelandet innehåller bara tid, plats och Miljonbemannings telefonnummer. help: en egen förklaring (t.ex. för en
- * återkommande aktivitet eller en målgrupp).
+ * Kryssrutan för meddelandet till deltagarna. Bara för en aktivitet som inte har börjat – annars en mening (status) om att inget
+ * skickas. Meddelandet innehåller bara tid, plats och Miljonbemannings telefonnummer – etiketten säger vad som skickas, ingen
+ * hjälptext under (Karims designregel 2026-11-27).
  */
-export function NotifyCheck({ id, checked, onChange, label, upcoming, help }: { id: string; checked: boolean; onChange: (on: boolean) => void; label: string; upcoming: boolean; help?: string }) {
+export function NotifyCheck({ id, checked, onChange, label, upcoming }: { id: string; checked: boolean; onChange: (on: boolean) => void; label: string; upcoming: boolean }) {
   if (!upcoming) return <p className="m-0 text-body text-text-muted">Aktiviteten har redan börjat. Inget meddelande skickas till deltagarna.</p>;
   return (
-    <Check id={id} checked={checked} onCheckedChange={onChange} aria-describedby={`${id}-hjalp`}>
+    <Check id={id} checked={checked} onCheckedChange={onChange}>
       <span className="font-bold">{label}</span>
-      <span id={`${id}-hjalp`} className="block text-body text-text-muted">
-        {help ?? "E-post eller SMS med tid, plats och Miljonbemannings telefonnummer – inga namn. Den som inte går att nå ringer samordnaren."}
-      </span>
     </Check>
   );
 }
 
-/** Hjälptexten för meddelandet i en återkommande aktivitet (standard av – Karims beslut 2026-10-22). */
-export const SERIES_NOTIFY_HELP = "Deltagarna får tiderna av sin coach. Slå på om de ska få ett meddelande inför varje tillfälle.";
+/** Kryssrutan när en målgrupp bjuds in: valet gäller också dem som tillkommer senare (servern sparar det på aktiviteten). */
+export const NOTIFY_AUDIENCE_LABEL = "Skicka inbjudan till deltagarna, också till nya i målgruppen";
 
 /** Hur meddelandet gick, som en mening efter toasten ("" när inget skickades). */
 export const notifiedText = (n: NotifyOutcome | undefined): string => (n ? ` ${n.summary}` : "");

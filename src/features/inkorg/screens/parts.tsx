@@ -83,9 +83,9 @@ export function MiniRow({ left, main, sub, right }: { left?: ReactNode; main: Re
 /** Behållare för MiniRow (kortets bredd styr uppställningen). */
 export const MiniList = ({ children }: { children?: ReactNode }) => <div className="@container flex flex-col">{children}</div>;
 
-/** Märkningen "Ej fastställd med Botkyrka". */
+/** Märkningen "Ej fastställd med Botkyrka" (status – ingen förklaring i en tooltip). */
 export const ProvBadge = () => (
-  <Badge tone="outline" icon="help" title="Regeln är ett förslag i avtalskonfigurationen och ska fastställas med Botkyrka.">
+  <Badge tone="outline" icon="help">
     Ej fastställd med Botkyrka
   </Badge>
 );
@@ -108,8 +108,9 @@ export function Pnr({ v }: { v: PnrView }) {
 function Note({ n }: { n: FieldNote | null }) {
   if (!n) return null;
   switch (n.kind) {
+    // Saknas står en gång, i värdet (med ikon) – inget rött märke till (ett rött ämne per beställning: SLA-klockan, U23).
     case "missing":
-      return <Badge tone="red" icon="alert">Saknas</Badge>;
+      return null;
     case "corrected":
     case "checked":
       return <Badge tone="bluetone" icon="check" title={n.title}>{n.kind === "corrected" ? "Rättad" : "Kontrollerad"}</Badge>;
@@ -127,13 +128,23 @@ export function FieldRow({ f }: { f: FormField }) {
       className={cn(
         "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 border-b border-ljusgra px-[18px] py-2 last:border-b-0",
         "@min-[520px]:grid-cols-[190px_minmax(0,1fr)_auto]",
-        f.state === "missing" && "bg-rod-ton shadow-[inset_4px_0_0_var(--color-rod)]",
-        f.state === "low" && "bg-ljusgra-ton",
+        (f.state === "missing" || f.state === "low") && "bg-ljusgra-ton",
       )}
     >
-      <div className="col-span-full text-small font-semibold text-text-muted @min-[520px]:col-span-1">{f.label}</div>
+      <div className="col-span-full font-semibold @min-[520px]:col-span-1">{f.label}</div>
       <div className="min-w-0 [overflow-wrap:anywhere]">
-        {f.pnr ? <Pnr v={f.pnr} /> : f.value != null ? f.value : f.state === "missing" ? <span className="font-bold">Saknas</span> : <span className="text-text-muted">Framgår inte</span>}
+        {f.pnr ? (
+          <Pnr v={f.pnr} />
+        ) : f.value != null ? (
+          f.value
+        ) : f.state === "missing" ? (
+          <span className="inline-flex items-center gap-1.5 font-bold">
+            <Icon name="alert" />
+            Saknas
+          </span>
+        ) : (
+          <span className="text-text-muted">Framgår inte</span>
+        )}
       </div>
       <div className="justify-self-end">
         <Note n={f.note} />
@@ -142,12 +153,12 @@ export function FieldRow({ f }: { f: FormField }) {
   );
 }
 
-/** Grupprubrik i formuläret ("1. Beställning och kontakt"). */
+/** Grupprubrik i formuläret ("1. Beställning och kontakt") – normal stil, 16 px (U23: versaler bara för sidrubriker och avsnittsetiketter). */
 export const GroupTitle = ({ children }: { children?: ReactNode }) => (
-  <div className="px-[18px] pt-3.5 pb-1.5 text-label font-extrabold tracking-[0.1em] uppercase">{children}</div>
+  <div className="px-[18px] pt-3.5 pb-1.5 text-body font-extrabold">{children}</div>
 );
 
-/** Förklaringsraden överst i formuläret. */
+/** Raden med antalen överst i formuläret (saknas, osäkra). */
 export const Legend = ({ children }: { children?: ReactNode }) => (
-  <div className="flex flex-wrap gap-x-3.5 gap-y-1.5 border-b border-ljusgra px-[18px] py-3 text-small text-text-muted">{children}</div>
+  <div className="flex flex-wrap gap-x-3.5 gap-y-1.5 border-b border-ljusgra px-[18px] py-3 text-body text-text-muted">{children}</div>
 );

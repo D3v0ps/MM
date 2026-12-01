@@ -7,9 +7,9 @@ import { plural } from "@/core/format";
 import { fmtDate, type LocalDate } from "@/core/time";
 import { GROUP_GOAL_MAX } from "@/data/schema";
 import { useCommand } from "@/shell/backend";
-import { Button, Check, ErrorNotice, Field, FormGrid, Input, Loading, Modal, Notice, Select, Stack, toast, useConfirm } from "@/ui";
+import { Button, Check, ErrorNotice, Field, FormGrid, Input, Kv, Loading, Modal, Notice, Select, Stack, toast, useConfirm } from "@/ui";
 import { groupActivitySeriesEnd, groupActivitySeriesUpdate } from "../api";
-import { notifiedText, SERIES_NOTIFY_HELP, useActivityFormData } from "./form";
+import { notifiedText, useActivityFormData } from "./form";
 import { GoalPicker } from "@/features/delmal/screens/goal-picker";
 
 export type SeriesEditable = {
@@ -95,30 +95,26 @@ export function SeriesEditModal({ s, onClose }: { s: SeriesEditable; onClose: ()
         error ? <ErrorNotice error={error as Error} onRetry={retry} /> : <Loading />
       ) : (
         <Stack>
-          <Notice tone="info" icon="info" title={`Varje vecka ${s.schedule}`}>
-            Ändringen gäller alla kommande tillfällen som inte har börjat. Dag, tid och längd ändras inte – avsluta i stället den återkommande aktiviteten och skapa en ny.
-          </Notice>
+          {/* Dag, tid och längd är data här (de ändras inte i dialogen) – ingen förklarande ruta. */}
+          <Kv items={[["Varje vecka", s.schedule]]} />
           {problem && <Notice tone="warn" title={problem} />}
           <FormGrid>
-            <Field id="serie-namn" label="Namn" help="Syns bara för Miljonbemanning." required full>
+            <Field id="serie-namn" label="Namn" required full>
               <Input value={value.name} onValueChange={set("name")} maxLength={120} />
             </Field>
-            <Field id="serie-plats" label="Plats" help="Platsen står i inbjudan till deltagarna." required>
+            <Field id="serie-plats" label="Plats (står i inbjudan till deltagarna)" required>
               <Input value={value.location} onValueChange={set("location")} maxLength={200} />
             </Field>
-            <Field id="serie-ansvarig" label="Ansvarig coach" help="Valfritt.">
+            <Field id="serie-ansvarig" label="Ansvarig coach (valfritt)">
               <Select value={value.responsibleId} onValueChange={set("responsibleId")} placeholder="Ingen ansvarig" options={data.coaches.map((c) => ({ value: c.id, label: c.name }))} />
             </Field>
-            <Field id="serie-mal" label="Gruppmål" help="Valfritt. Gäller varje tillfälle. Syns bara för Miljonbemanning." full>
+            <Field id="serie-mal" label="Gruppmål (valfritt)" full>
               <Input value={value.goal} onValueChange={set("goal")} maxLength={GROUP_GOAL_MAX} />
             </Field>
             <GoalPicker areas={data.goals} value={value.progressGoalIds} onChange={set("progressGoalIds")} idPrefix="serie" />
           </FormGrid>
-          <Check id="serie-meddela" checked={value.notify} onCheckedChange={set("notify")} aria-describedby="serie-meddela-hjalp">
+          <Check id="serie-meddela" checked={value.notify} onCheckedChange={set("notify")}>
             <span className="font-bold">Meddela deltagarna inför varje tillfälle</span>
-            <span id="serie-meddela-hjalp" className="block text-body text-text-muted">
-              {SERIES_NOTIFY_HELP}
-            </span>
           </Check>
         </Stack>
       )}

@@ -161,12 +161,12 @@ test("Grupper och nivåer: de utan nivå överst, yrkesområdena med månadens t
   await e.getByRole("link", { name: /^Planera/ }).first().click();
   await expect(page.getByRole("heading", { level: 1, name: "Ny aktivitet" })).toBeVisible();
   await expect(page.getByRole("tab", { name: "Yrkesområde" })).toHaveAttribute("aria-selected", "true");
-  // Fliken och valet heter båda Yrkesområde (flikpanelen är märkt med fliken) – valet är rullistan.
-  await expect(page.getByRole("combobox", { name: "Yrkesområde", exact: true })).toHaveValue("E");
+  // Fliken heter Yrkesområde (flikpanelen är märkt med fliken) – valet är rullistan, och dess etikett säger att nya bjuds in.
+  await expect(page.getByRole("combobox", { name: "Yrkesområde (nya deltagare bjuds in automatiskt)", exact: true })).toHaveValue("E");
   // Namnet och typen som månadens träffar har (paket 1, C12).
   await expect(page.locator("#ny-akt-namn")).toHaveValue("Yrkesområdesträff: transport och åkeri");
   await expect(page.locator("#ny-akt-typ")).toHaveValue("annat");
-  await expect(main(page).getByRole("status").filter({ hasText: "just nu" })).toHaveText("4 deltagare just nu. De som tillkommer bjuds in automatiskt fram till aktiviteten.");
+  await expect(main(page).getByRole("status").filter({ hasText: "just nu" })).toHaveText("4 deltagare just nu.");
   expect(relevant(errors)).toEqual([]);
 });
 
@@ -229,7 +229,8 @@ test("massanteckningar: samordnaren börjar med Ett yrkesområde och sidan säge
   const errors = await open(page, info, "/anteckningar", SARA);
   await expect(page.getByLabel("Visa", { exact: true })).toHaveValue("omrade");
   await expect(main(page)).toContainText("Välj ett yrkesområde");
-  await expect(main(page)).toContainText("Välj yrkesområde i rutan Yrkesområde ovanför");
+  // Den tomma rutans rubrik räcker – ingen hjälptext under (Karims designregel 2026-11-27).
+  await expect(main(page)).not.toContainText("Välj yrkesområde i rutan Yrkesområde ovanför");
   await page.getByLabel("Yrkesområde", { exact: true }).selectOption("G");
   await expect(page.locator("[data-mass-note-row]").first()).toBeVisible();
   // Coachen börjar med alla deltagare i avtalet (Karims beslut 2026-11-11: alla coacher ser alla deltagare).
