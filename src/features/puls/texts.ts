@@ -28,12 +28,12 @@ export const SURVEY = {
     { key: "q3", text: "Har aktiviteterna varit till nytta för dig?", low: "Inte alls", high: "Ja, mycket", short: "Nytta av aktiviteterna" },
     { key: "q4", text: "Har insatsen hjälpt dig att komma närmare arbete eller studier?", low: "Inte alls", high: "Ja, mycket", short: "Närmare arbete eller studier" },
   ] as const satisfies readonly ScaleQuestion[],
-  // Fråga 5 och 6: den äldre enkätens fråga om kontakt och fria text, oförändrade.
+  // Fråga 5 och 6: den äldre enkätens fråga om kontakt och fria text. Fråga 6 har uppmaningen om personnummer i etiketten i
+  // stället för en hjälptext under fältet (Karims designregel 2026-11-11: inga hjälptexter, gör om etiketten).
   q5: "Vill du att någon kontaktar dig?",
   yes: "Ja",
   no: "Nej",
-  q6: "Vill du skriva något? (frivilligt)",
-  textHelp: "Skriv inte ditt personnummer.",
+  q6: "Vill du skriva något? Skriv inte ditt personnummer.",
   thanks: "Tack för dina svar!",
   thanksContact: "Någon från Miljonbemanning hör av sig till dig.",
   used: "Länken är redan använd",

@@ -180,10 +180,7 @@ function Pulse({ link, token }: { link: PulseLinkView; token: string | undefined
             <label htmlFor="pulse-text" id="pulse-step-heading" data-step-heading="" tabIndex={-1} className="text-[1.3125rem] font-extrabold outline-none">
               {t.q6}
             </label>
-            <div className="text-body" id="pulse-text-help">
-              {t.textHelp}
-            </div>
-            <textarea id="pulse-text" rows={4} maxLength={500} value={text} aria-describedby="pulse-text-help" onChange={(e) => setText(e.target.value)} />
+            <textarea id="pulse-text" rows={4} maxLength={500} value={text} onChange={(e) => setText(e.target.value)} />
           </div>
         )}
         <Row between>
