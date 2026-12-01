@@ -544,14 +544,14 @@ function MatrixGroupRows({ title, rows }: { title: string; rows: MatrixRow[] }) 
       </tr>
       {rows.map((r) => (
         <tr key={r.key} data-matrix-row={r.key}>
-          <th scope="row" className="sticky left-0 z-[1] border-b border-ljusgra bg-vit px-3 py-2 text-left align-top text-small font-bold whitespace-normal text-antracit">
+          <th scope="row" className="sticky left-0 z-[1] border-b border-ljusgra bg-vit px-3 py-2 text-left align-top text-body font-bold whitespace-normal text-antracit">
             {r.label}
           </th>
           {MATRIX_ROLES.map((role) => {
             const c = r.cells[role];
             const [icon, txt] = MX_CELL[c];
             return (
-              <td key={role} className={`border-b border-ljusgra px-1.5 py-2 align-top text-small ${c === "nej" ? "text-text-muted" : ""}`}>
+              <td key={role} className={`border-b border-ljusgra px-1.5 py-2 align-top text-body ${c === "nej" ? "text-text-muted" : ""}`}>
                 <span className="inline-flex flex-wrap items-center gap-x-1 gap-y-0.5">
                   <Icon name={icon} size="sm" />
                   <span>{txt}</span>

@@ -101,7 +101,7 @@ export function Details({ summary, children }: { summary: string; children?: Rea
 /** Förformaterad text (JSON). */
 export function Pre({ text }: { text: string }) {
   return (
-    <pre className="m-0 max-h-[480px] overflow-auto rounded-mb bg-ljusgra-ton px-3.5 py-3 text-meta leading-[1.45] whitespace-pre-wrap [overflow-wrap:anywhere]">
+    <pre className="m-0 max-h-[480px] overflow-auto rounded-mb bg-ljusgra-ton px-3.5 py-3 text-body leading-[1.45] whitespace-pre-wrap [overflow-wrap:anywhere]">
       {text}
     </pre>
   );
