@@ -4,15 +4,19 @@
 // inköpsordernummer (bara kommunens 99-nummer), godkänn efter månadsskiftet, skapa i Fortnox eller markera som manuellt
 // fakturerad. En rad per bonussteg; ett anspråk som taket redan har nått får ingen rad och visas som "Taket är nått". Bara
 // ekonomen (belopp).
+// Karims designregel (2026-11-11, 2026-11-27): ingen ingress eller hjälptext; reglerna (taket) står som data på fakturan.
+// Månadsväljaren visar alltid den månad som visas – månaden i adressen, inte kalendermånaden (fynd: en månad utan
+// bonusanspråk saknades i listan och väljaren visade då en annan månad än sidan; vid byte visade den förra månaden tills
+// nästa svar kom).
 import { useState } from "react";
 import { useCommand, useQuery } from "@/shell/backend";
 import { useNav } from "@/shell/nav";
 import type { ScreenProps } from "@/shell/routes";
 import { kr } from "@/core/format";
 import { monthName } from "@/core/time";
-import { Badge, Button, Card, ErrorNotice, Field, Input, Loading, Notice, Page, Row, Select, Stack, Table, toast } from "@/ui";
+import { Button, Card, Empty, ErrorNotice, Field, IconText, Input, Loading, Notice, Page, Row, Select, Stack, Table, toast, useConfirm } from "@/ui";
 import { billingApproveInvoice, billingMarkManual, billingSendFortnox, ekoBonus, ekoReissue, type BonusBillingView } from "../api";
-import { CheckIcons, InvStatus, InvoicePoForm, InvoiceRefForm, RoleNotice, WRAP } from "./parts";
+import { CheckIcons, InvStatus, InvoicePoForm, InvoiceRefForm, reissueConfirm, RoleNotice, WRAP } from "./parts";
 
 const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 
@@ -20,27 +24,35 @@ export function BonusFakturaScreen({ params }: ScreenProps) {
   const month = /^\d{4}-\d{2}$/.test(params.month ?? "") ? params.month : undefined;
   const q = useQuery(ekoBonus, month ? { month } : {}, { keepPrevious: true });
   const crumbs = [{ label: "Fakturering", to: "/ekonomi" }, { label: "Bonusfakturor" }];
-  const lead = "Bonus enligt incitamentsmodellen faktureras på en egen faktura per månad, med en rad per bonussteg som kommunen har godkänt. Stegen läggs ihop utan avräkning upp till taket per deltagare.";
-  if (q.error) return <Page className={WRAP} title="Bonusfakturor" crumbs={crumbs} lead={lead}><ErrorNotice error={q.error} onRetry={() => void q.refetch()} /></Page>;
-  if (!q.data) return <Page className={WRAP} title="Bonusfakturor" crumbs={crumbs} lead={lead}><Loading /></Page>;
-  return <Content v={q.data} crumbs={crumbs} lead={lead} />;
+  if (q.error) return <Page className={WRAP} title="Bonusfakturor" crumbs={crumbs}><ErrorNotice error={q.error} onRetry={() => void q.refetch()} /></Page>;
+  if (!q.data) return <Page className={WRAP} title="Bonusfakturor" crumbs={crumbs}><Loading /></Page>;
+  // Månaden i adressen styr väljaren direkt (keepPrevious visar förra månadens svar medan nästa hämtas).
+  return <Content v={q.data} crumbs={crumbs} shown={month ?? q.data.month} />;
 }
 
-function Content({ v, crumbs, lead }: { v: BonusBillingView; crumbs: { label: string; to?: string }[]; lead: string }) {
+function Content({ v, crumbs, shown }: { v: BonusBillingView; crumbs: { label: string; to?: string }[]; shown: string | null }) {
   const nav = useNav();
   const title = v.month ? `Bonusfakturor ${monthName(v.month)}` : "Bonusfakturor";
+  // Väljaren visar den månad som visas: månaderna med godkända anspråk, och den visade månaden om den saknas i listan.
+  const months = shown && !v.months.includes(shown) ? [shown, ...v.months].sort().reverse() : v.months;
   return (
-    <Page className={WRAP} title={title} crumbs={crumbs} lead={lead}>
+    <Page className={WRAP} title={title} crumbs={crumbs}>
       <RoleNotice canAct={v.canAct} />
-      {!v.on && <Notice tone="info" title="Bonus är inte påslagen i avtalet">Det finns inga bonusfakturor att skapa.</Notice>}
-      {v.months.length > 1 && (
-        <Field label="Månad" help="Månaden då kommunen godkände bonusanspråken." id="eko-bonus-manad">
-          <Select value={v.month ?? ""} onValueChange={(m) => nav.replace(`/ekonomi/bonus/${m}`)} options={v.months.map((m) => ({ value: m, label: cap(monthName(m)) }))} />
-        </Field>
+      {!v.on && <Notice tone="info" title="Bonus är inte påslagen i avtalet" />}
+      {months.length > 1 && (
+        <div className="w-[260px] max-w-full">
+          <Field label="Vilken månad godkände kommunen anspråken?" id="eko-bonus-manad">
+            <Select value={shown ?? ""} onValueChange={(m) => nav.replace(`/ekonomi/bonus/${m}`)} options={months.map((m) => ({ value: m, label: cap(monthName(m)) }))} />
+          </Field>
+        </div>
       )}
-      {v.month && v.monthOpen && <Notice tone="info" title="Månaden är inte slut">{v.monthOpen}</Notice>}
+      {v.month && v.monthOpen && <IconText icon="clock">{v.monthOpen}</IconText>}
       {v.invoices.length === 0 ? (
-        <Notice tone="info" title="Inga bonusfakturor">{v.month ? `Kommunen har inte godkänt något bonusanspråk i ${monthName(v.month)}.` : "Kommunen har inte godkänt något bonusanspråk än."}</Notice>
+        <Card>
+          <Empty icon="award" title="Inga bonusfakturor">
+            {v.month ? `Kommunen har inte godkänt något bonusanspråk i ${monthName(v.month)}.` : "Kommunen har inte godkänt något bonusanspråk än."}
+          </Empty>
+        </Card>
       ) : (
         v.invoices.map((inv) => <BonusInvoice key={inv.id} v={v} inv={inv} />)
       )}
@@ -53,6 +65,7 @@ function BonusInvoice({ v, inv }: { v: BonusBillingView; inv: BonusBillingView["
   const fortnox = useCommand(billingSendFortnox);
   const manual = useCommand(billingMarkManual);
   const reissue = useCommand(ekoReissue);
+  const confirm = useConfirm();
   const [no, setNo] = useState("");
   const month = inv.month;
   const canChange = v.canAct && !inv.created;
@@ -68,6 +81,7 @@ function BonusInvoice({ v, inv }: { v: BonusBillingView; inv: BonusBillingView["
   };
   // En returnerad bonusfaktura krediteras och görs om med samma bonussteg (ekonomi.reissue, samma som månadens faktura).
   const onReissue = async () => {
+    if (!(await confirm(reissueConfirm(true)))) return;
     const res = await reissue.run({ month, invoiceId: inv.id }).catch(() => null);
     if (!res || !res.ok) return toast(res && !res.ok ? res.message || "Rätta beställarreferensen innan du skapar en ny faktura." : "Fakturan kunde inte göras om.", "error");
     toast(res.reissued ? `${inv.title} är krediterad och en ny faktura är skapad.` : `${inv.title} är krediterad. Inget återstod att fakturera.`);
@@ -85,10 +99,12 @@ function BonusInvoice({ v, inv }: { v: BonusBillingView; inv: BonusBillingView["
           <span>
             <b>{inv.lines.length}</b> {inv.lines.length === 1 ? "bonussteg" : "bonussteg"} · summa exkl. moms <b className="tabular-nums">{kr(inv.amountOre)}</b> · moms <b className="tabular-nums">{kr(inv.vatOre)}</b>
           </span>
-          {v.capOre != null && <span className="text-text-muted">Tak per deltagare: {kr(v.capOre)}</span>}
-          <span className="text-text-muted">Er referens: <b className="tabular-nums text-antracit">{inv.buyerReference ?? "saknas"}</b></span>
-          {inv.manualInvoiceNo && <span className="text-text-muted">Fakturanummer {inv.manualInvoiceNo}</span>}
-          {inv.fortnoxNo && <span className="text-text-muted">Fortnox nr {inv.fortnoxNo}</span>}
+          {v.capOre != null && <span>Tak per deltagare: {kr(v.capOre)}</span>}
+          <span>
+            Er referens: <b className="tabular-nums">{inv.buyerReference ?? "saknas"}</b>
+          </span>
+          {inv.manualInvoiceNo && <span>Fakturanummer {inv.manualInvoiceNo}</span>}
+          {inv.fortnoxNo && <span>Fortnox nr {inv.fortnoxNo}</span>}
         </Row>
         {inv.checks.length > 0 && <CheckIcons checks={inv.checks} column />}
       </Stack>
@@ -108,11 +124,11 @@ function BonusInvoice({ v, inv }: { v: BonusBillingView; inv: BonusBillingView["
       />
       {inv.capped.length > 0 && (
         <div className="border-t border-ljusgra px-[18px] py-3">
-          <Notice tone="info" title="Taket är nått">
+          <Notice tone="info" title="Taket är nått – faktureras inte">
             <ul className="m-0 flex list-disc flex-col gap-1 pl-5">
               {inv.capped.map((x) => (
                 <li key={x.claimId}>
-                  {x.caseNumber} · Bonussteg {x.step} ({x.label}): godkänt men faktureras inte – deltagaren har redan nått taket. Pris i prislistan {kr(x.priceOre)}.
+                  {x.caseNumber} · Bonussteg {x.step} ({x.label}) · pris i prislistan {kr(x.priceOre)}
                 </li>
               ))}
             </ul>
@@ -136,23 +152,21 @@ function BonusInvoice({ v, inv }: { v: BonusBillingView; inv: BonusBillingView["
             )}
           </Row>
           <Row>
-            <Field label="Fakturanummer (manuellt fakturerad)" help="Numret från Fortnox eller kommunens fakturaportal. Kräver giltig beställarreferens." id={`eko-bonus-no-${inv.id}`}>
+            <Field label="Vilket fakturanummer fick fakturan?" id={`eko-bonus-no-${inv.id}`}>
               <Input value={no} onValueChange={setNo} inputMode="numeric" maxLength={10} />
             </Field>
             <Button kind="ghost" icon="check" pending={manual.pending} disabled={!/^\d{3,10}$/.test(no.trim()) || !!v.monthOpen || inv.blocked} onClick={() => void onManual()}>
               Markera som manuellt fakturerad
             </Button>
           </Row>
-          {inv.blocked && <Badge tone="red" icon="alert-circle">Stoppad – rätta det som står ovan först</Badge>}
+          {inv.blocked && <IconText icon="x-circle">Stoppad</IconText>}
         </Stack>
       )}
       {inv.status === "returned" && (
         <div className="border-t border-ljusgra px-[18px] py-4">
-          <Notice tone={inv.blocked ? "critical" : "warn"} title="Fakturan är returnerad av kommunen">
+          <Notice tone="warn" icon="reply" title="Fakturan är returnerad av kommunen">
             <div className="flex flex-col gap-2">
-              {inv.blocked
-                ? "Fyll i rätt beställarreferens. Sedan krediterar du den returnerade bonusfakturan och skapar en ny med samma bonussteg."
-                : "Referensen är rättad. Kreditera den returnerade bonusfakturan och skapa en ny med samma bonussteg och belopp."}
+              {inv.blocked ? "Beställarreferensen behöver rättas." : "Referensen är rättad."}
               {v.canAct && inv.blocked && <InvoiceRefForm inv={inv} rules={v.refRules} canAct={v.canAct} idSuffix={`bonus-retur-${inv.id}`} />}
               {v.canAct && !inv.blocked && (
                 <Row>

@@ -32,11 +32,8 @@ export const RUTIN_TITLE = markdownTitle(LATHUND_RUTIN) ?? "Rutin för deltagarn
 
 export function HjalpScreen() {
   return (
-    <Page
-      eyebrow="Hjälp"
-      title={markdownTitle(LATHUND_KOLLEGA) ?? HJALP_TITLE}
-      lead="Så loggar du in, vad rollerna gör och hur du arbetar i Miljonmatch. Längst ner finns rutinen för deltagarna från början till slutet."
-    >
+    // Ingen överrubrik och ingen ingress (Karims designregel) – lathunden börjar med sin egen inledning.
+    <Page title={markdownTitle(LATHUND_KOLLEGA) ?? HJALP_TITLE}>
       <Markdown md={LATHUND_KOLLEGA} skipTitle />
       {/* Rutinen: titeln som avsnittsrubrik (som mallen i portalen), stegen som underrubriker. */}
       <h2 id={headingId(RUTIN_TITLE)} className="mt-6 flex items-center gap-2.5 text-h2 font-extrabold tracking-[0.03em] uppercase">

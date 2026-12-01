@@ -218,7 +218,9 @@ test("systemadministratören byter intagsansvarig på avtalssidan: den nya perso
   await expect(m).toContainText("Avtalsfakta");
   expect(await m.innerText()).toMatch(/Intagsansvarig – tar emot nya deltagare\s*Amira Haddad/);
   await btn(m, "Ändra intagsansvarig").click();
-  await expect(m).toContainText("Personen får en notis när en ny beställning kommer in och bokar första mötet. Byt person vid semester.");
+  // Etiketten är en fråga – ingen hjälptext under (Karims designregel).
+  await expect(page.getByLabel("Vem tar emot nya deltagare?")).toBeVisible();
+  await expect(m).not.toContainText("Byt person vid semester");
   // Listan: Ingen och avtalets coacher – aldrig samordnaren, ekonomen eller kommunens handläggare.
   const options = await page.locator("#avtal-intake option").allInnerTexts();
   expect(options[0]).toBe("Ingen (samordnaren tar emot)");

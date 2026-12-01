@@ -11,7 +11,7 @@ import { path, useNav } from "@/shell/nav";
 import type { ScreenProps } from "@/shell/routes";
 import { DemoOnly, useRuntime } from "@/shell/runtime";
 import {
-  Badge, Button, Card, Check, DemoNote, Empty, Field, Grid, Icon, Input, Kpi, List, Notice, Page, PerspectiveLink, QueryView, Row, Seg, Split, Stack, TabPanel, Tabs, TextArea, cn, toast,
+  Badge, Button, Card, Check, Empty, Field, Grid, Icon, Input, Kpi, List, Notice, Page, PerspectiveLink, QueryView, Row, Seg, Split, Stack, TabPanel, Tabs, TextArea, cn, toast,
   useConfirm, type IconName,
 } from "@/ui";
 import { adminSaveTemplate, adminTemplates, type SendLogItem, type TemplateView, type TemplatesView } from "../api";
@@ -24,7 +24,7 @@ const listSv = (xs: readonly string[]) => (xs.length > 1 ? `${xs.slice(0, -1).jo
 
 /** Metadata med ikon (14 px) – i stället för ett märke (Min veckas stil: märken bara för status som kräver något). */
 const Meta = ({ icon, className, children }: { icon: IconName; className?: string; children?: ReactNode }) => (
-  <span className={cn("inline-flex items-center gap-1 text-small text-text-muted", className)}>
+  <span className={cn("inline-flex items-center gap-1 text-text-muted", className)}>
     <Icon name={icon} className="flex-none" />
     {children}
   </span>
@@ -50,8 +50,6 @@ export function MallarScreen({ query }: ScreenProps) {
   return (
     <Page
       title="Mallar och utskick"
-      eyebrow="E-post och SMS"
-      lead="Alla utskick byggs från versionerade mallar. De innehåller aldrig personuppgifter – bara ärendenummer och en länk till portalen."
     >
       <Tabs
         id="mallar"
@@ -102,9 +100,7 @@ function TemplatesTab({ d }: { d: TemplatesView }) {
   return (
     <Stack>
       {failing.length === 0 ? (
-        <Notice tone="ok" title={`Alla ${d.templates.length} mallar klarar kontrollen`}>
-          Inga mallar innehåller platshållare för namn, personnummer eller adress. Mallarna redigeras här och varje ändring blir en ny version.
-        </Notice>
+        <Notice tone="ok" title={`Alla ${d.templates.length} mallar klarar kontrollen – inga platshållare för namn, personnummer eller adress`} />
       ) : (
         <Notice tone="critical" title="Mallar med personuppgifter">
           {failing.map((t) => t.name).join(", ")}
@@ -129,10 +125,10 @@ function TemplatesTab({ d }: { d: TemplatesView }) {
                   <Icon name={t.channel === "sms" ? "message" : "mail"} className="mt-0.5" />
                   <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
                     <span className="font-bold">{t.name}</span>
-                    <span className="text-small text-text-muted">{t.to}</span>
+                    <span className="text-text-muted">{t.to}</span>
                     <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
                       <ChannelBadges t={t} />
-                      <span className="text-small text-text-muted">Version {t.version}</span>
+                      <span className="text-text-muted">Version {t.version}</span>
                       <CheckBadge c={checkOf(t)} />
                     </span>
                   </span>
@@ -188,13 +184,12 @@ function TemplateEditor({ tpl, all, canEdit, onDirty }: { tpl: TemplateView; all
       }
       foot={
         tpl.fixed ? (
-          <span className="text-text-muted">Texten är fast och kan inte ändras här.</span>
+          <span>Texten är fast och kan inte ändras här.</span>
         ) : canEdit ? (
           <>
             <Button kind="primary" icon="check" disabled={!dirty || !chk.ok || !body.trim()} pending={save.pending} onClick={() => void onSave()}>
               Spara som version {tpl.version + 1}
             </Button>
-            {!dirty && <span className="text-small text-text-muted">Ändra ämnesrad eller text för att spara en ny version.</span>}
             {dirty && (
               <Button kind="ghost" icon="reset" onClick={() => { setSubject(tpl.subject); setBody(tpl.body); subjectDraft.clear(); bodyDraft.clear(); }}>
                 Ångra ändringarna
@@ -202,7 +197,7 @@ function TemplateEditor({ tpl, all, canEdit, onDirty }: { tpl: TemplateView; all
             )}
           </>
         ) : (
-          <span className="text-text-muted">Bara systemadmin kan spara en ny version av mallen. Du kan pröva texten och se förhandsvisningen.</span>
+          <span>Bara systemadmin kan spara en ny version av mallen.</span>
         )
       }
     >
@@ -221,7 +216,7 @@ function TemplateEditor({ tpl, all, canEdit, onDirty }: { tpl: TemplateView; all
           <Notice tone="info" title="Två varianter – används inte sedan 2026-10-07">
             <Stack gap="sm">
               <p>
-                Texten här är exakt den som skickades {tpl.key === GENERIC_PORTAL ? "när en beställning kom från portalen" : "till den som mejlade avrop@"}. Den andra varianten:
+                Skickades {tpl.key === GENERIC_PORTAL ? "när en beställning kom från portalen" : "till den som mejlade avrop@"}. Den andra varianten:
               </p>
               {variants.map((v) => (
                 <div key={v.key} className="border-l-[3px] border-line-strong py-1 pl-2.5">
@@ -229,45 +224,46 @@ function TemplateEditor({ tpl, all, canEdit, onDirty }: { tpl: TemplateView; all
                   <div>{v.body}</div>
                 </div>
               ))}
-              <p className="text-text-muted">
-                Varianterna lovar olika saker: efter ett mejl ringer vi upp handläggaren, efter en portalbeställning ber vi handläggaren ringa oss. Bestäm vilken formulering som ska gälla innan tjänsten byggs.
-              </p>
             </Stack>
           </Notice>
         )}
         {tpl.fixed && (
           <Notice tone="info" title="Fast text – mejlet byggs av servern">
-            Servern tar fram koden och skickar mejlet direkt till den som loggar in – inte via kön. Koden sparas aldrig: utskicksloggen visar bara att en kod har skickats ({"••••••"}). Mejlet har ingen länk.
+            {/* Säkerhetsuppgifterna står kvar (de är fakta om koden, ingen förklaring av sidan). */}
+            Koden sparas aldrig – utskicksloggen visar bara {"••••••"}. Mejlet har ingen länk.
           </Notice>
         )}
         {tpl.channel === "email" && !tpl.fixed && (
-          <Field id="tpl-subject" label="Ämnesrad" help="Visas i mottagarens inkorg. Bara ärendenummer – aldrig namn.">
+          <Field id="tpl-subject" label="Ämnesrad">
             <Input value={subject} onValueChange={setSubject} invalid={!chk.ok} />
           </Field>
         )}
         {!tpl.fixed && (
-          <Field
-            id="tpl-body"
-            label="Text"
-            help={
-              <>
-                Tillåtna platshållare: {ALLOWED_PLACEHOLDERS.map((p) => `{${p}}`).join(", ")}.
-                {tpl.channel === "sms" && (
-                  <>
-                    {" "}
-                    <b>{body.length} tecken</b> – ett SMS rymmer 160.
-                  </>
-                )}
-              </>
-            }
-          >
-            <TextArea rows={tpl.channel === "sms" ? 4 : 7} value={body} onValueChange={setBody} invalid={!chk.ok} />
-          </Field>
+          <>
+            <Field id="tpl-body" label="Text">
+              <TextArea
+                rows={tpl.channel === "sms" ? 4 : 7}
+                value={body}
+                onValueChange={setBody}
+                invalid={!chk.ok}
+                aria-describedby={tpl.channel === "sms" ? "tpl-body-tecken-etikett tpl-body-tecken" : undefined}
+              />
+            </Field>
+            {/* De tillåtna platshållarna och SMS:ets längd är data – rader, inte hjälptext vid fältet. Antalet tecken hör ihop
+                med textfältet för skärmläsare (aria-describedby: "Tecken 45 av 160" när fältet får fokus). */}
+            <KV
+              items={[
+                ["Tillåtna platshållare", ALLOWED_PLACEHOLDERS.map((p) => `{${p}}`).join(", ")],
+                tpl.channel === "sms" && [
+                  <span key="k" id="tpl-body-tecken-etikett">Tecken</span>,
+                  <span key="v" id="tpl-body-tecken">{`${body.length} av 160`}</span>,
+                ],
+              ]}
+            />
+          </>
         )}
         {tpl.fixed ? null : chk.ok ? (
-          <Notice tone="ok" title="Innehåller inga personuppgifter">
-            Texten innehåller inga platshållare för namn, personnummer eller adress. Utskicket får bara innehålla ärendenummer och länk till portalen.
-          </Notice>
+          <Notice tone="ok" title="Innehåller inga personuppgifter" />
         ) : (
           <Notice tone="critical" title="Innehåller personuppgifter – kan inte sparas">
             {chk.pii.length > 0 ? `Ta bort ${chk.pii.join(", ")}. ` : ""}
@@ -299,11 +295,11 @@ function TemplateEditor({ tpl, all, canEdit, onDirty }: { tpl: TemplateView; all
             <div className="text-label font-bold tracking-[0.09em] text-text-muted uppercase">Tidigare versioner</div>
             <ul className="m-0 flex list-disc flex-col gap-0.5 pl-5">
               {tpl.history.map((h) => (
-                <li key={h.version} className="text-small">
+                <li key={h.version}>
                   Version {h.version} · {fmtDateTime(h.savedAt)} · {h.savedByName}
                 </li>
               ))}
-              <li className="text-small text-text-muted">
+              <li className="text-text-muted">
                 Version {tpl.baseVersion} · {fmtDate(tpl.baseUpdatedAt)} · ursprunglig
               </li>
             </ul>
@@ -344,7 +340,7 @@ function SendLogTab({ items }: { items: SendLogItem[] }) {
       </Grid>
       {items.length === 0 ? null : leaks.length === 0 ? (
         <Notice tone="ok" title="Kontroll: inga utskick innehåller namn eller personnummer">
-          Alla {items.length} texter har kontrollerats mot deltagarregistret. De innehåller bara ärendenummer och en uppmaning att logga in i portalen.
+          Alla {items.length} texter är kontrollerade mot deltagarregistret.
         </Notice>
       ) : (
         <Notice tone="critical" title={`${leaks.length} utskick kan innehålla personuppgifter`}>
@@ -379,7 +375,7 @@ function SendLogTab({ items }: { items: SendLogItem[] }) {
                       </DemoOnly>
                     )}
                   </span>
-                  <div className="text-small text-text-muted">
+                  <div className="text-text-muted">
                     {fmtDateTime(n.at)} · Till {n.to}
                     {n.caseNumber ? ` · ärende ${n.caseNumber}` : ""}
                   </div>
@@ -397,7 +393,6 @@ function SendLogTab({ items }: { items: SendLogItem[] }) {
           </List>
         )}
       </Card>
-      <DemoNote>SMS-mottagare visas maskerade. I den riktiga tjänsten loggas utskicket med mottagarens id, och texten byggs alltid från en mall utan personuppgifter.</DemoNote>
     </Stack>
   );
 }

@@ -100,7 +100,7 @@ function Saved({ s, justSaved, lockedStep }: { s: Saved; justSaved: boolean; loc
       )}
       {s.archived && <Notice tone="info" title="Rapporten är arkiverad." />}
       {lockedStep && s.lockedText && <Notice tone="info" title={s.lockedText} />}
-      {!lockedStep && !s.archived && !s.isOwner && s.lockedText && <p className="text-text-muted">{s.lockedText}</p>}
+      {!lockedStep && !s.archived && !s.isOwner && s.lockedText && <p>{s.lockedText}</p>}
       <Card>
         <Kv
           items={[
@@ -199,7 +199,7 @@ function Saved({ s, justSaved, lockedStep }: { s: Saved; justSaved: boolean; loc
               { value: "mb", label: "Alla på Miljonbemanning i avtalet", help: "Samordnare, avtalsansvarig och chef i avtalet.", icon: VISIBILITY_ICON.mb },
             ]}
           />
-          <p className="mt-3 text-text-muted">Sparade rapporter delas inte med kommunen. Ladda ned filen om rapporten ska lämnas till kommunen.</p>
+          <p className="mt-3">Sparade rapporter delas inte med kommunen.</p>
         </Modal>
       )}
     </Page>

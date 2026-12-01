@@ -193,8 +193,8 @@ export type ReportView = {
   id: string;
   kind: ReportKind;
   title: string;
+  /** Ärendenumret och deltagaren ("BOT-26-0143 · Namn") eller mottagaren ("Till …") – raden Ärende i statuskortet. */
   eyebrow: string;
-  lead: string;
   /** Brödsmulor via listan (listans roller) eller via ärendet. */
   listCrumb: boolean;
   caseId: string | null;

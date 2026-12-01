@@ -13,8 +13,8 @@ test("notiser: coachen ser tilldelningar och påminnelser men inga eskaleringar"
   await expect(main(page).getByRole("heading", { name: /notiser/i })).toBeVisible();
   await expect(main(page).getByRole("button", { name: "Alla (8)" })).toBeVisible();
   await expect(main(page).getByRole("button", { name: "Olästa (4)" })).toBeVisible();
-  await expect(main(page)).toContainText("Så fungerar påminnelserna");
-  await expect(main(page)).toContainText("Påminnelsen skickas måndag 08.00 för föregående vecka.");
+  // Ingen förklarande ruta om påminnelserna (Karims designregel).
+  await expect(main(page)).not.toContainText("Så fungerar påminnelserna");
   await expect(items(page)).toHaveCount(8);
   const t = await main(page).innerText();
   expect(t).not.toMatch(/eskaler/i);
@@ -63,8 +63,8 @@ test("notiser: chefen ser eskaleringarna med coach och orsak per vecka", async (
   const errors = await open(page, info, "/notiser", { userId: "u-karin", role: "chef" });
   await expect(main(page).getByRole("button", { name: "Alla (3)" })).toBeVisible();
   await expect(main(page).getByRole("button", { name: "Olästa (3)" })).toBeVisible();
-  await expect(main(page)).toContainText("Tidig uppmärksamhet");
-  await expect(main(page)).toContainText("Coachen ser sina påminnelser men inte att ärendet har eskalerats");
+  // Behörighetsregeln står kvar som en rad: eskaleringen syns inte för coachen.
+  await expect(main(page)).toContainText(/Eskaleras till dig\s*Efter 2 veckor i rad utan progression – syns inte för coachen/);
   await expect(items(page)).toHaveCount(3);
   const first = items(page).first();
   await expect(first).toContainText("Eskalering: 3 veckor i rad utan progression");

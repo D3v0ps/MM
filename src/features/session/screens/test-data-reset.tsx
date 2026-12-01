@@ -43,8 +43,7 @@ export function TestDataReset() {
   return (
     <Card title="Testdata" icon="refresh" tone="sub">
       <div className="flex flex-col gap-3">
-        <p>Testmiljön har bara påhittade testdata. Läs in testdatat på nytt när ni vill börja om, till exempel inför en ny testomgång.</p>
-        <p>Allt som har testats nollställs för alla testare. Revisionsloggen och er inloggning finns kvar.</p>
+        {/* Vad som nollställs står i bekräftelsen före åtgärden – inte också här (Karims designregel). */}
         {error && <Notice tone="critical">{error}</Notice>}
         <div>
           <Button kind="danger" icon="refresh" pending={busy} onClick={() => void run()}>
@@ -52,7 +51,7 @@ export function TestDataReset() {
           </Button>
         </div>
         {busy && (
-          <p role="status" className="text-text-muted">
+          <p role="status">
             Läser in testdatat. Sidan laddas om när det är klart.
           </p>
         )}

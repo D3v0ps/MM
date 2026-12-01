@@ -2,6 +2,7 @@
 // Ärendets fakturaunderlag (prototypens eko.arende): beställning, upparbetat, fakturerat, ej fakturerat och återstående,
 // referenser och debiterbara veckor per månad med fakturan som har raden. Utan ärende: sök på ärendenummer.
 // Inget ordervärde (beslut 2026-10-07, synpunkt #11): beställningen visas i veckor.
+// Karims designregel (2026-11-11, 2026-11-27): ingen överrubrik, ingress, hjälptext eller förklarande underrad.
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@/shell/backend";
 import { useNav } from "@/shell/nav";
@@ -9,7 +10,7 @@ import type { ScreenProps } from "@/shell/routes";
 import { dayOf, fmtDate, fmtWeekKey, fmtWeekRange, monthName } from "@/core/time";
 import { kr } from "@/core/format";
 import {
-  Badge, Button, Card, CaseStatusBadge, CellSub, DemoNote, Empty, ErrorNotice, Field, Icon, Input, Kv, Loading, Meter, Page, PerspectiveLink, Table,
+  Badge, Button, Card, CaseStatusBadge, CellSub, Empty, ErrorNotice, Field, Icon, Input, Kv, Loading, Meter, Page, PerspectiveLink, Table,
 } from "@/ui";
 import { ekoCase, ekoCaseList, type CaseBillingView, type CaseMonthRow } from "../api";
 import { monthLabel, pl, plural, weekText } from "../model";
@@ -37,7 +38,7 @@ function CasePicker() {
   const needle = search.trim().toUpperCase();
   const list = (q.data?.cases ?? []).filter((c) => !needle || c.caseNumber.includes(needle));
   return (
-    <Page className={WRAP} title="Sök ärende" crumbs={crumbs} lead="Sök på ärendenumret för att se debiterbara veckor, fakturastatus och vad som återstår av beställningen.">
+    <Page className={WRAP} title="Sök ärende" crumbs={crumbs}>
       {q.error ? (
         <ErrorNotice error={q.error} onRetry={() => void q.refetch()} />
       ) : !q.data ? (
@@ -47,7 +48,7 @@ function CasePicker() {
           <RoleNotice canAct={q.data.canAct} />
           <Card flush>
             <div className="px-[18px] py-3.5">
-              <Field id="eko-case-search" label="Sök ärendenummer" help="Till exempel 0143 eller BOT-26-0143.">
+              <Field id="eko-case-search" label="Sök ärendenummer">
                 <Input type="search" value={search} onValueChange={setSearch} />
               </Field>
             </div>
@@ -69,9 +70,7 @@ function CasePicker() {
               footer={
                 list.length > 25 && (
                   <tr>
-                    <td colSpan={4} className="text-small text-text-muted">
-                      Visar 25 av {list.length}. Sök för att hitta fler.
-                    </td>
+                    <td colSpan={4}>Visar 25 av {list.length}</td>
                   </tr>
                 )
               }
@@ -96,16 +95,14 @@ function Arende({ v, crumbs }: { v: CaseBillingView; crumbs: { label: string; to
   return (
     <Page className={WRAP}
       title={`Ärende ${v.caseNumber}`}
-      eyebrow="Fakturering · ärendets underlag"
       crumbs={crumbs}
-      lead="Debiterbara veckor, fakturastatus och vad som återstår av beställningen. Ärendet är en rad på månadens faktura med ärendenumret som faktureringsobjekt."
       actions={<PerspectiveLink role={custRole} userId={v.referrerId ?? undefined} to={`/portal/deltagare/${encodeURIComponent(v.caseId)}`} label="Se ärendet från kundens håll" />}
     >
       <RoleNotice canAct={act} />
       <EkoKpis>
         <EkoKpi label="Beställning" value={plural(orderWeeks, "vecka", "veckor")} sub={`${kr(v.priceOre)} per vecka`} />
         <EkoKpi label="Upparbetat" value={kr(accrued.amountOre)} sub={`${plural(accrued.qty, "debiterbar vecka", "debiterbara veckor")} hittills`} />
-        <EkoKpi label="Fakturerat" value={kr(billed.amountOre)} sub={`${plural(billed.qty, "vecka", "veckor")} i Fortnox eller manuellt fakturerade`} />
+        <EkoKpi label="Fakturerat" value={kr(billed.amountOre)} sub={plural(billed.qty, "vecka", "veckor")} />
         <EkoKpi
           label="Ej fakturerat"
           value={kr(notBilled.amountOre)}
@@ -114,7 +111,7 @@ function Arende({ v, crumbs }: { v: CaseBillingView; crumbs: { label: string; to
           sub={
             returned.qty > 0
               ? `${plural(notBilled.qty, "vecka", "veckor")}, varav ${plural(returned.qty, "vecka", "veckor")} på returnerad faktura`
-              : `${plural(notBilled.qty, "vecka", "veckor")} – underlag eller pågående månad`
+              : plural(notBilled.qty, "vecka", "veckor")
           }
         />
         <EkoKpi
@@ -134,18 +131,14 @@ function Arende({ v, crumbs }: { v: CaseBillingView; crumbs: { label: string; to
           markers={[{ value: billed.qty, label: `Fakturerat: ${plural(billed.qty, "vecka", "veckor")}` }]}
         />
       )}
-      <p className="text-text-muted">
-        Upparbetat {plural(accrued.qty, "vecka", "veckor")} = fakturerat {billed.qty} + faktureras om efter returnerad faktura {returned.qty} + ännu inte fakturerat {pending.qty}.
-        Pausade veckor räknas inte.
-      </p>
       <div className="grid grid-cols-2 items-start gap-5 max-[980px]:grid-cols-1 [&>*]:min-w-0">
         <Card title="Ärendet" icon="briefcase">
           <Kv
             items={[
               [
                 "Ärendenummer",
-                <span key="n">
-                  <span className="font-bold tabular-nums">{v.caseNumber}</span> <span className="text-small text-text-muted">(faktureringsobjekt)</span>
+                <span key="n" className="font-bold tabular-nums">
+                  {v.caseNumber}
                 </span>,
               ],
               [
@@ -188,21 +181,8 @@ function Arende({ v, crumbs }: { v: CaseBillingView; crumbs: { label: string; to
                 : []),
               ["Slut", v.endDate ? fmtDate(v.endDate) : v.plannedEnd ? `Planerat ${fmtDate(v.plannedEnd)}` : "–"],
               [
-                "Pausade veckor",
-                v.pausedWeeks.length ? (
-                  <div key="p" className="flex flex-col gap-1">
-                    <div className="flex flex-wrap gap-1.5">
-                      {v.pausedWeeks.map((k) => (
-                        <Badge key={k} tone="grey" icon="pause">
-                          {fmtWeekKey(k)} ({fmtWeekRange(k)})
-                        </Badge>
-                      ))}
-                    </div>
-                    <div className="text-small text-text-muted">Debiteras inte.</div>
-                  </div>
-                ) : (
-                  "Inga"
-                ),
+                "Pausade veckor, debiteras inte",
+                v.pausedWeeks.length ? v.pausedWeeks.map((k) => `${fmtWeekKey(k)} (${fmtWeekRange(k)})`).join(", ") : "Inga",
               ],
             ]}
           />
@@ -214,10 +194,9 @@ function Arende({ v, crumbs }: { v: CaseBillingView; crumbs: { label: string; to
               ["Beställda veckor", plural(orderWeeks, "vecka", "veckor")],
               [
                 "Beställarreferens vid mottagandet",
-                <div key="r">
-                  <span className="tabular-nums">{v.caseBuyerReference || "Ingen"}</span>
-                  <div className="mt-1 text-small text-text-muted">Fakturan har en egen referens som ekonomen fyller i – en per faktura.</div>
-                </div>,
+                <span key="r" className="tabular-nums">
+                  {v.caseBuyerReference || "Ingen"}
+                </span>,
               ],
             ]}
           />
@@ -284,7 +263,7 @@ function Arende({ v, crumbs }: { v: CaseBillingView; crumbs: { label: string; to
                 label: "",
                 render: (x) =>
                   x.invoiceTitle && (
-                    <span className="inline-flex items-center gap-1.5 text-small whitespace-nowrap">
+                    <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
                       <Icon name="file" />
                       Förhandsgranska
                     </span>
@@ -343,10 +322,6 @@ function Arende({ v, crumbs }: { v: CaseBillingView; crumbs: { label: string; to
           </div>
         )}
       </Card>
-      <DemoNote>
-        Upparbetat räknas som alla debiterbara veckor till och med innevarande vecka. Fakturerat är veckor på fakturor som är skapade i Fortnox eller manuellt fakturerade. Veckor på en
-        returnerad faktura räknas som ej fakturerade tills en ny faktura är skapad. Fakturastatus och Fortnox är simulerade.
-      </DemoNote>
     </Page>
   );
 }
