@@ -145,7 +145,8 @@ export function DuplicateCard({ d }: { d: DuplicateView }) {
   return (
     <Card title="Dubblettkontroll" icon="users">
       {d.dups.length > 0 ? (
-        <Notice tone="warn" title="Personen har redan en aktiv insats">
+        // Avtalets regel i rubriken (SPEC: en person får inte ha två aktiva ärenden samtidigt) – ingen förklarande mening.
+        <Notice tone="warn" title="Personen har redan en aktiv insats – två samtidigt går inte">
           <div className="flex flex-col gap-2">
             <span>
               {d.dups.map((x) => (
