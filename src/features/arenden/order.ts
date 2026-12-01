@@ -6,7 +6,7 @@
 // Personnummer krypteras via ctx.crypto innan det sparas (CLAUDE.md punkt 2) och lämnas aldrig tillbaka.
 import type { Ctx } from "@/api/server";
 import { ackTextFor, caseCounterId, duplicateActive, nextCaseNumber } from "@/core/cases";
-import { requireOperational, type OperationalConfig } from "@/core/config";
+import { districtGroups, districtItem, districtsOf, requireOperational, type OperationalConfig } from "@/core/config";
 import { defaultPreferredContact } from "@/core/contact";
 import { avropDue } from "@/core/sla";
 import { billableWeekCount, orderPeriodEnd, type LocalDate } from "@/core/time";
@@ -17,7 +17,23 @@ import { requireAttachments } from "../_shared/attachment-port";
 import { referrerEmail } from "../_shared/context";
 import { notifyIntakeCoach } from "../_shared/intake";
 import { protectPnr } from "../_shared/pnr";
-import { MAX_ORDER_WEEKS, ORDER_REASON_MIN } from "./api";
+import { DISTRICT_REQUIRED, DISTRICT_UNKNOWN, MAX_ORDER_WEEKS, ORDER_REASON_MIN, UNIT_PNR } from "./api";
+
+// Felen för enheten och kommundelen står i ./api.ts (skärmarna visar samma text innan beställningen skickas).
+export { DISTRICT_REQUIRED, DISTRICT_UNKNOWN, UNIT_PNR };
+
+/**
+ * Kommundelen i en beställning eller en ändring (Karims beslut 2026-11-25): nyckeln ska finnas i avtalets lista. Tom = inte angiven
+ * (null) – ett fel bara när den krävs (kommunens formulär när avtalet har kommundelar). Ett avtal utan kommundelar tar inte emot någon.
+ */
+export function homeDistrictFrom(
+  cfg: Pick<OperationalConfig, "districts">, raw: string | null | undefined, opts: { required?: boolean } = {},
+): { ok: true; value: string | null } | { ok: false; message: string } {
+  const key = (raw ?? "").trim();
+  if (!districtsOf(cfg)) return key ? { ok: false, message: DISTRICT_UNKNOWN } : { ok: true, value: null };
+  if (!key) return opts.required ? { ok: false, message: DISTRICT_REQUIRED } : { ok: true, value: null };
+  return districtItem(cfg, key) ? { ok: true, value: key } : { ok: false, message: DISTRICT_UNKNOWN };
+}
 
 /** Ärenden som väntar på svar eller pågår – en person kan bara ha ett sådant (dubblettkontroll). */
 export const OPEN_CASE_STATUSES: readonly CaseStatus[] = ["received", "acknowledged", "confirmed", "active", "paused"];
@@ -30,6 +46,7 @@ const MISSING_LABEL: Partial<Record<OrderField, string>> = {
   desiredStart: "önskat startdatum", orderPeriod: "omfattningen (6 eller 12 månader, eller annan tidsperiod med motivering)", firstName: "deltagarens förnamn",
   lastName: "deltagarens efternamn", pnr: "deltagarens personnummer", phone: "deltagarens telefonnummer", city: "deltagarens bostadsort", plannedEnd: "slutdatum",
   orderPeriodReason: "motivering till annan tidsperiod", buyerReference: "beställarreferens", primaryArea: "yrkesområde",
+  homeDistrict: "deltagarens kommundel",
 };
 
 /** "a, b och c" */
@@ -37,6 +54,8 @@ const joinSv = (xs: readonly string[]): string => (xs.length <= 1 ? xs.join("") 
 
 /** Ett avtalsområde i ordererkännandets lista över yrkesområden (kod och namn ur contract_areas – inga personuppgifter). */
 export type AckArea = { code: string; name: string };
+/** Ett område i ordererkännandets lista över kommundelar: områdets namn och kommundelarnas namn (ur avtalet). */
+export type AckDistrictGroup = { region: string; items: string[] };
 
 /**
  * Ordererkännandets text (SPEC §7.1): ärendenummer och när besked kommer; saknas uppgifter i avropet listas de i samma svar
@@ -48,17 +67,23 @@ export type AckArea = { code: string; name: string };
  */
 export function orderAckText(
   c: Pick<Case, "caseNumber" | "referredAt">, cfg: Pick<OperationalConfig, "sla">, missing: readonly OrderField[] = [],
-  opts: { unclear?: readonly OrderField[]; areas?: readonly AckArea[] } = {},
+  opts: { unclear?: readonly OrderField[]; areas?: readonly AckArea[]; districts?: readonly AckDistrictGroup[] } = {},
 ): string {
   const label = (k: OrderField) => MISSING_LABEL[k];
   const unclear = missing.filter((k) => opts.unclear?.includes(k));
   const absent = missing.filter((k) => !unclear.includes(k)).map(label).filter((x): x is string => !!x);
-  const unread = unclear.filter((k) => k !== "primaryArea").map(label).filter((x): x is string => !!x);
+  const unread = unclear.filter((k) => k !== "primaryArea" && k !== "homeDistrict").map(label).filter((x): x is string => !!x);
   let text = ackTextFor(c, cfg);
   if (absent.length) text += ` Vi saknar ${joinSv(absent)} – svara på det här mejlet med uppgifterna.`;
   if (unread.length) text += ` Vi kunde inte tolka ${joinSv(unread)} – svara på det här mejlet och skriv uppgifterna igen.`;
   if (unclear.includes("primaryArea")) text += " Vi kunde inte koppla yrkesområdet till avtalets lista. Svara med namnet eller bokstaven från listan.";
+  if (unclear.includes("homeDistrict")) text += " Vi kunde inte koppla kommundelen till avtalets lista. Svara med namnet från listan.";
   if (missing.includes("primaryArea") && opts.areas?.length) text += `\n\nYrkesområden i avtalet:\n${opts.areas.map((a) => `${a.code} ${a.name}`).join("\n")}`;
+  // Kommundelarna per område (Karims beslut 2026-11-25): ett område med en enda kommundel med samma namn skrivs bara en gång.
+  if (missing.includes("homeDistrict") && opts.districts?.length) {
+    const lines = opts.districts.map((g) => (g.items.length === 1 && g.items[0] === g.region ? g.region : `${g.region}: ${g.items.join(", ")}`));
+    text += `\n\nKommundelar i avtalet:\n${lines.join("\n")}`;
+  }
   return text;
 }
 
@@ -245,7 +270,9 @@ export async function createOrder(ctx: Ctx, p: CreateOrderInput): Promise<Create
   const areas = missing.includes("primaryArea")
     ? (await ctx.repo.table("contract_areas").list({ contractId: contract.id, active: true })).sort((a, b) => a.code.localeCompare(b.code, "sv")).map((a) => ({ code: a.code, name: a.name }))
     : [];
-  await ctx.notify({ channel: "email", to, template: "ordererkannande", body: orderAckText(c, cfg, missing, { unclear: p.unclearFields, areas }), caseId: c.id });
+  // Saknas kommundelen listas avtalets kommundelar per område (Karims beslut 2026-11-25 – aldrig hårdkodade).
+  const districts = missing.includes("homeDistrict") ? districtGroups(cfg).map((g) => ({ region: g.region.label, items: g.items.map((x) => x.label) })) : [];
+  await ctx.notify({ channel: "email", to, template: "ordererkannande", body: orderAckText(c, cfg, missing, { unclear: p.unclearFields, areas, districts }), caseId: c.id });
   // Avtalets intagsansvarige får en notis i appen om att en ny beställning väntar (Karims beslut 2026-11-09) – här, där varje
   // beställning skapas: portalen, det inlästa mejlavropet och samordnarens registrering. Utan intagsansvarig händer ingenting.
   await notifyIntakeCoach(ctx, c, avropDue(c, cfg));

@@ -262,6 +262,8 @@ function Overview({ d, unreadMsgs, onTab }: { d: KomCaseDetail; unreadMsgs: KomM
               />,
             ],
             ["Yrkesområde", c.primaryAreaName ? `${c.primaryAreaName}${c.secondaryAreaName ? ` (alternativt ${c.secondaryAreaName})` : ""}` : "Väljs av Miljonbemanning"],
+            // Kommundelen (Karims beslut 2026-11-25) – bara när avtalet har kommundelar.
+            ...(c.homeDistrictName ? [["Kommundel", c.homeDistrictName] as [string, string]] : []),
           ]}
         />
       </Card>

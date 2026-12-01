@@ -6,9 +6,9 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { contactErrors, defaultPreferredContact } from "@/core/contact";
 import { fmtDateTimeLong, orderPeriodEnd } from "@/core/time";
-import { emailValid, pnrFormatValid } from "@/core/validation";
+import { emailValid, looksLikePnr, pnrFormatValid } from "@/core/validation";
 import type { PreferredContact, PriorAssessment } from "@/data/schema";
-import { ORDER_REASON_MAX, ORDER_REASON_MIN, type AttachmentRow } from "@/features/arenden/api";
+import { DISTRICT_UNKNOWN, ORDER_REASON_MAX, ORDER_REASON_MIN, UNIT_PNR, type AttachmentRow } from "@/features/arenden/api";
 import { AttachmentPicker } from "@/features/arenden/screens/attachments";
 import { useCommand, useQuery } from "@/shell/backend";
 import { leaveWithoutAsking, useDraft, useUnsavedGuard } from "@/shell/guard";
@@ -64,6 +64,8 @@ type Reg = {
   city: string;
   /** Yrkesområdet (avtalsområdets kod) eller "" = inte angivet. */
   primaryArea: string;
+  /** Kommundelen (nyckeln i avtalet) eller "" = inte angiven. Frågas bara när avtalet har kommundelar. */
+  homeDistrict: string;
   preferredContact: PreferredContact;
   address: string;
   priorAssessment: PriorAssessment | null;
@@ -87,6 +89,7 @@ function initialReg(m: RegisterForm): Reg {
     buyerReference: p?.buyerReference ?? "",
     firstName: p?.firstName ?? "", lastName: p?.lastName ?? "", pnr: "", phone: p?.phone ?? "", email: p?.email ?? "", city: p?.city ?? "",
     primaryArea: p?.primaryArea && m.areas.some((a) => a.value === p.primaryArea) ? p.primaryArea : "", preferredContact: contact, address: "",
+    homeDistrict: p?.homeDistrict && m.districts.some((g) => g.options.some((o) => o.value === p.homeDistrict)) ? p.homeDistrict : "",
     priorAssessment: prior, background: p?.background ?? "", attachments: [],
   };
 }
@@ -94,7 +97,7 @@ function initialReg(m: RegisterForm): Reg {
 const ERROR_FIELD: Record<string, string> = {
   channel: "reg-channel", receivedDate: "reg-received-date", receivedTime: "reg-received-time", handlerId: "reg-handler", referrerName: "reg-ref-name", referrerEmail: "reg-ref-email",
   referrerUnit: "reg-ref-unit", desiredStart: "reg-start", period: "reg-period", otherEnd: "reg-end", periodReason: "reg-reason", buyerReference: "reg-ref",
-  firstName: "reg-fn", lastName: "reg-ln", pnr: "reg-pnr", phone: "reg-phone", email: "reg-email", city: "reg-city", primaryArea: "reg-area", address: "reg-addr", priorAssessment: "reg-prior", attachments: "reg-files",
+  firstName: "reg-fn", lastName: "reg-ln", pnr: "reg-pnr", phone: "reg-phone", email: "reg-email", city: "reg-city", primaryArea: "reg-area", homeDistrict: "reg-district", address: "reg-addr", priorAssessment: "reg-prior", attachments: "reg-files",
 };
 
 function validate(f: Reg, m: RegisterForm, dup: boolean, uploading: boolean): Record<string, string> {
@@ -110,6 +113,8 @@ function validate(f: Reg, m: RegisterForm, dup: boolean, uploading: boolean): Re
     else if (m.customerDomains.length && !m.customerDomains.includes(email.split("@")[1] ?? "")) e.referrerEmail = `Adressen ska ha kommunens domän (${m.customerDomains.map((d) => `@${d}`).join(", ")}).`;
     if (!f.referrerUnit.trim()) e.referrerUnit = "Skriv vilken enhet handläggaren arbetar på.";
   }
+  // Enheten räknas i statistiken (anvisande enhet) – aldrig något som ser ut som ett personnummer.
+  if (f.referrerUnit.trim() && looksLikePnr(f.referrerUnit)) e.referrerUnit = UNIT_PNR;
   if (!f.desiredStart) e.desiredStart = "Välj ett önskat startdatum.";
   if (!f.period) e.period = "Välj hur länge insatsen ska pågå.";
   if (f.period === OTHER) {
@@ -131,6 +136,7 @@ function validate(f: Reg, m: RegisterForm, dup: boolean, uploading: boolean): Re
   Object.assign(e, contactErrors(f));
   // Bostadsorten är valfri (beslut 2026-10-09: "Vi behöver inte veta var de bor").
   if (f.primaryArea && !m.areas.some((a) => a.value === f.primaryArea)) e.primaryArea = "Välj ett yrkesområde i listan.";
+  if (f.homeDistrict && !m.districts.some((g) => g.options.some((o) => o.value === f.homeDistrict))) e.homeDistrict = DISTRICT_UNKNOWN;
   if (!f.priorAssessment) e.priorAssessment = "Svara om en kartläggning har genomförts (vet inte går bra).";
   if (uploading) e.attachments = "Vänta tills filerna är uppladdade.";
   return e;
@@ -202,6 +208,7 @@ function RegisterForm({ m }: { m: RegisterForm }) {
         referrerName: handler?.name ?? f.referrerName.trim(), referrerEmail: handler?.email ?? f.referrerEmail.trim(), referrerUnit: f.referrerUnit.trim() || handler?.unit || "",
         referrerPhone: f.referrerPhone.trim() || handler?.phone || "",
         firstName: f.firstName.trim(), lastName: f.lastName.trim(), pnr: f.pnr.trim(), phone: f.phone.trim(), email: f.email.trim(), city: f.city.trim(), primaryArea: f.primaryArea,
+        ...(m.districts.length ? { homeDistrict: f.homeDistrict } : {}),
         address: f.preferredContact === "letter" ? f.address.trim() : null, preferredContact: f.preferredContact, desiredStart: f.desiredStart || null, ...period,
         priorAssessment: f.priorAssessment, background: f.background.trim(), buyerReference: f.buyerReference.trim(), attachmentIds: f.attachments.map((a) => a.id),
       })
@@ -366,6 +373,12 @@ function RegisterForm({ m }: { m: RegisterForm }) {
           >
             <Select id="reg-area" value={f.primaryArea} onValueChange={set("primaryArea")} options={[{ value: "", label: "Inte angivet" }, ...m.areas]} />
           </Field>
+          {/* Kommundelen (Karims beslut 2026-11-25) – valfri här, förifylld ur mejlet. Bara när avtalet har kommundelar. */}
+          {m.districts.length > 0 && (
+            <Field id="reg-district" label="Kommundel" error={E("homeDistrict")}>
+              <Select id="reg-district" value={f.homeDistrict} onValueChange={set("homeDistrict")} options={[{ value: "", label: "Inte angiven" }]} groups={m.districts} />
+            </Field>
+          )}
           <Field id="reg-contact" label="Hur vill deltagaren bli kontaktad?" required help="Kallelsen till första mötet går den vägen.">
             <Seg id="reg-contact" ariaLabel="Föredragen kontaktväg" value={f.preferredContact} onValueChange={set("preferredContact")} options={CONTACTS} />
           </Field>

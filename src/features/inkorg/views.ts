@@ -2,7 +2,7 @@
 // views/inkorg.js. Bara för hanterare. Läsning via ctx.repo; ctx.system bara där det står en kommentar om varför.
 import type { Role } from "@/api/roles";
 import type { Ctx, PnrCrypto } from "@/api/server";
-import { buyerRefLengthText, isUnset, phaseLabel, requireOperational } from "@/core/config";
+import { buyerRefLengthText, districtLabel, districtsOf, isUnset, phaseLabel, requireOperational, type OperationalConfig } from "@/core/config";
 import { coaches as coachesOf, duplicateActive, previewNextCaseNumber } from "@/core/cases";
 import { PRIOR_ASSESSMENT_LABEL } from "@/core/labels";
 import { viewLink } from "@/core/links";
@@ -32,7 +32,7 @@ import type {
 } from "./api";
 import {
   ackMinutes, alertItems, answerDays, canOpen, casePeriodValue, deadlineItems, deadlineRow, hasPnrText, hrefFor, inboxEnv, inboxToHandle, loadInbox, loadOps, maskedPnr,
-  maskPnrText, meetingDays, plainPnr, sla, sortPending, toRow, visibleCaseIds, type InboxData, type InboxEnv, type Item,
+  maskPnrText, meetingDays, plainPnr, sla, sortPending, stillMissing, toRow, visibleCaseIds, type InboxData, type InboxEnv, type Item,
 } from "./model";
 import {
   dlDesc, FIELD_GROUPS, FIELD_LABEL, flagDaysText, groupDeadlines, kindLabel, lc, listJoin, LOW, meetingDaysText, METHOD, OPTIONAL_FIELDS, ORDER_FIELDS, plannedEndWarning, refErrorMB,
@@ -57,8 +57,10 @@ function caseValue(c: Case, k: string): unknown {
   return (c as unknown as Record<string, unknown>)[k];
 }
 
-function fmtField(k: string, v: unknown, areas: readonly ContractArea[]): string | null {
+function fmtField(k: string, v: unknown, areas: readonly ContractArea[], cfg?: Pick<OperationalConfig, "districts">): string | null {
   if (v == null || v === "") return null;
+  // Kommundelen (Karims beslut 2026-11-25): namnet ur avtalets lista.
+  if (k === "homeDistrict") return districtLabel(cfg, String(v)) ?? String(v);
   if (k === "desiredStart" || k === "plannedEnd") return fmtDate(String(v));
   if (k === "plannedWeeks") return `${v} veckor`;
   if (k === "orderPeriod") return v === "annan" ? "Annan tidsperiod" : `${v} månader`;
@@ -113,10 +115,11 @@ async function parsedView(ctx: Ctx, d: InboxData, m: InboundEmail, c: Case | nul
       const v = (x.extracted as Record<string, unknown>)[k];
       return v != null && v !== "" && ex[k] === v;
     });
+  const missingNow = stillMissing(m, c);
   const stateOf = (k: OrderField): FormField["state"] => {
     const v = ex[k];
     const empty = v == null || v === "";
-    if (m.missingFields.includes(k) && empty) return "missing";
+    if (missingNow.includes(k)) return "missing";
     if (corr[k] || fromSup(k)) return "ok";
     if (!empty && conf[k] != null && (conf[k] as number) < LOW) return "low";
     return "ok";
@@ -142,7 +145,7 @@ async function parsedView(ctx: Ctx, d: InboxData, m: InboundEmail, c: Case | nul
       const base = { key: k, label: FIELD_LABEL[k], state: stateOf(k), note: note(k) };
       const v = ex[k];
       if (k === "pnr" && v != null && v !== "") return c ? { ...base, value: null, pnr: pnrView(c, person) } : { ...base, value: "••••••••-••••" };
-      return { ...base, value: k === "pnr" ? null : fmtField(k, v, areas) };
+      return { ...base, value: k === "pnr" ? null : fmtField(k, v, areas, d.e.cfg) };
     }),
   })).filter((g) => g.fields.length > 0);
   const all = groups.flatMap((g) => g.fields);
@@ -185,6 +188,8 @@ function caseFieldsView(d: InboxData, c: Case, areas: ContractArea[], title = "B
         row("Namn", p ? `${p.firstName} ${p.lastName}` : null), row("Personnummer", null, false, pnrView(c, p)),
         ...(p ? [row("Telefon", p.phone || null), row("E-post", p.email || null)] : []),
         ...(c.primaryAreaCode ? [row("Yrkesområde", areaName(areas, c.primaryAreaCode))] : []),
+        // Kommundelen (Karims beslut 2026-11-25) – bara när avtalet har kommundelar.
+        ...(districtsOf(d.e.cfg) ? [row("Kommundel", districtLabel(d.e.cfg, c.homeDistrict), !districtLabel(d.e.cfg, c.homeDistrict))] : []),
         ...(p
           ? [...(p.city ? [row("Bostadsort", p.city)] : []), row("Föredragen kontaktväg", p.preferredContact ? participantContactLabel(p) : null)]
           : []),
@@ -347,7 +352,7 @@ export async function buildItem(ctx: Ctx, id: string): Promise<InboxItemDetail |
         canAccept, origEmailId: orig?.id ?? null,
         rows: Object.keys(ex).map((k) => {
           const conf = (m.confidence as Record<string, number | undefined>)[k] ?? 0;
-          return { key: k, label: FIELD_LABEL[k as OrderField] || k, now: fmtField(k, caseValue(c, k), areas), next: fmtField(k, ex[k], areas), low: conf < LOW, pct: pct(conf, 0) };
+          return { key: k, label: FIELD_LABEL[k as OrderField] || k, now: fmtField(k, caseValue(c, k), areas, e.cfg), next: fmtField(k, ex[k], areas, e.cfg), low: conf < LOW, pct: pct(conf, 0) };
         }),
         refErr: ex.buyerReference ? refError(String(ex.buyerReference), e) : null,
         original: originalView(m, mayReveal),
@@ -398,7 +403,7 @@ export async function buildItem(ctx: Ctx, id: string): Promise<InboxItemDetail |
 
   // Beställning (mejl, portal eller telefon)
   const pendingDecision = isOpen(c);
-  const missingKeys = m ? m.missingFields.filter((k) => { const v = (m.extracted as Record<string, unknown>)[k]; return v == null || v === ""; }) : [];
+  const missingKeys = m ? stillMissing(m, c) : [];
   const ack = ackView(it, d, out, ctx.crypto);
   let missing = null;
   if (pendingDecision && missingKeys.length) {

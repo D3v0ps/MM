@@ -10,10 +10,10 @@
 // Körs med en Ctx för systemsteg (service role, crypto, bilagor, utskickskön). Felorsaker innehåller aldrig adresser,
 // ämnesrader eller innehåll. Testas med en fejkad Graph mot minnesläget (import.test.ts).
 import type { Ctx } from "@/api/server";
-import { isOperational, requireOperational } from "@/core/config";
+import { districtItem, districtsOf, isOperational, requireOperational } from "@/core/config";
 import { emailDomainOf } from "@/core/self-registration";
 import type { LocalDateTime } from "@/core/time";
-import { buyerRefValid, pnrFormatValid } from "@/core/validation";
+import { buyerRefValid, looksLikePnr, pnrFormatValid } from "@/core/validation";
 import type { Case, Contract, EmailAttachment, InboundEmail, OrderExtract, PreferredContact } from "@/data/schema";
 import { fromTimestamptz } from "@/data/supabase/columns";
 import { attachmentMime, cleanFileName } from "@/core/attachments";
@@ -99,7 +99,9 @@ export async function importInbox(d: ImportDeps): Promise<ImportSummary> {
     // Bilagorna: tolkningens text ur Word, och filerna som ärendets bilagor (utan ärende tills det finns).
     // Yrkesområdet tolkas mot avtalets aktiva avtalsområden (namn eller bokstav, beslut 2026-10-09).
     const areas = (await ctx.repo.table("contract_areas").list({ contractId: contract.id, active: true })).map((a) => ({ code: a.code, name: a.name }));
-    const parseOpts = { casePrefix: cfg.casePrefix, areas };
+    // Kommundelen tolkas mot avtalets kommundelar (Karims beslut 2026-11-25) – bara när avtalet har dem.
+    const districts = (districtsOf(cfg)?.items ?? []).map((x) => ({ key: x.key, label: x.label }));
+    const parseOpts = { casePrefix: cfg.casePrefix, areas, districts };
     const first = parseInboundMail({ subject: m.subject, bodyText: m.bodyText }, parseOpts);
     const attachments: EmailAttachment[] = [];
     const attachmentIds: string[] = [];
@@ -193,11 +195,15 @@ async function createCase(
   // createOrder SMS, e-post eller telefon efter uppgifterna.
   const contact = CONTACTS.includes(ex.preferredContact as PreferredContact) ? (ex.preferredContact as PreferredContact) : null;
   const buyerReference = buyerRefValid(str(ex.buyerReference), cfg) ? str(ex.buyerReference) : "";
+  // Enheten räknas i statistiken: en enhet som ser ut att innehålla ett personnummer sparas inte (profilens enhet gäller då).
+  const unit = str(ex.referrerUnit) && !looksLikePnr(str(ex.referrerUnit)) ? str(ex.referrerUnit) : "";
+  // Kommundelen bara om den finns i avtalets lista (tolkningen ger annars tomt).
+  const homeDistrict = districtItem(cfg, str(ex.homeDistrict)) ? str(ex.homeDistrict) : null;
   const res = await createOrder(ctx, {
     contract, source: "email", referrerId: known?.id ?? null, referrerName: known?.fullName ?? str(ex.referrerName) ?? row.fromName, referrerEmail: refEmail,
-    referrerUnit: str(ex.referrerUnit) || known?.customerUnit || null, referrerPhone: str(ex.referrerPhone) || known?.phone || null,
+    referrerUnit: unit || known?.customerUnit || null, referrerPhone: str(ex.referrerPhone) || known?.phone || null,
     firstName: str(ex.firstName), lastName: str(ex.lastName), pnr: pnrFormatValid(ex.pnr) ? str(ex.pnr) : "", phone: str(ex.phone), email: str(ex.email), city: str(ex.city),
-    preferredContact: contact, buyerReference, primaryArea: str(ex.primaryArea) || null, secondaryArea: str(ex.secondaryArea) || null, vocationalTrack: str(ex.vocationalTrack),
+    preferredContact: contact, buyerReference, primaryArea: str(ex.primaryArea) || null, secondaryArea: str(ex.secondaryArea) || null, homeDistrict, vocationalTrack: str(ex.vocationalTrack),
     desiredStart, orderPeriodMonths: desiredStart && Number.isInteger(months) && periods.months.includes(months) ? months : null,
     plannedEnd: periods.allowOther ? plannedEnd : null, orderPeriodReason: plannedEnd ? str(ex.orderPeriodReason) || "Enligt beställningen i mejlet." : null,
     priorAssessment: priorFromExtract(ex.priorAssessment), background: str(ex.background), attachmentIds, sourceEmailId: row.id, missingFields: row.missingFields,

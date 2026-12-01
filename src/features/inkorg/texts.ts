@@ -99,10 +99,11 @@ export const FIELD_LABEL: Record<OrderField, string> = {
   preferredContact: "Föredragen kontaktväg", protectedIdentity: "Skyddat", accessibilityNeeds: "Anpassning",
   priorAssessment: "Kartläggning genomförd", background: "Bakgrundsinformation",
   primaryArea: "Yrkesområde", secondaryArea: "Avtalsområde (alternativt)", vocationalTrack: "Yrkesspår",
+  homeDistrict: "Kommundel",
 };
 export const FIELD_GROUPS: readonly (readonly [string, readonly OrderField[]])[] = [
   ["1. Beställning och kontakt", ["referrerName", "referrerUnit", "referrerPhone", "referrerEmail", "desiredStart", "orderPeriod", "plannedEnd", "orderPeriodReason"]],
-  ["2. Deltagare", ["firstName", "lastName", "pnr", "phone", "email", "primaryArea", "city", "preferredContact"]],
+  ["2. Deltagare", ["firstName", "lastName", "pnr", "phone", "email", "primaryArea", "homeDistrict", "city", "preferredContact"]],
   ["3. Bakgrundsinformation om deltagaren", ["priorAssessment", "background"]],
   ["Uppgifter som Miljonbemanning sätter vid accept", ["buyerReference", "secondaryArea", "vocationalTrack"]],
 ];
@@ -110,7 +111,7 @@ export const FIELD_GROUPS: readonly (readonly [string, readonly OrderField[]])[]
  * Fält som visas bara när mejlet har ett värde: de som inte frågas efter (sista gruppen, och bostadsort och kontaktväg sedan
  * 2026-10-09). Slutdatum och motivering bara vid annan tidsperiod.
  */
-export const OPTIONAL_FIELDS: readonly OrderField[] = ["buyerReference", "secondaryArea", "vocationalTrack", "plannedEnd", "orderPeriodReason", "city", "preferredContact"];
+export const OPTIONAL_FIELDS: readonly OrderField[] = ["buyerReference", "secondaryArea", "vocationalTrack", "plannedEnd", "orderPeriodReason", "city", "preferredContact", "homeDistrict"];
 /** Beställningsuppgifterna som samordnaren kan rätta (ink.correct). Avtalsområde och yrkesspår sätts i acceptdialogen. */
 export const ORDER_FIELDS = ["desiredStart", "orderPeriod", "plannedEnd", "orderPeriodReason", "buyerReference"] as const;
 export type OrderFieldKey = (typeof ORDER_FIELDS)[number];

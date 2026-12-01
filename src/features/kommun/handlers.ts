@@ -8,7 +8,7 @@ import { handleCommand, handleQuery, type Ctx } from "@/api/server";
 import { BONUS_STATUS_TEXT, progressStepLabel, SPEED_STEP } from "@/core/bonus";
 import { hidesCommercial } from "@/api/tester-access";
 import { duplicateActive } from "@/core/cases";
-import { isUnset } from "@/core/config";
+import { districtOptionGroups, isUnset } from "@/core/config";
 import { avropDue, firstMeetingDays } from "@/core/sla";
 import { addDays, dayOf, diffDays, monday } from "@/core/time";
 import { by } from "@/core/util";
@@ -141,6 +141,8 @@ handleQuery(kommunOrderForm, { roles: HANDL }, async (ctx) => {
     answerDue: avropDue({ referredAt: now }, cfg),
     areas: areas.map((a) => ({ value: a.code, label: a.name })),
     otherAreaName: other?.name ?? null,
+    // Kommundelarna (Karims beslut 2026-11-25) ur avtalet – tom lista när avtalet inte har dem.
+    districts: districtOptionGroups(cfg),
   };
 });
 

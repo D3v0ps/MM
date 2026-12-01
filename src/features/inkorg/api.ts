@@ -1,5 +1,6 @@
 // Kontrakt för området inkorg (frågor och kommandon). Importeras av skärmar – aldrig hanterarna.
 import { z } from "zod";
+import type { DistrictOptionGroup } from "@/core/config";
 import type { TodayGroupActivity } from "../aktiviteter/api";
 import { command, query, type Result } from "@/api/contract";
 import { NAV, LOG, CARD, CASES, PORTAL, REPORTS, MGMT, INBOX, BILLING, CASE_STATS, GRUPPER } from "@/api/invalidation";
@@ -286,6 +287,8 @@ export type RegisterPrefill = {
   firstName: string; lastName: string; phone: string; email: string; city: string; preferredContact: string; priorAssessment: string; background: string;
   /** Yrkesområdet ur mejlet (avtalsområdets kod), tomt när det saknas eller inte är ett aktivt avtalsområde (beslut 2026-10-09). */
   primaryArea: string;
+  /** Kommundelen ur mejlet (nyckeln i avtalet), tom när den saknas eller inte finns i avtalet (Karims beslut 2026-11-25). */
+  homeDistrict: string;
   /** Personnumret finns i mejlet (maskerat) – lämnas fältet tomt används det. */
   pnrMasked: string | null;
 };
@@ -304,6 +307,8 @@ export type RegisterForm = {
   handlers: RegisterHandler[];
   /** Avtalets aktiva avtalsområden – yrkesområdet att välja (samma lista som kommunens formulär och Acceptera). */
   areas: { value: string; label: string }[];
+  /** Kommundelarna per område (Karims beslut 2026-11-25) – tom lista när avtalet inte har dem. Valfri för Miljonbemanning. */
+  districts: DistrictOptionGroup[];
   /** "en arbetsdag" – svarstiden räknas från mottagandet. */
   answerText: string;
   /** Mejlet som registreras (förifyllning), eller null vid telefon/annat. */
@@ -341,6 +346,11 @@ export const inboxRegister = command("inkorg.register", z.object({
    * Utelämnat med emailId = yrkesområdet ur mejlet (som personnumret), om det är ett aktivt avtalsområde.
    */
   primaryArea: z.string().trim().max(10).optional(),
+  /**
+   * Kommundelen (nyckeln i avtalet, Karims beslut 2026-11-25), eller "" = inte angiven. Utelämnad med emailId = kommundelen ur
+   * mejlet, om den finns i avtalet.
+   */
+  homeDistrict: z.string().trim().max(40).optional(),
   desiredStart: LocalDateSchema.nullable(),
   orderPeriodMonths: z.number().int().min(1).max(60).nullable(),
   plannedEnd: LocalDateSchema.nullable(),
@@ -350,7 +360,7 @@ export const inboxRegister = command("inkorg.register", z.object({
   buyerReference: z.string().max(40),
   attachmentIds: z.array(IdSchema).max(10),
 }), { invalidates: [CASES, INBOX, PORTAL, "coach.casePicker", "coach.minVecka", MGMT, BILLING, REPORTS, ...CASE_STATS, NAV, GRUPPER, ...LOG] }).returns<
-  Result<{ caseId: string; caseNumber: string; emailId: string }, "received_at" | "email" | "referrer" | "pnr" | "area" | "buyer_ref" | "order_period" | "duplicate" | "attachments" | "no_contract" | "not_found">
+  Result<{ caseId: string; caseNumber: string; emailId: string }, "received_at" | "email" | "referrer" | "pnr" | "area" | "district" | "buyer_ref" | "order_period" | "duplicate" | "attachments" | "no_contract" | "not_found">
 >();
 
 // ---------------------------------------------------------------- Startsidan

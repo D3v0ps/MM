@@ -724,6 +724,11 @@ export type OrderExtract = {
   accessibilityNeeds?: string;
   primaryArea?: AreaCode;
   secondaryArea?: AreaCode;
+  /**
+   * Kommundelen (Karims beslut 2026-11-25): nyckeln i avtalets lista (contracts.config.districts). "" med säkerheten 0 = det
+   * stod en kommundel som inte gick att koppla till listan.
+   */
+  homeDistrict?: string;
   vocationalTrack?: string;
   background?: string;
   /** Omfattning (beslut 2026-10-07): antal månader ur avtalet ("6", "12"), "annan" eller "" (framgår inte). */

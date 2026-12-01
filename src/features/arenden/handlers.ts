@@ -4,7 +4,7 @@ import { loadDb } from "@/api/load";
 import { isCustomerRole, type Role } from "@/api/roles";
 import { handleCommand, handleQuery, type Ctx, type PnrCrypto } from "@/api/server";
 import { hidesCommercial } from "@/api/tester-access";
-import { caseAccessIn, displayName, type AccessSource } from "@/core/access";
+import { caseAccessIn, canSeePerson, displayName, type AccessSource } from "@/core/access";
 import { alerts, type AlertDb, type AlertItem } from "@/core/alerts";
 import { attendanceStats, repeatedAbsence, type AttendanceStats } from "@/core/attendance";
 import { PARTICIPANT_FILE_ROLES } from "@/core/attachments";
@@ -12,7 +12,7 @@ import { buyerRefProblem } from "@/core/billing";
 import { hasContactDetails } from "@/core/contact";
 import { coaches, phaseSince, stuck } from "@/core/cases";
 import { GROUPING_KIND_LABEL, groupingFilterOptions, groupingIdsByCase } from "@/core/groupings";
-import { isOperational, isUnset, phaseName, requireOperational, slaRule, WEEK_PLAN_KINDS, type OperationalConfig } from "@/core/config";
+import { DISTRICT_NOT_GIVEN, districtLabel, districtOptionGroups, districtsOf, isOperational, isUnset, phaseName, requireOperational, slaRule, WEEK_PLAN_KINDS, type OperationalConfig } from "@/core/config";
 import {
   activitiesOf, assessmentFor, assessmentsOf, attendanceFor, byId, checkInsOf, consentOf, deviationsOf, eventsOf, groupedBy, historyOf, intakeOf, latestCheckIn,
   messagesOf, placementsOf, reportsOf,
@@ -40,7 +40,7 @@ import { START_CHANGERS, startChangeBlockedText } from "@/core/start-date";
 import {
   canRegisterNoShow, currentNoShow, firstMeetingBookingProblem, NO_SHOW_KIND_LABEL, NO_SHOW_REGISTRARS, noShowOpen, noShowSentence, noShowStartText,
 } from "@/core/first-meeting";
-import { buyerRefError, buyerRefValid, hasValidPnr, poNumberError } from "@/core/validation";
+import { buyerRefError, buyerRefValid, hasValidPnr, looksLikePnr, poNumberError } from "@/core/validation";
 import { PROTOTYPE_ROLES } from "@/data/actors";
 import { ACTIVITY_TYPES } from "@/data/seed/constants";
 import type {
@@ -72,17 +72,19 @@ import { ACTIVITY_REMOVED, logActivityRemoved } from "../_shared/activity-log";
 import { closeActivityTasks } from "../_shared/participant-notify";
 import "./attachment-handlers";
 import "./contact-handlers";
+// Ändra kommundel på deltagarkortet (Karims beslut 2026-11-25).
+import "./district-handlers";
 import { participantFilesFor } from "./participant-file-handlers";
 import { caseBackground } from "./background";
 import { caseHasGoals, goalTagsCheck, ownGoalTags, setOwnGoalTags } from "../_shared/progress-goals";
 import { GOAL_READERS } from "../delmal/api";
-import { addCaseHistory, createOrder, orderPeriodFrom, SOURCE_TEXT } from "./order";
+import { addCaseHistory, createOrder, homeDistrictFrom, orderPeriodFrom, SOURCE_TEXT, UNIT_PNR } from "./order";
 import {
   activityAdd, activityRemove, caseAccept, caseAcceptForm, caseBookFirstMeeting, caseChangeCoach, caseClose, caseCreate, caseDecline, caseScheduleChange, caseSetBuyerRef, caseSetTeam, caseStart,
   caseUpdate, consentSet, messageRead, messageSend,
   CUSTOMER_PATCH_FIELDS, type CasePatch,
   caseAttendance, caseCard, caseCheckIns, caseDeviations, caseEvents, caseHistory, caseIntake, caseList, caseMessages, caseMonthBasis, caseNoteRemove, caseNoteSave, caseNotes,
-  caseOverview, casePlacements, caseReports, caseRevealPnr, caseTimeline, caseTimelineText, CONTACT_EDITORS, TEAM_TABS,
+  caseOverview, casePlacements, caseReports, caseRevealPnr, caseTimeline, caseTimelineText, CONTACT_EDITORS, DISTRICT_EDITOR_ROLES, TEAM_TABS,
   type AttendanceSummary, type CaseAttendance, type CaseMonthBasis, type CaseMonthOption, type CaseTimeline, type CaseAttendanceWeek, type CaseCard, type CaseCardResult, type CaseDeviations, type CaseEvents,
   type CaseFlag, type CaseHistory, type CaseHistoryItem, type CaseIntake, type CaseListModel, type CaseListRow, type CaseMessageRow, type CaseOverview, type CasePlacements, type CaseReportRow,
   type CaseNotes, type CaseTab, type TimelineText,
@@ -146,6 +148,12 @@ handleCommand(caseCreate, { roles: ["samordnare", "avtalsansvarig", "kommun_hand
     const areas = await ctx.repo.table("contract_areas").list({ contractId: contract.id, active: true });
     if (!primaryArea || !areas.some((a) => a.code === primaryArea)) return fail("area", "Välj det yrkesområde som deltagaren ska arbeta mot.");
   }
+  // Enheten räknas i statistiken (anvisande enhet) – aldrig något som ser ut som ett personnummer (CLAUDE.md punkt 2).
+  if (unit && looksLikePnr(unit)) return fail("unit", UNIT_PNR);
+  // Kommundelen (Karims beslut 2026-11-25): kommunen väljer en av avtalets kommundelar när avtalet har dem; Miljonbemanning får
+  // lämna den tom. Ett avtal utan kommundelar tar inte emot någon.
+  const district = homeDistrictFrom(cfg, p.homeDistrict, { required: customer });
+  if (!district.ok) return fail("district", district.message);
   // Kartläggningen: kommunen svarar ja eller nej ("vet inte" togs bort ur portalen 2026-10-09).
   if (customer && p.priorAssessment !== "yes" && p.priorAssessment !== "no") return fail("prior_assessment", "Svara ja eller nej på om en kartläggning har genomförts.");
 
@@ -170,7 +178,7 @@ handleCommand(caseCreate, { roles: ["samordnare", "avtalsansvarig", "kommun_hand
     contract, source: p.source ?? "portal", referrerId, referrerUnit: unit || null,
     firstName: p.firstName, lastName: p.lastName, pnr: p.pnr, phone: p.phone, email: p.email, city: p.city, address: p.address,
     preferredContact: p.preferredContact, language: p.language, needsInterpreter: p.needsInterpreter,
-    buyerReference, purchaseOrderNumber: po, primaryArea, secondaryArea: customer ? null : p.secondaryArea,
+    buyerReference, purchaseOrderNumber: po, primaryArea, secondaryArea: customer ? null : p.secondaryArea, homeDistrict: district.value,
     vocationalTrack: customer ? "" : p.vocationalTrack, desiredStart: p.desiredStart, orderPeriodMonths: p.orderPeriodMonths, plannedEnd: p.plannedEnd,
     orderPeriodReason: p.orderPeriodReason, priorAssessment: p.priorAssessment, background: p.background, attachmentIds,
   });
@@ -351,6 +359,8 @@ handleCommand(caseUpdate, { roles: ["samordnare", "avtalsansvarig", "coach", "ko
     return fail("forbidden", "Du kan bara ändra dina kontaktuppgifter i beställningen.");
   }
   if (!(await canEditCase(ctx, c))) return fail("forbidden", NO_EDIT);
+  // Beställarens enhet räknas i statistiken (anvisande enhet) – aldrig något som ser ut som ett personnummer.
+  if (p.patch.referrerUnit && looksLikePnr(p.patch.referrerUnit)) return fail("unit", UNIT_PNR);
   if (p.patch.purchaseOrderNumber) {
     const { cfg } = await contractOf(ctx, c.contractId);
     const err = poNumberError(p.patch.purchaseOrderNumber, cfg);
@@ -1218,6 +1228,14 @@ handleQuery(caseCard, { roles: CASE_ROLES }, async (ctx, p): Promise<CaseCardRes
     languageText: `${cap(person?.language) || "Framgår inte"}${person?.needsInterpreter ? " · behöver tolk" : ""}`,
     language: person?.language ?? "",
     accessibilityNeeds: person?.accessibilityNeeds || "Inga behov angivna",
+    // Kommundelen (Karims beslut 2026-11-25): bara när avtalet har kommundelar och läsaren får se personen. Ändra för samordnare,
+    // avtalsansvarig och coach (arenden.kommundel).
+    homeDistrict: districtsOf(cfg) && canSeePerson(access)
+      ? {
+          key: c.homeDistrict, label: districtLabel(cfg, c.homeDistrict) ?? DISTRICT_NOT_GIVEN,
+          options: (DISTRICT_EDITOR_ROLES as readonly string[]).includes(role) && !!person ? districtOptionGroups(cfg) : null,
+        }
+      : null,
     referrer: referrerProfile
       ? { name: referrerProfile.fullName, title: referrerProfile.title, unit: referrerProfile.customerUnit ?? "", email: referrerProfile.email }
       : c.referrerName ? { name: c.referrerName, title: "", unit: c.referrerUnit ?? "", email: c.referrerEmail ?? "" } : null,

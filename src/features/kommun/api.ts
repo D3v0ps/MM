@@ -17,6 +17,7 @@
 //
 // Inloggningen (/portal/logga-in) går via AuthPort (useAuth i src/shell/session.tsx) och har inget eget kommando här.
 import { z } from "zod";
+import type { DistrictOptionGroup } from "@/core/config";
 import { command, query, type Result } from "@/api/contract";
 import { NAV, LOG, PORTAL } from "@/api/invalidation";
 import type { CaseSource, CaseStatus, ReportKind, TaskKind } from "@/data/schema";
@@ -37,6 +38,8 @@ export type KomCase = {
   /** "G Lager och logistik" (null = inte valt än – Miljonbemanning väljer när beställningen bekräftas). */
   primaryAreaName: string | null;
   secondaryAreaName: string | null;
+  /** Deltagarens kommundel ("Fittja", "Inte angiven"), eller null när avtalet inte har kommundelar (Karims beslut 2026-11-25). */
+  homeDistrictName: string | null;
   source: CaseSource;
   referredAt: string;
   acknowledgedAt: string | null;
@@ -174,6 +177,11 @@ export type KomOrderForm = {
   areas: { value: string; label: string }[];
   /** Namnet på avtalsområdet för "inget annat passar" (t.ex. "Övrigt") om avtalet har ett sådant – hjälptexten nämner det. */
   otherAreaName: string | null;
+  /**
+   * Kommundelarna per område (Karims beslut 2026-11-25) – värdet är nyckeln. Tom lista = avtalet har inga kommundelar, och
+   * formuläret frågar inte efter kommundel.
+   */
+  districts: DistrictOptionGroup[];
 };
 export const kommunOrderForm = query("kommun.bestallning", z.object({})).returns<KomOrderForm>();
 

@@ -207,7 +207,7 @@ describe("beställning", () => {
   it("kvittot: bara ärendenumret och svarstiden – mejlet med ordererkännandet innehåller bara ärendenumret", async () => {
     // Portalens beställning (beslut 2026-10-09): yrkesområde, ingen bostadsort och ingen kontaktväg – bara e-post här.
     const order = {
-      source: "portal" as const, firstName: "Samira", lastName: "Testsson", pnr: "19880412-3456", email: "samira.testsson@example.invalid", primaryArea: "G",
+      source: "portal" as const, firstName: "Samira", lastName: "Testsson", pnr: "19880412-3456", email: "samira.testsson@example.invalid", primaryArea: "G", homeDistrict: "tumba",
       referrerUnit: "Arbetsmarknadsenheten Alby", orderPeriodMonths: 6, priorAssessment: "yes" as const, desiredStart: "2027-02-15",
     };
     const c = await run(caseCreate, order, maria());
@@ -230,7 +230,7 @@ describe("beställning", () => {
     expect(await ask(kommunReceipt, { caseId: NADIA }, as("k-linda", "kommun_handlaggare"))).toBeNull();
   });
   it("formulärets krav på servern: omfattning, enhet, yrkesområde och kartläggning – annan tidsperiod kräver slutdatum och motivering", async () => {
-    const base = { source: "portal" as const, firstName: "Kim", lastName: "Testsson", pnr: "19900303-1234", referrerUnit: "Arbetsmarknadsenheten Alby", priorAssessment: "no" as const, desiredStart: "2027-02-15", primaryArea: "F" };
+    const base = { source: "portal" as const, firstName: "Kim", lastName: "Testsson", pnr: "19900303-1234", referrerUnit: "Arbetsmarknadsenheten Alby", priorAssessment: "no" as const, desiredStart: "2027-02-15", primaryArea: "F", homeDistrict: "alby" };
     expect(await run(caseCreate, { ...base }, maria())).toMatchObject({ ok: false, error: "order_period" });
     expect(await run(caseCreate, { ...base, orderPeriodMonths: 9 }, maria())).toMatchObject({ ok: false, error: "order_period", message: "Välj en av omfattningarna i avtalet." });
     expect(await run(caseCreate, { ...base, orderPeriodMonths: 6, referrerUnit: " " }, maria())).toMatchObject({ ok: false, error: "unit" });

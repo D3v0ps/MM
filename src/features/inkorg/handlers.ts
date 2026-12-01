@@ -3,6 +3,7 @@ import { fail, ok } from "@/api/contract";
 import type { Role } from "@/api/roles";
 import { handleCommand, handleQuery } from "@/api/server";
 import { duplicateActive } from "@/core/cases";
+import { districtItem } from "@/core/config";
 import { uniq } from "@/core/util";
 import { buyerRefError, buyerRefValid } from "@/core/validation";
 import type { Case, FieldCorrection, InboundEmail, OrderExtract, OrderField } from "@/data/schema";
@@ -39,8 +40,8 @@ handleCommand(emailSetStatus, { roles: INBOX_ROLES }, async (ctx, p) => {
 
 // ---------------------------------------------------------------- email.applySupplement
 /**
- * För in en komplettering (svar med ärendenummer) i ärendet: beställarreferens, omfattning, slutdatum, motivering och – medan
- * beställningen väntar på beslut – yrkesområdet. Bara fälten som faktiskt förs in räknas som införda: de loggas, lämnas i svaret
+ * För in en komplettering (svar med ärendenummer) i ärendet: beställarreferens, omfattning, slutdatum, motivering, kommundelen
+ * när ärendet saknar en (Karims beslut 2026-11-25) och – medan beställningen väntar på beslut – yrkesområdet. Bara fälten som faktiskt förs in räknas som införda: de loggas, lämnas i svaret
  * och tas bort ur originalmejlets saknade uppgifter (CLAUDE.md punkt 3 – loggen visar aldrig en ändring som inte gjordes).
  * Övriga uppgifter i svaret (till exempel deltagarens telefonnummer) förs inte in och visas inte som införda.
  */
@@ -73,6 +74,13 @@ handleCommand(emailApplySupplement, { roles: INBOX_ROLES }, async (ctx, p) => {
   if (area && (c.status === "received" || c.status === "acknowledged") && (await ctx.repo.table("contract_areas").first({ contractId: c.contractId, code: area, active: true }))) {
     patch.primaryAreaCode = area as Case["primaryAreaCode"];
     applied.add("primaryArea");
+  }
+  // Kommundelen (Karims beslut 2026-11-25): förs in bara när ärendet saknar en – en kommundel som redan finns (kommunens val eller
+  // Miljonbemannings rättelse) skrivs aldrig över av ett mejl. Bara en nyckel i avtalets lista.
+  const district = e.extracted.homeDistrict;
+  if (district && !c.homeDistrict && districtItem((await contractOf(ctx, c.contractId)).cfg, district)) {
+    patch.homeDistrict = district;
+    applied.add("homeDistrict");
   }
   // Fälten i mejlets ordning, bara de införda.
   const fields = (Object.keys(e.extracted) as OrderField[]).filter((k) => applied.has(k));

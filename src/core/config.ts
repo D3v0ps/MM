@@ -703,6 +703,12 @@ export function districtGroups(cfg: Pick<ContractConfig, "districts"> | null | u
   if (!d) return [];
   return d.regions.map((region) => ({ region, items: d.items.filter((x) => x.region === region.key) })).filter((g) => g.items.length > 0);
 }
+/** Kommundelen på deltagarkortet när ärendet saknar en (eller nyckeln inte längre finns i avtalet). */
+export const DISTRICT_NOT_GIVEN = "Inte angiven";
+/** Kommundelarna som val i en rullgardin: en grupp per område (områdets namn) med kommundelarna, i avtalets ordning. */
+export type DistrictOptionGroup = { label: string; options: { value: string; label: string }[] };
+export const districtOptionGroups = (cfg: Pick<ContractConfig, "districts"> | null | undefined): DistrictOptionGroup[] =>
+  districtGroups(cfg).map((g) => ({ label: g.region.label, options: g.items.map((x) => ({ value: x.key, label: x.label })) }));
 /** Åldersgrupperna, eller null när avtalet inte har dem – då visas ingen tabell för ålder. */
 export const ageGroupsOf = (cfg: Pick<ContractConfig, "statistics"> | null | undefined): readonly AgeGroup[] | null => cfg?.statistics?.ageGroups?.length ? cfg.statistics.ageGroups : null;
 export type EscalationStep = OperationalConfig["escalationLadder"][number];
