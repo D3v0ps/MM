@@ -34,6 +34,7 @@ test("kartläggningen: coachen sätter nivå och Vill arbeta – gruppen är yrk
   const c = card(page, "Nivå och yrkesområde");
   // Märket säger att valen är interna – ingen förklarande rad (Karims designregel 2026-11-27).
   await expect(c).toContainText("Bara för Miljonbemanning");
+  await expect(c).not.toContainText("Vem ser valen?");
   await expect(c).not.toContainText("Kommunen ser dem aldrig");
   await expect(c).toContainText("Välj nivå innan du godkänner kartläggningen");
   // Gruppen följer yrkesområdet – den väljs inte här, och fria grupper finns inte längre.
@@ -87,6 +88,8 @@ test("deltagarkortet: Höj nivå ett steg och Ändra nivå och yrkesområde öpp
   await expect(more.getByRole("button", { name: /^Höj nivå/ })).toHaveCount(0);
   await btn(more, /^Ändra nivå och yrkesområde/).click();
   const dialog = page.getByRole("dialog", { name: "Nivå och yrkesområde" });
+  // Valen är interna: i dialogen (utan kortets märke) står det som en rad i uppgifterna.
+  await expect(dialog.locator('dt:text-is("Vem ser valen?") + dd')).toHaveText("Bara Miljonbemanning");
   await expect(btn(dialog, "Nivå 5 – Redo för arbete")).toHaveAttribute("aria-pressed", "true");
   await expect(dialog.getByTestId("nivahistorik")).toContainText("Nivå 3 från");
   await expect(dialog.getByTestId("nivahistorik")).toContainText("Nivå 4 från");

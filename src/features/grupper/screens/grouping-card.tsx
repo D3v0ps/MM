@@ -13,7 +13,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { plural } from "@/core/format";
 import { fmtDateShort, fmtTime } from "@/core/time";
 import { useCommand, useQuery } from "@/shell/backend";
-import { Badge, Button, Card, ErrorNotice, Field, Icon, Loading, Modal, Notice, Seg, Stack, toast, useModalClose, type ButtonKind, type SegOption } from "@/ui";
+import { Badge, Button, Card, ErrorNotice, Field, Icon, Kv, Loading, Modal, Notice, Seg, Stack, toast, useModalClose, type ButtonKind, type SegOption } from "@/ui";
 import { caseGroupingsSave, caseGroupingsView, caseLevelRaise, type CaseGroupings, type CaseGroupingsView, type GroupingOption, type LevelChange } from "../api";
 
 type State = { levelId: string | null; tags: Record<string, string | null> };
@@ -234,9 +234,11 @@ function Editor({
       : status.kind === "saved" && status.at
         ? `Sparat ${fmtTime(status.at)}${status.text ? `. ${status.text}` : ""}`
         : status.kind === "failed" ? (status.text ?? "") : "";
-  // Inga hjälptexter vid valen (Karims designregel 2026-11-27) – statusraden under säger när valet är sparat.
+  // Inga hjälptexter vid valen (Karims designregel 2026-11-27) – statusraden under säger när valet är sparat. Att valen är interna
+  // står i kortets märke "Bara för Miljonbemanning" – utan kortets ram (deltagarkortets dialog) som en rad i uppgifterna.
   const body = (
     <Stack>
+      {bare && <Kv items={[["Vem ser valen?", "Bara Miljonbemanning"]]} />}
       {requiredForApproval && !hasLevel && (
         <Notice tone="info" icon="layers" title="Välj nivå innan du godkänner kartläggningen">
           Deltagaren bjuds sedan in automatiskt till nivåns aktiviteter.
