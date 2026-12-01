@@ -14,7 +14,9 @@ import { holidaysOf } from "@/core/holidays";
 import { createProtoState, createSeed, DEMO_START } from "./seed";
 import { decodeTestPnr, encodeTestPnr, fnv1a64, normalizePnr, testPnrHash } from "./seed/pnr";
 import type { Tables } from "./schema";
-import { SEED_ABSENCE_DEVIATION } from "./seed/decisions-2026-11-25";
+import { absenceCount, absenceDeviationId, ABSENCE_DEVIATION_PREFIX, invalidAbsenceRule, overAbsenceThreshold } from "@/core/deviations";
+import { dayOf, monthKey } from "@/core/time";
+import { SEED_ABSENCE_DEVIATION, SEED_ABSENCE_DEVIATIONS } from "./seed/decisions-2026-11-25";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const PROTO_SRC = path.join(ROOT, "prototyp/src");
@@ -88,11 +90,12 @@ describe("antal rader per tabell", () => {
     // Deltagarnas rader i nivåaktiviteterna och yrkesområdesträffarna (Karims beslut 2026-10-22) finns inte i prototypen –
     // de räknas för sig nedan.
     // Bonusstegens prisrader (Karims beslut 2026-11-04, seed/decisions-2026-11-04.ts) finns inte heller i prototypen.
-    // Avvikelsen vid ogiltig frånvaro över 20 % i BOT-26-0030 (Karims beslut 2026-11-25, seed/decisions-2026-11-25.ts) finns inte i prototypen.
-    expect(seed.deviations.filter((d) => d.id === SEED_ABSENCE_DEVIATION)).toHaveLength(1);
+    // Avvikelserna vid ogiltig frånvaro över 20 % (Karims beslut 2026-11-25, seed/decisions-2026-11-25.ts) finns inte i prototypen.
+    expect(seed.deviations.filter((d) => SEED_ABSENCE_DEVIATIONS.includes(d.id))).toHaveLength(4);
+    expect(SEED_ABSENCE_DEVIATIONS).toContain(SEED_ABSENCE_DEVIATION);
     const n = (name: keyof Tables) =>
       name === "activities" ? seed.activities.filter((a) => a.groupActivityId == null).length :
-      name === "deviations" ? seed.deviations.filter((d) => d.id !== SEED_ABSENCE_DEVIATION).length :
+      name === "deviations" ? seed.deviations.filter((d) => !SEED_ABSENCE_DEVIATIONS.includes(d.id)).length :
       name === "price_items" ? seed.price_items.filter((p) => p.unit !== "bonus_step").length : (seed[name] as unknown[]).length;
     const samples = fs.existsSync(SAMPLES_FILE) ? (JSON.parse(fs.readFileSync(SAMPLES_FILE, "utf8")) as { counts: Record<string, number> }).counts : null;
     // [nytt tabellnamn, prototypens namn, antal i nuvarande prototyp]. Avvikelse: prototypen har två avtal – Miljonmatch har
@@ -139,6 +142,36 @@ describe("antal rader per tabell", () => {
     expect(seed.activities.filter((a) => a.groupActivityId != null).length).toBe(247);
     // Prototypens tillfällen utan BOT-27-0043:s två före start (Karims beslut 2026-11-09) och raderna i gruppaktiviteterna.
     expect(seed.activities.length).toBe(3861 - 2 + 247);
+  });
+});
+
+describe("avvikelse vid ogiltig frånvaro över 20 % (Karims beslut 2026-11-25)", () => {
+  // Månader som bara tillfälligt var över gränsen och slutade på högst 20 % (till exempel BOT-26-0120 i januari 2027, 2 av 7 den
+  // 20 januari och 2 av 11 vid månadens slut) har ingen avvikelse i testdatat – de är testernas fall under gränsen.
+  it("testdatat följer regeln: exakt en avvikelse per ärende och månad som är över gränsen, daterad när andelen gick över medan insatsen pågick", () => {
+    const contract = seed.contracts.find((c) => c.id === "c-bot")!;
+    const rule = invalidAbsenceRule(contract.config as Parameters<typeof invalidAbsenceRule>[0])!;
+    expect(rule).toEqual({ percentAbove: 20, minSessions: 5 });
+    const attByAct = new Map(seed.attendance.map((a) => [a.activityId, a]));
+    const want = new Map<string, string>();
+    for (const c of seed.cases) {
+      const acts = seed.activities.filter((a) => a.caseId === c.id && a.startsAt < DEMO_START);
+      for (const month of new Set(acts.map((a) => monthKey(dayOf(a.startsAt))))) {
+        const inMonth = acts.filter((a) => monthKey(dayOf(a.startsAt)) === month);
+        // Registreringarna i tidsordning: när gick andelen första gången över gränsen?
+        const regs = inMonth.flatMap((a) => attByAct.get(a.id) ?? []).sort((a, b) => (a.registeredAt < b.registeredAt ? -1 : a.registeredAt > b.registeredAt ? 1 : 0));
+        if (!overAbsenceThreshold(absenceCount(inMonth, regs, month, DEMO_START), rule)) continue;
+        const crossed = regs.find((r) => overAbsenceThreshold(absenceCount(inMonth, regs.filter((x) => x.registeredAt <= r.registeredAt), month, r.registeredAt), rule));
+        // Avslutade ärenden hoppas över av kontrollen.
+        if (crossed && !(c.status === "closed" && c.endDate != null && c.endDate < dayOf(crossed.registeredAt))) want.set(absenceDeviationId(c.id, month), crossed.registeredAt);
+      }
+    }
+    const auto = seed.deviations.filter((d) => d.id.startsWith(ABSENCE_DEVIATION_PREFIX));
+    expect(Object.fromEntries(auto.map((d) => [d.id, d.createdAt]))).toEqual(Object.fromEntries(want));
+    expect(auto.every((d) => d.kind === "absence")).toBe(true);
+    expect([...want.keys()].sort()).toEqual([...SEED_ABSENCE_DEVIATIONS].sort());
+    // Åtgärdade av huvudcoachen utom en, som är öppen utan åtgärd (flaggan Avvikelse att åtgärda).
+    expect(auto.filter((d) => d.status === "open").map((d) => [d.id, d.action, d.ownerId])).toEqual([["dev-franvaro-case-260159-2027-01", "", null]]);
   });
 });
 

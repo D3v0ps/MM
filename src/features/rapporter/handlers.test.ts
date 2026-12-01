@@ -14,6 +14,7 @@ import { MemoryRepo, type MemoryData } from "@/data/memory";
 import { POLICIES } from "@/data/policy";
 import { createSeed, DEMO_START, TEST_PNR_CRYPTO } from "@/data/seed";
 import { withoutAreaChanges } from "@/data/seed/decisions-2026-10-22";
+import { SEED_ABSENCE_DEVIATIONS } from "@/data/seed/decisions-2026-11-25";
 import type { AppRepo, Db, Report, TableName, Tables } from "@/data/schema";
 import { ensureFacts } from "./freeze";
 import { parseDocText } from "./facts";
@@ -152,6 +153,11 @@ function withGoalSentence(docText: string): string {
   return docText.replace(old, goalSentence(p.goals));
 }
 describe("rapporter.dokument läser rätt underlag", () => {
+  // Testdatats avvikelser vid ogiltig frånvaro över 20 % (Karims beslut 2026-11-25) finns inte i facit (den gamla prototypen) –
+  // jämförelsen görs utan dem, som src/core/parity.test.ts och model.test.ts (withoutAbsenceDeviationDemo).
+  beforeEach(() => {
+    for (const id of SEED_ABSENCE_DEVIATIONS) if (rt.raw().get("deviations", id)) rt.store.removeRow("deviations", id);
+  });
   type Sample = Record<string, { id: string; model: Record<string, unknown> & { sections?: unknown[] } }>;
   const sample = (JSON.parse(readFileSync(new URL("./parity/facit.json", import.meta.url), "utf8")) as { sample: Sample }).sample;
   for (const [name, s] of Object.entries(sample)) {

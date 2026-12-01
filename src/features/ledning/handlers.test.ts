@@ -238,10 +238,11 @@ describe("avtalsavvikelser", () => {
     ]);
     expect(d).not.toHaveProperty("customerChefName");
     const m = await rt.query(cdevMonth, { month: "2027-01" }, karin());
-    expect([m.createdCount, m.complaints, m.openAtEnd, m.closed, m.participantDeviations, m.warnings, m.penalties]).toEqual([2, 1, 2, 0, 2, 0, 0]);
-    // Avvikelserna på deltagarnivå per typ (Karims beslut 2026-11-25): gränsen ur avtalet, summan står kvar.
-    expect(m.participantDeviationsByKind).toEqual({ absence: 0, other: 2, absencePercentAbove: 20 });
-    expect(m.text).toMatch(/^Ogiltig frånvaro över 20 %: 0$/m);
+    expect([m.createdCount, m.complaints, m.openAtEnd, m.closed, m.participantDeviations, m.warnings, m.penalties]).toEqual([2, 1, 2, 0, 4, 0, 0]);
+    // Avvikelserna på deltagarnivå per typ (Karims beslut 2026-11-25): gränsen ur avtalet, summan står kvar. Januari har testdatats
+    // två automatiska avvikelser (BOT-26-0148 och BOT-26-0159).
+    expect(m.participantDeviationsByKind).toEqual({ absence: 2, other: 2, absencePercentAbove: 20 });
+    expect(m.text).toMatch(/^Ogiltig frånvaro över 20 %: 2$/m);
     expect(m.text).toMatch(/^Övriga avvikelser på deltagarnivå: 2$/m);
     expect(m.text).not.toContain("från veckoavstämningar");
     expect(m.text).toContain("Viten hittills: 0");

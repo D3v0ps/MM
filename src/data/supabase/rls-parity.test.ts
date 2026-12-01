@@ -602,12 +602,15 @@ describe("kommunen läser inte tillfällen, närvaro eller mötesrapporter (0044
 
 // ================================================================ Avvikelsens typ (0045)
 describe("avvikelsens typ (0045, Karims beslut 2026-11-25): policyerna oförändrade – samma läsning i RLS och policy.ts", () => {
-  const ABSENCE = data.deviations.find((d) => d.kind === "absence");
+  const ABSENCE = data.deviations.find((d) => d.id === "dev-franvaro-case-260030-2026-11");
   const pgDevs = (userId: string) => asPersona(findPersona(userId), async (tx) => (await tx.query<{ id: string; kind: string }>("select id, kind from public.deviations order by id")).rows);
   const memDevs = (userId: string) => data.deviations.filter((d) => canReadRow("deviations", d, actorOf(findPersona(userId)), raw)).map((d) => d.id).sort();
 
-  it("testdatat har en automatisk avvikelse (typen absence) – kommunen läser inga avvikelser, Miljonbemanning läser den med typen", async () => {
-    expect(ABSENCE?.id).toBe("dev-franvaro-case-260030-2026-11");
+  it("testdatat har automatiska avvikelser (typen absence) – kommunen läser inga avvikelser, Miljonbemanning läser dem med typen", async () => {
+    expect(ABSENCE?.kind).toBe("absence");
+    expect(data.deviations.filter((d) => d.kind === "absence").map((d) => d.id).sort()).toEqual([
+      "dev-franvaro-case-260030-2026-11", "dev-franvaro-case-260107-2026-12", "dev-franvaro-case-260148-2027-01", "dev-franvaro-case-260159-2027-01",
+    ]);
     const referrer = data.cases.find((c) => c.id === ABSENCE!.caseId)!.referrerId!;
     expect(referrer.startsWith("k-")).toBe(true);
     for (const userId of ["k-maria", "k-ahmed", "k-linda", "k-omar"]) {

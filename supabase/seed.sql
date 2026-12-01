@@ -12020,7 +12020,7 @@ insert into public.outcome_events (id, case_id, kind, occurred_on, actor, verifi
   ('oe-15200', 'case-260120', 'arbetserbjudande', '2027-01-24', 'Tumba Städ & Fastighet AB', null, null, 'Erbjudande om provanställning', false),
   ('oe-15201', 'case-260121', 'arbetserbjudande', '2027-01-26', 'Hallunda Lagerservice AB', null, null, 'Erbjudande om provanställning', false);
 
--- deviations (20)
+-- deviations (23)
 insert into public.deviations (id, case_id, created_at, description, assessment, action, owner_id, follow_up_on, needs_customer_decision, follow_up_meeting_at, status, check_in_id, closed_at, kind) values
   ('dev-6857', 'case-260022', '2026-11-06T10:10', 'Planen håller inte – behöver omplanering', 'Deltagaren behöver annan uppläggning.', 'Uppföljningsmöte med handläggaren och ny plan.', 'u-sofia', '2026-11-13', false, null, 'closed', null, null, 'other'),
   ('dev-6907', 'case-260023', '2026-11-02T15:10', 'Planen håller inte – behöver omplanering', 'Deltagaren behöver annan uppläggning.', 'Uppföljningsmöte med handläggaren och ny plan.', 'u-sofia', '2026-11-09', false, null, 'closed', null, null, 'other'),
@@ -12041,7 +12041,10 @@ insert into public.deviations (id, case_id, created_at, description, assessment,
   ('dev-13111', 'case-260160', '2026-12-21T10:10', 'Planen håller inte – behöver omplanering', 'Deltagaren behöver annan uppläggning.', 'Uppföljningsmöte med handläggaren och ny plan.', 'u-erik', '2026-12-28', false, null, 'closed', null, null, 'other'),
   ('dev-13117', 'case-260160', '2026-12-28T10:10', 'Planen håller inte – behöver omplanering', 'Deltagaren behöver annan uppläggning.', 'Uppföljningsmöte med handläggaren och ny plan.', 'u-erik', '2027-01-04', false, null, 'closed', null, null, 'other'),
   ('dev-14317', 'case-270028', '2027-01-28T10:10', 'Planen håller inte – behöver omplanering', 'Deltagaren behöver annan uppläggning.', 'Uppföljningsmöte med handläggaren och ny plan.', 'u-erik', '2027-02-04', false, null, 'open', null, null, 'other'),
-  ('dev-franvaro-case-260030-2026-11', 'case-260030', '2026-11-18T15:44', 'Ogiltig frånvaro över 20 % i november 2026.', 'Risk att insatsen avbryts om frånvaron fortsätter.', 'Samtal om frånvaron och en ny veckoplan med fasta tider.', 'u-mats', '2026-11-25', false, null, 'closed', null, '2026-11-25T14:10', 'absence');
+  ('dev-franvaro-case-260030-2026-11', 'case-260030', '2026-11-18T15:44', 'Ogiltig frånvaro över 20 % i november 2026.', 'Risk att insatsen avbryts om frånvaron fortsätter.', 'Samtal om frånvaron och en ny veckoplan med fasta tider.', 'u-mats', '2026-11-25', false, null, 'closed', null, '2026-11-25T14:10', 'absence'),
+  ('dev-franvaro-case-260107-2026-12', 'case-260107', '2026-12-10T12:07', 'Ogiltig frånvaro över 20 % i december 2026.', 'Frånvaron gäller morgontillfällena.', 'Samtal om frånvaron och senare starttid två dagar i veckan.', 'u-erik', '2026-12-18', false, null, 'closed', null, '2026-12-18T14:40', 'absence'),
+  ('dev-franvaro-case-260148-2027-01', 'case-260148', '2027-01-20T12:16', 'Ogiltig frånvaro över 20 % i januari 2027.', '', 'Samtal om frånvaron och påminnelse dagen före varje tillfälle.', 'u-amira', '2027-01-22', false, null, 'closed', null, '2027-01-22T15:05', 'absence'),
+  ('dev-franvaro-case-260159-2027-01', 'case-260159', '2027-01-14T12:19', 'Ogiltig frånvaro över 20 % i januari 2027.', '', '', null, null, false, null, 'open', null, null, 'absence');
 
 -- consents (156)
 insert into public.consents (id, person_id, case_id, kind, text_version, given_at, declined_at, informed_by, language, revoked_at) values

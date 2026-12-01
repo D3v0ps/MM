@@ -13,7 +13,7 @@ import { createMemoryRuntime, demoClock, type MemoryRuntime } from "@/data/memor
 import { POLICIES } from "@/data/policy";
 import { createSeed, DEMO_START } from "@/data/seed";
 import { TEST_PNR_CRYPTO } from "@/data/seed/pnr";
-import { SEED_ABSENCE_DEVIATION } from "@/data/seed/decisions-2026-11-25";
+import { SEED_ABSENCE_DEVIATIONS } from "@/data/seed/decisions-2026-11-25";
 import type { Activity, AttendanceStatus, Tables } from "@/data/schema";
 import { adminRunJob } from "@/features/admin/api";
 import { caseChangeStart } from "@/features/arenden/api";
@@ -24,10 +24,17 @@ import "@/api/handlers";
 import { checkAbsenceDeviations, recheckAbsenceDeviations } from "./absence-deviation";
 import { runAutoAttendance } from "./auto-attendance";
 
+/** BOT-26-0148 och BOT-26-0159: 3 av 11 i januari 2027 (27 %). */
+const OVER = ["case-260148", "case-260159"];
+const JAN = "2027-01";
+/** Testdatats avvikelser för OVER i januari – tas bort före varje test, som om kontrollen inte hade körts (testerna skapar dem). */
+const OVER_SEEDED = OVER.map((c) => absenceDeviationId(c, JAN));
+
 const SEED: MemoryData<Tables> = createSeed();
 let rt: MemoryRuntime;
 beforeEach(() => {
   rt = createMemoryRuntime({ data: structuredClone(SEED), clock: demoClock(DEMO_START) });
+  for (const id of OVER_SEEDED) rt.store.removeRow("deviations", id);
 });
 
 const as = (userId: string, role: Role): Actor => listPersonas(rt.raw()).find((p) => p.actor.userId === userId && p.actor.role === role)!.actor;
@@ -53,11 +60,10 @@ function systemCtx(tag = "t"): Ctx {
 
 /** BOT-26-0120 (huvudcoach Erik, handläggare Omar): 2 av 11 registrerade tillfällen i januari 2027 är ogiltig frånvaro (18 %). */
 const CASE = "case-260120";
-/** BOT-26-0148 och BOT-26-0159: 3 av 11 i januari 2027 (27 %) – i testdatat utan avvikelse (golvet). */
-const OVER = ["case-260148", "case-260159"];
-const JAN = "2027-01";
-/** De automatiska avvikelser som testet skapar (testdatats avvikelse i BOT-26-0030, november 2026, räknas inte). */
-const devs = () => rows("deviations").filter((d) => d.kind === "absence" && d.id !== SEED_ABSENCE_DEVIATION);
+/** Testdatats övriga automatiska avvikelser (BOT-26-0030 i november 2026 och BOT-26-0107 i december 2026) – ligger kvar. */
+const SEEDED_KEPT = new Set(SEED_ABSENCE_DEVIATIONS.filter((id) => !OVER_SEEDED.includes(id)));
+/** De automatiska avvikelser som testet skapar (testdatats kvarvarande räknas inte). */
+const devs = () => rows("deviations").filter((d) => d.kind === "absence" && !SEEDED_KEPT.has(d.id));
 const autoLogs = () => rows("audit_log").filter((l) => l.action === "deviation.auto_created");
 const monthActs = (caseId: string, month: string): Activity[] =>
   rows("activities").filter((a) => a.caseId === caseId && a.startsAt.startsWith(month) && a.startsAt < DEMO_START).sort((a, b) => (a.startsAt < b.startsAt ? -1 : 1));
