@@ -87,7 +87,7 @@ describe("självregistreringen: servern gör handläggaren till mottagare av ord
     expect(got).toEqual({ res: { ok: true, rows: 1 }, reports: 1 });
   });
 
-  it("handläggaren kan inte lägga till sig själv – bara kvittensen får ändras (0014)", async () => {
+  it("handläggaren kan inte lägga till sig själv som mottagare (raden är dold för hen tills servern gjort det)", async () => {
     const res = await asUser(db, authUserIdFor(LINDA), (tx) => append(tx));
     expect(res.ok && res.rows > 0).toBe(false);
   });
