@@ -142,6 +142,9 @@ function Inbox({ data, emailId, caseId, latest, visa }: { data: InboxList; email
   const list = tab === "att" ? pending : tab === "hanterade" ? handled : data.rows;
   const shown = showAll ? list : list.slice(0, LIMIT);
   const item = selId ? byId.get(selId) ?? null : null;
+  // SLA-klockan en gång per beställning (U23): på bred skärm står listan bredvid – syns den valda raden där med sin klocka
+  // (väntar och har SLA), visas klockan bara i raden. Annars (smal skärm, en annan flik, utanför de första raderna) i huvudet.
+  const slaInList = !!item && item.pending && !!item.sla && shown.some((x) => x.id === item.id);
   // Nästa avrop att hantera (det mest brådskande som väntar – samma ordning som "Att hantera"), utom det som visas.
   const nextAfter = (cur: InboxRow): InboxRow | null => pending.find((x) => x.id !== cur.id && DECIDE.has(x.cls) && (!cur.caseId || x.caseId !== cur.caseId)) ?? null;
 
@@ -206,7 +209,7 @@ function Inbox({ data, emailId, caseId, latest, visa }: { data: InboxList; email
           data-inkorg-detail=""
         >
           {item ? (
-            <Detail key={item.id} id={item.id} onPick={pick} next={nextAfter(item)} onToList={backToList} />
+            <Detail key={item.id} id={item.id} onPick={pick} next={nextAfter(item)} onToList={backToList} slaInList={slaInList} />
           ) : (
             <Card>
               <Empty icon="inbox" title={pending.length ? "Välj ett mejl" : "Inget väntar på svar"} />
@@ -291,7 +294,7 @@ function toList() {
   row.focus({ preventScroll: true });
 }
 
-function Detail({ id, onPick, next, onToList }: { id: string; onPick: Pick_; next: InboxRow | null; onToList: () => void }) {
+function Detail({ id, onPick, next, onToList, slaInList }: { id: string; onPick: Pick_; next: InboxRow | null; onToList: () => void; slaInList: boolean }) {
   const q = useQuery(inboxItem, { id });
   const [modal, setModal] = useState<ModalKind>(null);
   if (q.error) return <ErrorNotice error={q.error} onRetry={() => void q.refetch()} />;
@@ -321,6 +324,7 @@ function Detail({ id, onPick, next, onToList }: { id: string; onPick: Pick_; nex
       </div>
       <DetailHead
         it={it}
+        slaInList={slaInList}
         pendingSup={b.kind === "order" ? (b.pendingSups[0] ?? null) : null}
         onOpenSup={onPick}
         onAccept={() => setModal("accept")}
@@ -347,8 +351,10 @@ function Detail({ id, onPick, next, onToList }: { id: string; onPick: Pick_; nex
 }
 
 function DetailHead({
-  it, pendingSup, onOpenSup, onAccept, onDecline, onCorrect,
-}: { it: InboxItemDetail; pendingSup: PendingSupplement | null; onOpenSup: Pick_; onAccept: () => void; onDecline: () => void; onCorrect: (() => void) | null }) {
+  it, slaInList, pendingSup, onOpenSup, onAccept, onDecline, onCorrect,
+}: {
+  it: InboxItemDetail; slaInList: boolean; pendingSup: PendingSupplement | null; onOpenSup: Pick_; onAccept: () => void; onDecline: () => void; onCorrect: (() => void) | null;
+}) {
   const c = it.case;
   const m = METHOD[it.method] ?? METHOD.manual;
   const [stLabel, stTone, stIcon] = statusLook(it.status);
@@ -362,8 +368,9 @@ function DetailHead({
             <h2 className="text-h2 font-extrabold [overflow-wrap:anywhere]">{it.subject}</h2>
             <div className="text-body text-text-muted">Från {it.from}{it.fromAddress ? ` (${it.fromAddress})` : ""} · mottaget {it.receivedWhen}</div>
           </div>
+          {/* Bred skärm med raden synlig i listan bredvid: klockan står där (en gång). Smal skärm: listan är dold – klockan här. */}
           {s && (
-            <div className="flex flex-col items-start gap-1">
+            <div className={cn("flex flex-col items-start gap-1", slaInList && "min-[1100px]:hidden")} data-inkorg-head-sla="">
               <span className="text-body text-text-muted">{s.text}</span>
               <SlaBadge sla={s.sla} dueAt={s.dueAt} />
             </div>

@@ -196,6 +196,21 @@ test("smal skärm: adressen till en post visar bara posten med Till listan – l
   expect(errors).toEqual([]);
 });
 
+test("SLA-klockan en gång per beställning: i raden när listan står bredvid, i huvudet på smal skärm (U23)", async ({ page }, info) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  const errors = await open(page, info, "/inkorg/em-106", SARA);
+  const m = main(page);
+  const row = m.locator('[data-inkorg-row][aria-current="true"]');
+  await expect(row).toBeVisible();
+  await expect(row.locator('span[title^="Förfaller"]')).toBeVisible();
+  await expect(m.locator("[data-inkorg-head-sla]")).toBeHidden();
+  // Smal skärm: listan är dold när posten visas – klockan står i huvudet.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(row).toBeHidden();
+  await expect(m.locator("[data-inkorg-head-sla]")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test("tolkat avrop: procent bara under 80 % och varning när slutdatumet inte stämmer med omfattningen (S13)", async ({ page }, info) => {
   const errors = await open(page, info, "/inkorg/em-106", SARA);
   const parsed = main(page).locator("section").filter({ has: page.locator("h2", { hasText: "Tolkat formulär" }) });
