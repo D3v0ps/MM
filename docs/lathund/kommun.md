@@ -59,7 +59,8 @@ Lämna bara de uppgifter som behövs.
 4. Har deltagaren en e-postadress? Skriv den under **Deltagarens e-postadress**. Du måste fylla i telefonnummer eller e-postadress.
 5. Vi skickar kallelsen med e-post eller SMS. Går det inte ringer vi deltagaren. Kallelsen innehåller aldrig personuppgifter – bara tid, plats och vårt telefonnummer.
 6. Välj **Yrkesområde** – det yrkesområde som deltagaren ska arbeta mot.
-7. Tryck på **Nästa: bakgrundsinformation om deltagaren**.
+7. Välj **Kommundel** – där deltagaren bor. Kommundelarna står under norra Botkyrka, södra Botkyrka och Utanför Botkyrka.
+8. Tryck på **Nästa: bakgrundsinformation om deltagaren**.
 
 ### Steg 3 av 3: Bakgrundsinformation om deltagaren
 
@@ -88,7 +89,8 @@ När en orderbekräftelse, månadsrapport eller slutrapport finns i portalen få
 1. Tryck på **Mina deltagare** på startsidan.
 2. Du ser bara de deltagare som du själv har beställt insatser för. Välj **Pågår** eller **Alla** överst i listan.
 3. Tryck på en deltagare för att se **Så långt har insatsen kommit**, **Orderbekräftelse**, **Levererade rapporter** och **Säkra meddelanden**. Deltagarens närvaro finns i veckorapporterna under **Rapporter och meddelanden**.
-4. Vill du skriva till coachen: tryck på **Nytt meddelande** under Säkra meddelanden. Skriv aldrig personnummer i ett meddelande. Ärendenumret räcker.
+4. Yrkesområdet och kommundelen står under deltagarens uppgifter. Är kommundelen fel? Skriv till coachen under **Säkra meddelanden**.
+5. Vill du skriva till coachen: tryck på **Nytt meddelande** under Säkra meddelanden. Skriv aldrig personnummer i ett meddelande. Ärendenumret räcker.
 
 ## Avbryta en insats
 
@@ -99,6 +101,8 @@ Vill du avbryta en insats? Mejla **avrop@miljonbemanning.se** och skriv ärenden
 1. Tryck på **Rapporter och meddelanden** på startsidan.
 2. Olästa rapporter och meddelanden visas först. Välj **Olästa** eller **Alla**.
 3. Tryck på en rapport för att läsa den i portalen. Rapporter skickas aldrig som bilaga i vanlig e-post.
+
+Beställarrapporten har avsnittet **2. Statistik**: hur många deltagare som var aktiva under månaden, efter kön, ålder, kommundel och anvisande enhet. Saknas en uppgift räknas deltagaren under **Uppgift saknas**.
 
 ## Progression och resultat
 

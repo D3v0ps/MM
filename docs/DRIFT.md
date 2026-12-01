@@ -288,6 +288,41 @@ select (c ->> 'phone') ~ '^\+46[1-9][0-9]{6,8}$' as phone_ok,
 - Ta bort med SQL: `update public.contracts set config = config - 'customerContact' where contract_number = '332026110';`
 - Prova i appen: avtalssidan visar namnet, numret som 070-123 45 67 och adressen som text (inga länkar), och **Revisionslogg** visar "Ändrade kommunens avtalsansvarig" med "Fält: namn, telefon, e-post" – aldrig värdena.
 
+### Statistik – kommundel och födelseår (Karims beslut 2026-11-25) – 0046 FÖRE koden, de manuella filerna EFTER koden
+
+Karims beslut 2026-11-25 (SPEC beslutet 2026-11-25 om statistik, §6.1, §6.2, §7.2 och §7.11 e och l): kön, ålder, kommundel och anvisande enhet i beställarrapporten (avsnitt 2) och den interna månadsrapporten, och kommundel i beställningen. Fyra steg, i den här ordningen:
+
+1. **`supabase/migrations/0046_kommundel.sql`** i *SQL Editor* (hela filen – den tål att köras igen, och en andra körning ändrar ingenting). Körs i nummerordning efter 0045. **Filen körs som en transaktion** (SQL Editor gör det; med psql alltid `-1`).
+   - **Nytt:** kolumnen `cases.home_district` (text, får vara tom – inga rader ändras) med kontrollen `cases_home_district_format` (`^[a-z][a-z0-9_]{0,39}$`). Kommundelarna står i avtalskonfigurationen, inte i databasen.
+   - **Nytt:** triggern `cases_district_guard` (före ändring av `home_district`, bara inloggade): samordnaren, avtalsansvarig och coachen ändrar när som helst; kommunens handläggare bara medan beställningen väntar på svar (received, acknowledged); alla andra nekas med 42501, också ekonomen.
+   - **Ombyggt:** `mm.visible_cases()` och vyn `cases_public` med kolumnen sist (samma kolumner som förut, från 0025). Kommundelen är null för ekonomen och för den som bara ser ett skyddat ärende som ärende.
+   - **Lås:** filen sätter `lock_timeout = '5s'` och `statement_timeout = '60s'` överst (återställs sist). Kolumnen, triggern och vyn tar ett starkt lås på `cases` tills filen är klar. Väntar en sats längre än 5 sekunder avbryts körningen (55P03) – kör då filen igen, gärna utanför arbetstid.
+2. **Koden med statistiken** driftsätts. Den skriver `home_district` när en beställning skapas och läser den via `cases_public` – därför 0046 först. Före steg 3 har avtalet inga kommundelar: formulären frågar inte efter kommundel och rapporterna har bara tabellerna Kön och Anvisande enhet.
+3. **`supabase/manual/2026-11-kommundelar-botkyrka.sql`** – körs en gång för hand. Sätter `districts` (norra och södra Botkyrka och Utanför Botkyrka med tio kommundelar) och `statistics.ageGroups` i avtalet 332026110, behåller `onRequestMaxPerYear` och `free` och skriver en rad i revisionsloggen (`contract.config_updated`, bara avsnitten och antal). Stoppar om 0046 saknas. Tål att köras igen. Prövas i `src/data/supabase/manual-kommundelar.test.ts`.
+4. **`supabase/manual/2026-11-fodelsear.sql`** – körs en gång för hand. Lägger jobbet `job-birth_year_backfill-2026-11` i kön (och lägger tillbaka misslyckade jobb av slaget). **Cron tar jobbet inom en minut.** Jobbet dekrypterar personnumren på servern och sparar bara året (`persons.birth_year`), 100 personer per körning med ett fortsättningsjobb tills alla är klara; ett år som redan finns skrivs aldrig över. Revisionsloggen får en rad per 50 personer (`person.birth_year_backfilled`, id:n och antal). Prövas i `src/server/jobs/birth-year-db.test.ts`.
+
+**Driftordning:** 0046 → koden → kommundelarna → födelseåren. Koden före 0046 rör inte kolumnen; koden efter 0046 kräver den.
+
+Kontroll efteråt (i SQL Editor):
+
+- `select column_name from information_schema.columns where table_schema = 'public' and table_name = 'cases_public' order by ordinal_position desc limit 1;` svarar `home_district`.
+- `select tgname from pg_trigger where tgname = 'cases_district_guard';` ger en rad, och `select conname from pg_constraint where conname = 'cases_home_district_format';` ger en rad.
+- `select jsonb_array_length(config->'districts'->'items'), jsonb_array_length(config->'statistics'->'ageGroups'), config->'statistics'->'onRequestMaxPerYear' from public.contracts where contract_number = '332026110';` svarar 10, 6 och 2.
+- Efter några minuter: `select status, count(*) from public.jobs where kind = 'birth_year_backfill' group by status;` bara `done`, och `select count(*) from public.persons where birth_year is null and personnummer_enc <> '';` svarar bara de nummer som inte gick att läsa (`skipped` i loggen).
+- Prova i appen: som kommunens handläggare har Beställ ny insats listan **Kommundel**; som coach visar deltagarkortet **Kommundel** under Visa alla uppgifter → Deltagaren med **Ändra**; beställarrapporten har avsnitt **2. Statistik** och den interna månadsrapporten avsnittet **Statistik** med ett diagram per område.
+
+**Efter driftsättningen:** coacherna fyller i kommundelen för de pågående ärendena på deltagarkortet (de är beställda före beslutet och står som Uppgift saknas i statistiken tills dess). Kommunen anger den i nya beställningar.
+
+**Återställning:** ta först bort nycklarna ur avtalet – den äldre koden validerar avtalet strikt och tar inte emot `districts` eller `statistics.ageGroups`:
+
+```sql
+begin;
+update public.contracts set config = (config - 'districts') #- '{statistics,ageGroups}' where contract_number = '332026110';
+commit;
+```
+
+Sedan den äldre koden. Kolumnen `home_district`, triggern och födelseåren kan ligga kvar (den äldre koden läser dem inte); ska 0046 tas bort helt: `drop trigger if exists cases_district_guard on public.cases;`, `drop function if exists mm.guard_case_district();`, bygg om `mm.visible_cases()` och `cases_public` enligt 0025 och `alter table public.cases drop column if exists home_district;` – i en transaktion.
+
 ### Så läggs kollegor till (ingen SQL)
 
 1. Logga in som systemadministratör (Karim eller Ali) → **Användare och roller** (`/admin/anvandare`) → **Lägg till kollega**.
@@ -345,6 +380,7 @@ E-post från:    notis@miljonmatch.se ("Miljonmatch") via Resend (EU). DNS för 
 | Migration 0043 och startlistan för delmål (Karims beslut 2026-11-11) | **Skriven, inte applicerad.** Delmål för progressionerna (`progress_goals`, `case_progress_goals`, `activity_progress_goals`, kolumnen `progress_goal_ids` på `group_activities` och `group_activity_series`, triggrarna `progress_goals_check`, `case_progress_goals_check`, `activity_progress_goals_check` och `*_progress_goal_tags`). 0043 appliceras i SQL Editor efter 0042 och **före** koden; `supabase/manual/2026-11-delmal-botkyrka.sql` (startlistan och tröskeln `bonus.stepItemMin`) körs av Karim **efter** koden (se "Migration 0043 och startlistan" ovan) |
 | Migration 0044 (Karims beslut 2026-11-25) | **Skriven, inte applicerad.** Kommunen läser inte deltagarnas tillfällen och närvaro: policyerna `activities_select`, `activities_update`, `attendance_select` och `attendance_update` utan åtkomsten `customer` (mötesrapporterna läste kommunen redan inte). Appliceras i SQL Editor efter 0043 och **efter** (eller samtidigt med) koden utan kortet Närvaro i portalen (se "Migration 0044" ovan) |
 | Kommunens avtalsansvarig (Karims beslut 2026-11-27) | **Ingen migration.** `contracts.config.customerContact` (namn, telefon som `+46…`, e-post). Koden **före** värdet – den äldre koden stänger självregistreringen när avsnittet finns. Värdet läggs in i appen (`/admin/avtal`) eller med SQL (se "Kommunens avtalsansvarig" ovan) |
+| Migration 0046 och statistiken (Karims beslut 2026-11-25) | **Skriven, inte applicerad.** Kommundel i ärendet (`cases.home_district`, triggern `cases_district_guard`, `mm.visible_cases()` och `cases_public` ombyggda med kolumnen sist). 0046 **före** koden; `supabase/manual/2026-11-kommundelar-botkyrka.sql` och `supabase/manual/2026-11-fodelsear.sql` **efter** koden (se "Statistik – kommundel och födelseår" ovan) |
 | Migration 0041 och intagsansvarig (Karims beslut 2026-11-09) | **Skriven, inte applicerad.** Intagsansvarig tar emot nya beställningar (`contracts.intake_coach_id`, triggrarna `contracts_intake_coach_check` och `cases_accept_guard`, funktionen `mm.is_intake_coach`, `mm.visible_contracts()` och vyn `contracts_public` ombyggda med den nya kolumnen sist, och läsrätten på `cases.status` för inloggade). 0041 appliceras i SQL Editor efter 0040, som en transaktion, och **före** koden – utan den går det inte att acceptera avrop eller starta insatser; `supabase/manual/2026-11-intagsansvarig-botkyrka.sql` (vem som är intagsansvarig i Botkyrkaavtalet) körs av Karim **efter** koden – eller så väljs personen i appen (se "Migration 0041 och intagsansvarig" ovan) |
 | Migration 0028 (beslut 4c, 2026-10-08) | **Skriven, inte applicerad.** `case_attachments.uploaded_by` får vara `system` (bilagor ur inlästa mejl). Appliceras i SQL Editor tillsammans med 0027 före koden med mejlinläsningen (avsnitt 12) |
 | Startdata och testdata | Inte inlästa. Startdatat (`supabase/bootstrap-staging.sql`) körs av samordnaren, resten läser testaren in i appen |

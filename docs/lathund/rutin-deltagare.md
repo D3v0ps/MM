@@ -8,8 +8,8 @@ Nivå, taggar och gruppmål är Miljonbemannings eget arbetsverktyg. Kommunen se
 
 Vem: kommunens handläggare och samordnaren.
 
-1. Kommunen beställer med ett mejl till **avrop@miljonbemanning.se** eller i portalen under **Beställ ny insats**. Yrkesområdet ska vara med.
-2. Beställningen blir ett ärende med ett ärendenummer. Ordererkännandet skickas automatiskt till handläggaren. Saknas något, till exempel yrkesområdet, frågar ordererkännandet efter det.
+1. Kommunen beställer med ett mejl till **avrop@miljonbemanning.se** eller i portalen under **Beställ ny insats**. Yrkesområdet och kommundelen ska vara med.
+2. Beställningen blir ett ärende med ett ärendenummer. Ordererkännandet skickas automatiskt till handläggaren. Saknas något, till exempel yrkesområdet eller kommundelen, frågar ordererkännandet efter det. Saknas kommundelen fyller coachen i den på deltagarkortet: **Visa alla uppgifter**, **Kommundel**, **Ändra**.
 3. Kom beställningen per telefon, eller i ett mejl som inte gick att läsa in? Samordnaren trycker på **Registrera beställning** i **Avropsinkorg**.
 4. Har avtalet en intagsansvarig får hen notisen **Ny beställning att ta emot – BOT-…** i appen. Beställningen står också på hens Min vecka.
 
