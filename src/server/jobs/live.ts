@@ -155,6 +155,8 @@ export async function runDueJobs(opts: { limit?: number } = {}): Promise<RunSumm
       const ctx = jobCtx(base, { now: at });
       return { ctx, floor: fresh.clock.mode === "test" ? fresh.clock.demoEpoch : null };
     },
+    // Födelseåret för befintliga personer (Karims beslut 2026-11-25): systemstegens Ctx (service role, servernyckeln för personnummer).
+    birthYearCtx: voiceCtx,
     // Mejlinläsningen från avrop@: systemstegens Ctx (service role, bilagor, krypto, utskickskön) och Graph via fetch.
     inboxImport: () => runInboxImport({ ctx: voiceCtx(), repo: system, now, fetchFn: globalThis.fetch as unknown as GraphFetch, docxText }),
   };

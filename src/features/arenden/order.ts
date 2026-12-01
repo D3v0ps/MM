@@ -11,6 +11,7 @@ import { defaultPreferredContact } from "@/core/contact";
 import { avropDue } from "@/core/sla";
 import { billableWeekCount, orderPeriodEnd, type LocalDate } from "@/core/time";
 import { buyerRefError, buyerRefValid, poNumberError } from "@/core/validation";
+import { birthYearFromPnr } from "@/core/birth-year";
 import type { Case, CaseSource, CaseStatus, CaseStatusHistory, Contract, OrderField, Person, PreferredContact, PriorAssessment } from "@/data/schema";
 import { requireAttachments } from "../_shared/attachment-port";
 import { referrerEmail } from "../_shared/context";
@@ -190,7 +191,8 @@ export async function createOrder(ctx: Ctx, p: CreateOrderInput): Promise<Create
   const preferredContact = p.preferredContact ?? defaultPreferredContact(p);
   // Skyddade personuppgifter är borttaget ur appen (beslut 2026-10-07): alla deltagare hanteras lika (protectedIdentity false).
   const person: Person = {
-    id: ctx.newId("p"), ...pnr, birthYear: null, firstName: p.firstName.trim(), lastName: p.lastName.trim(),
+    // Födelseåret ur personnumret (Karims beslut 2026-11-25 – åldern i statistiken): bara året sparas, tolkat mot appens klocka.
+    id: ctx.newId("p"), ...pnr, birthYear: birthYearFromPnr(p.pnr, Number(now.slice(0, 4))), firstName: p.firstName.trim(), lastName: p.lastName.trim(),
     phone: (p.phone ?? "").trim(), email: (p.email ?? "").trim(), city: (p.city ?? "").trim(),
     address: preferredContact === "letter" ? (p.address ?? "").trim() || null : null,
     preferredContact, protectedIdentity: false, accessibilityNeeds: "",
