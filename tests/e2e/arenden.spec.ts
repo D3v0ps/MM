@@ -340,9 +340,11 @@ test("8. byte av huvudcoach kräver orsak, loggas i historiken och ger notis", a
 // ------------------------------------------------------------ 9. Boka första möte (samordnare)
 test("9. första mötet: tidsgränsen från avtalet, helgdag stoppas, mötet bokas", async ({ page }, info) => {
   const errors = await open(page, info, `/arenden/${SC.ingetmote}`, SARA);
-  await expect(main(page)).toContainText("Första mötet är inte bokat");
-  // Tidsgränsen (Botkyrka: sju dagar, sla forsta_mote) som klocka – ingen mening om den (Karims designregel 2026-11-27).
-  await expect(main(page)).toContainText(/Första mötet är inte bokat\s*(Senast \d|Försenad|.+ kvar)/);
+  // Tidsgränsen från avtalet (Botkyrka: sju dagar, sla forsta_mote – beställd 26 jan kl. 10.40) som klocka i rutan – ingen mening
+  // om den (Karims designregel 2026-11-27). Förfallotiden står i klockans title.
+  const notice = main(page).getByRole("alert").filter({ hasText: "Första mötet är inte bokat" });
+  await expect(notice).toContainText("Senast 2 feb kl. 10.40");
+  await expect(notice.locator('[title^="Förfaller"]')).toHaveAttribute("title", "Förfaller tisdag 2 feb 2027 kl. 10.40");
   await expect(main(page)).not.toContainText("Mötet ska hållas");
   await btn(page, "Boka första möte").first().click();
   await page.fill("#arn-meet-at", "2027-02-06T10:00");
