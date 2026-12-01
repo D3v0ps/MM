@@ -11,9 +11,14 @@ export type TemplateInfo = {
   audience: "kommun" | "mb" | "mb_och_kommun" | "deltagare";
   /** false = ingen knapp och ingen länk i mejlet (inloggningskoden). */
   link?: false;
+  /**
+   * Knappen till engångslänken i texten (Puls & kvalitetsmätningen): etiketten. Länken tas ur texten – mejlet har ingen
+   * inloggningslänk och ingen rad "Fungerar inte knappen?" (adressen står redan i texten).
+   */
+  button?: string;
 };
 
-const T = (name: string, subject: string, audience: TemplateInfo["audience"], opts: { link?: false } = {}): TemplateInfo => ({ name, subject, audience, ...opts });
+const T = (name: string, subject: string, audience: TemplateInfo["audience"], opts: { link?: false; button?: string } = {}): TemplateInfo => ({ name, subject, audience, ...opts });
 
 /**
  * Mallarna som skickas som e-post. SMS-mallarna (mötespåminnelse, pulslänk) har ingen ämnesrad. Inspelningslänken, kallelsen
@@ -50,6 +55,11 @@ export const TEMPLATES: Readonly<Record<string, TemplateInfo>> = {
   // Texten innehåller bara länken – inget namn, inget ärendenummer. Länken blir en fullständig adress med MM_APP_URL (queue.ts),
   // och token sparas aldrig i utskicksloggen (src/core/link-tokens.ts).
   rostlank: T("Inspelningslänk till deltagaren", "Spela in ett meddelande till din coach", "deltagare"),
+  // Puls & kvalitetsmätningen (Karims beslut 2026-11-25, src/features/puls/campaign.ts): bara e-post, till deltagaren. Texten har
+  // bara frågan, länken, sista dagen och Miljonbemannings telefonnummer – inget namn, inget ärendenummer. Länken blir en
+  // fullständig adress med MM_APP_URL (queue.ts) och en knapp; token sparas aldrig i utskicksloggen (src/core/link-tokens.ts).
+  puls_kampanj: T("Puls & kvalitetsmätning", "Vad tycker du om Miljonbemanning?", "deltagare", { button: "Svara på frågorna" }),
+  puls_paminnelse: T("Påminnelse om Puls & kvalitetsmätning", "Påminnelse: Vad tycker du om Miljonbemanning?", "deltagare", { button: "Svara på frågorna" }),
   // Inloggningskoden (src/server/auth/code-mail.ts): personalen och kommunens användare. Skickas direkt med Resend – inte via
   // kön – eftersom koden aldrig får sparas. Ingen länk (Safe Links förbrukar länkar). Utskicksloggen har texten utan koden.
   inloggningskod: T("Inloggningskod", "Din inloggningskod till Miljonmatch", "mb_och_kommun", { link: false }),

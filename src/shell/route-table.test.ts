@@ -121,7 +121,9 @@ describe("Min vecka och menyn (beslut 2026-10-06)", () => {
 describe("Sidan finns inte", () => {
   it("visas i rätt layout: publika länkar (puls och /rost) i pulslayouten, portalen i portalen, resten i MB", () => {
     expect(notFoundMatch("/rost/a/b").route.area).toBe("puls");
-    expect(notFoundMatch("/rost").route.area).toBe("puls");
+    expect(notFoundMatch("/puls/a/b").route.area).toBe("puls");
+    // Personalens sida Puls & kvalitetsmätning är inte deltagarens länk.
+    expect(notFoundMatch("/puls-och-kvalitet/okand").route.area).toBe("mb");
     expect(notFoundMatch("/puls/a/b").route.area).toBe("puls");
     expect(notFoundMatch("/portal/okand").route.area).toBe("portal");
     expect(notFoundMatch("/rostx").route.area).toBe("mb");

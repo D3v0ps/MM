@@ -646,7 +646,7 @@
     "Andra handläggares deltagare",
     "Miljonbemannings interna mål, nyckeltal, flaggor och tidsbevakning",
     "Fakturor och fakturaunderlag",
-    "Svaren i pulsmätningen",
+    "Svaren i Puls & kvalitetsmätningen",
     "Beställarrapporten och resultatfilen – Miljonbemanning lämnar dem till kommunen utanför portalen",
     "Avropsinkorgen, registret för avtalsavvikelser och revisionsloggen",
     "Belopp, priser och ordervärden"
@@ -1238,7 +1238,7 @@
      ],
      "notified": [
       "Kommunens handläggare: mejl Ny rapport i portalen – logga in för att läsa.",
-      "Deltagaren: en pulslänk vid avslut skapas automatiskt. Utskicket med SMS eller e-post kommer senare."
+      "Deltagaren får inget utskick vid avslut. Puls & kvalitetsmätningen skickas med e-post i avtalets utskick (decemberutskicket 14 december 2026)."
      ],
      "rules": [
       "Texten skapas aldrig automatiskt.",
@@ -1251,7 +1251,7 @@
     {
      "phase": "uppfoljning",
      "title": "Ordna kontakt när en deltagare vill bli kontaktad",
-     "why": "Svarar deltagaren Ja på fråga 5 i pulsmätningen skapas en uppgift till samordnaren, som avgör vem som tar kontakten.",
+     "why": "Svarar deltagaren Ja på frågan om kontakt i Puls & kvalitetsmätningen skapas en uppgift till samordnaren, som avgör vem som tar kontakten.",
      "how": [
       "Uppgiften syns under Öppna uppgifter och som flaggan Deltagare vill bli kontaktad.",
       "Klicka Öppna för att se ärendet. Du ser ärendenumret, inte svaren.",
@@ -1259,7 +1259,7 @@
       "Klicka Markera som klar när kontakten är ordnad."
      ],
      "where": "/min-vecka – Min vecka (Öppna uppgifter)",
-     "trigger": "Ett pulssvar med Ja på fråga 5 (vecka 2, var 30:e dag i insatser längre än åtta veckor, eller vid avslut)",
+     "trigger": "Ett svar i Puls & kvalitetsmätningen med Ja på frågan om kontakt (fråga 5)",
      "deadline": "",
      "result": "Någon har kontaktat deltagaren.",
      "handoffTo": [
@@ -1269,9 +1269,9 @@
       "Inga utskick"
      ],
      "rules": [
-      "Coachen ser aldrig enskilda pulssvar.",
+      "Coachen ser aldrig enskilda svar i Puls & kvalitetsmätningen.",
       "Lågt betyg om stödet från coachen går till chef, inte till dig eller coachen.",
-      "Pulslänken skickas med SMS eller e-post först när utskicket är byggt och SMS-leverantören är vald (senare)."
+      "Länken skickas med e-post i avtalets utskick (jobbet pulse_campaign)."
      ],
      "voice": false,
      "status": "finns"
@@ -1414,7 +1414,7 @@
     "Revisionsloggen (bara chef och systemadministratör).",
     "Sidorna för fakturering och fakturaunderlag, prislistan och alla belopp (bara ekonom – beslut 2026-10-07).",
     "Avtalskonfigurationen och användarkonton (systemadministratör, och kommunanvändare för avtalsansvarig).",
-    "Pulssvarens innehåll och lågt betyg om coachens stöd (går till chef).",
+    "Svaren i Puls & kvalitetsmätningen och lågt betyg om kontakten med coachen (går till chef).",
     "Eskaleringar om veckor i rad utan progression (går till chef)."
    ],
    "tips": [
@@ -1979,7 +1979,7 @@
     "Utskicksloggen och mallarna (systemadministratör och samordnare).",
     "Avtalskonfigurationen och Miljonbemannings personalkonton (systemadministratör).",
     "Flaggan om resultatgrad under internt mål och eskaleringar om progression (går till chef).",
-    "Lågt betyg i pulsmätningen om coachens stöd (går till chef)."
+    "Lågt betyg i Puls & kvalitetsmätningen om kontakten med coachen (går till chef)."
    ],
    "tips": [
     "Beställarrapporten och resultatfilen lämnas till kommunen – aldrig som bilaga i vanlig e-post.",
@@ -2497,7 +2497,7 @@
      ],
      "rules": [
       "Tidslinjen upprepar ingen text från avstämningar, avvikelser eller meddelanden. Klicka Öppna för att läsa.",
-      "Inspelningar, transkript, AI-utkast och pulssvar visas aldrig i tidslinjen.",
+      "Inspelningar, transkript, AI-utkast och svar i Puls & kvalitetsmätningen visas aldrig i tidslinjen.",
       "Handledare och andra i teamet ser bara aktiviteter, närvaro, praktik, arbetsgivarkontakter, statusbyten och anteckningar som är skrivna för teamet."
      ],
      "voice": false,
@@ -2658,7 +2658,7 @@
     {
      "phase": "avslut",
      "title": "Avsluta insatsen",
-     "why": "Avslutet ger resultatet som räknas mot avtalets mål och startar slutrapporten och pulsmätningen.",
+     "why": "Avslutet ger resultatet som räknas mot avtalets mål och startar slutrapporten.",
      "how": [
       "Klicka Avsluta insatsen i fliken Händelser och utfall på deltagarkortet",
       "Välj Avslutsdatum och Avslutsorsak",
@@ -2669,7 +2669,7 @@
      "where": "/handelse/:caseId?lage=avslut – Avsluta insatsen",
      "trigger": "Insatsen är klar, deltagaren får arbete eller börjar studera, eller insatsen avbryts",
      "deadline": "",
-     "result": "Ärendet är avslutat och har en resultatklass. Systemet skapar automatiskt ett utkast till slutrapport och en pulslänk.",
+     "result": "Ärendet är avslutat och har en resultatklass. Systemet skapar automatiskt ett utkast till slutrapport.",
      "handoffTo": [
       "system",
       "deltagare",
@@ -2816,7 +2816,7 @@
    ],
    "doesNotSee": [
     "Andra coachers ärenden där du inte ingår i teamet",
-    "Enskilda svar i pulsmätningen. Lågt betyg om coachens stöd går till chefen, och önskemål om kontakt går till samordnaren.",
+    "Enskilda svar i Puls & kvalitetsmätningen. Lågt betyg om kontakten med coachen går till chefen, och önskemål om kontakt går till samordnaren.",
     "Om en påminnelse om utebliven progression har eskalerats till chefen",
     "Avropsinkorgen och mejlen till avrop@",
     "Fakturering, fakturaunderlag och Fortnox",
@@ -3303,7 +3303,7 @@
      "notified": [],
      "rules": [
       "Bara du ser dina notiser.",
-      "Eskaleringar till chefen och låga betyg i pulsmätningen visas aldrig för coach och handledare."
+      "Eskaleringar till chefen och låga betyg i Puls & kvalitetsmätningen visas aldrig för coach och handledare."
      ],
      "voice": false,
      "status": "finns"
@@ -3340,7 +3340,7 @@
     "Kommande moment och praktikdagar sju dagar framåt",
     "Närvaro i teamärendena och om veckorapporten är publicerad eller väntar på närvaro",
     "Hela arbetsgivarregistret med alla praktikplatser i avtalet med namn (alla på Miljonbemanning ser alla ärenden, beslut 2026-10-09).",
-    "Sina egna notiser och flaggor för ärendet, utom eskaleringar till chefen och låga betyg i pulsmätningen",
+    "Sina egna notiser och flaggor för ärendet, utom eskaleringar till chefen och låga betyg i Puls & kvalitetsmätningen",
     "Fliken Tidslinje med allt som hänt i ärendet, inklusive alla anteckningar (full åtkomst sedan 2026-10-09)"
    ],
    "doesNotSee": [
@@ -3348,7 +3348,7 @@
     "Månadsrapporter och slutrapporter",
     "Meddelandena mellan Miljonbemanning och kommunen",
     "Samtycke, inspelningar och deltagarens röstmeddelanden",
-    "Pulssvar, nyckeltal, fakturering, avropsinkorgen och revisionsloggen",
+    "Svar i Puls & kvalitetsmätningen, nyckeltal, fakturering, avropsinkorgen och revisionsloggen",
     "Ärenden där hen inte ingår i teamet",
     "Anteckningar som bara är för Miljonbemannings ansvariga",
     "Bygg rapport (rapportbyggaren)"
@@ -3364,9 +3364,9 @@
    "name": "Deltagaren",
    "org": "Ingen organisation – anvisad av Botkyrka kommun",
    "side": "deltagare",
-   "oneLiner": "Personen som kommunen anvisar. Deltagaren går på möten, yrkesmoment och praktik, sätter veckomål tillsammans med sin coach och kan säga vad hen tycker via pulsmätning och röstmeddelanden, utan att logga in.",
-   "login": "Ingen inloggning. Deltagaren använder engångslänkar i SMS eller mejl för pulsmätning och röstmeddelande. Utskicken av länkarna är inte inkopplade ännu. Inloggning med BankID kommer senare.",
-   "startPage": "/puls/:token – Pulsmätning (länk utan inloggning)",
+   "oneLiner": "Personen som kommunen anvisar. Deltagaren går på möten, yrkesmoment och praktik, sätter veckomål tillsammans med sin coach och kan säga vad hen tycker via Puls & kvalitetsmätning och röstmeddelanden, utan att logga in.",
+   "login": "Ingen inloggning. Deltagaren använder engångslänkar: Puls & kvalitetsmätningen kommer med e-post i avtalets utskick, länken till röstmeddelandet skickar coachen. Inloggning med BankID kommer senare.",
+   "startPage": "/puls/:token – Puls & kvalitetsmätning (länk utan inloggning)",
    "rhythm": [
     {
      "when": "Dagligen enligt schemat",
@@ -3378,11 +3378,11 @@
     },
     {
      "when": "Vecka 2",
-     "what": "Pulsmätning via en engångslänk som gäller i 7 dagar (utskicket kommer senare)."
+     "what": "Puls & kvalitetsmätning via en engångslänk i mejlet, som gäller till och med utskickets sista dag."
     },
     {
-     "when": "Var 30:e dag om insatsen är längre än åtta veckor",
-     "what": "Pulsmätning (utskicket kommer senare)."
+     "when": "Påminnelsen i avtalets utskick (21 december 2026) – bara till den som inte har svarat och vars insats pågår",
+     "what": "Puls & kvalitetsmätning (i avtalets utskick)."
     },
     {
      "when": "Vid behov",
@@ -3394,7 +3394,7 @@
     },
     {
      "when": "Vid avslut",
-     "what": "Pulsmätning när insatsen är slut."
+     "what": "Ingen enkät när insatsen är slut – Puls & kvalitetsmätningen går i avtalets utskick."
     }
    ],
    "steps": [
@@ -3609,7 +3609,7 @@
     },
     {
      "phase": "vecka",
-     "title": "Svara på pulsmätningen vecka 2",
+     "title": "Svara på Puls & kvalitetsmätningen",
      "why": "Deltagarna ska få säga vad de tycker. Målet är att minst 60 procent svarar.",
      "how": [
       "Öppna länken i SMS:et eller mejlet.",
@@ -3618,9 +3618,9 @@
       "På fråga 5 väljer du Ja eller Nej, beroende på om du vill att någon kontaktar dig. Du kan också skriva en kort text.",
       "Klicka Skicka svar."
      ],
-     "where": "/puls/:token – Pulsmätning (länk utan inloggning)",
-     "trigger": "Ett SMS eller mejl med pulslänk vecka 2: Hej! Hur går det hos oss? Svara på fem korta frågor …",
-     "deadline": "Länken gäller i 7 dagar och kan bara användas en gång",
+     "where": "/puls/:token – Puls & kvalitetsmätning (länk utan inloggning)",
+     "trigger": "Ett mejl i avtalets utskick: Hej! Vad tycker du om Miljonbemanning? Svara på sex korta frågor …",
+     "deadline": "Länken gäller till och med utskickets sista dag och kan bara användas en gång",
      "result": "Svaret är sparat och räknas in i sammanställningen.",
      "handoffTo": [
       "system"
@@ -3697,17 +3697,17 @@
     },
     {
      "phase": "manad",
-     "title": "Svara på pulsmätning var 30:e dag (långa insatser)",
-     "why": "Om insatsen är längre än åtta veckor räcker det inte med två mätningar för att veta hur deltagarna har det.",
+     "title": "Få en påminnelse (samma länk)",
+     "why": "Påminnelsen går en vecka efter mejlet till den som inte har svarat.",
      "how": [
       "Öppna länken i SMS:et eller mejlet.",
-      "Svara på samma fem frågor som vecka 2.",
+      "Svara på samma sex frågor.",
       "Klicka Skicka svar."
      ],
-     "where": "/puls/:token – Pulsmätning (länk utan inloggning)",
-     "trigger": "Var 30:e dag om insatsen är längre än åtta veckor",
-     "deadline": "Länken gäller i 7 dagar",
-     "result": "Svaret räknas in i nöjdheten, alltså andelen som svarar 4 eller 5 på fråga 1.",
+     "where": "/puls/:token – Puls & kvalitetsmätning (länk utan inloggning)",
+     "trigger": "Påminnelsen i avtalets utskick (21 december 2026) – bara till den som inte har svarat och vars insats pågår",
+     "deadline": "Länken gäller till och med utskickets sista dag",
+     "result": "Svaret räknas in i nöjdheten, alltså andelen som svarar 4–6 på fråga 1.",
      "handoffTo": [
       "system"
      ],
@@ -3758,7 +3758,7 @@
      "where": "Hos din coach. Coachen registrerar i /handelse/:caseId?lage=avslut – Avsluta insatsen",
      "trigger": "Insatsen är slut enligt planen, du börjar arbeta eller studera, eller insatsen avbryts",
      "deadline": "Slutrapporten, förslag: senast 5 arbetsdagar efter avslutsdatum",
-     "result": "Ärendet är avslutat. Ett utkast till slutrapport och en pulslänk skapas automatiskt.",
+     "result": "Ärendet är avslutat. Ett utkast till slutrapport skapas automatiskt.",
      "handoffTo": [
       "coach",
       "kommun_handlaggare",
@@ -3776,16 +3776,16 @@
     },
     {
      "phase": "avslut",
-     "title": "Svara på pulsmätningen när insatsen är slut",
+     "title": "Ingen enkät när insatsen är slut",
      "why": "Det du svarar visar hur nöjda deltagarna är. Det används också för att följa upp kvaliteten.",
      "how": [
       "Öppna länken i SMS:et eller mejlet.",
       "Svara på de fem frågorna.",
       "Klicka Skicka svar."
      ],
-     "where": "/puls/:token – Pulsmätning (länk utan inloggning)",
-     "trigger": "Coachen avslutar insatsen. Pulslänken skapas då automatiskt.",
-     "deadline": "Länken gäller i 7 dagar",
+     "where": "/puls/:token – Puls & kvalitetsmätning (länk utan inloggning)",
+     "trigger": "Coachen avslutar insatsen. Ingen länk skickas – Puls & kvalitetsmätningen går i avtalets utskick.",
+     "deadline": "Länken gäller till och med utskickets sista dag",
      "result": "Svaret räknas in i nöjdheten.",
      "handoffTo": [
       "system"
@@ -3854,7 +3854,7 @@
      "why": "Klagomål från deltagare ska registreras som en del av avtalets kvalitetsarbete.",
      "how": [
       "Säg det till din coach eller ring Miljonbemanning.",
-      "Du kan också svara Ja på fråga 5 i pulsmätningen och skriva en kort text.",
+      "Du kan också svara Ja på fråga 5 i Puls & kvalitetsmätningen och skriva en kort text.",
       "Miljonbemanning registrerar klagomålet med Registrera avvikelse eller klagomål, med typen klagomål."
      ],
      "where": "Hos Miljonbemanning. Registreras i /avtalsavvikelser – Avtalsavvikelser",
@@ -3879,7 +3879,7 @@
      "how": [
       "Logga in med BankID.",
       "Se din plan och de tider du har bokat.",
-      "Boka tider och svara på pulsmätningar direkt i deltagarvyn."
+      "Boka tider och svara på Puls & kvalitetsmätningen direkt i deltagarvyn."
      ],
      "where": "Deltagarvyn (kommer senare)",
      "trigger": "När inloggningen för deltagare finns",
@@ -3898,20 +3898,20 @@
    ],
    "sees": [
     "Kallelser och påminnelser med dag, tid och plats",
-    "Pulsmätningens fem frågor på det språk hen väljer: svenska, engelska, arabiska eller somaliska",
+    "Puls & kvalitetsmätningens sex frågor på svenska (översättningarna väntar på granskning av en människa)",
     "Samtyckestexten i röstlänken och den egna inspelningen innan den skickas",
     "Sitt veckomål och sin plan, som coachen berättar. Det finns ingen egen vy ännu."
    ],
    "doesNotSee": [
     "Deltagarkortet, coachens anteckningar, bedömningar och avvikelser",
     "Veckorapporter, månadsrapporter och slutrapporten till kommunen",
-    "Sina pulssvar efter att de är skickade",
+    "Sina svar i Puls & kvalitetsmätningen efter att de är skickade",
     "Texten från inspelade avstämningar. Den raderas när avstämningen är godkänd.",
     "Andra deltagare och ärenden"
    ],
    "tips": [
     "Ring din coach innan om du inte kan komma. Då kan coachen registrera rätt orsak.",
-    "Säg aldrig ditt personnummer i en inspelning, och skriv det inte i pulsmätningen.",
+    "Säg aldrig ditt personnummer i en inspelning, och skriv det inte i Puls & kvalitetsmätningen.",
     "Du kan svara och spela in på ditt eget språk: svenska, engelska, arabiska eller somaliska."
    ]
   },
@@ -4274,7 +4274,7 @@
       "Följ Svarsfrekvens (internt mål 60 procent), Nöjdhet och tabellen Per coach."
      ],
      "where": "/ledning?flik=puls – Ledningsvy, fliken Deltagarnas röst",
-     "trigger": "Ett pulssvar (vecka 2, var 30:e dag för långa insatser eller vid avslut) med betyg 1 eller 2 på fråga 3.",
+     "trigger": "Ett svar i Puls & kvalitetsmätningen med 1–3 av 6 på frågan om kontakten med coachen (den äldre enkäten: 1–2 av 5 på fråga 3).",
      "deadline": "",
      "result": "Flaggan är kvitterad med en åtgärdsplan.",
      "handoffTo": [],
@@ -4284,7 +4284,7 @@
      "rules": [
       "Sammanställningar visas först vid minst 5 svar.",
       "Coachen ser aldrig enskilda svar.",
-      "Utskicket av pulslänken med SMS eller e-post kommer senare."
+      "Länken skickas med e-post i avtalets utskick."
      ],
      "voice": false,
      "status": "finns"
@@ -4499,12 +4499,12 @@
     "Registret över avtalsavvikelser, varningar, viten, avropsstopp och åtgärdsplaner",
     "Fakturering i läsläge och ofakturerade belopp",
     "Revisionsloggen och den månatliga loggkontrollen",
-    "Pulsmätningens sammanställning (från 5 svar)",
+    "Puls & kvalitetsmätningens sammanställning (från 5 svar)",
     "Tidslinjen, Månadsunderlaget och de fria anteckningarna i deltagarkortet, i läsläge",
     "Bygg rapport: egna rapporter, rapporter som delats inom Miljonbemanning eller med kommunen, och Resultatfil för hela avtalet"
    ],
    "doesNotSee": [
-    "Vem som har svarat i pulsmätningen – bara datum och betyg",
+    "Vem som har svarat i Puls & kvalitetsmätningen – bara datum och betyg",
     "Avropsinkorgen och mejlen till avrop@ (samordnare och avtalsansvarig)",
     "Avtalskonfiguration, användare, mallar, utskickslogg och integrationer (systemadministratör)",
     "Knappar för att ändra ärenden, godkänna eller leverera rapporter och fakturera. Det du själv gör: kvitterar flaggor, signerar loggkontrollen, hanterar avtalsavvikelser och bygger egna rapporter i Bygg rapport (som du inte kan dela med kommunen)."
@@ -4982,7 +4982,7 @@
     "Meddelanden mellan kommunen och Miljonbemanning",
     "Orsak till frånvaro eller paus",
     "Andra flaggor än ofakturerade veckor, nyckeltal, Förfaller och revisionsloggen",
-    "Pulssvar och röstinspelningar"
+    "Svar i Puls & kvalitetsmätningen och röstinspelningar"
    ],
    "tips": [
     "Hitta aldrig på en beställarreferens. Den kommer från kommunen – fråga avtalsansvarig, som tar in den.",
@@ -5568,14 +5568,14 @@
     "id": "avslut",
     "name": "Avslut",
     "when": "När insatsen slutar, oftast efter 4–10 veckor",
-    "summary": "Coachen registrerar utfallet och avslutar insatsen med datum och orsak. Ett utkast till slutrapport och en pulslänk skapas automatiskt. Coachen skriver kvarstående hinder och rekommenderad fortsättning och levererar slutrapporten.",
+    "summary": "Coachen registrerar utfallet och avslutar insatsen med datum och orsak. Ett utkast till slutrapport skapas automatiskt. Coachen skriver kvarstående hinder och rekommenderad fortsättning och levererar slutrapporten.",
     "contractRule": "Slutrapport efter genomförd insats (punkt 7.2). Förslag: inom 5 arbetsdagar (ej fastställt). Minst 32 procent av deltagarna ska gå vidare till arbete eller studier. Arbete och studier räknas först när de är verifierade. Exakt hur resultatet räknas ska fastställas med Botkyrka."
    },
    {
     "id": "uppfoljning",
     "name": "Löpande uppföljning och kvalitet",
     "when": "Hela tiden",
-    "summary": "Ledningen följer resultat, nyckeltal, flaggor och pulsmätningen. Samordnaren ordnar kontakt när en deltagare vill bli kontaktad. Avtalsansvarig hanterar avtalsavvikelser och registrerar när kommunen har godkänt en åtgärdsplan. Systemadministratören sköter avtalskonfiguration, användare, mallar och bakgrundsjobb. Chefen kontrollerar revisionsloggen varje månad. Samordnare, avtalsansvarig och chef bygger egna rapporter i Bygg rapport, och avtalsansvarig lämnar resultatfilen för hela avtalet till kommunen.",
+    "summary": "Ledningen följer resultat, nyckeltal, flaggor och Puls & kvalitetsmätningen. Samordnaren ordnar kontakt när en deltagare vill bli kontaktad. Avtalsansvarig hanterar avtalsavvikelser och registrerar när kommunen har godkänt en åtgärdsplan. Systemadministratören sköter avtalskonfiguration, användare, mallar och bakgrundsjobb. Chefen kontrollerar revisionsloggen varje månad. Samordnare, avtalsansvarig och chef bygger egna rapporter i Bygg rapport, och avtalsansvarig lämnar resultatfilen för hela avtalet till kommunen.",
     "contractRule": "Avvikelser finns på tre nivåer (mindre, större, allvarlig) och hanteras i en eskaleringstrappa. Kommunen godkänner åtgärdsplaner (utanför Miljonmatch – avtalsansvarig registrerar godkännandet). Tre skriftliga varningar kan leda till uppsägning. Vite enligt avtalet vid avvikelse eller bristfällig information. Statistik lämnas kostnadsfritt högst två gånger per år."
    }
   ],
@@ -5744,15 +5744,15 @@
    {
     "role": "system",
     "phase": "avslut",
-    "title": "Skapar slutrapport och pulslänk",
-    "detail": "Ett utkast till slutrapport skapas direkt (förslag: klar inom 5 arbetsdagar, ej fastställt). En pulslänk vid avslut skapas automatiskt. Det är en engångslänk utan inloggning som gäller i 7 dagar. Utskicket med SMS eller e-post kommer senare. Ingen pulsmätning vid skyddade personuppgifter. Arbete som börjar i anslutning till insatsen markeras som möjligt bonusunderlag. Bonusflödet kommer senare.",
-    "handoff": "Slutrapportutkastet går till coachen. Pulslänken går till deltagaren."
+    "title": "Skapar slutrapport",
+    "detail": "Ett utkast till slutrapport skapas direkt (förslag: klar inom 5 arbetsdagar, ej fastställt). Arbete som börjar i anslutning till insatsen markeras som möjligt bonusunderlag. Bonusflödet kommer senare.",
+    "handoff": "Slutrapportutkastet går till coachen."
    },
    {
     "role": "deltagare",
     "phase": "avslut",
-    "title": "Svarar på pulsmätningen",
-    "detail": "Fem korta frågor med smileys från 1 till 5, på svenska, engelska, arabiska eller somaliska. Två exempel: Hur trivs du hos oss? och Får du det stöd du behöver av din coach? Det är frivilligt och påverkar ingenting. Coachen ser inte enskilda svar. Svarar deltagaren Ja på Vill du att någon kontaktar dig? får samordnaren en uppgift. Ett lågt betyg på stödet går till chefen, inte till coachen. Enligt avtalskonfigurationen görs pulsmätningen också vecka 2 och var 30:e dag i insatser längre än åtta veckor (automatiska utskick kommer senare).",
+    "title": "Svarar på Puls & kvalitetsmätningen",
+    "detail": "Sex korta frågor på svenska (Karims beslut 2026-11-25, som Kammarkollegiets nöjdhetsmätning): fyra på skalan 1–6, till exempel Hur nöjd är du med insatsen hos Miljonbemanning som helhet? och Hur nöjd är du med kontakten med din coach?, och sedan Vill du att någon kontaktar dig? och en fri text. Det är frivilligt och påverkar ingenting. Coachen ser inte enskilda svar. Svarar deltagaren Ja på Vill du att någon kontaktar dig? får samordnaren en uppgift. Ett lågt betyg (1–3) på kontakten med coachen går till chefen, inte till coachen. Länken kommer med e-post i avtalets utskick, med en påminnelse till den som inte svarat.",
     "handoff": "Svaren räknas ihop för ledningen och visas först när det finns minst 5 svar."
    },
    {
@@ -5766,7 +5766,7 @@
     "role": "chef",
     "phase": "uppfoljning",
     "title": "Följer resultatet och kvitterar flaggor",
-    "detail": "Ledningsvyn visar allt i läsläge. Där finns resultatgraden för de senaste 6 månaderna och sedan avtalsstart, jämförd med avtalsmålet 32 procent och det interna målet. Där finns också prognos, övriga nyckeltal, tidig uppmärksamhet, siffror per coach och per avtalsområde, pulsmätningen och ofakturerat (antal veckor och ärenden – beloppen ser bara ekonomen). Under det interna målet kommer flaggan Bevaka. Under 32 procent kommer flaggan Åtgärd krävs, som också går till avtalsansvarig. Ingen flagga visas förrän det finns minst 10 avslut. Klicka Kvittera och skriv en kort åtgärdsplan. Varje månad: gör stickprov i Revisionslogg och klicka Signera loggkontrollen. I Bygg rapport kan ledningen göra egna sammanställningar av de levererade rapporterna.",
+    "detail": "Ledningsvyn visar allt i läsläge. Där finns resultatgraden för de senaste 6 månaderna och sedan avtalsstart, jämförd med avtalsmålet 32 procent och det interna målet. Där finns också prognos, övriga nyckeltal, tidig uppmärksamhet, siffror per coach och per avtalsområde, Puls & kvalitetsmätningen och ofakturerat (antal veckor och ärenden – beloppen ser bara ekonomen). Under det interna målet kommer flaggan Bevaka. Under 32 procent kommer flaggan Åtgärd krävs, som också går till avtalsansvarig. Ingen flagga visas förrän det finns minst 10 avslut. Klicka Kvittera och skriv en kort åtgärdsplan. Varje månad: gör stickprov i Revisionslogg och klicka Signera loggkontrollen. I Bygg rapport kan ledningen göra egna sammanställningar av de levererade rapporterna.",
     "handoff": "Åtgärdsplanen går till samordnare och coacher."
    },
    {

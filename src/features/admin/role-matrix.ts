@@ -109,5 +109,5 @@ export const ROLE_DESCRIPTIONS: readonly RoleDescription[] = [
     key: "kommun_handlaggare", role: "Kommunens handläggare", org: "Botkyrka kommun", sees: "Egna beställda ärenden",
     does: "Beställer, läser rapporter, skickar meddelanden, kvitterar. Skapar sitt konto själv med en adress på kommunens domän", login: "E-post och engångskod",
   },
-  { key: "deltagare", role: "Deltagare", org: "Utan inloggning i piloten", sees: "Egen plan och bokningar (utvecklingsfas 4)", does: "Svarar på pulsmätningen via engångslänk", login: "Ingen – BankID senare" },
+  { key: "deltagare", role: "Deltagare", org: "Utan inloggning i piloten", sees: "Egen plan och bokningar (utvecklingsfas 4)", does: "Svarar på Puls & kvalitetsmätningen via engångslänk", login: "Ingen – BankID senare" },
 ];

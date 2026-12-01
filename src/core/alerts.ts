@@ -13,6 +13,7 @@ import { kpiValue, resultRate, type KpiDb } from "./kpi";
 import { personName, phaseName, reportKindLabel } from "./labels";
 import { linkHref, viewLink, type ViewLink } from "./links";
 import { progressionWatch } from "./progression";
+import { pulseAnswerView } from "./pulse";
 import { firstMeetingDays, firstMeetingDue } from "./sla";
 import { addDays, addMinutes, addMonths, dayOf, diffDays, fmtDate, fmtDateTime, fmtWeekKey, monday, monthKey, monthName, type LocalDateTime } from "./time";
 import { groupBy, sum } from "./util";
@@ -197,15 +198,19 @@ export function alerts(db: AlertDb, opts: AlertOpts, env: DomainEnv): AlertItem[
   for (const x of db.pulse_responses.filter((p) => p.contactRequested)) {
     add({
       key: `pulse_contact:${x.id}`, kind: "pulse_contact", severity: "info", title: "Deltagare vill bli kontaktad",
-      text: `Svar i pulsmätningen ${fmtDate(x.submittedAt)} (${cases.get(x.caseId)?.caseNumber}). Samordnaren avgör vem som tar kontakten.`,
+      text: `Svar i Puls & kvalitetsmätningen ${fmtDate(x.submittedAt)} (${cases.get(x.caseId)?.caseNumber}). Samordnaren avgör vem som tar kontakten.`,
       caseId: x.caseId, roles: ["samordnare"], createdAt: x.submittedAt, link: viewLink("arende.kort", { caseId: x.caseId }),
     });
   }
   const lowSince = `${addMonths(monthKey(today), -1)}-01`;
-  for (const x of db.pulse_responses.filter((p) => p.answers.q3 <= 2 && p.submittedAt >= lowSince)) {
+  // Varje svar på sin egen skala (pulseAnswerView): den äldre enkäten 1–2 av 5 på stödet från coachen, Puls & kvalitetsmätningen
+  // under nöjd (1–3 av 6) på kontakten med coachen.
+  for (const x of db.pulse_responses.filter((p) => p.submittedAt >= lowSince && pulseAnswerView(p.answers).coachLow)) {
+    const v = pulseAnswerView(x.answers);
+    const question = v.version === 2 ? "kontakten med coachen" : "stöd från coachen";
     add({
-      key: `pulse_low:${x.id}`, kind: "pulse_low", severity: "warning", title: "Lågt betyg på stödet från coachen",
-      text: `Ett svar ${fmtDate(x.submittedAt)} gav ${x.answers.q3} av 5 på frågan om stöd från coachen. Går till chef, inte till coachen.`,
+      key: `pulse_low:${x.id}`, kind: "pulse_low", severity: "warning", title: v.version === 2 ? "Lågt betyg på kontakten med coachen" : "Lågt betyg på stödet från coachen",
+      text: `Ett svar ${fmtDate(x.submittedAt)} gav ${v.coach} av ${v.scale.max} på frågan om ${question}. Går till chef, inte till coachen.`,
       roles: ["chef"], createdAt: x.submittedAt, link: viewLink("chef.oversikt", { tab: "puls" }),
     });
   }

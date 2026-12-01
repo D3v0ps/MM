@@ -6,6 +6,7 @@ import { attendanceStats } from "./attendance";
 import { groupedBy } from "./db-index";
 import { windowStart, type DomainEnv } from "./env";
 import { firstBookedMeetingAt } from "./first-meeting";
+import { mixedGroupTooSmall, pulseAnswerView } from "./pulse";
 import { avropDue, firstMeetingDue } from "./sla";
 import { addMonths, dayOf, monthEnd, monthKey, type LocalDate, type MonthKey } from "./time";
 
@@ -139,6 +140,8 @@ export type KpiValue = {
   absentInvalid?: number;
   /** Nöjdhet: aggregat visas först från så här många svar. */
   minN?: number;
+  /** Nöjdhet med färre än minsta antal svar i en av enkäterna eller skalorna: varken andel eller antal nöjda visas (num är 0). */
+  suppressed?: boolean;
 };
 
 export type KpiDb = Pick<Db, "cases" | "reports" | "activities" | "attendance" | "pulse_responses"> & {
@@ -203,7 +206,13 @@ export function kpiValue(db: KpiDb, key: string, opts: KpiOpts, env: KpiEnv): Kp
     case "nojdhet": {
       const from = windowStart("rolling_3m", env);
       const rs = db.pulse_responses.filter((x) => x.submittedAt >= from && (!coachId || x.coachId === coachId));
-      return wrap(rs.filter((x) => x.answers.q1 >= 4).length, rs.length, { minN: env.cfg.pulse.minNForAggregate });
+      // Varje svar på sin egen skala (pulseAnswerView): den äldre enkäten 4–5, Puls & kvalitetsmätningen från den sparade satisfiedFrom.
+      const views = rs.map((x) => pulseAnswerView(x.answers));
+      const minN = env.cfg.pulse.minNForAggregate;
+      const v = wrap(views.filter((x) => x.satisfied).length, rs.length, { minN });
+      // Svar från flera enkäter eller skalor med färre än minsta antal i någon av dem (mixedGroupTooSmall): varken andel eller
+      // antal nöjda – annars går ett enskilt svar att räkna fram ur antalet och fördelningarna i fliken Puls & kvalitetsmätning.
+      return mixedGroupTooSmall(views, minN) ? { ...v, value: null, num: 0, status: "no_data", suppressed: true } : v;
     }
     case RESULT_KEY: {
       const r = resultRate(db, { window: "rolling_6m", coachId }, env);

@@ -490,6 +490,15 @@ Fliken **Om underlaget** förklarar reglerna och kolumnerna. Filen har bara äre
 
 Fliken **Ledning** har **Ledningsvy**, **Avtalsavvikelser**, **Förfaller**, **Bygg rapport** och **Revisionslogg**. Ledningsvyn visar resultatgrad, aktiva ärenden, flaggor att kvittera och nöjdhet. Flaggor kvitterar du under **Flaggor för chef och controller**.
 
+### Puls & kvalitetsmätning
+
+Deltagarna får ett mejl med sex korta frågor: hur nöjda de är med insatsen och med kontakten med coachen, om aktiviteterna varit till nytta och om de kommit närmare arbete eller studier – på en skala från 1 till 6 – och om de vill att någon kontaktar dem. Det är frivilligt att svara, och coachen ser aldrig vad en deltagare svarat.
+
+- **Puls & kvalitetsmätning** i Min vardag (samordnare, avtalsansvarig och chef) visar varje utskick: om det är planerat, pågår eller är avslutat, datumen, hur många deltagare som fått en länk, hur många som saknar e-postadress, hur många som svarat och hur många mejl som gått. Bara antal – inga namn.
+- **Ledningsvyn → Puls & kvalitetsmätning** visar hur svaren fördelar sig, andelen nöjda (4–6) och svaren på den äldre enkäten för sig. En fördelning visas först när den har minst fem svar.
+- Svarar en deltagare 1–3 på frågan om kontakten med coachen får chefen en flagga – aldrig coachen. Vill deltagaren bli kontaktad får samordnaren en uppgift i Min vecka.
+- Decemberutskicket: mejlet går måndag 14 december kl. 9, en påminnelse måndag 21 december till dem som inte svarat, och länken gäller till och med söndag 3 januari.
+
 ## Avtalsansvarig
 
 Fliken **Avtalet** har **Avropsinkorg**, **Förfaller**, **Avtalsavvikelser**, **Kommunanvändare**, **Delmål** och **Bygg rapport**. Min vecka börjar med det som är ditt: beställarrapporten att godkänna, åtgärdsplanerna, varningarna och målen. Inkorgen är samordnarens och står som en rad. Flaggorna står under dina egna saker. Avtalsansvarig godkänner sammanfattningen i rapporter till kommunen (**Sammanfattning – avtalsansvarig godkänner**) och bjuder in kommunens handläggare under **Bjud in kommunens handläggare**.
