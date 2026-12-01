@@ -5,7 +5,7 @@
 import { useQuery } from "@/shell/backend";
 import { path, useNav } from "@/shell/nav";
 import type { ScreenProps } from "@/shell/routes";
-import { Button, Card, ErrorNotice, Field, Icon, Loading, Notice, Page, Section, Select, Stack, type IconName } from "@/ui";
+import { Button, Card, ErrorNotice, Field, Icon, Loading, Notice, Page, Section, Select, type IconName } from "@/ui";
 import { builderCatalog, savedReportList, VISIBILITY_LABEL, type SavedReportRow } from "../api";
 import { Link } from "@/shell/nav";
 
@@ -22,7 +22,7 @@ export function Sharing({ visibility }: { visibility: SavedReportRow["visibility
 }
 
 function ReportRows({ rows, empty }: { rows: SavedReportRow[]; empty: string }) {
-  if (!rows.length) return <p className="text-text-muted">{empty}</p>;
+  if (!rows.length) return <p>{empty}</p>;
   return (
     <ul className="m-0 flex list-none flex-col gap-0 p-0">
       {rows.map((r) => (
@@ -62,7 +62,6 @@ export function ByggListaScreen({ query }: ScreenProps) {
   return (
     <Page
       title="Rapportbyggare"
-      lead="Här bygger du egna rapporter av de levererade månads- och slutrapporterna. Du kan spara rapporten och dela den med andra på Miljonbemanning."
       actions={
         c.contractId ? (
           <Button kind="primary" icon="plus" to={withContract("/rapportbyggare/ny")}>
@@ -72,7 +71,7 @@ export function ByggListaScreen({ query }: ScreenProps) {
       }
     >
       {c.contracts.length > 1 && (
-        <Field id="bygg-avtal" label="Avtal" help="Rapporterna gäller ett avtal i taget.">
+        <Field id="bygg-avtal" label="Avtal">
           <Select value={c.contractId ?? ""} options={c.contracts.map((x) => ({ value: x.id, label: x.label }))} onValueChange={(v) => nav.replace(path("/rapportbyggare", { avtal: v }))} />
         </Field>
       )}
@@ -81,23 +80,18 @@ export function ByggListaScreen({ query }: ScreenProps) {
       ) : (
         <>
           <Section title="Färdiga rapporter">
+            {/* Varningen om namn och e-post står där filen hämtas (resultatfilens sida) – inte här också. */}
             <Card title="Resultatfil för hela avtalet" icon="file">
-              <Stack gap="sm">
-                <p>
-                  Resultatfilen för alla ärenden i avtalet. Avtalsansvarig lämnar den till kommunen utanför Miljonmatch – skicka den inte som bilaga i vanlig
-                  e-post.
-                </p>
-                <span>
-                  <Button icon="download" to={withContract("/rapportbyggare/resultatfil")}>
-                    Hämta resultatfilen
-                  </Button>
-                </span>
-              </Stack>
+              <span>
+                <Button icon="download" to={withContract("/rapportbyggare/resultatfil")}>
+                  Hämta resultatfilen
+                </Button>
+              </span>
             </Card>
           </Section>
           <Section title="Mina rapporter">
             <Card>
-              <ReportRows rows={l.mine} empty="Du har inga sparade rapporter. Börja med Ny rapport." />
+              <ReportRows rows={l.mine} empty="Du har inga sparade rapporter." />
             </Card>
           </Section>
           <Section title="Delade inom Miljonbemanning">

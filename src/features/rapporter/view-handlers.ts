@@ -285,12 +285,6 @@ function idleText(r: Report, role: Role, step: Step, coachName: string | null): 
   return "Inga åtgärder behövs just nu.";
 }
 
-const LEAD: Partial<Record<Report["kind"], string>> = {
-  customer_summary:
-    "Månadsrapport om avtalet till kommunen. Avtalsansvarig lämnar den till kommunen utanför Miljonmatch, till exempel på ett möte. Den visar aldrig Miljonbemannings interna mål.",
-  weekly_attendance: "En rapport per handläggare och vecka, med en sektion per deltagare. Skapas automatiskt från närvaroregistreringen.",
-};
-
 handleQuery(reportView, { roles: MB_VIEW_ROLES }, async (ctx, p): Promise<ReportView | ReportViewDenied> => {
   const role = ctx.actor.role;
   const listCrumb = LIST_ROLES.includes(role);
@@ -387,7 +381,6 @@ handleQuery(reportView, { roles: MB_VIEW_ROLES }, async (ctx, p): Promise<Report
   return {
     ok: true, id: r.id, kind: r.kind, title: reportTitle(r),
     eyebrow: c ? `${c.caseNumber} · ${viewer.name(c)}` : outside ? `Till ${info.customerName}` : `Till ${pname(r.recipientUserId)}`,
-    lead: LEAD[r.kind] ?? "Förhandsvisning av rapporten som kommunen får. Den byggs bara av godkända uppgifter.",
     listCrumb, caseId: c?.id ?? null, caseNumber: c?.caseNumber ?? null,
     status: r.status, eff: effStatus(r), statusLabel: statusLabel(r), overdue: isOverdue(r, now), version: r.version || 1, delivered, deliveredAt: r.deliveredAt,
     superseded: r.superseded, lifecycleIndex: lifecycleIndex(r), next: step,

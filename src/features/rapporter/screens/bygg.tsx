@@ -12,7 +12,7 @@ import type { ScreenProps } from "@/shell/routes";
 import { Button, Card, Check, ErrorNotice, Eyebrow, Field, Icon, Input, Loading, Notice, Page, Select, Stack, Stepper } from "@/ui";
 import {
   builderCatalog, builderExport, builderPreview, canonicalJson, charCount, definitionIssue, firstChars, MAX_COLUMNS, MAX_MEASURES, savedReport, savedReportSave, savedReportShare, SPLIT_LABEL,
-  SPLITS, STANDARD_COLUMNS, TEMPLATE_KEYS, TITLE_HELP, titleError, VISIBILITY_LABEL, type BuilderCatalog, type BuilderView, type Dataset, type DefinitionStep, type Dimension,
+  SPLITS, STANDARD_COLUMNS, TEMPLATE_KEYS, titleError, VISIBILITY_LABEL, type BuilderCatalog, type BuilderView, type Dataset, type DefinitionStep, type Dimension,
   type ReportDefinition, type SavedReportDetail, type Split, type TemplateKey,
 } from "../api";
 import { BuilderViewPanel, DownloadStatus, useBuilderDownload } from "../components/builder-view";
@@ -232,8 +232,8 @@ function Builder({ cat, query, copy, saved }: { cat: BuilderCatalog; query: URLS
       const periodErr = fixed ? (fixed.to < fixed.from ? "Till-månaden kan inte vara före från-månaden." : monthsBetween(fixed.from, fixed.to) > cat.maxMonths ? `Välj högst ${cat.maxMonths} månader.` : null) : null;
       body = (
         <Stack>
-          {editing && <p className="text-text-muted">Datamängden kan inte ändras i en sparad rapport. Gör en ny rapport i stället.</p>}
-          {copy && <p className="text-text-muted">Datamängden kan inte ändras i en kopia. Gör en ny rapport i stället.</p>}
+          {editing && <p>Datamängden kan inte ändras i en sparad rapport.</p>}
+          {copy && <p>Datamängden kan inte ändras i en kopia.</p>}
           <RadioCards
             name="bygg-period"
             legend="Period"
@@ -242,15 +242,15 @@ function Builder({ cat, query, copy, saved }: { cat: BuilderCatalog; query: URLS
             options={[{ value: "senaste", label: "De senaste hela månaderna" }, { value: "fast", label: "Välj månader" }]}
           />
           {def.period.kind === "senaste" ? (
-            <Field id="bygg-antal" label="Antal månader" help="Räknas om varje gång rapporten öppnas. Den pågående månaden är inte med.">
+            <Field id="bygg-antal" label="Hur många hela månader?">
               <Select value={String(def.period.months)} options={Array.from({ length: cat.maxMonths }, (_, i) => String(i + 1))} onValueChange={(v) => setDef((d) => ({ ...d, period: { kind: "senaste", months: Number(v) } }))} />
             </Field>
           ) : (
             <>
-              <Field id="bygg-fran" label="Från månad" help={`Du kan välja högst ${cat.maxMonths} månader.`}>
+              <Field id="bygg-fran" label="Från månad">
                 <Select value={fixed!.from} options={months} onValueChange={(v) => setDef((d) => ({ ...d, period: { kind: "fast", from: v, to: fixed!.to } }))} />
               </Field>
-              <Field id="bygg-till" label="Till månad" help={`Du kan välja högst ${cat.maxMonths} månader.`} error={periodErr ?? undefined}>
+              <Field id="bygg-till" label="Till månad" error={periodErr ?? undefined}>
                 <Select value={fixed!.to} options={months} onValueChange={(v) => setDef((d) => ({ ...d, period: { kind: "fast", from: fixed!.from, to: v } }))} />
               </Field>
             </>
@@ -268,7 +268,8 @@ function Builder({ cat, query, copy, saved }: { cat: BuilderCatalog; query: URLS
       ];
       body = (
         <Stack>
-          <Field id="bygg-namn" label="Namn på rapporten" help={TITLE_HELP} error={(tried && titleErr) || saveError || undefined} required>
+          {/* Ingen hjälptext om personnummer (Karims beslut B7) – kontrollen säger till när texten sparas. */}
+          <Field id="bygg-namn" label="Namn på rapporten" error={(tried && titleErr) || saveError || undefined} required>
             <Input value={draft.title} maxLength={80} onValueChange={(v) => { setSaveError(null); setDraft((x) => (x ? { ...x, title: v } : x)); }} />
           </Field>
           <RadioCards name="bygg-vem" legend="Vem ska se rapporten?" value={draft.visibility} onChange={(v) => setDraft((x) => (x ? { ...x, visibility: v as Visibility } : x))} options={vis} />
@@ -428,16 +429,14 @@ function Filters({ ds, def, setDef, dimensionValues }: { ds: DsCat; def: ReportD
     const chosen = def.filters[dim.key] ?? [];
     // Valda värden som inte finns bland valen (t.ex. ett yrkesspår innan förhandsvisningen har körts) visas också.
     const all = [...choices, ...chosen.filter((v) => !choices.some((c) => c.value === v)).map((v) => ({ value: v, label: v }))];
-    const helpId = `bygg-dim-${dim.key}-help`;
     return (
       <fieldset key={dim.key} className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0">
-        <legend className="mb-1 font-bold">{dim.label}</legend>
-        <p id={helpId} className="m-0 text-small text-text-muted">
-          {all.length ? "Välj inget för att ta med alla." : "Visa förhandsvisningen för att välja bland värdena i urvalet."}
-        </p>
+        {/* Etiketten säger vad ett tomt val betyder – ingen hjälptext under. */}
+        <legend className="mb-1 font-bold">{all.length ? `${dim.label} (inget val = alla)` : dim.label}</legend>
+        {!all.length && <p className="m-0">Värdena visas när förhandsvisningen har körts.</p>}
         <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-x-4">
           {all.map((c, i) => (
-            <Check key={c.value} id={`bygg-dim-${dim.key}-${i}`} checked={chosen.includes(c.value)} onCheckedChange={(on) => toggle(dim.key, c.value, on)} aria-describedby={helpId}>
+            <Check key={c.value} id={`bygg-dim-${dim.key}-${i}`} checked={chosen.includes(c.value)} onCheckedChange={(on) => toggle(dim.key, c.value, on)}>
               {c.label}
             </Check>
           ))}
@@ -499,23 +498,20 @@ function ShowStep({ ds, def, setDef, tried, issue, onGo }: {
         value={def.output}
         onChange={setOutput}
         options={[
-          { value: "sammanstallning", label: "Sammanställning (rekommenderas)", help: "Siffror per grupp, till exempel per avtalsområde." },
-          { value: "lista", label: "Lista med en rad per deltagare", help: "Raderna visas inte här. De finns bara i filen." },
+          { value: "sammanstallning", label: "Sammanställning (rekommenderas)" },
+          { value: "lista", label: "Lista med en rad per deltagare" },
         ]}
       />
       {def.output === "sammanstallning" ? (
         <>
-          <Field id="bygg-gruppera" label="Dela upp efter" help="Varje värde blir en rad i tabellen.">
+          <Field id="bygg-gruppera" label="Dela upp efter">
             <Select value={def.groupBy ?? ""} options={[{ value: "", label: "Ingen uppdelning" }, ...ds.dimensions.map((d) => ({ value: d.key, label: d.label }))]} onValueChange={(v) => setDef((d) => ({ ...d, groupBy: (v || null) as Dimension | null }))} />
           </Field>
-          <Field id="bygg-tid" label="Dela upp per tid" help="Kvartal och halvår följer kalenderåret.">
+          <Field id="bygg-tid" label="Dela upp per tid">
             <Select value={def.split} options={SPLITS.map((s) => ({ value: s, label: SPLIT_LABEL[s] }))} onValueChange={(v) => setDef((d) => ({ ...d, split: v as Split }))} />
           </Field>
-          <fieldset className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0" aria-describedby="bygg-matt-help">
-            <legend className="mb-1 font-bold">Visa</legend>
-            <p id="bygg-matt-help" className="m-0 text-small text-text-muted">
-              Välj ett till fyra mått.
-            </p>
+          <fieldset className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0">
+            <legend className="mb-1 font-bold">Vilka mått ska visas? (ett till fyra)</legend>
             {measureErr && (
               <p role="alert" className="m-0 flex items-center gap-1.5 font-bold text-antracit">
                 <Icon name="alert-circle" className="text-rod" />
@@ -533,15 +529,14 @@ function ShowStep({ ds, def, setDef, tried, issue, onGo }: {
               </div>
             ))}
           </fieldset>
-          <Field id="bygg-diagram" label="Stapeldiagram" help="Diagrammet visar ett mått. Tabellen visas alltid.">
+          <Field id="bygg-diagram" label="Vilket mått ska visas som stapeldiagram?">
             <Select value={def.chart?.measure ?? ""} options={[{ value: "", label: "Inget diagram" }, ...chartable.map((m) => ({ value: m.key, label: m.label }))]} onValueChange={(v) => setDef((d) => ({ ...d, chart: v ? { measure: v as ReportDefinition["measures"][number] } : null }))} />
           </Field>
         </>
       ) : (
         <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
-          <legend className="mb-1 font-bold">Kolumner</legend>
-          <p className="m-0 text-small text-text-muted">{`Välj högst ${MAX_COLUMNS} kolumner.`}</p>
-          {def.dataset !== "deltagarmanader" && <p className="m-0 text-small">Listan har ärendenummer men inga namn.</p>}
+          <legend className="mb-1 font-bold">{`Vilka kolumner? (högst ${MAX_COLUMNS})`}</legend>
+          {def.dataset !== "deltagarmanader" && <p className="m-0">Listan har ärendenummer men inga namn.</p>}
           {columnErr && <Notice tone="critical" title={columnErr} />}
           <span>
             <Button icon="refresh" onClick={() => setDef((d) => ({ ...d, columns: [...STANDARD_COLUMNS[d.dataset]] }))}>

@@ -1,6 +1,8 @@
 "use client";
 // Rapportlistan (prototypens rapporter.lista): alla rapporter till kommunen med snabbfilter, filter, sökning och status.
 // Coachen ser sina ärenden och veckorapporter där hon har deltagare. Mest brådskande först.
+// Karims designregel (2026-11-11, 2026-11-27): ingen överrubrik, ingress, förklarande kort ("Så fungerar rapporterna") eller
+// prototyptext; rutorna har bara den underrad som är data (vecka, vitesrisk).
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { num } from "@/core/format";
 import { fmtDateShort, monthEnd, monthName } from "@/core/time";
@@ -10,12 +12,12 @@ import { Link } from "@/shell/nav";
 import { pick, pickInt, useMemoryState, useQueryPatch } from "@/shell/url-state";
 import type { ScreenProps } from "@/shell/routes";
 import {
-  Button, Card, DemoNote, ErrorNotice, Field, Grid, Icon, Input, Kpi, List, ListItem, Loading, Page, PerspectiveLink, Select, SlaBadge, Stack, Stepper, Table,
+  Button, Card, ErrorNotice, Field, Grid, Icon, Input, Kpi, List, ListItem, Loading, Page, PerspectiveLink, Select, SlaBadge, Table,
   type Column,
 } from "@/ui";
 import { reportList, type ReportList, type ReportListRow } from "../api";
 import { ReportStatusBadge } from "../components/parts";
-import { LIFECYCLE, NO_DUE, QUICK_FILTERS, REPORT_LIST_KINDS, REPORT_LIST_STATUSES, ucfirst, type QuickFilter } from "../report-helpers";
+import { QUICK_FILTERS, REPORT_LIST_KINDS, REPORT_LIST_STATUSES, ucfirst, type QuickFilter } from "../report-helpers";
 
 const PAGE_SIZE = 30;
 const ALIAS: Record<string, QuickFilter> = { forsenade: "overdue", "denna-vecka": "week", godkannande: "approval", leverans: "deliver" };
@@ -63,7 +65,7 @@ function useNarrow(px = 620): boolean {
   );
 }
 
-function Tile({ label, value, sub, alert, active, onClick }: { label: string; value: number; sub: string; alert?: boolean; active: boolean; onClick: () => void }) {
+function Tile({ label, value, sub, alert, active, onClick }: { label: string; value: number; sub?: string; alert?: boolean; active: boolean; onClick: () => void }) {
   return (
     <button type="button" aria-pressed={active} onClick={onClick} className="grid min-h-11 w-full cursor-pointer rounded-card border-0 bg-transparent p-0 text-left text-inherit [font:inherit]">
       <Kpi label={label} value={String(value)} sub={sub} tone={alert ? "alert" : active ? "watch" : undefined}>
@@ -155,7 +157,7 @@ function ListView({ data, query }: { data: ReportList; query: URLSearchParams })
   const shown = rows.slice(0, limit);
   const anyFilter = kind !== "all" || status !== "all" || period !== "all" || !!quick || !!search;
   // Tom lista: utan filter är det inte filtret som är orsaken – säg i stället när rapporter skapas (tom databas).
-  const emptyText = anyFilter ? "Inga rapporter matchar filtret." : "Inga rapporter ännu. Orderbekräftelsen skapas när ett avrop accepteras, veckorapporten när närvaro är registrerad.";
+  const emptyText = anyFilter ? "Inga rapporter matchar filtret." : "Inga rapporter ännu.";
   const reset = () => {
     setKind("all");
     setStatus("all");
@@ -197,25 +199,15 @@ function ListView({ data, query }: { data: ReportList; query: URLSearchParams })
     { key: "due", label: "Förfaller", render: (x) => <DueCell r={x} /> },
     { key: "version", label: "Version", num: true, render: (x) => <span className="whitespace-nowrap">{x.version}</span> },
   ];
-  const coach = data.coach;
   return (
-    <Page
-      title="Rapporter"
-      eyebrow={coach ? "Alla ärenden i avtalet" : `${data.customerName} · avtal ${data.contractNumber}`}
-      lead={
-        coach
-          ? undefined
-          : "Alla rapporter till kommunen: veckorapporter, månadsrapporter, slutrapporter, orderbekräftelser och beställarrapporter. Rapporterna byggs bara av godkända uppgifter och levereras i portalen."
-      }
-      actions={<PerspectiveLink role="kommun_handlaggare" to="/portal/rapporter" label="Se kommunens rapportsida" />}
-    >
+    <Page title="Rapporter" actions={<PerspectiveLink role="kommun_handlaggare" to="/portal/rapporter" label="Se kommunens rapportsida" />}>
       <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,165px),1fr))" }}>
         <Tile label="Försenade" value={counts.overdue} alert={counts.overdue > 0} active={quick === "overdue"} onClick={() => toggleQuick("overdue")}
-          sub={counts.overdue > 0 ? "Förfallotiden har passerat. Vitesrisk." : "Inga försenade rapporter."} />
+          sub={counts.overdue > 0 ? "Vitesrisk" : undefined} />
         <Tile label="Förfaller denna vecka" value={counts.week} active={quick === "week"} onClick={() => toggleQuick("week")}
-          sub={`Till och med ${fmtDateShort(data.weekEnd)}.${blockedWeek > 0 ? ` ${blockedWeek} väntar på underlag.` : ""}`} />
-        <Tile label="Väntar på godkännande" value={counts.approval} active={quick === "approval"} onClick={() => toggleQuick("approval")} sub="Underlaget är godkänt." />
-        <Tile label="Väntar på leverans" value={counts.deliver} active={quick === "deliver"} onClick={() => toggleQuick("deliver")} sub="Godkända men inte levererade." />
+          sub={`Till och med ${fmtDateShort(data.weekEnd)}${blockedWeek > 0 ? ` · ${blockedWeek} väntar på underlag` : ""}`} />
+        <Tile label="Väntar på godkännande" value={counts.approval} active={quick === "approval"} onClick={() => toggleQuick("approval")} />
+        <Tile label="Väntar på leverans" value={counts.deliver} active={quick === "deliver"} onClick={() => toggleQuick("deliver")} />
       </div>
       <Card title="Filter" icon="filter" actions={anyFilter ? <Button kind="ghost" icon="x" onClick={reset}>Rensa filter</Button> : null}>
         <Grid cols={4}>
@@ -231,22 +223,21 @@ function ListView({ data, query }: { data: ReportList; query: URLSearchParams })
             <Select value={period} onValueChange={(v) => { setPeriod(v); setLimit(PAGE_SIZE); }}
               options={[{ value: "all", label: "Hela avtalsperioden" }, ...data.months.map((mk) => ({ value: mk, label: ucfirst(monthName(mk)) }))]} />
           </Field>
-          <Field label="Sök" id="rap-q">
-            <Input type="search" value={text} onValueChange={(v) => { setText(v); setLimit(PAGE_SIZE); }} placeholder="Ärendenummer eller namn" />
+          <Field label="Ärendenummer eller namn" id="rap-q">
+            <Input type="search" value={text} onValueChange={(v) => { setText(v); setLimit(PAGE_SIZE); }} />
           </Field>
         </Grid>
       </Card>
       <Card
         flush
         title={`${num(rows.length)} ${rows.length === 1 ? "rapport" : "rapporter"}${quick ? ` · ${QUICK_FILTERS[quick].toLowerCase()}` : ""}`}
-        actions={<span className="text-small text-text-muted">Mest brådskande först</span>}
         foot={
           rows.length > limit ? (
             <>
               <Button kind="secondary" icon="chevron-down" onClick={() => setLimit(limit + PAGE_SIZE)}>
                 Visa {Math.min(PAGE_SIZE, rows.length - limit)} till
               </Button>
-              <span className="text-small text-text-muted">
+              <span>
                 Visar {shown.length} av {num(rows.length)}
               </span>
             </>
@@ -281,22 +272,6 @@ function ListView({ data, query }: { data: ReportList; query: URLSearchParams })
           <Table columns={columns} rows={shown} caption="Rapporter" empty={emptyText} rowTone={(x) => (x.overdue ? "alert" : null)} rowHref={hrefOf} linkKey={false} />
         )}
       </Card>
-      <Card title="Så fungerar rapporterna" icon="info">
-        <Stack>
-          <Stepper steps={LIFECYCLE} current={-1} />
-          <ul className="m-0 flex list-disc flex-col gap-2 pl-5">
-            <li>Rapporter byggs bara av godkända uppgifter: registrerad närvaro, godkända mötesrapporter och godkända månadsbedömningar.</li>
-            <li>Coachen granskar och godkänner. Samordnaren kan kvalitetsgranska innan leverans (valfritt).</li>
-            <li>Leveransen sker i kommunens portal. Mejlet innehåller bara en notis utan personuppgifter.{data.emailAttachmentAllowed ? "" : " Bilaga i e-post är avstängd."}</li>
-            <li>När mottagaren öppnar rapporten första gången blir den kvitterad.</li>
-            <li>Rättelse skapar en ny version. Den gamla versionen sparas, och kommunen ser den tills den nya versionen är levererad.</li>
-            <li>En levererad rapport är låst. Den visas som den såg ut vid leveransen, även om underlaget ändras senare.</li>
-          </ul>
-        </Stack>
-      </Card>
-      <DemoNote>
-        Listan räknas fram ur demodata. Förfallotider för månads-, slut- och beställarrapporter är förslag tills {data.customerName} har fastställt dem (&quot;{NO_DUE}&quot;).
-      </DemoNote>
     </Page>
   );
 }

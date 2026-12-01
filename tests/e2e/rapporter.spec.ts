@@ -125,7 +125,8 @@ test("1. rapportlistan (samordnare): sammanfattning, snabbfilter, filter, sök o
 
 test("1b. coachen ser rapporterna för alla deltagare i avtalet (Karims beslut 2026-11-11)", async ({ page }, info) => {
   const errors = await open(page, info, "/rapporter", COACH);
-  await expect(main(page)).toContainText("Alla ärenden i avtalet");
+  // Ingen överrubrik (Karims designregel) – listan visar alla ärenden i avtalet.
+  await expect(main(page)).toContainText(/\d+ rapporter/);
   // Guled (BOT-26-0117) är Mats deltagare – coachen ser rapporterna ändå.
   expect(await mainText(page)).toContain("BOT-26-0117");
   expect(errors).toEqual([]);

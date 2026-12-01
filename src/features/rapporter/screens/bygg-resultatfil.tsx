@@ -87,7 +87,6 @@ function Resultatfil({ d, current }: { d: ContractResultPreview; current: Contra
   return (
     <Page
       title="Resultatfil för hela avtalet"
-      lead="Resultatfilen för alla ärenden i avtalet. Avtalsansvarig lämnar den till kommunen utanför Miljonmatch."
       crumbs={[{ label: "Rapportbyggare", to: "/rapportbyggare" }, { label: "Resultatfil för hela avtalet" }]}
     >
       <Card>
@@ -97,14 +96,14 @@ function Resultatfil({ d, current }: { d: ContractResultPreview; current: Contra
               <Select value={d.contractId ?? ""} options={d.contracts.map((c) => ({ value: c.id, label: c.label }))} onValueChange={(v) => nav.replace(path("/rapportbyggare/resultatfil", { avtal: v }))} />
             </Field>
           )}
-          <Field id="mb-res-from" label="Från månad" help="Den första månaden som ska vara med.">
+          <Field id="mb-res-from" label="Från månad">
             <Select value={from} options={options} onValueChange={(v) => setPeriod(v, to < v ? v : to)} />
           </Field>
-          <Field id="mb-res-to" label="Till månad" help={`Den sista månaden som ska vara med. Du kan välja högst ${d.maxMonths} månader.`} error={current?.periodError ?? undefined}>
+          <Field id="mb-res-to" label="Till månad" error={current?.periodError ?? undefined}>
             <Select value={to} options={options} onValueChange={(v) => setPeriod(from, v)} />
           </Field>
           {!current ? (
-            <p className="text-text-muted" aria-live="polite">
+            <p aria-live="polite">
               Räknar månadsrapporterna för perioden …
             </p>
           ) : (
@@ -114,9 +113,7 @@ function Resultatfil({ d, current }: { d: ContractResultPreview; current: Contra
                 För perioden finns {current.reports} {current.reports === 1 ? "månadsrapport" : "månadsrapporter"} för {current.participants} deltagare.
               </p>
             ) : (
-              <Notice tone="info" title="Det finns inga levererade månadsrapporter för perioden.">
-                Välj en annan period.
-              </Notice>
+              <Notice tone="info" title="Det finns inga levererade månadsrapporter för perioden." />
             ))
           )}
           <RadioCards
@@ -125,8 +122,8 @@ function Resultatfil({ d, current }: { d: ContractResultPreview; current: Contra
             value={format}
             onChange={(v) => { setFormat(v as "xlsx" | "csv"); setDone({}); }}
             options={[
-              { value: "xlsx", label: "Excel (rekommenderas)", help: "En fil med flikarna Resultat, Progression, Händelser, Avslut och Om filen." },
-              { value: "csv", label: "CSV", help: "För statistikprogram. Varje tabell blir en egen fil som du hämtar en i taget." },
+              { value: "xlsx", label: "Excel (rekommenderas)" },
+              { value: "csv", label: "CSV, en fil per tabell" },
             ]}
           />
           <Notice tone="warn" title="Filen innehåller namn">

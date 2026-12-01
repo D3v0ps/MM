@@ -216,7 +216,9 @@ test("5. resultatfilen för hela avtalet (lämnas till kommunen av Miljonbemanni
   await settle(page);
   await link(page, "Hämta resultatfilen").click();
   await settle(page);
-  await expect(main(page)).toContainText("Resultatfilen för alla ärenden i avtalet. Avtalsansvarig lämnar den till kommunen utanför Miljonmatch.");
+  // Ingen ingress (Karims designregel) – varningen om namn och e-post står kvar vid hämtningen.
+  await expect(main(page).getByRole("heading", { level: 1 })).toContainText("Resultatfil för hela avtalet");
+  await expect(main(page)).toContainText("Filen innehåller namn");
   await page.locator("#mb-res-from").selectOption("2026-10");
   await settle(page);
   await page.locator("#mb-res-to").selectOption("2026-12");
