@@ -233,7 +233,12 @@ function Builder({ cat, query, copy, saved }: { cat: BuilderCatalog; query: URLS
       body = (
         <Stack>
           {editing && <p>Datamängden kan inte ändras i en sparad rapport.</p>}
-          {copy && <p>Datamängden kan inte ändras i en kopia.</p>}
+          {/* Kopians namn (data) står i läget – förut i ingressen. */}
+          {copy && (
+            <p>
+              <b>{draft.title}</b> – datamängden kan inte ändras i en kopia.
+            </p>
+          )}
           <RadioCards
             name="bygg-period"
             legend="Period"
@@ -322,7 +327,7 @@ function Builder({ cat, query, copy, saved }: { cat: BuilderCatalog; query: URLS
     go(step + 1);
   };
 
-  // Ingen ingress (Karims designregel): rapportens namn står i brödsmulorna (en sparad rapport) och i steget Spara.
+  // Ingen ingress (Karims designregel): rapportens namn står i brödsmulorna (en sparad rapport), i kopians läge och i steget Spara.
   return (
     <Page
       title={editing ? "Ändra rapporten" : "Ny rapport"}
