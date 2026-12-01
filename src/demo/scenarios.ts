@@ -42,7 +42,7 @@ export const SCENARIOS: readonly Scenario[] = [
   ] },
   { id: "s3", title: "Kommunen beställer i portalen", lead: "För den som hellre beställer i portalen än via mejl. Skrivet för ovana användare: en sak per skärm.", steps: [
     { role: "kommun_handlaggare", view: "kom.login", params: {}, text: "Logga in med e-post och sexsiffrig engångskod (ingen magisk länk – Safe Links förbrukar dem)." },
-    { role: "kommun_handlaggare", view: "kom.bestall", params: {}, text: "Beställ en ny insats i tre steg och granska innan du skickar. Testa gärna en felaktig beställarreferens och se hjälptexten." },
+    { role: "kommun_handlaggare", view: "kom.bestall", params: {}, text: "Beställ en ny insats i tre steg och granska innan du skickar. Tryck gärna på Nästa utan att fylla i och se felen överst – formuläret har inga hjälptexter." },
     { role: "kommun_handlaggare", view: "kom.bestall", params: {}, text: "Se ordererkännandet med ärendenummer direkt på skärmen." },
     { role: "samordnare", view: "sam.inkorg", params: { latest: true }, text: "Byt till leverantörens perspektiv. Den senaste beställningen ligger i inkorgen med SLA-klocka (en arbetsdag)." },
   ] },

@@ -130,10 +130,10 @@ function Content({ v, step }: { v: BonusPortalView; step: (typeof STEPS)[number]
             {note.trim() && <Kv items={[["Din motivering", note.trim()]]} />}
             {error && <Notice tone="critical" title="Det gick inte">{error}</Notice>}
             <Row>
+              {/* Ändra beslutet finns överst (tillbakaknappen) – ingen andra knapp för samma sak. */}
               <Button kind="primary" icon="check" pending={decide.pending} onClick={() => void onConfirm()}>
                 Bekräfta beslutet
               </Button>
-              <Button kind="ghost" onClick={() => patch({ steg: "beslut" })}>Ändra</Button>
             </Row>
           </Stack>
         </Card>

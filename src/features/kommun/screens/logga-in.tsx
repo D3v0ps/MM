@@ -12,6 +12,7 @@
 // Beslut 2026-10-09 ("Vi behöver inte visa så mycket till kommunens handläggare"): kortet om varför en kod och listan om
 // utloggning och konto är borttagna – bara formuläret. Karims designregel (2026-11-11, 2026-11-27): ingen överrubrik, ingress
 // eller hjälptext vid fälten – etiketterna säger vad som ska skrivas och felen resten. Det neutrala svaret efter Skicka kod står kvar.
+// Ingen stegvisare: två steg där etiketten och svaret efter Skicka kod redan säger var man är (samma sak sägs inte tre gånger).
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ROLE_LABEL, isCustomerRole } from "@/api/roles";
 import { safeReturnPath } from "@/core/return-path";
@@ -19,7 +20,7 @@ import { useNav } from "@/shell/nav";
 import type { ScreenProps } from "@/shell/routes";
 import { useRuntime } from "@/shell/runtime";
 import { isAuthenticated, useAuth, useSession } from "@/shell/session";
-import { Button, Card, DemoNote, Field, Input, Notice, Stepper, useToast } from "@/ui";
+import { Button, Card, DemoNote, Field, Input, Notice, useToast } from "@/ui";
 import { BACK_AFTER_LOGIN, LOGGED_OUT } from "@/features/session/screens/logga-in";
 import { PORTAL_FIRST_LOGIN_PATH } from "@/shell/nav-config";
 import { AUTH } from "../texts";
@@ -141,7 +142,6 @@ export function PortalLoginScreen({ query }: ScreenProps) {
           {backAfter ? ` ${BACK_AFTER_LOGIN}` : ""}
         </Notice>
       )}
-      <Stepper steps={["E-postadress", "Kod från mejlet"]} current={step} />
       <Card>
         {!auth ? (
           <Notice tone="warn">Inloggning med kod finns inte här. Välj testperson i fältet överst på sidan.</Notice>
