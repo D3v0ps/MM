@@ -22,7 +22,9 @@
 // (first_meeting_no_shows, cases).
 import type { Role } from "@/api/roles";
 import type { Case, FirstMeetingNoShow, FirstMeetingNoShowKind } from "@/data/schema";
-import { addDays, addWorkingDays, dayOf, fmtDate, fmtDateTime, holidayName, isWorkingDay, type LocalDateTime } from "./time";
+import { billableWeeks, type BillingEnv } from "./billing";
+import { startChangeLock, type StartChangeBilling } from "./start-date";
+import { addDays, addWorkingDays, dayOf, fmtDate, fmtDateTime, holidayName, isWorkingDay, monthName, type LocalDate, type LocalDateTime, type MonthKey } from "./time";
 import { looksLikePnr } from "./validation";
 
 /** Registrerar att deltagaren inte kom: de som kan starta insatsen (samma som Starta insatsen och Ändra startdatum). */
@@ -116,6 +118,42 @@ export function firstMeetingBookingProblem(
   if (registered.includes(at)) return { code: "registered", text: REGISTERED_TIME_TEXT };
   if (!isWorkingDay(at)) return { code: "not_working_day", text: `${holidayName(at) || "Dagen"} är inte en arbetsdag. Välj en vardag.` };
   return null;
+}
+
+/** Veckorna före starten som faktureras (nyckel och månad, pausade veckor räknas inte) – faktureringens egen regel (billableWeeks). */
+const notStartedWeekMonths = (c: Case, env: BillingEnv): Map<string, MonthKey> =>
+  new Map(billableWeeks(c, NO_ACTIVITIES, env).filter((w) => w.notStarted && !w.paused).map((w) => [w.key, w.monthKey]));
+const NO_ACTIVITIES = { activities: [], attendance: [] };
+
+/**
+ * Månaderna som en vanlig ombokning (utan registrering) ändrar i faktureringen: med billing.billFromPlannedStart (Karims beslut
+ * 2026-11-25) faktureras en bekräftad beställning från planerat startdatum, och ombokningen flyttar planerat startdatum till det nya
+ * mötets dag (kommunen får en ny version av orderbekräftelsen). Månaderna för veckorna före starten som slutar eller börjar faktureras
+ * när planerat startdatum flyttas – räknat med faktureringens egen regel, så en kommande dag, en insats som redan startat i tid och
+ * avtal utan nyckeln ger inga månader.
+ */
+export function rebookBillingMonths(c: Case, day: LocalDate, env: BillingEnv): MonthKey[] {
+  const before = notStartedWeekMonths(c, env);
+  const after = notStartedWeekMonths({ ...c, plannedStart: day }, env);
+  const out = new Set<MonthKey>();
+  for (const [k, m] of before) if (!after.has(k)) out.add(m);
+  for (const [k, m] of after) if (!before.has(k)) out.add(m);
+  return [...out].sort();
+}
+
+/**
+ * Vad som stoppar en vanlig ombokning i faktureringen, eller null: en av månaderna (rebookBillingMonths) är fakturerad eller godkänd
+ * (startChangeLock – samma spärr som Ändra startdatum och tidig start). Annars skulle en fakturerad vecka bli "Inte längre debiterbar"
+ * och behöva krediteras. Ett öppet underlag räknas om med det nya planerade startdatumet.
+ */
+export function rebookBillingProblem(c: Pick<Case, "id" | "contractId">, day: LocalDate, months: readonly MonthKey[], billing: StartChangeBilling): { code: "invoiced"; text: string; month: MonthKey } | null {
+  const lock = startChangeLock(c, months, billing);
+  if (!lock) return null;
+  const name = monthName(lock.month);
+  const text = lock.kind === "invoiced"
+    ? `${name.charAt(0).toUpperCase()}${name.slice(1)} är redan fakturerad. Ekonomen behöver kreditera fakturan innan första mötet kan flyttas till ${fmtDate(day)}.`
+    : `Fakturan för ${name} är redan godkänd av ekonomen. Första mötet kan inte flyttas till ${fmtDate(day)} när månadens faktura är godkänd – kontakta ekonomen.`;
+  return { code: "invoiced", text, month: lock.month };
 }
 
 /** Mötestiderna som är registrerade i ärendet (alla dess rader i first_meeting_no_shows) – för firstMeetingBookingProblem. */

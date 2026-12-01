@@ -39,7 +39,7 @@ import { by, groupBy } from "@/core/util";
 import { START_CHANGERS, startChangeBlockedText } from "@/core/start-date";
 import {
   canRegisterNoShow, currentNoShow, firstMeetingBookingProblem, NO_SHOW_KIND_LABEL, NO_SHOW_REGISTRARS, noShowKinds, noShowOpen, noShowSentence, noShowStartText,
-  rebookAfterNoShow, registeredMeetings,
+  rebookAfterNoShow, rebookBillingMonths, rebookBillingProblem, registeredMeetings,
 } from "@/core/first-meeting";
 import { buyerRefError, buyerRefValid, hasValidPnr, poNumberError } from "@/core/validation";
 import { PROTOTYPE_ROLES } from "@/data/actors";
@@ -514,6 +514,11 @@ handleCommand(caseBookFirstMeeting, { roles: [...MANAGERS, "coach"] }, async (ct
   const day = dayOf(p.at);
   const period = periodFromStart(cfg, c, day);
   if (!period.ok) return fail("order_period", period.message);
+  // Planerat startdatum flyttas till det nya mötets dag. Med fakturering från planerat startdatum (Karims beslut 2026-11-25) nekas
+  // ombokningen när en månad som den rör är fakturerad eller godkänd – samma spärr som Ändra startdatum och tidig start.
+  const months = rebookBillingMonths(c, day, { now, cfg });
+  const billingLock = rebookBillingProblem(c, day, months, await billingForMonths(ctx, c, months));
+  if (billingLock) return fail(billingLock.code, billingLock.text);
   const rebooked = !!c.firstMeetingAt;
   // Den senaste levererade orderbekräftelsen ersätts av en ny version. Den gamla fryses FÖRE ändringen av ärendet.
   const previous = await freezeCurrentConfirmation(ctx, c.id);

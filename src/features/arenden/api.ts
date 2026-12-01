@@ -158,7 +158,8 @@ export const CasePatchSchema = z.strictObject({
   referrerPhone: z.string().max(40).nullable(),
   referrerEmail: z.string().max(200).nullable(),
   desiredStart: LocalDateSchema.nullable(),
-  plannedStart: LocalDateSchema.nullable(),
+  // Inget plannedStart: planerat startdatum sätts av accept och Boka första möte, och faktureringen räknas från det (Karims beslut
+  // 2026-11-25) – en ändring här gick förbi spärren för fakturerade månader.
   plannedWeeks: z.number().int().min(1).max(MAX_ORDER_WEEKS).nullable(),
   plannedEnd: LocalDateSchema.nullable(),
   orderValueWeeks: z.number().int().min(1).max(104).nullable(),
@@ -201,7 +202,9 @@ export const caseSetBuyerRef = command("arenden.caseSetBuyerRef", z.object({
  * personuppgifter. Kallelse med e-post, SMS och utringning (notifyParticipant, beslut 2026-10-09) – finns ingen kanal får
  * samordnaren en uppgift att ringa deltagaren. Aldrig vid skyddade personuppgifter. Tiden ska vara en arbetsdag som inte har
  * passerat, inte före beställningens dag, inte samma som det bokade mötet och inte en tid som redan är registrerad som frånvaro i
- * ärendet (past, before_order, same_time, registered, not_working_day – firstMeetingBookingProblem, alla roller).
+ * ärendet (past, before_order, same_time, registered, not_working_day – firstMeetingBookingProblem, alla roller). Med fakturering
+ * från planerat startdatum (billing.billFromPlannedStart) nekas en vanlig ombokning som flyttar planerat startdatum över en månad
+ * som är fakturerad eller godkänd (invoiced – rebookBillingProblem, samma spärr som Ändra startdatum).
  *
  * Efter en registrering av att deltagaren inte kom eller inte kan komma (Karims beslut 2026-11-27 – ett bekräftat ärende utan
  * startdatum med en registrering för något av sina första möten): bara mötet flyttas. Planerat startdatum, planerat slut,
@@ -216,7 +219,7 @@ export const caseBookFirstMeeting = command("arenden.caseBookFirstMeeting", z.ob
   at: LocalDateTimeSchema,
 }), { invalidates: [CASES, INBOX, PORTAL, COACH, REPORTS, MGMT, BILLING, "praktik.", ...CASE_STATS, NAV, GRUPPER, ...LOG] }).returns<
   /** invitation: hur kallelsen gick, i klarspråk – till bekräftelsen efter bokningen. */
-  Result<{ invitation: string }, "not_found" | "forbidden" | "order_period" | "past" | "before_order" | "same_time" | "registered" | "not_working_day" | "after_end" | "confirmation">
+  Result<{ invitation: string }, "not_found" | "forbidden" | "order_period" | "past" | "before_order" | "same_time" | "registered" | "not_working_day" | "after_end" | "confirmation" | "invoiced">
 >();
 
 /** Byt huvudcoach med orsak (prototypens case.changeCoach). Nya coachen och kommunen får notis utan personuppgifter. */

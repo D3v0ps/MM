@@ -572,6 +572,38 @@ describe("Ej startad – fakturerat från planerat startdatum (Karims beslut 202
     expectNoPersonalData(v);
   });
 
+  it("samordnarens vanliga ombokning efter planerat startdatum: ett öppet underlag räknas om från det nya planerade startdatumet", async () => {
+    const sara = as("u-sara", "samordnare");
+    expect((await qry(ekoRun, { month: "2027-01" })).invoices[0].lines.some((l) => l.caseId === NS)).toBe(true);
+    // Ingen registrering: ny version av orderbekräftelsen med det nya mötet – planerat startdatum följer med.
+    expect(await rt.run("command", "arenden.caseBookFirstMeeting", { caseId: NS, at: "2027-02-10T10:00" }, sara)).toMatchObject({ ok: true });
+    expect(rt.raw().get("cases", NS)).toMatchObject({ plannedStart: "2027-02-10", firstMeetingAt: "2027-02-10T10:00" });
+    expect((await qry(ekoRun, { month: "2027-01" })).invoices[0].lines.some((l) => l.caseId === NS)).toBe(false);
+    expect((await qry(ekoCase, { caseId: NS }))!.weeks).toEqual([]);
+  });
+
+  it("samordnarens vanliga ombokning nekas när en månad med veckor före starten är fakturerad eller godkänd – ingenting ändras", async () => {
+    const sara = as("u-sara", "samordnare");
+    const book = () => rt.run("command", "arenden.caseBookFirstMeeting", { caseId: NS, at: "2027-02-10T10:00" }, sara);
+    const before = rt.raw().get("cases", NS)!;
+    const reps = rows("reports").filter((r) => r.caseId === NS).length;
+    const out = rows("outbound_messages").length;
+    await cmd(invoiceSetBuyerRef, { month: "2027-01", invoiceId: JAN, reference: "55102938" });
+    await approveZeroWeeks();
+    expect(await cmd(billingApproveInvoice, { month: "2027-01", invoiceId: JAN })).toMatchObject({ ok: true });
+    expect(await book()).toEqual({
+      ok: false, error: "invoiced",
+      message: "Fakturan för januari 2027 är redan godkänd av ekonomen. Första mötet kan inte flyttas till 10 feb 2027 när månadens faktura är godkänd – kontakta ekonomen.",
+    });
+    expect(await cmd(billingMarkManual, { month: "2027-01", invoiceId: JAN, invoiceNo: "20417" })).toMatchObject({ ok: true });
+    expect(await book()).toEqual({
+      ok: false, error: "invoiced", message: "Januari 2027 är redan fakturerad. Ekonomen behöver kreditera fakturan innan första mötet kan flyttas till 10 feb 2027.",
+    });
+    expect(rt.raw().get("cases", NS)).toEqual(before);
+    expect(rows("reports").filter((r) => r.caseId === NS)).toHaveLength(reps);
+    expect(rows("outbound_messages")).toHaveLength(out);
+  });
+
   it("körningen, radens dialog, startsidan och CSV-filen: Ingen närvaro med egen text, upplysningen Ej startad – godkänns som andra veckor", async () => {
     const run = await qry(ekoRun, { month: "2027-01" });
     const line = run.invoices[0].lines.find((l) => l.caseId === NS)!;

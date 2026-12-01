@@ -1,9 +1,11 @@
 // Deltagaren kom inte till första mötet (Karims beslut 2026-11-09): när det går, vad som stoppar och texterna.
 import { describe, expect, it } from "vitest";
 import type { Case, FirstMeetingNoShow } from "@/data/schema";
+import { BOTKYRKA_CONFIG } from "./config";
+import { mkCase } from "./test-data";
 import {
   acceptDefaultDate, FIRST_MEETING_DEFAULT_TIME,
-  canRegisterNoShow, currentNoShow, firstBookedMeetingAt, firstMeetingBookingProblem, firstMeetingPassed, hasNoShow, noShowKinds, noShowOpen, noShowProblem, noShowSentence, registeredMeetings,
+  canRegisterNoShow, currentNoShow, firstBookedMeetingAt, firstMeetingBookingProblem, firstMeetingPassed, hasNoShow, noShowKinds, noShowOpen, noShowProblem, noShowSentence, rebookBillingMonths, rebookBillingProblem, registeredMeetings,
   noShowStartText, noShowTitle, rebookAfterNoShow,
 } from "./first-meeting";
 
@@ -127,6 +129,28 @@ describe("bokningen av första mötet (alla roller)", () => {
     expect(code("2027-01-25T08:00", "2027-01-20T08:00")).toBeNull();
     // Inget bokat möte: ingen jämförelse med en tidigare tid.
     expect(code("2027-02-03T10:00", "2027-02-01T09:12", { referredAt: order.referredAt, firstMeetingAt: null })).toBeNull();
+  });
+
+  it("en vanlig ombokning i faktureringen: månaderna för veckorna före starten som ändras – bara med nyckeln", () => {
+    const c = {
+      ...mkCase({ id: "case-1", contractId: "c-1", status: "confirmed" }),
+      confirmedAt: "2027-01-28T10:00", plannedStart: "2027-01-29", firstMeetingAt: "2027-01-29T14:00", startDate: null, endDate: null, closedAt: null, pausedWeeks: [],
+    };
+    const env = { now: "2027-02-01T09:12", cfg: BOTKYRKA_CONFIG };
+    expect(rebookBillingMonths(c, "2027-02-10", env)).toEqual(["2027-01", "2027-02"]);
+    expect(rebookBillingMonths(c, "2027-02-01", env)).toEqual(["2027-01"]);
+    expect(rebookBillingMonths(c, "2027-02-10", { ...env, cfg: { ...BOTKYRKA_CONFIG, billing: { ...BOTKYRKA_CONFIG.billing, billFromPlannedStart: false } } })).toEqual([]);
+    expect(rebookBillingMonths(c, "2027-01-29", env)).toEqual([]);
+    // Planerat startdatum i framtiden: inga veckor före starten har faktureras än.
+    expect(rebookBillingMonths({ ...c, plannedStart: "2027-02-08", firstMeetingAt: "2027-02-08T10:00" }, "2027-02-15", env)).toEqual([]);
+    // En insats som startade samma dag som planerat: inga veckor före starten, före eller efter.
+    expect(rebookBillingMonths({ ...c, status: "active", plannedStart: null, startDate: "2026-12-01", firstMeetingAt: "2026-12-01T09:00" }, "2027-02-04", env)).toEqual([]);
+    const closed = { drafts: [], lines: [], runs: [{ contractId: "c-1", month: "2027-01", status: "closed" as const }] };
+    expect(rebookBillingProblem(c, "2027-02-10", ["2027-01", "2027-02"], closed)).toEqual({
+      code: "invoiced", month: "2027-01", text: "Januari 2027 är redan fakturerad. Ekonomen behöver kreditera fakturan innan första mötet kan flyttas till 10 feb 2027.",
+    });
+    expect(rebookBillingProblem(c, "2027-02-10", ["2027-02"], closed)).toBeNull();
+    expect(rebookBillingProblem(c, "2027-02-10", [], closed)).toBeNull();
   });
 
   it("en tid som redan är registrerad i ärendet nekas (registered) – samma regel för samordnaren, coachen och dialogen", () => {
