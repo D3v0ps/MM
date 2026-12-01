@@ -355,7 +355,7 @@ describe("registrera beställning (mejl, telefon eller annan väg)", () => {
 
   it("formulärets underlag: kommunens handläggare, domäner, omfattningar och bilageregler – inget personnummer", async () => {
     const f = await q(inboxRegisterForm, {}, sara());
-    expect(f).toMatchObject({ today: "2027-02-01", now: "2027-02-01T09:12", customerName: "Botkyrka kommun", customerDomains: ["botkyrka.se"], periods: { months: [6, 12], allowOther: true }, answerText: "en arbetsdag", email: null });
+    expect(f).toMatchObject({ today: "2027-02-01", now: "2027-02-01T09:12", customerName: "Botkyrka kommun", customerDomains: ["botkyrka.se"], periods: { months: [6, 12], allowOther: true }, email: null });
     expect(f.handlers.map((h) => h.id)).toContain("k-maria");
     expect(f.attachments.maxFiles).toBe(10);
     expect(JSON.stringify(f)).not.toMatch(/\d{8}-\d{4}/);

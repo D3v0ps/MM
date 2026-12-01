@@ -513,7 +513,7 @@ describe("beställarrapporten (Karims beslut 2026-11-25): HTML och PDF", () => {
     expect(htmlSection(doc, "1.").querySelectorAll("table")).toHaveLength(1);
     expect(htmlKv(doc, "1.")).toEqual({ "Aktiva under månaden": "7", "Nya insatser": "1", "Avslutade insatser": "3" });
     const pdf = pdfText(<ReportPdf doc={doc} />);
-    const sec = pdfBetween(pdf, "1. Deltagare", "2. Resultat");
+    const sec = pdfBetween(pdf, "1. Deltagare", "2. Statistik");
     expect(sec).toEqual(expect.arrayContaining(["Yrkesområde", "A Administration", "4", "1", "2", "B Hälsa och sjukvård", "3", "0"]));
     expect(valueAfter(pdf, "Aktiva under månaden")).toBe("7");
     for (const text of [htmlBlocks(doc).join("\n"), pdf.join("\n"), renderedText(await render(doc))]) {
@@ -523,8 +523,8 @@ describe("beställarrapporten (Karims beslut 2026-11-25): HTML och PDF", () => {
 
   it("resultattabellen har exakt Period · Resultat (arbete eller studier) · Avbrott – inget avtalsmål, ingen andel och ingen mätare", async () => {
     const doc = await summaryDoc("rep-16699");
-    const t = htmlTable(doc, "2.");
-    expect(htmlSection(doc, "2.").querySelector("h2")?.textContent?.trim()).toBe("2. Resultat");
+    const t = htmlTable(doc, "3.");
+    expect(htmlSection(doc, "3.").querySelector("h2")?.textContent?.trim()).toBe("3. Resultat");
     expect(t.head).toEqual(["Period", "Resultat (arbete eller studier)", "Avbrott"]);
     const r = doc.m.result;
     expect(r.month.avbrott).toBeGreaterThan(0);
@@ -533,10 +533,10 @@ describe("beställarrapporten (Karims beslut 2026-11-25): HTML och PDF", () => {
       ["Rullande 6 månader", String(r.rolling.num), String(r.rolling.avbrott)],
       ["Sedan avtalets start", String(r.sinceStart.num), String(r.sinceStart.avbrott)],
     ]);
-    const sec = htmlSection(doc, "2.");
+    const sec = htmlSection(doc, "3.");
     expect(sec.querySelectorAll("p, [role=meter], meter, svg")).toHaveLength(0);
-    const pdf = pdfBetween(pdfText(<ReportPdf doc={doc} />), "2. Resultat", "3. Progression");
-    expect(pdf).toEqual(["2. Resultat", "Period", "Resultat (arbete eller studier)", "Avbrott", ...t.rows.flat()]);
+    const pdf = pdfBetween(pdfText(<ReportPdf doc={doc} />), "3. Resultat", "4. Progression");
+    expect(pdf).toEqual(["3. Resultat", "Period", "Resultat (arbete eller studier)", "Avbrott", ...t.rows.flat()]);
     for (const text of [sec.textContent ?? "", pdf.join("\n")]) expect(text).not.toMatch(/32\s?%|Andel|Avslut som räknas|avtalsmål|Resultatgrad/i);
     expect(renderedText(await render(doc))).not.toMatch(/32\s?%|Avslut som räknas|avtalsmål|Resultatgrad/i);
   }, 30_000);
@@ -552,7 +552,7 @@ describe("beställarrapporten (Karims beslut 2026-11-25): HTML och PDF", () => {
         const { satisfiedRange: _r, ...pulse } = base.m.pulse;
         void _r;
         const doc = withM(base, { pulse: { ...pulse, responses, satisfaction, enough: responses >= 5, ...(range ? { satisfiedRange: range } : {}) } });
-        const kv = htmlKv(doc, "6.");
+        const kv = htmlKv(doc, "7.");
         expect(Object.keys(kv)).toEqual(["Svarsperiod", "Antal svar", label]);
         expect(kv["Antal svar"]).toBe(String(responses));
         expect(kv[label]?.replace(/\s/g, " ")).toBe(want);
@@ -560,7 +560,7 @@ describe("beställarrapporten (Karims beslut 2026-11-25): HTML och PDF", () => {
         const pdf = pdfText(<ReportPdf doc={doc} />);
         expect(valueAfter(pdf, "Antal svar")).toBe(String(responses));
         expect(valueAfter(pdf, label).replace(/\s/g, " ")).toBe(want);
-        expect(pdfBetween(pdf, "6. Nöjdhet", "7. Sammanfattning")).toHaveLength(7);
+        expect(pdfBetween(pdf, "7. Nöjdhet", "8. Sammanfattning")).toHaveLength(7);
       }
     }
   }, 30_000);
@@ -570,7 +570,7 @@ describe("beställarrapporten (Karims beslut 2026-11-25): HTML och PDF", () => {
     expect(base.m.attendance.unregistered).toBeGreaterThan(0);
     const a = { ...base.m.attendance, present: 300, late: 42, absentValid: 37, absentInvalid: 21, unregistered: 9, planned: 409 };
     for (const [doc, st] of [[base, base.m.attendance], [withM(base, { attendance: a, attendanceRate: (300 + 42) / 400 }), a]] as const) {
-      const kv = htmlKv(doc, "4.");
+      const kv = htmlKv(doc, "5.");
       expect(Object.keys(kv)).toEqual(["Närvarograd", "Giltig frånvaro", "Ogiltig frånvaro"]);
       const reg = st.present + st.late + st.absentValid + st.absentInvalid;
       // En decimal: avrundat till närmaste tiondel.
@@ -581,11 +581,11 @@ describe("beställarrapporten (Karims beslut 2026-11-25): HTML och PDF", () => {
       for (const v of Object.values(kv)) expect(v).toMatch(/^\d{1,3},\d\s%$/);
       const pdf = pdfText(<ReportPdf doc={doc} />);
       for (const k of Object.keys(kv)) expect(valueAfter(pdf, k)).toBe(kv[k]);
-      expect(pdfBetween(pdf, "4. Närvaro", "5. Avvikelser")).toHaveLength(7);
+      expect(pdfBetween(pdf, "5. Närvaro", "6. Avvikelser")).toHaveLength(7);
     }
     // Inget registrerat: tre streck.
     const none = withM(base, { attendance: { ...a, present: 0, late: 0, absentValid: 0, absentInvalid: 0, unregistered: 12, planned: 12, rate: null }, attendanceRate: null });
-    expect(htmlKv(none, "4.")).toEqual({ Närvarograd: "–", "Giltig frånvaro": "–", "Ogiltig frånvaro": "–" });
+    expect(htmlKv(none, "5.")).toEqual({ Närvarograd: "–", "Giltig frånvaro": "–", "Ogiltig frånvaro": "–" });
     for (const text of [htmlBlocks(base).join("\n"), pdfText(<ReportPdf doc={base} />).join("\n"), renderedText(await render(base))]) expect(text).not.toMatch(/Planerade tillfällen/);
   }, 30_000);
 
@@ -600,7 +600,7 @@ describe("beställarrapporten (Karims beslut 2026-11-25): HTML och PDF", () => {
         "Ogiltig frånvaro över 20 %": String(absence), "Övriga avvikelser": String(other), Avtalsavvikelser: String(contractDeviations),
         "Deltagare utan progression": String(noProgression), "Avbrott utan resultat": String(avbrottNoResult),
       };
-      expect(htmlKv(doc, "5.")).toEqual(want);
+      expect(htmlKv(doc, "6.")).toEqual(want);
       const pdf = pdfText(<ReportPdf doc={doc} />);
       for (const [key, v] of Object.entries(want)) expect(valueAfter(pdf, key)).toBe(v);
     }
@@ -610,32 +610,32 @@ describe("beställarrapporten (Karims beslut 2026-11-25): HTML och PDF", () => {
     const base = await summaryDoc("rep-16699");
     // Gränsen ur avtalets konfiguration (25 %).
     const other25 = withM(base, { deviations: 5, deviationsByKind: { absence: 2, other: 3, absencePercentAbove: 25 } });
-    expect(htmlKv(other25, "5.")).toMatchObject({ "Ogiltig frånvaro över 25 %": "2", "Övriga avvikelser": "3" });
+    expect(htmlKv(other25, "6.")).toMatchObject({ "Ogiltig frånvaro över 25 %": "2", "Övriga avvikelser": "3" });
     // Regeln saknas i avtalet: bara Övriga avvikelser.
     const off = withM(base, { deviations: 3, deviationsByKind: { absence: 0, other: 3, absencePercentAbove: null } });
-    const offKv = htmlKv(off, "5.");
+    const offKv = htmlKv(off, "6.");
     expect(Object.keys(offKv)).toEqual(["Övriga avvikelser", "Avtalsavvikelser", "Deltagare utan progression", "Avbrott utan resultat"]);
     expect(pdfText(<ReportPdf doc={off} />).some((t) => /^Ogiltig frånvaro över/.test(t))).toBe(false);
     // En ögonblicksbild från före beslutet (utan typerna): den gamla raden med summan.
     const { deviationsByKind: _k, ...old } = base.m;
     void _k;
     const snap = withM({ ...base, m: old } as typeof base, { deviations: 4 });
-    expect(htmlKv(snap, "5.")).toMatchObject({ "Avvikelser på deltagarnivå": "4" });
-    expect(htmlKv(snap, "5.")).not.toHaveProperty("Övriga avvikelser");
+    expect(htmlKv(snap, "6.")).toMatchObject({ "Avvikelser på deltagarnivå": "4" });
+    expect(htmlKv(snap, "6.")).not.toHaveProperty("Övriga avvikelser");
     expect(valueAfter(pdfText(<ReportPdf doc={snap} />), "Avvikelser på deltagarnivå")).toBe("4");
   }, 30_000);
 
   it("progression utan godkända bedömningar: siffrorna (0) och \"–\" – ingen mening", async () => {
     const base = await summaryDoc("rep-16699");
     const doc = withM(base, { progression: { assessed: 0, clear: 0, areaDist: base.m.progression.areaDist.map((a) => ({ ...a, clear: 0, n: 0 })) } });
-    expect(htmlKv(doc, "3.")).toEqual({ "Godkända månadsbedömningar": "0", "Tydlig progression": "0", "Andel med tydlig progression": "–" });
-    const t = htmlTable(doc, "3.");
+    expect(htmlKv(doc, "4.")).toEqual({ "Godkända månadsbedömningar": "0", "Tydlig progression": "0", "Andel med tydlig progression": "–" });
+    const t = htmlTable(doc, "4.");
     expect(t.head).toEqual(["Område", "Tydlig progression", "Andel"]);
     expect(t.rows).toEqual(base.m.progression.areaDist.map((a) => [a.label, "0", "–"]));
-    expect(htmlSection(doc, "3.").querySelectorAll("p")).toHaveLength(0);
+    expect(htmlSection(doc, "4.").querySelectorAll("p")).toHaveLength(0);
     // Med 3 bedömningar (färre än 5) visas andelen ändå.
     const few = withM(base, { progression: { assessed: 3, clear: 2, areaDist: base.m.progression.areaDist.map((a, i) => ({ ...a, clear: i === 0 ? 2 : 0, n: 3 })) } });
-    expect(htmlKv(few, "3.")["Andel med tydlig progression"]?.replace(/\s/g, " ")).toBe("67 %");
+    expect(htmlKv(few, "4.")["Andel med tydlig progression"]?.replace(/\s/g, " ")).toBe("67 %");
   });
 
   it("ingen av de borttagna texterna står i HTML-pappret, PDF-texten eller den renderade PDF:en (utkast, levererad, små tal)", async () => {
@@ -650,18 +650,24 @@ describe("beställarrapporten (Karims beslut 2026-11-25): HTML och PDF", () => {
     }
     // Utkastet utan sammanfattning: bara ett streck, ingen förklaring.
     expect(jan.m.summary).toBeNull();
-    expect(squash(htmlSection(jan, "7.").textContent ?? "")).toBe(squash("7. Sammanfattning–"));
+    expect(squash(htmlSection(jan, "8.").textContent ?? "")).toBe(squash("8. Sammanfattning–"));
   }, 60_000);
 
   it("en levererad rapport med en ögonblicksbild från före beslutet (utan avbrott och de nya raderna, med byTrack) visas med \"–\" och utan yrkesspår", async () => {
     const id = "rep-16698";
     const row = rt.store.getRow("reports", id)!;
+    // updateRow ändrar raden på plats – spara ögonblicksbilden före ändringen så att den kan läggas tillbaka.
+    const saved = row.snapshot;
     const fresh = structuredClone((await summaryDoc(id)).m) as SummaryDoc["m"];
-    const { noProgression, avbrottNoResult, ...rest } = fresh;
+    // Från före Karims beslut 2026-11-25: utan avbrott, de nya raderna, avvikelserna per typ, nöjdhetens intervall och statistiken.
+    const { noProgression, avbrottNoResult, statistics, deviationsByKind, pulse: { satisfiedRange, ...pulse }, ...rest } = fresh;
     void noProgression;
     void avbrottNoResult;
+    void satisfiedRange;
+    expect(statistics).toBeTruthy();
+    expect(deviationsByKind).toBeTruthy();
     const strip = (x: SummaryDoc["m"]["result"]["month"]) => ({ value: x.value, num: x.num, den: x.den, prelim: x.prelim });
-    const old = { ...rest, result: { ...rest.result, month: strip(rest.result.month), rolling: strip(rest.result.rolling), sinceStart: strip(rest.result.sinceStart) } };
+    const old = { ...rest, pulse, result: { ...rest.result, month: strip(rest.result.month), rolling: strip(rest.result.rolling), sinceStart: strip(rest.result.sinceStart) } };
     expect(old.byTrack.length).toBeGreaterThan(0);
     rt.store.updateRow("reports", id, { snapshot: { reportId: id, takenAt: "2027-01-12T10:05", deliveredAt: row.deliveredAt, model: old } });
     try {
@@ -671,16 +677,74 @@ describe("beställarrapporten (Karims beslut 2026-11-25): HTML och PDF", () => {
       const kv = htmlKv(doc, "5.");
       expect(kv["Deltagare utan progression"]).toBe("–");
       expect(kv["Avbrott utan resultat"]).toBe("–");
+      // Utan typerna: den gamla raden med summan. Utan intervallet: den äldre enkätens 4–5.
+      expect(kv["Avvikelser på deltagarnivå"]).toBe(String(old.deviations));
+      expect(kv).not.toHaveProperty("Övriga avvikelser");
+      expect(Object.keys(htmlKv(doc, "6."))).toEqual(["Svarsperiod", "Antal svar", "Andel nöjda (4–5)"]);
+      // Utan statistiken: den gamla numreringen – Resultat är avsnitt 2 och inget avsnitt Statistik.
+      expect(htmlSection(doc, "2.").querySelector("h2")?.textContent?.trim()).toBe("2. Resultat");
       const buf = await renderToBuffer(<ReportPdf doc={doc} />);
       expect(buf.subarray(0, 5).toString("latin1")).toBe("%PDF-");
       const pdf = pdfText(<ReportPdf doc={doc} />);
       expect(valueAfter(pdf, "Avbrott utan resultat")).toBe("–");
+      expect(pdf).toContain("2. Resultat");
+      for (const text of [htmlBlocks(doc).join("\n"), pdf.join("\n")]) expect(text).not.toMatch(/Statistik|Kommundel|Anvisande enhet/);
       const flat = squash(pdf.join(""));
       expect(htmlBlocks(doc).filter((b) => !flat.includes(squash(b)))).toEqual([]);
       for (const text of [htmlBlocks(doc).join("\n"), pdf.join("\n"), renderedText(new Uint8Array(buf))]) expect(text).not.toMatch(/Yrkesspår|färre än/i);
     } finally {
-      rt.store.updateRow("reports", id, { snapshot: row.snapshot });
+      rt.store.updateRow("reports", id, { snapshot: saved });
     }
+  }, 30_000);
+
+  it("en ögonblicksbild med avvikelserna per typ men från före statistiken: den gamla numreringen, raderna per typ i avsnitt 5", async () => {
+    const id = "rep-16698";
+    const row = rt.store.getRow("reports", id)!;
+    // updateRow ändrar raden på plats – spara ögonblicksbilden före ändringen så att den kan läggas tillbaka.
+    const saved = row.snapshot;
+    const fresh = structuredClone((await summaryDoc(id)).m) as SummaryDoc["m"];
+    const { statistics, ...old } = fresh;
+    expect(statistics).toBeTruthy();
+    const k = old.deviationsByKind!;
+    rt.store.updateRow("reports", id, { snapshot: { reportId: id, takenAt: "2027-01-12T10:05", deliveredAt: row.deliveredAt, model: old } });
+    try {
+      const doc = await summaryDoc(id);
+      expect(doc.m).toEqual(old);
+      expect(htmlSection(doc, "2.").querySelector("h2")?.textContent?.trim()).toBe("2. Resultat");
+      const want = { "Ogiltig frånvaro över 20 %": String(k.absence), "Övriga avvikelser": String(k.other) };
+      expect(htmlKv(doc, "5.")).toMatchObject(want);
+      expect(htmlKv(doc, "5.")).not.toHaveProperty("Avvikelser på deltagarnivå");
+      const pdf = pdfText(<ReportPdf doc={doc} />);
+      expect(pdfBetween(pdf, "5. Avvikelser", "6. Nöjdhet")).toEqual(expect.arrayContaining(Object.keys(want)));
+      for (const [key, v] of Object.entries(want)) expect(valueAfter(pdf, key)).toBe(v);
+      for (const text of [htmlBlocks(doc).join("\n"), pdf.join("\n")]) expect(text).not.toMatch(/Statistik|Kommundel|Anvisande enhet/);
+    } finally {
+      rt.store.updateRow("reports", id, { snapshot: saved });
+    }
+  }, 30_000);
+
+  it("avsnitt 2 Statistik: kön, ålder, kommundel med områdenas delsummor och anvisande enhet – exakta antal, Totalt = aktiva under månaden, beskrivningen bara för skärmläsare", async () => {
+    const doc = await summaryDoc("rep-16699");
+    const sec = htmlSection(doc, "2.");
+    expect(sec.querySelector("h2")?.textContent?.trim()).toBe("2. Statistik");
+    const tables = [...sec.querySelectorAll("table")];
+    expect(tables.map((t) => t.querySelector("thead th")?.textContent?.trim())).toEqual(["Kön", "Ålder", "Kommundel", "Anvisande enhet"]);
+    for (const t of tables) {
+      expect(t.querySelector("caption")?.className).toContain("sr-only");
+      const rows = [...t.querySelectorAll("tbody tr")].map((tr) => [tr.querySelector("th")?.textContent?.trim(), tr.querySelector("td")?.textContent?.trim()]);
+      expect(rows.at(-1)).toEqual(["Totalt", String(doc.m.active)]);
+    }
+    const district = [...tables[2].querySelectorAll("tbody th")].map((th) => th.textContent?.trim());
+    expect(district.slice(0, 6)).toEqual(["Norra Botkyrka", "Alby", "Fittja", "Hallunda", "Norsborg", "Södra Botkyrka"]);
+    expect(district.slice(-3)).toEqual(["Utanför Botkyrka", "Uppgift saknas", "Totalt"]);
+    expect(sec.querySelectorAll("p")).toHaveLength(0);
+    // PDF:en: samma avsnitt mellan Deltagare och Resultat, med samma tabeller.
+    const pdf = pdfText(<ReportPdf doc={doc} />);
+    const stat = pdfBetween(pdf, "2. Statistik", "3. Resultat");
+    expect(stat).toEqual(expect.arrayContaining(["Kön", "Kvinna", "Man", "Ålder", "18–24", "60 år och äldre", "Kommundel", "Norra Botkyrka", "Södra Botkyrka", "Anvisande enhet", "Uppgift saknas", "Totalt"]));
+    expect(stat.filter((x) => x === "Totalt")).toHaveLength(4);
+    // Inga personnummer, födelseår eller namn.
+    expect(JSON.stringify(doc.m.statistics)).not.toMatch(/\d{6}-\d{4}|19[4-9]\d|200\d/);
   }, 30_000);
 });
 

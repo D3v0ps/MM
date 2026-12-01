@@ -115,6 +115,7 @@ export function Select({
   onValueChange,
   onChange,
   options,
+  groups,
   placeholder,
   invalid,
   className,
@@ -126,10 +127,22 @@ export function Select({
   onValueChange?: (value: string) => void;
   onChange?: SelectHTMLAttributes<HTMLSelectElement>["onChange"];
   options: readonly SelectOption[];
+  /** Valen i grupper (optgroup), efter options – t.ex. kommundelarna per område. */
+  groups?: readonly { label: string; options: readonly SelectOption[] }[];
   placeholder?: string;
   invalid?: boolean;
 }) {
   const fp = useFieldProps({ id, invalid, required, "aria-describedby": rest["aria-describedby"] });
+  const option = (o: SelectOption) =>
+    typeof o === "string" ? (
+      <option key={o} value={o}>
+        {o}
+      </option>
+    ) : (
+      <option key={o.value} value={o.value} disabled={o.disabled}>
+        {o.label}
+      </option>
+    );
   return (
     <select
       {...rest}
@@ -142,17 +155,12 @@ export function Select({
       className={className}
     >
       {placeholder !== undefined && <option value="">{placeholder}</option>}
-      {options.map((o) =>
-        typeof o === "string" ? (
-          <option key={o} value={o}>
-            {o}
-          </option>
-        ) : (
-          <option key={o.value} value={o.value} disabled={o.disabled}>
-            {o.label}
-          </option>
-        ),
-      )}
+      {options.map(option)}
+      {groups?.map((g) => (
+        <optgroup key={g.label} label={g.label}>
+          {g.options.map(option)}
+        </optgroup>
+      ))}
     </select>
   );
 }

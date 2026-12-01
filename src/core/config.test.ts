@@ -6,9 +6,13 @@ import {
   bonusBillingModel,
   bonusModel,
   bonusStepLabel,
+  ageGroupsOf,
   campaignAt,
   customerSafeConfig,
   ContractConfigSchema,
+  districtGroups,
+  districtLabel,
+  districtsOf,
   CUSTOMER_CONTACT_NAME_MAX,
   CustomerContactSchema,
   DEFAULT_ORG_SETTINGS,
@@ -106,9 +110,13 @@ describe("avtalskonfigurationen – samma värden som den gamla prototypen", () 
     // Tillägg (beslut 2026-10-08, skarp drift): activities.defaultWeekPlan – se testet för veckoplanen nedan.
     // Avvikelse (Karims beslut 2026-11-04): bonus är påslagen med incitamentsmodellen (bonussteg 1–5) – se testerna för bonus nedan.
     // Tillägg (Karims beslut 2026-11-11): reportDelivery.weeklyAttendanceEmail = false – inget mejl om veckorapporten.
-    const { texts, ai, customerVisibility, reportSchedule, progression, orderPeriods, selfRegistration, billing, activities, bonus, reportDelivery, ...restAll } = BOTKYRKA_CONFIG;
+    // Tillägg (Karims beslut 2026-11-25): districts och statistics.ageGroups – se testerna för statistiken nedan.
+    const { texts, ai, customerVisibility, reportSchedule, progression, orderPeriods, selfRegistration, billing, activities, bonus, reportDelivery, districts, statistics, ...restAll } = BOTKYRKA_CONFIG;
+    void districts;
     const { weeklyAttendanceEmail, ...delivery } = reportDelivery;
     expect(weeklyAttendanceEmail).toBe(false);
+    const { ageGroups, ...stats } = statistics;
+    expect(ageGroups).toHaveLength(6);
     // Tillägg (Karims beslut 2026-11-25): attendance.invalidAbsenceDeviation – avvikelse vid ogiltig frånvaro över 20 % (deviations.test.ts).
     const { invalidAbsenceDeviation, ...attendanceRest } = restAll.attendance;
     expect(invalidAbsenceDeviation).toStrictEqual({ percentAbove: 20, minSessions: 5 });
@@ -117,7 +125,7 @@ describe("avtalskonfigurationen – samma värden som den gamla prototypen", () 
     const { scaleMax, satisfiedFrom, campaigns, ...pulse } = restAll.pulse;
     expect([scaleMax, satisfiedFrom, campaigns?.map((c) => c.key)]).toEqual([6, 4, ["2026-12"]]);
     const kpis = restAll.kpis.map((k) => (k.key === "nojdhet" ? { ...k, label: k.label?.replace("4–6", "4–5") } : k));
-    const rest = { ...restAll, reportDelivery: delivery, attendance: attendanceRest, pulse, kpis };
+    const rest = { ...restAll, reportDelivery: delivery, attendance: attendanceRest, pulse, kpis, statistics: stats };
     void reportSchedule;
     void activities;
     void orderPeriods;
@@ -642,6 +650,64 @@ describe("schema.ts", () => {
   it("contracts.config tar emot ett driftklart avtal och ett avtal i utkast", () => {
     const c: Pick<Contract, "config">[] = [{ config: BOTKYRKA_CONFIG }, { config: DRAFT }];
     expect(c.map((x) => x.config.casePrefix)).toEqual(["BOT", "NYK"]);
+  });
+});
+
+describe("statistiken: kommundelar och åldersgrupper (Karims beslut 2026-11-25)", () => {
+  const base = JSON.parse(JSON.stringify(BOTKYRKA_CONFIG)) as Record<string, unknown> & { districts: { regions: { key: string; label: string }[]; items: { key: string; label: string; region: string }[] }; statistics: Record<string, unknown> };
+  const withDistricts = (d: unknown) => ContractConfigSchema.safeParse({ ...base, districts: d });
+  const withAges = (ageGroups: unknown) => ContractConfigSchema.safeParse({ ...base, statistics: { ...base.statistics, ageGroups } });
+
+  it("Botkyrka: områdena norra, södra och utanför Botkyrka i den ordningen, varje kommundel i ett område, åldersgrupperna 18–24 … 60 år och äldre", () => {
+    expect(OperationalConfigSchema.safeParse(BOTKYRKA_CONFIG).success).toBe(true);
+    expect(districtGroups(BOTKYRKA_CONFIG).map((g) => [g.region.label, g.items.map((x) => x.label)])).toEqual([
+      ["Norra Botkyrka", ["Alby", "Fittja", "Hallunda", "Norsborg"]],
+      ["Södra Botkyrka", ["Grödinge", "Storvreten", "Tullinge", "Tumba", "Vårsta"]],
+      ["Utanför Botkyrka", ["Utanför Botkyrka"]],
+    ]);
+    expect(ageGroupsOf(BOTKYRKA_CONFIG)!.map((g) => g.label)).toEqual(["18–24", "25–29", "30–39", "40–49", "50–59", "60 år och äldre"]);
+    expect(BOTKYRKA_CONFIG.statistics).toMatchObject({ onRequestMaxPerYear: 2, free: true });
+    expect(districtLabel(BOTKYRKA_CONFIG, "grodinge")).toBe("Grödinge");
+    expect(districtLabel(BOTKYRKA_CONFIG, "okand")).toBeNull();
+    expect(districtLabel(BOTKYRKA_CONFIG, null)).toBeNull();
+  });
+
+  it("kommundelarna: minst ett område, unika nycklar och namn, varje kommundel i ett av områdena, nyckelns form", () => {
+    const d = base.districts;
+    expect(withDistricts(d).success).toBe(true);
+    expect(withDistricts({ regions: [], items: [] }).success).toBe(false);
+    expect(withDistricts({ ...d, regions: [...d.regions, { key: "norra", label: "Annat" }] }).success).toBe(false);
+    expect(withDistricts({ ...d, regions: [...d.regions, { key: "annat", label: "Norra Botkyrka" }] }).success).toBe(false);
+    expect(withDistricts({ ...d, items: [...d.items, { key: "alby", label: "Alby 2", region: "norra" }] }).success).toBe(false);
+    expect(withDistricts({ ...d, items: [...d.items, { key: "alby2", label: "alby", region: "norra" }] }).success).toBe(false);
+    expect(withDistricts({ ...d, items: [...d.items, { key: "slagsta", label: "Slagsta", region: "vast" }] }).success).toBe(false);
+    expect(withDistricts({ ...d, items: [...d.items, { key: "Slagsta", label: "Slagsta", region: "norra" }] }).success).toBe(false);
+    expect(withDistricts({ ...d, items: [...d.items, { key: "slagsta", label: " Slagsta", region: "norra" }] }).success).toBe(false);
+    // Ett område utan kommundelar är tillåtet men visas inte.
+    const empty = { ...d, regions: [...d.regions, { key: "vast", label: "Västra" }] };
+    expect(withDistricts(empty).success).toBe(true);
+    expect(districtGroups({ districts: empty as never }).map((g) => g.region.key)).toEqual(["norra", "sodra", "utanfor"]);
+    // Utan avsnittet: ingen fråga och ingen tabell.
+    const { districts: _d, ...without } = base;
+    void _d;
+    expect(ContractConfigSchema.safeParse(without).success).toBe(true);
+    expect(districtsOf(without as never)).toBeNull();
+    expect(districtGroups(without as never)).toEqual([]);
+  });
+
+  it("åldersgrupperna: stigande, utan överlapp, bara den sista utan max, unika namn – och statistics.free och onRequestMaxPerYear står kvar", () => {
+    expect(withAges([{ label: "18–29", min: 18, max: 29 }, { label: "30+", min: 30 }]).success).toBe(true);
+    expect(withAges([{ label: "18–29", min: 18, max: 29 }, { label: "25–39", min: 25, max: 39 }]).success).toBe(false);
+    expect(withAges([{ label: "30–39", min: 30, max: 39 }, { label: "18–29", min: 18, max: 29 }]).success).toBe(false);
+    expect(withAges([{ label: "18+", min: 18 }, { label: "30–39", min: 30, max: 39 }]).success).toBe(false);
+    expect(withAges([{ label: "18–29", min: 29, max: 18 }]).success).toBe(false);
+    expect(withAges([{ label: "A", min: 18, max: 29 }, { label: "a", min: 30 }]).success).toBe(false);
+    expect(withAges([]).success).toBe(false);
+    const { ageGroups: _a, ...stats } = base.statistics;
+    void _a;
+    const parsed = ContractConfigSchema.parse({ ...base, statistics: stats });
+    expect(ageGroupsOf(parsed)).toBeNull();
+    expect(parsed.statistics).toEqual({ onRequestMaxPerYear: 2, free: true });
   });
 });
 

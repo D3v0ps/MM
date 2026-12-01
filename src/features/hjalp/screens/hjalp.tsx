@@ -9,7 +9,7 @@ import { Button, Dot, Page, useCopy } from "@/ui";
 import { useQuery } from "@/shell/backend";
 import { kommunOrderForm } from "@/features/kommun/api";
 import { KomHead, KomPage } from "@/features/kommun/screens/parts";
-import { withAreaList } from "../areas";
+import { withAreaList, withDistrictList } from "../areas";
 import { LATHUND_KOLLEGA, LATHUND_KOMMUN, LATHUND_MALL, LATHUND_RUTIN } from "../content.generated";
 import { headingId, Markdown, markdownTitle } from "../markdown";
 
@@ -52,7 +52,12 @@ export function PortalHjalpScreen() {
   // Avtalets yrkesområden (samma fråga som beställningsformuläret). Går den inte att hämta står en text i stället för listan.
   const q = useQuery(kommunOrderForm, {});
   const mall = useMemo(
-    () => withAreaList(LATHUND_MALL, q.data ? q.data.areas.map((a) => ({ code: a.value, name: a.label })) : q.error ? [] : null, q.data?.otherAreaName ?? null),
+    () =>
+      withDistrictList(
+        withAreaList(LATHUND_MALL, q.data ? q.data.areas.map((a) => ({ code: a.value, name: a.label })) : q.error ? [] : null, q.data?.otherAreaName ?? null),
+        // Kommundelarna ur avtalet (Karims beslut 2026-11-25).
+        q.data ? q.data.districts : q.error ? [] : null,
+      ),
     [q.data, q.error],
   );
   return (

@@ -14,8 +14,9 @@ import { pct } from "@/core/format";
 import type { MonthlyOverviewView, ParticipantSort } from "../api";
 import { barPath, flowLayout, hbarLayout } from "../manad/charts";
 import { sortParticipants, type ActivityKindRow, type BarChartSpec, type EventRow, type FlowChartSpec, type LevelRow, type ParticipantRow, type RateView } from "../manad/model";
-import { dtFull } from "../report-helpers";
+import { dtFull, statisticsTables } from "../report-helpers";
 import { Kv, PdfDocument, Sec, Small, Stack2, StatusIcon, Table, type Col, type Rag } from "./primitives";
+import { StatTablesPdf } from "./documents";
 import { PDF_COLOR, PDF_FONT, PDF_SIZE, registerPdfFonts } from "./theme";
 
 export type OverviewPdfModel = Extract<MonthlyOverviewView, { allowed: true }>;
@@ -251,6 +252,14 @@ export function OverviewPdf({ v, sort }: { v: OverviewPdfModel; sort: Participan
         ) : (
           <Empty>{`Inga avslut i ${v.monthLabel}.`}</Empty>
         )}
+      </Sec>
+
+      {/* Statistik (Karims beslut 2026-11-25): samma tabeller som beställarrapporten och ett diagram per område. */}
+      <Sec title="Statistik">
+        <StatTablesPdf tables={statisticsTables(v.statistics.data)} />
+        {v.statistics.districtCharts.map((spec) => (
+          <PdfBarChart key={spec.title} spec={spec} />
+        ))}
       </Sec>
 
       <Sec title="Närvarograd">

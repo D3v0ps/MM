@@ -10,21 +10,25 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { listPersonas } from "@/data/actors";
 import { createMemoryRuntime, demoClock } from "@/data/memory-runtime";
 import { createSeed, DEMO_START } from "@/data/seed";
-import { AREA_LIST_PLACEHOLDER, withAreaList } from "@/features/hjalp/areas";
+import { AREA_LIST_PLACEHOLDER, DISTRICT_LIST_PLACEHOLDER, withAreaList, withDistrictList } from "@/features/hjalp/areas";
 import { kommunOrderForm } from "@/features/kommun/api";
 import type { KomOrderForm } from "@/features/kommun/api";
-import { canCreateCase, parseArea, parseInboundMail, REQUIRED_ORDER_FIELDS, type AreaRef } from "./parse";
+import { canCreateCase, parseArea, parseDistrict, parseInboundMail, requiredOrderFields, type AreaRef, type DistrictRef } from "./parse";
 
 const MALL_PATH = fileURLToPath(new URL("../../../docs/lathund/mall-mejlavrop.md", import.meta.url));
 /** Avtalets aktiva avtalsområden som kommunens handläggare ser dem (samma fråga som formuläret och hjälpsidan). */
 let FORM: KomOrderForm;
 let AREA_REFS: AreaRef[];
-const prefix = () => ({ casePrefix: "BOT", areas: AREA_REFS });
+/** Avtalets kommundelar som kommunens handläggare ser dem (Karims beslut 2026-11-25) – kommundelen tolkas mot dem. */
+let DISTRICT_REFS: DistrictRef[];
+const prefix = () => ({ casePrefix: "BOT", areas: AREA_REFS, districts: DISTRICT_REFS });
+const REQUIRED = () => requiredOrderFields(DISTRICT_REFS);
 beforeAll(async () => {
   const rt = createMemoryRuntime({ data: createSeed(), clock: demoClock(DEMO_START) });
   const maria = listPersonas(rt.raw()).find((p) => p.actor.userId === "k-maria")!.actor;
   FORM = (await rt.run("query", kommunOrderForm.key, {}, maria)) as KomOrderForm;
   AREA_REFS = FORM.areas.map((a) => ({ code: a.value, name: a.label }));
+  DISTRICT_REFS = FORM.districts.flatMap((g) => g.options.map((o) => ({ key: o.value, label: o.label })));
 });
 
 /** Kodblocken (```…```) i markdownfilen, i ordning. */
@@ -57,6 +61,7 @@ const TEST_VALUES: Record<string, string> = {
   "Deltagarens telefonnummer": "070-000 00 00",
   "Deltagarens e-postadress": "test.testsson@example.invalid",
   "Yrkesområde": "Kök, restaurang och måltidsservice",
+  "Kommundel": "Tullinge",
   "Kartläggning genomförd": "Nej",
   "Bakgrundsinformation:": "Har arbetat i restaurang.",
 };
@@ -72,6 +77,8 @@ describe("mallen för mejlavrop (docs/lathund/mall-mejlavrop.md)", () => {
     for (const line of blank.split("\n").filter((l) => l.includes(":"))) expect(line.trim().endsWith(":"), line).toBe(true);
     // Samma fält som portalen: yrkesområde, ingen bostadsort, ingen kontaktväg och inget "vet inte".
     expect(blank).toMatch(/^Yrkesområde[^\n]*:$/m);
+    // Kommundelen (Karims beslut 2026-11-25) under deltagaren.
+    expect(blank).toMatch(/^Kommundel[^\n]*:$/m);
     expect(md).not.toMatch(/Bostadsort|Föredragen kontaktväg|vet inte/i);
   });
 
@@ -79,7 +86,8 @@ describe("mallen för mejlavrop (docs/lathund/mall-mejlavrop.md)", () => {
     const empty = parseInboundMail({ subject: "Avrop – ny insats", bodyText: blank }, prefix());
     expect(empty.kind).toBe("order");
     expect(empty.extracted).toEqual({});
-    expect(empty.missingFields).toEqual([...REQUIRED_ORDER_FIELDS]);
+    expect(empty.missingFields).toEqual(REQUIRED());
+    expect(empty.missingFields).toContain("homeDistrict");
     expect(canCreateCase(empty.extracted)).toBe(false);
 
     const filled = parseInboundMail({ subject: "Avrop – ny insats", bodyText: `Hej!\n\n${fillIn(blank, TEST_VALUES)}\n\nMed vänlig hälsning\nTest Handläggarsson` }, prefix());
@@ -90,9 +98,9 @@ describe("mallen för mejlavrop (docs/lathund/mall-mejlavrop.md)", () => {
     expect(filled.extracted).toEqual({
       referrerName: "Test Handläggarsson", referrerUnit: "Arbetsmarknadsenheten Testby", referrerPhone: "08-123 45 67", referrerEmail: "test.handlaggarsson@kommun.example",
       desiredStart: "2027-03-01", orderPeriod: "12", firstName: "Test", lastName: "Testsson", pnr: "19900101-1234", phone: "070-000 00 00",
-      email: "test.testsson@example.invalid", primaryArea: "D", priorAssessment: "nej", background: "Har arbetat i restaurang.",
+      email: "test.testsson@example.invalid", primaryArea: "D", homeDistrict: "tullinge", priorAssessment: "nej", background: "Har arbetat i restaurang.",
     });
-    for (const k of REQUIRED_ORDER_FIELDS) expect(filled.confidence[k], k).toBe(1);
+    for (const k of REQUIRED()) expect(filled.confidence[k], k).toBe(1);
     expect(canCreateCase(filled.extracted)).toBe(true);
   });
 
@@ -112,7 +120,7 @@ describe("mallen för mejlavrop (docs/lathund/mall-mejlavrop.md)", () => {
     expect(r.missingFields).toEqual([]);
     expect(r.extracted).toMatchObject({
       referrerName: "Test Handläggarsson", referrerUnit: "Arbetsmarknadsenheten Testby", referrerPhone: "08-123 45 67", desiredStart: "2027-03-01", orderPeriod: "6",
-      firstName: "Test", lastName: "Testsson", pnr: "19900101-1234", primaryArea: "G", priorAssessment: "ja",
+      firstName: "Test", lastName: "Testsson", pnr: "19900101-1234", primaryArea: "G", homeDistrict: "fittja", priorAssessment: "ja",
       background: "Har arbetat i butik och lager i tre år.\nVill gärna arbeta med logistik. Talar svenska och arabiska.",
     });
     expect(r.extracted).not.toHaveProperty("city");
@@ -140,6 +148,20 @@ describe("mallen för mejlavrop (docs/lathund/mall-mejlavrop.md)", () => {
     }
     expect(filled).not.toContain(AREA_LIST_PLACEHOLDER);
     if (FORM.otherAreaName) expect(filled).toContain(`Skriv **${FORM.otherAreaName}** om inget passar.`);
+  });
+
+  it("listan med kommundelar står inte i filen – platshållaren fylls i från avtalets kommundelar per område, och varje namn tolkas", () => {
+    const section = md.split(/^## /m).find((x) => x.startsWith("Kommundelar"));
+    expect(section, "avsnittet Kommundelar").toBeTruthy();
+    expect(section!.split("\n").filter((l) => l.includes(DISTRICT_LIST_PLACEHOLDER))).toHaveLength(1);
+    // Inga hårdkodade kommundelar (CLAUDE.md punkt 4).
+    expect(section).not.toMatch(/Alby|Tumba|Norra/);
+    const filled = withDistrictList(md, FORM.districts);
+    expect(filled).toContain("- **Norra Botkyrka**: Alby, Fittja, Hallunda, Norsborg\n- **Södra Botkyrka**: Grödinge, Storvreten, Tullinge, Tumba, Vårsta\n- **Utanför Botkyrka**");
+    expect(filled).not.toContain(DISTRICT_LIST_PLACEHOLDER);
+    for (const d of DISTRICT_REFS) expect(parseDistrict(d.label, DISTRICT_REFS), d.label).toEqual({ key: d.key, exact: true });
+    expect(withDistrictList(md, [])).toContain("Listan med kommundelar kunde inte visas.");
+    expect(withDistrictList(md, null)).not.toContain(DISTRICT_LIST_PLACEHOLDER);
   });
 
   it("ett annat avtal får sin egen lista – och utan områden en text i stället för listan", () => {

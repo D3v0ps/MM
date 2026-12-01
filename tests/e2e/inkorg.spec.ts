@@ -443,7 +443,7 @@ test("portalbeställning från kommunen syns i inkorgen och kan accepteras", asy
   const errors = await open(page, info, "/min-vecka", SARA);
   await commandAs(page, info, MARIA, "arenden.caseCreate", {
     source: "portal", referrerId: "k-maria", referrerUnit: "Arbetsmarknadsenheten Alby", firstName: "Lina", lastName: "Portaltest", pnr: "19950505-1111",
-    orderPeriodMonths: 6, priorAssessment: "no", desiredStart: "2027-02-10", background: "Vill arbeta med lokalvård.", primaryArea: "F",
+    orderPeriodMonths: 6, priorAssessment: "no", desiredStart: "2027-02-10", background: "Vill arbeta med lokalvård.", primaryArea: "F", homeDistrict: "fittja",
   }, SARA, "/inkorg?senaste=1");
   const m = main(page);
   await expect(m.getByRole("heading", { name: "Beställning i portalen" })).toBeVisible(); // ?senaste=1 väljer den senast mottagna (scenario 3 steg 4)

@@ -11,7 +11,7 @@ import {
   type GoalStatus, type OutcomeEventKind, type PlacementStatus, type ReportKind, type ReportStatus, type ResultClass, type TrafficLight,
 } from "@/data/schema";
 import type { SlaTone } from "@/core/sla";
-import { WEEK_PLAN_KINDS, type WeekPlanDay } from "@/core/config";
+import { WEEK_PLAN_KINDS, type DistrictOptionGroup, type WeekPlanDay } from "@/core/config";
 import type { OrderPeriodBasis } from "@/core/early-start";
 import type { WeekPlanRow } from "@/core/schedule";
 import { IdSchema, LocalDateSchema, LocalDateTimeSchema, LongText, MonthKeySchema, ShortText, WeekKeySchema } from "../_shared/schemas";
@@ -28,6 +28,16 @@ import type { MonthlyGaps } from "../rapporter/model";
 export const MAX_ORDER_WEEKS = 60;
 /** Motiveringen vid "Annan tidsperiod": minst och högst så här många tecken. */
 export const ORDER_REASON_MIN = 10;
+/**
+ * Felet när enheten ser ut att innehålla ett personnummer (CLAUDE.md punkt 2): enheten är fritext som handläggaren skriver, och
+ * den räknas i statistiken (anvisande enhet, Karims beslut 2026-11-25). Samma text i portalen, Registrera beställning,
+ * arenden.caseCreate och arenden.caseUpdate (koden "unit") och inkorg.register (koden "referrer"). Återexporteras från ./order.ts.
+ */
+export const UNIT_PNR = "Skriv bara enhetens namn, utan personnummer.";
+/** Felet när kommundelen saknas i kommunens formulär (avtalet har kommundelar). */
+export const DISTRICT_REQUIRED = "Välj deltagarens kommundel.";
+/** Felet när kommundelen inte finns i avtalets lista. */
+export const DISTRICT_UNKNOWN = "Välj en kommundel i listan.";
 export const ORDER_REASON_MAX = 500;
 
 /**
@@ -68,6 +78,11 @@ export const caseCreate = command("arenden.caseCreate", z.object({
   purchaseOrderNumber: z.string().max(40).nullable().optional(),
   /** Yrkesområdet (avtalsområdets kod) – obligatoriskt för kommunen (beslut 2026-10-09). Kan ändras när avropet accepteras. */
   primaryArea: z.string().max(10).nullable().optional(),
+  /**
+   * Deltagarens kommundel – nyckeln i avtalets lista (Karims beslut 2026-11-25). Obligatoriskt för kommunen när avtalet har
+   * kommundelar; ett avtal utan kommundelar tar inte emot någon.
+   */
+  homeDistrict: z.string().max(40).nullable().optional(),
   /** Bara Miljonbemanning – alternativt område och yrkesspår sätts annars när avropet accepteras (synpunkt #8). */
   secondaryArea: z.string().max(10).nullable().optional(),
   vocationalTrack: z.string().max(200).optional(),
@@ -84,7 +99,7 @@ export const caseCreate = command("arenden.caseCreate", z.object({
   /** Bilagor som den inloggade redan har laddat upp (arenden.bilagaStart och arenden.bilagaKlar). */
   attachmentIds: z.array(IdSchema).max(10).optional(),
 }), { invalidates: [CASES, INBOX, PORTAL, "coach.casePicker", "coach.minVecka", MGMT, BILLING, REPORTS, ...CASE_STATS, NAV, GRUPPER, ...LOG] }).returns<
-  Result<{ caseId: string; caseNumber: string }, "buyer_ref" | "po_number" | "duplicate" | "referrer" | "forbidden" | "no_contract" | "order_period" | "unit" | "area" | "prior_assessment" | "attachments">
+  Result<{ caseId: string; caseNumber: string }, "buyer_ref" | "po_number" | "duplicate" | "referrer" | "forbidden" | "no_contract" | "order_period" | "unit" | "area" | "district" | "prior_assessment" | "attachments">
 >();
 
 /**
@@ -186,7 +201,19 @@ export const CUSTOMER_PATCH_FIELDS = ["referrerName", "referrerUnit", "referrerP
 export const caseUpdate = command("arenden.caseUpdate", z.object({
   caseId: IdSchema,
   patch: CasePatchSchema,
-}), { invalidates: [CASES, PORTAL, INBOX, BILLING, COACH, REPORTS, MGMT, NAV, GRUPPER, ...LOG] }).returns<Result<{ changed: string[] }, "not_found" | "forbidden" | "po_number">>();
+}), { invalidates: [CASES, PORTAL, INBOX, BILLING, COACH, REPORTS, MGMT, NAV, GRUPPER, ...LOG] }).returns<Result<{ changed: string[] }, "not_found" | "forbidden" | "po_number" | "unit">>();
+
+/** Rollerna som ändrar kommundelen på deltagarkortet (samma som triggern cases_district_guard, 0046). */
+export const DISTRICT_EDITOR_ROLES = ["samordnare", "avtalsansvarig", "coach"] as const;
+/**
+ * Ändra deltagarens kommundel på deltagarkortet (Karims beslut 2026-11-25): samordnaren, avtalsansvarig och coachen, i alla lägen.
+ * Nyckeln ska finnas i avtalets lista; null = Uppgift saknas. Revisionsloggen: case.updated med fields ["homeDistrict"] – aldrig
+ * värdet.
+ */
+export const caseSetHomeDistrict = command("arenden.kommundel", z.object({
+  caseId: IdSchema,
+  homeDistrict: z.string().trim().max(40).nullable(),
+}), { invalidates: [CASES, PORTAL, INBOX, COACH, REPORTS, MGMT, NAV, GRUPPER, ...LOG] }).returns<Result<{ changed: boolean }, "not_found" | "forbidden" | "district">>();
 
 /** Ändra beställarreferens (prototypens case.setBuyerRef). source = t.ex. uppgiftens id eller "ekonom". */
 export const caseSetBuyerRef = command("arenden.caseSetBuyerRef", z.object({
@@ -806,6 +833,11 @@ export type CaseCard = {
   /** Deltagarens språk (för samtyckets språkval). */
   language: string;
   accessibilityNeeds: string;
+  /**
+   * Deltagarens kommundel (Karims beslut 2026-11-25): namnet, eller "Uppgift saknas". null när avtalet inte har kommundelar eller
+   * läsaren inte får se personen (canSeePerson). options = valen för Ändra (samordnare, avtalsansvarig och coach), annars null.
+   */
+  homeDistrict: { key: string | null; label: string; options: DistrictOptionGroup[] | null } | null;
   /** Beställande handläggare. */
   referrer: { name: string; title: string; unit: string; email: string } | null;
   /** Inte för teamet. */
@@ -834,7 +866,6 @@ export type CaseCard = {
   /** Första mötet: senaste tid enligt avtalet och text om tidsgränsen. */
   firstMeeting: { dueAt: string | null; sla: { label: string; tone: SlaTone } | null; withinText: string };
   keyPersonnelChangeRequiresApproval: boolean;
-  customerSeesCoachNotes: boolean;
   /** Kommunens roll som har åtkomst till ärendet (bara för perspektivbytet i prototypen). */
   customerRole: "kommun_handlaggare" | null;
   /**

@@ -70,6 +70,7 @@ test("en ny beställning går till avtalets intagsansvarige: notis, rad på Min 
   await page.fill("#kom-o-pnr", "19880412-3456");
   await page.fill("#kom-o-dphone", "070-000 11 22");
   await page.selectOption("#kom-o-area", "G");
+  await page.selectOption("#kom-o-district", "fittja");
   await btn(page, /^Nästa/).click();
   await expect(m.getByRole("heading", { level: 2, name: "Bakgrundsinformation om deltagaren" })).toHaveCount(1);
   await page.getByRole("group", { name: "Har en kartläggning genomförts?" }).getByRole("button", { name: "Nej" }).click();

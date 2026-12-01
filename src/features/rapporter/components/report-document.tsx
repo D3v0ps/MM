@@ -15,7 +15,11 @@ import { useQuery } from "@/shell/backend";
 import { Empty, ErrorNotice, Kv, Loading, Paper, PaperFixedText, Status, XBox } from "@/ui";
 import { reportDocument, type ReportDocView } from "../api";
 import type { ActivityModel, AttStats, DeviationModel, EventRow, ProgressionRow } from "../model";
-import { ATTENDANCE_RATE_RULE, BUYER_REFERENCE_LATER, customerSummaryContent, dayMonth, DENIED, dFull, dtFull, isDraftDoc, monthRangeText, NO_PNR, PRINCIPLE, plain, ucfirst, weekRange, weekText, type SummaryTable } from "../report-helpers";
+import {
+  ATTENDANCE_RATE_RULE, BUYER_REFERENCE_LATER, customerSummaryContent, dayMonth, DENIED, dFull, dtFull, isDraftDoc, monthRangeText, NO_PNR, PRINCIPLE, plain, statisticsTables,
+  summarySections, ucfirst, weekRange, weekText, type SummaryTable,
+} from "../report-helpers";
+import { StatTables } from "./stat-tables";
 
 // ---------------------------------------------------------------- Byggstenar
 function Sec({ n, title, children }: { n?: string; title: ReactNode; children?: ReactNode }) {
@@ -561,36 +565,43 @@ function SummaryTableView({ t, min }: { t: SummaryTable; min: number }) {
 function CustomerSummaryDoc({ doc }: { doc: Extract<ReportDocView, { kind: "customer_summary" }> }) {
   const m = doc.m;
   const c = customerSummaryContent(m);
+  // Avsnittens nummer: Statistik är avsnitt 2 (Karims beslut 2026-11-25) – en äldre ögonblicksbild har den gamla numreringen.
+  const n = summarySections(m);
   return (
     // Ingen rad Mottagare: beställarrapporten lämnas till kommunen utanför Miljonmatch och har ingen mottagare här (beslut 2026-10-07).
     <Paper title="Beställarrapport" draft={isDraftDoc(doc.status) ? "Utkast" : null} info={baseInfo(doc, null, [["Månad", monthText(m.month)]])}>
       <Superseded doc={doc} />
-      <Sec n="1" title="Deltagare">
+      <Sec n={n.participants} title="Deltagare">
         <Kv items={c.participants} />
         <SummaryTableView t={c.areas} min={360} />
       </Sec>
-      <Sec n="2" title="Resultat">
+      {m.statistics && (
+        <Sec n={n.statistics} title="Statistik">
+          <StatTables tables={statisticsTables(m.statistics)} />
+        </Sec>
+      )}
+      <Sec n={n.results} title="Resultat">
         <SummaryTableView t={c.results} min={420} />
       </Sec>
-      <Sec n="3" title="Progression">
+      <Sec n={n.progression} title="Progression">
         <Kv items={c.progression} />
         <SummaryTableView t={c.progressionAreas} min={420} />
       </Sec>
-      <Sec n="4" title="Närvaro">
+      <Sec n={n.attendance} title="Närvaro">
         <Kv items={c.attendance} />
       </Sec>
-      <Sec n="5" title="Avvikelser">
+      <Sec n={n.deviations} title="Avvikelser">
         <Kv items={c.deviations} />
       </Sec>
-      <Sec n="6" title="Nöjdhet">
+      <Sec n={n.pulse} title="Nöjdhet">
         <Kv items={c.pulse} />
       </Sec>
       {m.sla && (
-        <Sec n="7" title="Svarstider">
+        <Sec n={n.sla} title="Svarstider">
           <Kv items={m.sla} />
         </Sec>
       )}
-      <Sec n={m.sla ? "8" : "7"} title="Sammanfattning">
+      <Sec n={n.summary} title="Sammanfattning">
         {m.summary ? (
           <>
             <p>{m.summary}</p>

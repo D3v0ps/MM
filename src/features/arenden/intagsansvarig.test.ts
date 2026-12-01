@@ -60,7 +60,7 @@ const person = () => rt.raw().get("persons", caseOf().personId)!;
 /** En ny beställning i portalen (kommunens handläggare) – påhittade uppgifter. */
 const order = (actor: Actor = maria()) =>
   cmd("arenden.caseCreate", {
-    firstName: "Tove", lastName: "Testsson", pnr: "19900101-2385", phone: "070-000 00 00", email: "", desiredStart: "2027-02-15", orderPeriodMonths: 6, primaryArea: "G",
+    firstName: "Tove", lastName: "Testsson", pnr: "19900101-2385", phone: "070-000 00 00", email: "", desiredStart: "2027-02-15", orderPeriodMonths: 6, primaryArea: "G", homeDistrict: "fittja",
     priorAssessment: "no", background: "", referrerUnit: "Arbetsmarknadsenheten", source: "portal",
   }, actor);
 /** En samordnare till (påhittad roll för Hanna) – för att se vem som får notisen. */

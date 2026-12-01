@@ -128,7 +128,7 @@ describe("arenden.kort (arende.kort)", () => {
       caseNumber: "BOT-26-0143", displayName: "Nadia Warsame", access: "full", edit: true, manage: false, readOnly: false, phase: 4, phaseName: "Praktik/APL", phaseCount: 5,
       phaseSince: "2027-01-25", sourceText: "mejl", order: { weeks: 10 }, contactText: "SMS", languageText: "Somaliska", unread: 1, customerRole: "kommun_handlaggare",
       referrer: { name: "Maria Ekdahl", title: "Handläggare", unit: "Arbetsmarknadsenheten Alby" }, buyer: { reference: "4410023817", problem: null },
-      firstMeeting: { withinText: "inom en vecka från beställningen" }, keyPersonnelChangeRequiresApproval: true, customerSeesCoachNotes: false,
+      firstMeeting: { withinText: "inom en vecka från beställningen" }, keyPersonnelChangeRequiresApproval: true,
     });
     expect(c.pnr).toEqual({ masked: "••••••••-9545", canReveal: true, hidden: false });
     // Teamvalet Handledare finns inte sedan 2026-10-09 – Petras plats som yrkesspecifik handledare är borttagen ur testdatat.

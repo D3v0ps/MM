@@ -177,7 +177,7 @@ const cell = (v: Cell) => (typeof v === "string" || typeof v === "number" ? <Tex
  * kolumnrubrikerna upprepas överst på varje sida som tabellen fortsätter på (fixed). wrap={false} behövs på cellerna också –
  * annars delar react-pdf en rad med två textrader (Stack2) när rubriken upprepas.
  */
-export function Table({ cols, rows, foot }: { cols: readonly Col[]; rows: readonly { key: string; cells: readonly Cell[] }[]; foot?: readonly Cell[] }) {
+export function Table({ cols, rows, foot }: { cols: readonly Col[]; rows: readonly { key: string; cells: readonly Cell[]; bold?: boolean }[]; foot?: readonly Cell[] }) {
   const row = (cells: readonly Cell[], key: string, opts: { head?: boolean; bold?: boolean } = {}) => (
     <View key={key} wrap={false} fixed={opts.head} style={{ flexDirection: "row", borderBottomWidth: 0.75, borderBottomColor: C.ljusgra, ...(opts.bold ? { fontWeight: 700 } : {}) }}>
       {cols.map((c, i) => (
@@ -190,7 +190,7 @@ export function Table({ cols, rows, foot }: { cols: readonly Col[]; rows: readon
   return (
     <View style={{ borderTopWidth: 0.75, borderLeftWidth: 0.75, borderColor: C.ljusgra }}>
       {row(cols.map((c) => c.label), "head", { head: true })}
-      {rows.map((r) => row(r.cells, r.key))}
+      {rows.map((r) => row(r.cells, r.key, { bold: r.bold }))}
       {foot && row(foot, "foot", { bold: true })}
     </View>
   );

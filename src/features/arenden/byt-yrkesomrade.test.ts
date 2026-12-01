@@ -48,7 +48,7 @@ const lars = () => as("u-lars", "ekonom");
 const WHY = "Kartläggningen visade erfarenhet från bygg och ett tydligt mål att arbeta där.";
 /** Rapportunderlaget och rapportmiljön ur minnet (samma tabeller som rapporternas läsning). */
 const REPORT_TABLES = ["cases", "activities", "attendance", "check_ins", "monthly_assessments", "monthly_plans", "outcome_events", "deviations", "tasks", "audit_log",
-  "contract_deviations", "pulse_responses", "contract_areas", "profiles", "price_items", "reports", "case_area_changes"] as const;
+  "contract_deviations", "pulse_responses", "contract_areas", "profiles", "price_items", "reports", "case_area_changes", "persons"] as const;
 const reportDb = (): ReportDb => Object.fromEntries(REPORT_TABLES.map((n) => [n, [...rt.raw().all(n)]])) as unknown as ReportDb;
 const reportEnv = (): ReportEnv => {
   const contract = rt.raw().get("contracts", "c-bot")!;

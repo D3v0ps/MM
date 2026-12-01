@@ -55,7 +55,7 @@ Sidopanelen har alltid:
 
 1. Välj **Månad**. Förra månaden är förvald.
 2. Välj **Yrkesområde** om du bara vill se ett. Yrkesområdet är det som gällde den månaden.
-3. Läs avsnitten: start och slut per yrkesområde, närvarograd, progression, aktiviteter, resultat och en rad per deltagare. Varje diagram har en tabell med samma siffror.
+3. Läs avsnitten: start och slut per yrkesområde, statistik, närvarograd, progression, aktiviteter, resultat och en rad per deltagare. Varje diagram har en tabell med samma siffror. **Statistik** visar deltagarna i urvalet efter kön, ålder, kommundel och anvisande enhet, med ett diagram per område.
 4. Tryck på en deltagare för att öppna deltagarkortet. Tryck på pilen längst till höger på raden för att se mer om deltagaren den månaden: frånvaron, nivån i varje progressionsområde, tillfällena och om yrkesområdet har bytts.
 5. Tryck på **Ladda ner PDF** för samma rapport som fil. Sist i filen står varje deltagare för sig. Filen innehåller namn. Spara den bara där Miljonbemanning får spara personuppgifter, och skicka den inte med vanlig e-post.
 
@@ -70,6 +70,7 @@ Fliken **Samordning** har **Avropsinkorg**, **Förfaller** och **Bygg rapport**.
 1. Öppna **Avropsinkorg**. Mejl till avrop@ landar här, tolkade automatiskt. Det mest brådskande står först.
 2. Öppna mejlet. Kontrollera uppgifterna under **Underlag från handläggaren**. Saknas något står det i ordererkännandet som redan är skickat till handläggaren.
 3. Kom beställningen in på annat sätt, till exempel per telefon? Tryck på **Registrera beställning** och fyll i uppgifterna. Ärendenummer och ordererkännande skapas när du registrerar.
+4. Kommundelen hämtas ur mejlet. Saknas den frågar ordererkännandet efter den. Kommer den i en komplettering förs den in när du för in kompletteringen. Du kan också välja den på deltagarkortet (se **Ändra kommundel**).
 
 ### Acceptera med team och första möte
 
@@ -231,6 +232,15 @@ Det här händer:
 4. Tryck på **Spara kontaktvägen**. Kallelser och inbjudningar skickas den vägen först.
 
 Samordnaren, avtalsansvarig, coachen och systemadministratören kan ändra kontaktvägen. Systemadministratören kan inte ändra något annat i ärendet. Revisionsloggen visar vilka fält som ändrades, aldrig vad som står i dem.
+
+### Ändra kommundel
+
+1. Tryck på **Visa alla uppgifter** i deltagarkortet. Kommundelen står under **Deltagaren**.
+2. Tryck på **Ändra** vid **Kommundel**.
+3. Välj kommundel i listan.
+4. Tryck på **Spara kommundelen**.
+
+Samordnaren, avtalsansvarig och coachen kan ändra kommundelen. Kommunen ser den på deltagarens sida. Kommundelen räknas i statistiken i beställarrapporten och i den interna månadsrapporten. Fyll i den för deltagare som beställdes utan kommundel.
 
 ### Flikarna på deltagarkortet
 

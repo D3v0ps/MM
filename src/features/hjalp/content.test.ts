@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { BOTKYRKA_CONFIG } from "@/core/config";
 import { LATHUND_KOLLEGA, LATHUND_KOMMUN, LATHUND_MALL, LATHUND_RUTIN } from "./content.generated";
 import { headingId, markdownTitle, parseMarkdown } from "./markdown";
 
@@ -36,6 +37,15 @@ describe("lathundarna i appen", () => {
     expect(steps.at(-1)).toMatch(/Avslut/);
     // Ingen handledare (rollen är borttagen ur appen, Karims beslut 2026-10-09).
     expect(LATHUND_RUTIN).not.toMatch(/handledare/i);
+  });
+
+  it("kommunens lathund nämner inga kommundelar eller områden – den visas för varje kommun, och kommundelarna står i avtalet", () => {
+    // Inga hårdkodade avtalsvärden (CLAUDE.md punkt 4): listan i formuläret kommer ur contracts.config.districts.
+    const d = BOTKYRKA_CONFIG.districts;
+    expect(d, "testet behöver ett avtal med kommundelar").toBeTruthy();
+    for (const label of [...d!.regions.map((r) => r.label), ...d!.items.map((i) => i.label)]) {
+      expect(LATHUND_KOMMUN, label).not.toMatch(new RegExp(`\\b${label}\\b`, "i"));
+    }
   });
 
   it("inga personuppgifter i lathundarna: bara påhittade testnamn och testpersonnummer", () => {

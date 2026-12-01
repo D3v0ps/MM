@@ -11,18 +11,17 @@
 import { fail, ok } from "@/api/contract";
 import type { Role } from "@/api/roles";
 import { handleCommand, handleQuery } from "@/api/server";
-import { buyerRefLengthText } from "@/core/config";
+import { buyerRefLengthText, districtItem, districtOptionGroups, type OperationalConfig } from "@/core/config";
 import { emailDomainOf } from "@/core/self-registration";
 import { dayOf, fmtDateTimeLong } from "@/core/time";
-import { emailValid, pnrFormatValid } from "@/core/validation";
+import { emailValid, looksLikePnr, pnrFormatValid } from "@/core/validation";
 import type { CaseAttachment, ContractArea, InboundEmail, OrderExtract, Profile } from "@/data/schema";
 import { ATTACHMENT_ACCEPT, ATTACHMENT_MAX_BYTES, ATTACHMENT_MAX_FILES, ATTACHMENT_TYPES_TEXT, requireAttachments } from "../_shared/attachment-port";
 import { hasRoleIn } from "../_shared/context";
-import { createOrder } from "../arenden/order";
+import { createOrder, homeDistrictFrom, UNIT_PNR } from "../arenden/order";
 import { inboxRegister, inboxRegisterForm, type RegisterForm, type RegisterHandler, type RegisterPrefill } from "./api";
-import { answerDays, inboxEnv, maskedPnr } from "./model";
+import { inboxEnv, maskedPnr } from "./model";
 import { priorFromExtract } from "./parse";
-import { workingDaysText } from "./texts";
 
 const ROLES: readonly Role[] = ["samordnare", "avtalsansvarig"];
 const EMAIL_NOT_FOUND = "Mejlet finns inte, eller så har du inte behörighet att se det.";
@@ -44,15 +43,17 @@ async function activeAreas(ctx: Parameters<typeof inboxEnv>[0], contractId: stri
 }
 
 /** Förifyllningen ur mejlets tolkning (samma nycklar som OrderExtract). Personnumret bara maskerat. Yrkesområdet bara om det är aktivt. */
-function prefillOf(ex: OrderExtract, areas: readonly ContractArea[]): RegisterPrefill {
+function prefillOf(ex: OrderExtract, areas: readonly ContractArea[], cfg: Pick<OperationalConfig, "districts">): RegisterPrefill {
   const s = (v: unknown) => (v == null ? "" : String(v));
   const area = s(ex.primaryArea).trim();
+  const district = s(ex.homeDistrict).trim();
   return {
     referrerName: s(ex.referrerName), referrerEmail: s(ex.referrerEmail).toLowerCase(), referrerUnit: s(ex.referrerUnit), referrerPhone: s(ex.referrerPhone),
     desiredStart: s(ex.desiredStart), orderPeriod: s(ex.orderPeriod), plannedEnd: s(ex.plannedEnd), orderPeriodReason: s(ex.orderPeriodReason), buyerReference: s(ex.buyerReference),
     firstName: s(ex.firstName), lastName: s(ex.lastName), phone: s(ex.phone), email: s(ex.email), city: s(ex.city), preferredContact: s(ex.preferredContact),
     priorAssessment: priorFromExtract(ex.priorAssessment) ?? "", background: s(ex.background),
     primaryArea: areas.some((a) => a.code === area) ? area : "",
+    homeDistrict: districtItem(cfg, district) ? district : "",
     pnrMasked: pnrFormatValid(ex.pnr) ? maskedPnr({ personnummerLast4: String(ex.pnr).replace(/\D/g, "").slice(-4) }) : null,
   };
 }
@@ -72,7 +73,7 @@ handleQuery(inboxRegisterForm, { roles: ROLES }, async (ctx, p) => {
     if (m && registrable(m)) {
       // Avsändaren förifyller handläggaren när mallen inte hade uppgifterna.
       const ex = m.extracted as OrderExtract;
-      const prefill = prefillOf(ex, areas);
+      const prefill = prefillOf(ex, areas, e.cfg);
       if (!prefill.referrerEmail) prefill.referrerEmail = m.fromAddress.toLowerCase();
       if (!prefill.referrerName) prefill.referrerName = m.fromName;
       email = { id: m.id, subject: m.subject, from: m.fromName, fromAddress: m.fromAddress, receivedAt: m.receivedAt, receivedLong: fmtDateTimeLong(m.receivedAt), attachments: m.attachments.length, prefill };
@@ -84,8 +85,9 @@ handleQuery(inboxRegisterForm, { roles: ROLES }, async (ctx, p) => {
     refPattern: e.cfg.billing.buyerReference.pattern, refLen: buyerRefLengthText(e.cfg),
     attachments: { maxBytes: ATTACHMENT_MAX_BYTES, maxFiles: ATTACHMENT_MAX_FILES, accept: ATTACHMENT_ACCEPT, typesText: ATTACHMENT_TYPES_TEXT },
     customerName: customer?.name ?? "Kommunen", customerDomains: (customer?.emailDomains ?? []).map((d) => d.toLowerCase()),
-    handlers: rows, answerText: workingDaysText(answerDays(e.cfg)), email,
+    handlers: rows, email,
     areas: areas.map((a) => ({ value: a.code, label: `${a.code} ${a.name}` })),
+    districts: districtOptionGroups(e.cfg),
   };
 });
 
@@ -125,6 +127,9 @@ handleCommand(inboxRegister, { roles: ROLES }, async (ctx, p) => {
     if (existing) referrerId = existing.id;
   }
 
+  // Enheten räknas i statistiken (anvisande enhet) – aldrig något som ser ut som ett personnummer (CLAUDE.md punkt 2).
+  if (referrer.unit && looksLikePnr(referrer.unit)) return fail("referrer", UNIT_PNR);
+
   // Personnumret: det ifyllda, annars det ur mejlet (lämnas aldrig ut till skärmen).
   const pnr = p.pnr.trim() || String((mail?.extracted as OrderExtract | undefined)?.pnr ?? "").trim();
   if (!pnrFormatValid(pnr)) return fail("pnr", mail ? "Personnumret saknas eller har fel format. Skriv det så här: ÅÅÅÅMMDD-NNNN." : "Skriv personnumret så här: ÅÅÅÅMMDD-NNNN.");
@@ -134,6 +139,12 @@ handleCommand(inboxRegister, { roles: ROLES }, async (ctx, p) => {
   const chosenArea = p.primaryArea ?? String((mail?.extracted as OrderExtract | undefined)?.primaryArea ?? "").trim();
   if (p.primaryArea && !areaCodes.has(p.primaryArea)) return fail("area", "Välj ett yrkesområde i listan.");
   const primaryArea = areaCodes.has(chosenArea) ? chosenArea : null;
+
+  // Kommundelen (Karims beslut 2026-11-25): den valda ("" = inte angiven), eller – när fältet inte skickas – den ur mejlet om den
+  // finns i avtalet. Valfri för Miljonbemanning.
+  const chosenDistrict = p.homeDistrict ?? (districtItem(e.cfg, String((mail?.extracted as OrderExtract | undefined)?.homeDistrict ?? "")) ? String((mail?.extracted as OrderExtract).homeDistrict) : "");
+  const district = homeDistrictFrom(e.cfg, chosenDistrict);
+  if (!district.ok) return fail("district", district.message);
 
   // Bilagorna: egna uppladdningar i avtalet som inte är kopplade (läses via behörigheten).
   const attachmentIds = [...new Set(p.attachmentIds)];
@@ -157,7 +168,7 @@ handleCommand(inboxRegister, { roles: ROLES }, async (ctx, p) => {
   const res = await createOrder(ctx, {
     contract, source: channel, referrerId, referrerName: referrer.name, referrerEmail: referrer.email, referrerUnit: referrer.unit, referrerPhone: referrer.phone,
     firstName: p.firstName, lastName: p.lastName, pnr, phone: p.phone, email: p.email, city: p.city, address: p.address ?? null, preferredContact: p.preferredContact,
-    primaryArea, buyerReference: p.buyerReference, desiredStart: p.desiredStart, orderPeriodMonths: p.orderPeriodMonths, plannedEnd: p.plannedEnd, orderPeriodReason: p.orderPeriodReason,
+    primaryArea, homeDistrict: district.value, buyerReference: p.buyerReference, desiredStart: p.desiredStart, orderPeriodMonths: p.orderPeriodMonths, plannedEnd: p.plannedEnd, orderPeriodReason: p.orderPeriodReason,
     priorAssessment: p.priorAssessment, background: p.background, attachmentIds: [...attachmentIds, ...mailAttachmentIds], sourceEmailId: emailId, referredAt: p.receivedAt,
   });
   if (!res.ok) return fail(res.error === "po_number" ? "buyer_ref" : res.error, res.message);

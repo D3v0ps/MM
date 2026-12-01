@@ -163,6 +163,8 @@ export async function runDueJobs(opts: { limit?: number } = {}): Promise<RunSumm
       const ctx = jobCtx(base, { now: at });
       return { ctx, floor: fresh.clock.mode === "test" ? fresh.clock.demoEpoch : null };
     },
+    // Födelseåret för befintliga personer (Karims beslut 2026-11-25): systemstegens Ctx (service role, servernyckeln för personnummer).
+    birthYearCtx: voiceCtx,
     // Puls & kvalitetsmätningen: systemstegens Ctx med färsk klocka (som rapportutkasten), golvet i testmiljön, MM_APP_URL och
     // utskickskön med bestämda id:n (campaignMailer). Länkens token: ctx.crypto.linkToken (MM_PNR_HMAC_KEY).
     pulseCampaign: async () => {

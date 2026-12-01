@@ -5,10 +5,10 @@
 // Personnumret ur mejlet lämnas aldrig ut till skärmen: lämnas fältet tomt använder servern numret i mejlet.
 import { useMemo, useState, type ReactNode } from "react";
 import { contactErrors, defaultPreferredContact } from "@/core/contact";
-import { fmtDateTimeLong, orderPeriodEnd } from "@/core/time";
-import { emailValid, pnrFormatValid } from "@/core/validation";
+import { orderPeriodEnd } from "@/core/time";
+import { emailValid, looksLikePnr, pnrFormatValid } from "@/core/validation";
 import type { PreferredContact, PriorAssessment } from "@/data/schema";
-import { ORDER_REASON_MAX, ORDER_REASON_MIN, type AttachmentRow } from "@/features/arenden/api";
+import { DISTRICT_UNKNOWN, ORDER_REASON_MAX, ORDER_REASON_MIN, UNIT_PNR, type AttachmentRow } from "@/features/arenden/api";
 import { AttachmentPicker } from "@/features/arenden/screens/attachments";
 import { useCommand, useQuery } from "@/shell/backend";
 import { leaveWithoutAsking, useDraft, useUnsavedGuard } from "@/shell/guard";
@@ -64,6 +64,8 @@ type Reg = {
   city: string;
   /** Yrkesområdet (avtalsområdets kod) eller "" = inte angivet. */
   primaryArea: string;
+  /** Kommundelen (nyckeln i avtalet) eller "" = inte angiven. Frågas bara när avtalet har kommundelar. */
+  homeDistrict: string;
   preferredContact: PreferredContact;
   address: string;
   priorAssessment: PriorAssessment | null;
@@ -87,6 +89,7 @@ function initialReg(m: RegisterForm): Reg {
     buyerReference: p?.buyerReference ?? "",
     firstName: p?.firstName ?? "", lastName: p?.lastName ?? "", pnr: "", phone: p?.phone ?? "", email: p?.email ?? "", city: p?.city ?? "",
     primaryArea: p?.primaryArea && m.areas.some((a) => a.value === p.primaryArea) ? p.primaryArea : "", preferredContact: contact, address: "",
+    homeDistrict: p?.homeDistrict && m.districts.some((g) => g.options.some((o) => o.value === p.homeDistrict)) ? p.homeDistrict : "",
     priorAssessment: prior, background: p?.background ?? "", attachments: [],
   };
 }
@@ -94,7 +97,7 @@ function initialReg(m: RegisterForm): Reg {
 const ERROR_FIELD: Record<string, string> = {
   channel: "reg-channel", receivedDate: "reg-received-date", receivedTime: "reg-received-time", handlerId: "reg-handler", referrerName: "reg-ref-name", referrerEmail: "reg-ref-email",
   referrerUnit: "reg-ref-unit", desiredStart: "reg-start", period: "reg-period", otherEnd: "reg-end", periodReason: "reg-reason", buyerReference: "reg-ref",
-  firstName: "reg-fn", lastName: "reg-ln", pnr: "reg-pnr", phone: "reg-phone", email: "reg-email", city: "reg-city", primaryArea: "reg-area", address: "reg-addr", priorAssessment: "reg-prior", attachments: "reg-files",
+  firstName: "reg-fn", lastName: "reg-ln", pnr: "reg-pnr", phone: "reg-phone", email: "reg-email", city: "reg-city", primaryArea: "reg-area", homeDistrict: "reg-district", address: "reg-addr", priorAssessment: "reg-prior", attachments: "reg-files",
 };
 
 function validate(f: Reg, m: RegisterForm, dup: boolean, uploading: boolean): Record<string, string> {
@@ -110,6 +113,8 @@ function validate(f: Reg, m: RegisterForm, dup: boolean, uploading: boolean): Re
     else if (m.customerDomains.length && !m.customerDomains.includes(email.split("@")[1] ?? "")) e.referrerEmail = `Adressen ska ha kommunens domän (${m.customerDomains.map((d) => `@${d}`).join(", ")}).`;
     if (!f.referrerUnit.trim()) e.referrerUnit = "Skriv vilken enhet handläggaren arbetar på.";
   }
+  // Enheten räknas i statistiken (anvisande enhet) – aldrig något som ser ut som ett personnummer.
+  if (f.referrerUnit.trim() && looksLikePnr(f.referrerUnit)) e.referrerUnit = UNIT_PNR;
   if (!f.desiredStart) e.desiredStart = "Välj ett önskat startdatum.";
   if (!f.period) e.period = "Välj hur länge insatsen ska pågå.";
   if (f.period === OTHER) {
@@ -131,6 +136,7 @@ function validate(f: Reg, m: RegisterForm, dup: boolean, uploading: boolean): Re
   Object.assign(e, contactErrors(f));
   // Bostadsorten är valfri (beslut 2026-10-09: "Vi behöver inte veta var de bor").
   if (f.primaryArea && !m.areas.some((a) => a.value === f.primaryArea)) e.primaryArea = "Välj ett yrkesområde i listan.";
+  if (f.homeDistrict && !m.districts.some((g) => g.options.some((o) => o.value === f.homeDistrict))) e.homeDistrict = DISTRICT_UNKNOWN;
   if (!f.priorAssessment) e.priorAssessment = "Svara om en kartläggning har genomförts (vet inte går bra).";
   if (uploading) e.attachments = "Vänta tills filerna är uppladdade.";
   return e;
@@ -202,6 +208,7 @@ function RegisterForm({ m }: { m: RegisterForm }) {
         referrerName: handler?.name ?? f.referrerName.trim(), referrerEmail: handler?.email ?? f.referrerEmail.trim(), referrerUnit: f.referrerUnit.trim() || handler?.unit || "",
         referrerPhone: f.referrerPhone.trim() || handler?.phone || "",
         firstName: f.firstName.trim(), lastName: f.lastName.trim(), pnr: f.pnr.trim(), phone: f.phone.trim(), email: f.email.trim(), city: f.city.trim(), primaryArea: f.primaryArea,
+        ...(m.districts.length ? { homeDistrict: f.homeDistrict } : {}),
         address: f.preferredContact === "letter" ? f.address.trim() : null, preferredContact: f.preferredContact, desiredStart: f.desiredStart || null, ...period,
         priorAssessment: f.priorAssessment, background: f.background.trim(), buyerReference: f.buyerReference.trim(), attachmentIds: f.attachments.map((a) => a.id),
       })
@@ -252,23 +259,19 @@ function RegisterForm({ m }: { m: RegisterForm }) {
             </Field>
           )}
           <FormGrid>
-            <Field id="reg-received-date" label="Mottagen dag" required error={E("receivedDate")} help="Svarstiden räknas från när beställningen kom – inte från när den registreras.">
+            <Field id="reg-received-date" label="Mottagen dag" required error={E("receivedDate")}>
               <DateInput value={f.receivedDate} onValueChange={set("receivedDate")} />
             </Field>
-            <Field id="reg-received-time" label="Klockslag" required error={E("receivedTime")} help="Ungefär går bra.">
+            <Field id="reg-received-time" label="Klockslag" required error={E("receivedTime")}>
               <TimeInput value={f.receivedTime} onValueChange={set("receivedTime")} />
             </Field>
           </FormGrid>
-          <p className="flex items-start gap-2 text-text-muted">
-            <Icon name="clock" className="mt-1 flex-none" />
-            <span>Svar till kommunen senast {m.answerText} efter mottagandet{f.receivedDate && f.receivedTime ? ` (mottaget ${fmtDateTimeLong(`${f.receivedDate}T${f.receivedTime}`)})` : ""}.</span>
-          </p>
         </>
       ))}
 
       {section("Kommunens handläggare", "users", (
         <>
-          <Field id="reg-handler" label="Handläggare" required help={m.handlers.length ? "Välj handläggaren om hen har konto, annars skriv uppgifterna." : "Skriv handläggarens uppgifter."}>
+          <Field id="reg-handler" label="Handläggare" required>
             <Select
               id="reg-handler"
               value={f.handlerId}
@@ -283,10 +286,10 @@ function RegisterForm({ m }: { m: RegisterForm }) {
             <Field id="reg-ref-name" label="Namn" required={!handler} error={E("referrerName")}>
               <Input value={f.referrerName} onValueChange={set("referrerName")} readOnly={!!handler} />
             </Field>
-            <Field id="reg-ref-email" label="E-postadress" required={!handler} error={E("referrerEmail")} help="Hit går ordererkännandet och orderbekräftelsen. Mejlen innehåller bara ärendenumret.">
+            <Field id="reg-ref-email" label="E-postadress" required={!handler} error={E("referrerEmail")}>
               <Input type="email" value={f.referrerEmail} onValueChange={set("referrerEmail")} readOnly={!!handler} />
             </Field>
-            <Field id="reg-ref-unit" label="Enhet" required={!handler} error={E("referrerUnit")} help="Till exempel Arbetsmarknadsenheten Alby.">
+            <Field id="reg-ref-unit" label="Enhet" required={!handler} error={E("referrerUnit")}>
               <Input value={f.referrerUnit} onValueChange={set("referrerUnit")} maxLength={120} />
             </Field>
             <Field id="reg-ref-phone" label="Telefon">
@@ -299,14 +302,14 @@ function RegisterForm({ m }: { m: RegisterForm }) {
       {section("Beställningen", "clipboard", (
         <>
           <FormGrid>
-            <Field id="reg-start" label="Önskat startdatum" required error={E("desiredStart")} help="Startdatumet bekräftas i orderbekräftelsen.">
+            <Field id="reg-start" label="Önskat startdatum" required error={E("desiredStart")}>
               <DateInput value={f.desiredStart} onValueChange={set("desiredStart")} />
             </Field>
-            <Field id="reg-ref" label="Beställarreferens" error={E("buyerReference")} help={`Kommunens referens, ${m.refLen} siffror. Valfri nu – krävs innan fakturan skapas.`}>
+            <Field id="reg-ref" label="Beställarreferens" error={E("buyerReference")}>
               <Input value={f.buyerReference} onValueChange={set("buyerReference")} inputMode="numeric" maxLength={20} />
             </Field>
           </FormGrid>
-          <Field id="reg-period" label="Omfattning" required error={E("period")} help="Hur länge insatsen ska pågå. Annan tidsperiod bara om insatsen behöver en annan längd.">
+          <Field id="reg-period" label="Omfattning" required error={E("period")}>
             <Seg id="reg-period" ariaLabel="Omfattning" value={f.period} onValueChange={(v) => set("period")(v)} options={periodOptions} />
           </Field>
           {f.period && f.period !== OTHER && end && (
@@ -320,7 +323,7 @@ function RegisterForm({ m }: { m: RegisterForm }) {
               <Field id="reg-end" label="Slutdatum" required error={E("otherEnd")}>
                 <DateInput value={f.otherEnd} onValueChange={set("otherEnd")} />
               </Field>
-              <Field id="reg-reason" label="Motivering" required error={E("periodReason")} help={`Varför insatsen behöver en annan längd. Inga diagnoser. Högst ${ORDER_REASON_MAX} tecken.`} full>
+              <Field id="reg-reason" label="Motivering" required error={E("periodReason")} full>
                 <TextArea rows={3} maxLength={ORDER_REASON_MAX} value={f.periodReason} onValueChange={set("periodReason")} />
               </Field>
             </FormGrid>
@@ -340,37 +343,37 @@ function RegisterForm({ m }: { m: RegisterForm }) {
           </FormGrid>
           <Field
             id="reg-pnr"
-            label="Personnummer eller samordningsnummer"
+            label={m.email?.prefill.pnrMasked ? `Ett annat personnummer än ${m.email.prefill.pnrMasked} i mejlet?` : "Personnummer eller samordningsnummer"}
             required={!m.email?.prefill.pnrMasked}
             error={E("pnr") ?? (dup ? "Personen har redan en pågående insats." : undefined)}
-            help={m.email?.prefill.pnrMasked ? `Mejlet har ett personnummer (${m.email.prefill.pnrMasked}). Lämna fältet tomt för att använda det.` : "Tolv siffror: ÅÅÅÅMMDD-NNNN."}
           >
             <Input value={f.pnr} inputMode="numeric" maxLength={15} onValueChange={set("pnr")} />
           </Field>
           <FormGrid>
-            <Field id="reg-phone" label="Deltagarens telefonnummer" required={f.preferredContact === "sms" || f.preferredContact === "phone"} error={E("phone")} help="För kallelser och inbjudningar. SMS:en innehåller aldrig personuppgifter.">
+            <Field id="reg-phone" label="Deltagarens telefonnummer" required={f.preferredContact === "sms" || f.preferredContact === "phone"} error={E("phone")}>
               <Input type="tel" value={f.phone} onValueChange={set("phone")} />
             </Field>
             <Field id="reg-email" label="Deltagarens e-postadress" required={f.preferredContact === "email"} error={E("email")}>
               <Input type="email" value={f.email} onValueChange={set("email")} />
             </Field>
-            <Field id="reg-city" label="Bostadsort (valfritt)" error={E("city")} help="Bara om beställningen har den. Vi behöver inte veta var deltagaren bor.">
+            <Field id="reg-city" label="Bostadsort (valfritt)" error={E("city")}>
               <Input value={f.city} onValueChange={set("city")} />
             </Field>
           </FormGrid>
-          <Field
-            id="reg-area"
-            label="Yrkesområde"
-            error={E("primaryArea")}
-            help="Det yrkesområde kommunen angav. Välj Inte angivet om det inte framgår – då väljer du avtalsområde när du accepterar."
-          >
+          <Field id="reg-area" label="Yrkesområde" error={E("primaryArea")}>
             <Select id="reg-area" value={f.primaryArea} onValueChange={set("primaryArea")} options={[{ value: "", label: "Inte angivet" }, ...m.areas]} />
           </Field>
-          <Field id="reg-contact" label="Hur vill deltagaren bli kontaktad?" required help="Kallelsen till första mötet går den vägen.">
+          {/* Kommundelen (Karims beslut 2026-11-25) – valfri här, förifylld ur mejlet. Bara när avtalet har kommundelar. */}
+          {m.districts.length > 0 && (
+            <Field id="reg-district" label="Kommundel" error={E("homeDistrict")}>
+              <Select id="reg-district" value={f.homeDistrict} onValueChange={set("homeDistrict")} options={[{ value: "", label: "Inte angiven" }]} groups={m.districts} />
+            </Field>
+          )}
+          <Field id="reg-contact" label="Hur vill deltagaren bli kontaktad?" required>
             <Seg id="reg-contact" ariaLabel="Föredragen kontaktväg" value={f.preferredContact} onValueChange={set("preferredContact")} options={CONTACTS} />
           </Field>
           {f.preferredContact === "letter" && (
-            <Field id="reg-addr" label="Fullständig adress" required error={E("address")} help="Behövs bara när kallelsen skickas med brev. Annars sparas ingen adress.">
+            <Field id="reg-addr" label="Fullständig adress" required error={E("address")}>
               <TextArea rows={2} value={f.address} onValueChange={set("address")} />
             </Field>
           )}
@@ -379,13 +382,13 @@ function RegisterForm({ m }: { m: RegisterForm }) {
 
       {section("Bakgrundsinformation om deltagaren", "file", (
         <>
-          <Field id="reg-prior" label="Har en kartläggning genomförts?" required error={E("priorAssessment")} help="Till exempel hos kommunen eller Arbetsförmedlingen.">
+          <Field id="reg-prior" label="Har en kartläggning genomförts?" required error={E("priorAssessment")}>
             <Seg id="reg-prior" ariaLabel="Har en kartläggning genomförts?" value={f.priorAssessment} onValueChange={(v) => set("priorAssessment")(v)} options={PRIOR} />
           </Field>
-          <Field id="reg-files" label="Bilagor" error={E("attachments")} help="Till exempel kartläggningen. Filerna syns bara för dem som arbetar med deltagaren.">
+          <Field id="reg-files" label="Bilagor" error={E("attachments")}>
             <AttachmentPicker id="reg-files" caseId={null} rows={f.attachments} onRows={(rows) => setF((x) => ({ ...x, attachments: rows }))} maxFiles={m.attachments.maxFiles} accept={m.attachments.accept} typesText={m.attachments.typesText} onBusy={setUploading} />
           </Field>
-          <Field id="reg-bg" label="Bakgrundsinformation" help="Det handläggaren berättade om erfarenhet, utbildning, mål och behov. Inga diagnoser eller uppgifter om hälsa.">
+          <Field id="reg-bg" label="Bakgrundsinformation">
             <TextArea rows={6} maxLength={BACKGROUND_MAX} value={f.background} onValueChange={set("background")} />
           </Field>
         </>

@@ -13,7 +13,7 @@ import { linkHref, type ViewId, type ViewLink } from "@/core/links";
 import { scopeToContract } from "@/core/scope";
 import { avropDue, slaStatus } from "@/core/sla";
 import { addWorkingDays, dayOf, diffMinutes, fmtDateTimeLong, monday } from "@/core/time";
-import type { Case, Contract, Db, InboundEmail, InboundEmailStatus, Person, Profile, TableName } from "@/data/schema";
+import type { Case, Contract, Db, InboundEmail, InboundEmailStatus, OrderField, Person, Profile, TableName } from "@/data/schema";
 import { orgSettingsFor } from "../_shared/context";
 import { revealPnr } from "../_shared/pnr";
 import type { InboxRow, SlaInfo } from "./api";
@@ -205,13 +205,27 @@ export const sortPending = (a: Item, b: Item): number => {
 /** Exakt samma lista som fliken "Att hantera" (prototypens MM.sel.inboxToHandle) – menyn, sammanfattningen och startsidan använder den. */
 export const inboxToHandle = (items: readonly Item[]): Item[] => items.filter((x) => x.pending).sort(sortPending);
 
+/**
+ * Uppgifterna som fortfarande saknas i ett avrop: de som saknades när mejlet lästes in och inte har kommit in sedan – varken i
+ * mejlets tolkning (rättelse eller komplettering) eller, för kommundelen, på ärendet (Miljonbemanning har satt den på
+ * deltagarkortet, Karims beslut 2026-11-25). Samma lista i rubriken "Saknas: …", listans rad och kortet med tolkningen.
+ */
+export function stillMissing(m: Pick<InboundEmail, "missingFields" | "extracted">, c: Pick<Case, "homeDistrict"> | null | undefined): OrderField[] {
+  const ex = m.extracted as Record<string, unknown>;
+  return m.missingFields.filter((k) => {
+    const v = ex[k];
+    if (v != null && v !== "") return false;
+    return !(k === "homeDistrict" && c?.homeDistrict);
+  });
+}
+
 export function toRow(it: Item, now: string): InboxRow {
   const m = it.email;
   return {
     id: it.id, kind: it.kind, emailId: m?.id ?? null, caseId: it.case?.id ?? null, caseNumber: it.case?.caseNumber ?? null,
     receivedAt: it.receivedAt, receivedWhen: whenText(it.receivedAt, now), from: it.from, subject: it.subject, method: it.method, cls: it.cls, status: it.status,
     pending: it.pending, sla: it.sla ? sla(it.sla.dueAt, it.sla.metAt, now) : null,
-    missing: (m?.missingFields ?? []).map((k) => FIELD_LABEL[k].toLowerCase()),
+    missing: (m ? stillMissing(m, it.case) : []).map((k) => FIELD_LABEL[k].toLowerCase()),
     cancellation: it.cls === "other" && !!m && looksLikeCancellation(m.subject, m.bodyText),
   };
 }

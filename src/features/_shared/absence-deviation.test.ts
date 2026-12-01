@@ -86,7 +86,7 @@ const I = "absent_invalid" as const;
 const kommunSide = () => [rows("tasks").length, rows("user_notifications").length, rows("outbound_messages").length, rows("messages").length];
 const reportDb = (): ReportDb =>
   Object.fromEntries(["cases", "activities", "attendance", "check_ins", "monthly_assessments", "monthly_plans", "outcome_events", "deviations", "tasks", "audit_log",
-    "contract_deviations", "pulse_responses", "contract_areas", "profiles", "price_items", "reports", "case_area_changes", "first_meeting_no_shows"].map((n) => [n, [...rt.raw().all(n as keyof Tables & string)]])) as unknown as ReportDb;
+    "contract_deviations", "pulse_responses", "contract_areas", "profiles", "price_items", "reports", "case_area_changes", "first_meeting_no_shows", "persons"].map((n) => [n, [...rt.raw().all(n as keyof Tables & string)]])) as unknown as ReportDb;
 const reportEnv = (): ReportEnv => {
   const contract = rt.raw().get("contracts", "c-bot")!;
   return { cfg: requireOperational(contract.config), contract: { id: contract.id, startsOn: contract.startsOn, supplierName: "" }, now: rt.clock.now(), activityTypes: [] };

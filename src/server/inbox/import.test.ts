@@ -59,8 +59,8 @@ const msg = (over: Partial<GraphMessage> & { id: string }): GraphMessage => ({
 
 /** Mallen före 2026-10-09: bostadsort och föredragen kontaktväg, inget yrkesområde. Tolkas fortfarande. */
 const OLD_TEMPLATE = `Hej!\n\n1. Beställning och kontakt\nHandläggare: Linda Karlsson\nEnhet: Arbetsmarknadsenheten Hallunda\nTelefon: 08-530 000 00\nE-post: linda.karlsson@botkyrka.se\nÖnskat startdatum: 2027-02-15\nOmfattning: 6 månader\n\n2. Deltagare\nFörnamn: Yonas\nEfternamn: Tesfay\nPersonnummer: 19920202-9999\nTelefon: 070-111 22 33\nBostadsort: Hallunda\nFöredragen kontaktväg: E-post\n\n3. Bakgrundsinformation om deltagaren\nKartläggning genomförd: Ja\nBakgrundsinformation: Vill arbeta i lager.\n\n/Linda`;
-/** Mallen sedan 2026-10-09 (docs/lathund/mall-mejlavrop.md): yrkesområde i stället för bostadsort och kontaktväg. */
-const TEMPLATE = OLD_TEMPLATE.replace("Bostadsort: Hallunda\nFöredragen kontaktväg: E-post\n", "Yrkesområde (se listan under mallen): Lager och logistik\n");
+/** Mallen sedan 2026-10-09 (docs/lathund/mall-mejlavrop.md): yrkesområde i stället för bostadsort och kontaktväg – och kommundel (2026-11-25). */
+const TEMPLATE = OLD_TEMPLATE.replace("Bostadsort: Hallunda\nFöredragen kontaktväg: E-post\n", "Yrkesområde (se listan under mallen): Lager och logistik\nKommundel (se listan under mallen): Fittja\n");
 
 describe("importInbox", () => {
   it("en beställning enligt mallen blir ett ärende med ordererkännande, bilagan sparas och mejlet flyttas till Inläst", async () => {
@@ -76,7 +76,9 @@ describe("importInbox", () => {
     expect(m.extracted).toMatchObject({ firstName: "Yonas", lastName: "Tesfay", pnr: "19920202-9999", desiredStart: "2027-02-15", orderPeriod: "6", priorAssessment: "ja", primaryArea: "G" });
     expect(m.attachments).toEqual([{ name: "Kartläggning.pdf", kind: "pdf", path: "c-bot/att-t2.pdf" }, { name: "bild.gif", kind: "gif", path: null }]);
     const c = t.store.getRow("cases", m.caseId!)!;
-    expect(c).toMatchObject({ caseNumber: "BOT-27-0051", source: "email", status: "acknowledged", referredAt: "2027-02-01T08:50", referrerId: "k-linda", sourceEmailId: m.id, orderPeriodMonths: 6, plannedEnd: "2027-08-14", priorAssessment: "yes", backgroundInfo: "Vill arbeta i lager.", primaryAreaCode: "G" });
+    expect(c).toMatchObject({ caseNumber: "BOT-27-0051", source: "email", status: "acknowledged", referredAt: "2027-02-01T08:50", referrerId: "k-linda", sourceEmailId: m.id, orderPeriodMonths: 6, plannedEnd: "2027-08-14", priorAssessment: "yes", backgroundInfo: "Vill arbeta i lager.", primaryAreaCode: "G", homeDistrict: "fittja" });
+    // Födelseåret ur personnumret (Karims beslut 2026-11-25) – bara året sparas.
+    expect(t.store.getRow("persons", c.personId)!.birthYear).toBe(1992);
     // Ingen kontaktväg i mallen: SMS när telefonnummer finns. Ingen bostadsort.
     expect(t.store.getRow("persons", c.personId)).toMatchObject({ firstName: "Yonas", lastName: "Tesfay", personnummerLast4: "9999", city: "", preferredContact: "sms" });
     // Bilagan hör till ärendet (uppladdad av systemet), den otillåtna filen sparades inte.
@@ -106,17 +108,21 @@ describe("importInbox", () => {
     const graph = fakeGraph({ messages: [msg({ id: "o1", subject: "Avrop lager", bodyText: OLD_TEMPLATE })] });
     expect(await importInbox({ graph, ctx: t.ctx, now: NOW })).toMatchObject({ imported: 1, cases: 1, toRegister: 0 });
     const m = t.store.rows("inbound_emails").find((e) => e.graphMessageId === "<o1@botkyrka.se>")!;
-    expect(m).toMatchObject({ classification: "order", status: "acknowledged", missingFields: ["primaryArea"] });
+    expect(m).toMatchObject({ classification: "order", status: "acknowledged", missingFields: ["primaryArea", "homeDistrict"] });
     const c = t.store.getRow("cases", m.caseId!)!;
     expect(c.primaryAreaCode).toBeNull();
     // Kontaktvägen och orten i mejlet behålls.
     expect(t.store.getRow("persons", c.personId)).toMatchObject({ city: "Hallunda", preferredContact: "email" });
     const ack = t.notified.find((n) => n.caseId === c.id)!;
-    expect(ack.body).toContain("Vi saknar yrkesområde – svara på det här mejlet");
+    expect(ack.body).toContain("Vi saknar yrkesområde och deltagarens kommundel – svara på det här mejlet");
+    // Avtalets kommundelar per område (Karims beslut 2026-11-25) – ur avtalet, aldrig hårdkodade.
+    expect(ack.body).toContain("\n\nKommundelar i avtalet:\nNorra Botkyrka: Alby, Fittja, Hallunda, Norsborg\nSödra Botkyrka: Grödinge, Storvreten, Tullinge, Tumba, Vårsta\nUtanför Botkyrka");
     // Avtalets yrkesområden står i ordererkännandet (namn och bokstav ur contract_areas), så att handläggaren kan svara.
     expect(ack.body).toContain("\n\nYrkesområden i avtalet:\nA Administration\n");
     expect(ack.body).toContain("\nG Lager och logistik\n");
-    expect(ack.body).not.toMatch(/Yonas|Tesfay|19920202|Hallunda/);
+    // Bostadsorten (Hallunda) står inte i mejlet – men Hallunda finns i avtalets lista över kommundelar, så bara listans rad nämner det.
+    expect(ack.body).not.toMatch(/Yonas|Tesfay|19920202/);
+    expect(ack.body.split("Hallunda").length - 1).toBe(1);
   });
 
   it("ett yrkesområde som inte finns i avtalets lista: ordererkännandet säger att det inte gick att koppla – inte att det saknas", async () => {
@@ -132,6 +138,24 @@ describe("importInbox", () => {
     expect(ack.body).toContain("Yrkesområden i avtalet:\n");
     expect(ack.body).toContain("\nB Hälsa och sjukvård\n");
     expect(ack.body).not.toMatch(/Yonas|Tesfay|19920202/);
+  });
+
+  it("kommundel (Karims beslut 2026-11-25): en okänd kommundel kopplas inte – ordererkännandet säger det och listar avtalets kommundelar; en enhet med personnummer sparas inte", async () => {
+    const t = setup();
+    const body = TEMPLATE.replace("Kommundel (se listan under mallen): Fittja", "Kommundel: Rinkeby").replace("Enhet: Arbetsmarknadsenheten Hallunda", "Enhet: Ring 19920202-9999");
+    const graph = fakeGraph({ messages: [msg({ id: "k1", subject: "Avrop", bodyText: body })] });
+    expect(await importInbox({ graph, ctx: t.ctx, now: NOW })).toMatchObject({ imported: 1, cases: 1 });
+    const m = t.store.rows("inbound_emails").find((e) => e.graphMessageId === "<k1@botkyrka.se>")!;
+    expect(m).toMatchObject({ missingFields: ["homeDistrict"], extracted: { homeDistrict: "" }, confidence: { homeDistrict: 0 } });
+    const c = t.store.getRow("cases", m.caseId!)!;
+    expect(c.homeDistrict).toBeNull();
+    // Enheten ser ut att innehålla ett personnummer: den sparas inte – handläggarens profil gäller.
+    expect(c.referrerUnit).toBe("Arbetsmarknadsenheten Hallunda–Fittja");
+    const ack = t.notified.find((n) => n.caseId === c.id)!;
+    expect(ack.body).toContain("Vi kunde inte koppla kommundelen till avtalets lista. Svara med namnet från listan.");
+    expect(ack.body).not.toContain("Vi saknar");
+    expect(ack.body).toContain("Kommundelar i avtalet:\nNorra Botkyrka: Alby, Fittja, Hallunda, Norsborg");
+    expect(ack.body).not.toMatch(/Rinkeby|19920202|Yonas/);
   });
 
   it("ett avbrott utan ärendenummer blir Övrigt – inte en beställning att registrera", async () => {
@@ -165,12 +189,12 @@ describe("importInbox", () => {
     expect(sum).toMatchObject({ imported: 2, cases: 1, toRegister: 1, moved: 2 });
     const f1 = t.store.rows("inbound_emails").find((e) => e.graphMessageId === "<f1@botkyrka.se>")!;
     expect(f1).toMatchObject({ classification: "order", parseMethod: "manual", status: "received", caseId: null, extracted: { pnr: "19940404-6666" } });
-    expect(f1.missingFields).toEqual(["desiredStart", "orderPeriod", "firstName", "lastName", "primaryArea"]);
+    expect(f1.missingFields).toEqual(["desiredStart", "orderPeriod", "firstName", "lastName", "primaryArea", "homeDistrict"]);
     const f2 = t.store.rows("inbound_emails").find((e) => e.graphMessageId === "<f2@botkyrka.se>")!;
-    expect(f2).toMatchObject({ status: "acknowledged", missingFields: ["desiredStart", "orderPeriod", "primaryArea"] });
+    expect(f2).toMatchObject({ status: "acknowledged", missingFields: ["desiredStart", "orderPeriod", "primaryArea", "homeDistrict"] });
     const ack = t.notified.find((n) => n.caseId === f2.caseId)!;
     expect(ack.body).toContain("Vi saknar önskat startdatum, omfattningen");
-    expect(ack.body).toContain("och yrkesområde");
+    expect(ack.body).toContain("yrkesområde och deltagarens kommundel");
     expect(ack.body).toContain("svara på det här mejlet");
     expect(t.store.getRow("cases", f2.caseId!)).toMatchObject({ referrerId: "k-linda", orderPeriodMonths: null, plannedEnd: null, desiredStart: null });
     // Den intagsansvariges notis kommer först när det finns ett ärende att ta emot: mejlet som väntar på registrering ger ingen.

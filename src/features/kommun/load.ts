@@ -2,7 +2,7 @@
 // Allt läses via ctx.repo (policyn i minnet, RLS i produktion) om inget annat står vid anropet.
 // Behörighet och namn per ärende kommer från rapportområdets viewerFor (samma regler som caseAccess i src/core/access.ts).
 import type { Ctx } from "@/api/server";
-import { isOperational, phaseName, requireOperational, type OperationalConfig } from "@/core/config";
+import { DISTRICT_NOT_GIVEN, districtLabel, districtsOf, isOperational, type OperationalConfig, phaseName, requireOperational } from "@/core/config";
 import { areaName, endReasonLabel, reportKindLabel } from "@/core/labels";
 import { avropDue, firstMeetingDue } from "@/core/sla";
 import type { Case, Contract, ContractArea, Message, Profile, Report } from "@/data/schema";
@@ -108,6 +108,7 @@ export function komCase(c: Case, viewer: Viewer, k: KomContext, meetings?: Reado
     id: c.id, caseNumber: c.caseNumber, status: c.status, name: viewer.name(c),
     primaryAreaName: c.primaryAreaCode ? areaName(areas, c.primaryAreaCode) : null,
     secondaryAreaName: c.secondaryAreaCode ? areaName(areas, c.secondaryAreaCode) : null,
+    homeDistrictName: districtsOf(cfg) ? districtLabel(cfg, c.homeDistrict) ?? DISTRICT_NOT_GIVEN : null,
     source: c.source,
     referredAt: c.referredAt, acknowledgedAt: c.acknowledgedAt, confirmedAt: c.confirmedAt, declinedAt: c.declinedAt, declineReason: c.declineReason,
     firstMeetingAt: meetings?.has(c.id) ? (meetings.get(c.id) ?? null) : c.firstMeetingAt, location: c.location, startDate: c.startDate, plannedStart: c.plannedStart,
@@ -115,7 +116,7 @@ export function komCase(c: Case, viewer: Viewer, k: KomContext, meetings?: Reado
     plannedEnd: c.plannedEnd, orderPeriodMonths: c.orderPeriodMonths, otherPeriod: !!c.orderPeriodReason, plannedWeeks: c.orderValueWeeks || c.plannedWeeks,
     endDate: c.endDate, endReasonLabel: c.endReason ? endReasonLabel(c.endReason) : null,
     avropDue: avropDue(c, cfg), firstMeetingDue: firstMeetingDue(c, cfg),
-    referrerId: c.referrerId, referrerName: c.referrerId ? k.name(c.referrerId) : (c.referrerName ?? "–"),
+    referrerId: c.referrerId,
   };
 }
 
