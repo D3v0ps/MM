@@ -7,6 +7,7 @@ import { addDays, dayOf, fmtDate, WEEKDAYS } from "@/core/time";
 import { emailValid } from "@/core/validation";
 import { useCommand, useQuery } from "@/shell/backend";
 import { Button, DateInput, Field, FormGrid, Input, Kv, Loading, Modal, Notice, Seg, Select, Stack, TextArea, TimeInput, toast } from "@/ui";
+// Inga help= eller "Det här händer"-rutor (Karims designregel 2026-11-27): planerat slut står i slutdagens etikett (data).
 import { placementCreate, placementEnd, praktikList } from "../api";
 
 const NEW = "__ny__";
@@ -69,7 +70,6 @@ export function PlacementModal({
     }
     onClose();
   };
-  const until = f.endsOn || chosen?.plannedEnd || null;
   return (
     <Modal
       title="Ny praktik"
@@ -94,7 +94,7 @@ export function PlacementModal({
             <Kv items={[["Ärende", chosen ? <span key="n"><span className="font-bold tabular-nums">{chosen.caseNumber}</span> · {chosen.name}</span> : "–"]]} />
           )}
           <FormGrid>
-            <Field id="pl-emp" label="Arbetsgivare" required error={tried ? errs.emp : null} help="Ur det gemensamma registret, eller en ny som läggs till i registret." full>
+            <Field id="pl-emp" label="Arbetsgivare" required error={tried ? errs.emp : null} full>
               <Select
                 value={emp}
                 onValueChange={(v) => { setEmp(v); if (v !== NEW) { const e = employers.find((x) => x.id === v); if (e && !f.supervisorName) setF((x) => ({ ...x, supervisorName: e.contactName })); } }}
@@ -107,7 +107,7 @@ export function PlacementModal({
                 <Field id="pl-name" label="Företag" required error={tried ? errs.name : null}>
                   <Input value={f.name} onValueChange={set("name")} maxLength={200} />
                 </Field>
-                <Field id="pl-city" label="Ort" help="Visas som plats på praktikdagarna.">
+                <Field id="pl-city" label="Ort">
                   <Input value={f.city} onValueChange={set("city")} maxLength={100} />
                 </Field>
                 <Field id="pl-contact" label="Kontaktperson">
@@ -121,13 +121,13 @@ export function PlacementModal({
                 </Field>
               </>
             )}
-            <Field id="pl-sup" label="Handledare hos arbetsgivaren" help="Den som handleder deltagaren på plats. Förifylld med kontaktpersonen." full>
+            <Field id="pl-sup" label="Handledare hos arbetsgivaren" full>
               <Input value={f.supervisorName} onValueChange={set("supervisorName")} maxLength={200} />
             </Field>
             <Field id="pl-start" label="Startdag" required error={tried ? errs.startsOn : null}>
               <DateInput value={f.startsOn} onValueChange={set("startsOn")} />
             </Field>
-            <Field id="pl-end" label="Slutdag (valfri)" error={tried ? errs.endsOn : null} help={chosen?.plannedEnd ? `Tom = till och med planerat slut ${fmtDate(chosen.plannedEnd)}.` : "Tom = till och med insatsens planerade slut."}>
+            <Field id="pl-end" label={chosen?.plannedEnd ? `Slutdag (valfri – annars ${fmtDate(chosen.plannedEnd)})` : "Slutdag (valfri – annars insatsens slut)"} error={tried ? errs.endsOn : null}>
               <DateInput value={f.endsOn} onValueChange={set("endsOn")} />
             </Field>
             <Field id="pl-days" label="Praktikdagar i veckan" required error={tried ? errs.weekdays : null} full>
@@ -139,14 +139,10 @@ export function PlacementModal({
             <Field id="pl-dur" label="Omfattning per dag" required>
               <Select value={String(duration)} onValueChange={(v) => setDuration(Number(v))} options={HOURS} />
             </Field>
-            <Field id="pl-tasks" label="Arbetsuppgifter" help="Kopplade till yrkesspåret – det första av de fyra rätten." full>
+            <Field id="pl-tasks" label="Arbetsuppgifter" full>
               <TextArea value={f.tasks} onValueChange={set("tasks")} rows={2} maxLength={2000} />
             </Field>
           </FormGrid>
-          <Notice tone="info" icon="calendar" title="Det här händer när du sparar">
-            Praktikdagarna läggs in som tillfällen {until ? `till och med ${fmtDate(until)}` : ""} och ersätter yrkesmoment samma dagar som ännu saknar närvaro. Händelsen
-            ”Praktik startad” registreras utan verifiering – ladda upp praktikavtalet under Progression och resultat. Uppföljningsdatum och de fyra rätten fylls i på praktikplatsen.
-          </Notice>
         </Stack>
       )}
     </Modal>
@@ -182,11 +178,10 @@ export function EndPlacementModal({ placementId, employerName, startsOn, now, on
     >
       <Stack>
         <Kv items={[["Arbetsgivare", employerName], ["Startade", fmtDate(startsOn)]]} />
-        <Field id="pl-endson" label="Slutdag" required error={err} help="Praktikdagar efter slutdagen som saknar närvaro tas bort.">
+        <Field id="pl-endson" label="Slutdag" required error={err}>
           <DateInput value={endsOn} onValueChange={(v) => { setEndsOn(v); setErr(null); }} />
         </Field>
-        <p className="m-0 text-text-muted">Ledde praktiken till arbete eller ett erbjudande? Registrera det som en händelse under Progression och resultat.</p>
-        {endsOn && endsOn > addDays(dayOf(now), 0) && <Notice tone="warn" title="Slutdagen ligger framåt i tiden">Praktiken markeras som avslutad redan nu.</Notice>}
+        {endsOn && endsOn > addDays(dayOf(now), 0) && <Notice tone="warn" title="Slutdagen ligger framåt i tiden" />}
       </Stack>
     </Modal>
   );

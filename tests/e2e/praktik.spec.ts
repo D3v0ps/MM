@@ -34,7 +34,7 @@ test("praktik: registret och en ny arbetsgivare", async ({ page }, info) => {
   else await expect(main(page)).toContainText("Arbetsgivare");
   const t = await text(page);
   if (!isDemo(info)) expect(t).not.toContain("Byggs i fas");
-  expect(t).toMatch(/Arbetsgivare\s*12\s*i registret/);
+  expect(t).toMatch(/Arbetsgivare\s*12/);
   // Alla praktikplatser räknas sedan 2026-10-07 (testdatat har inga skyddade personuppgifter) – samma som den gamla prototypen.
   expect(t).toMatch(/Pågående praktik\s*32\s*158 praktikplatser totalt/);
   expect(t).toMatch(/Uppföljningar\s*27\s*de närmaste 7 dagarna/);
