@@ -16,7 +16,7 @@ import type { ScreenProps } from "@/shell/routes";
 import {
   Badge, BuildPhase, Button, Card, CaseLink, CellSub, Check, cn, DateInput, Empty, ErrorNotice, ErrorSummary, Field, focusFirstError, FormGrid, Icon, Input, Kpi, Kv, List, ListItem,
   Loading, Modal, ModalCancelButton, Notice,
-  Page, QueryView, Row, Seg, Select, SlaBadge, Split, Stack, TabPanel, Table, Tabs, TextArea, Timeline, useCopy, useDownload, useToast,
+  Page, QueryView, Row, Seg, Select, SlaBadge, Split, Stack, TabPanel, Table, Tabs, TextArea, Timeline, useConfirm, useCopy, useDownload, useToast,
   type TimelineItem,
 } from "@/ui";
 import { auditView } from "@/features/session/api";
@@ -621,6 +621,7 @@ function DetailView({ id }: { id: string }) {
 function Detail({ d }: { d: Extract<CdevDetail, { found: true }> }) {
   const { cd, form } = d;
   const toast = useToast();
+  const confirm = useConfirm();
   const save = useCommand(cdevSave);
   const closeCmd = useCommand(cdevClose);
   const [editPlan, setEditPlan] = useState(false);
@@ -653,12 +654,32 @@ function Detail({ d }: { d: Extract<CdevDetail, { found: true }> }) {
       setPlanErr(e);
       return;
     }
+    // En ändrad plantext tar bort kommunens registrerade godkännande (cdevSave). Fråga först – det går inte att ångra.
+    // Bara texten: ändrat datum eller ansvarig rör inte godkännandet (samma villkor som servern).
+    const dropsApproval = !!cd.customerApprovedAt && planDirty;
+    if (
+      dropsApproval &&
+      !(await confirm({
+        title: "Ta bort kommunens godkännande?",
+        body: `Kommunen godkände planen ${fmtDate(cd.customerApprovedAt ?? "")}. Med ändrad text behöver planen godkännas igen.`,
+        confirmLabel: "Spara och begär nytt godkännande",
+        cancelLabel: "Avbryt",
+      }))
+    ) {
+      return;
+    }
     const res = await save.run({ id: cd.id, data: { actionPlan: plan.actionPlan.trim(), actionPlanDue: plan.actionPlanDue, ownerId: plan.ownerId || null } });
     if (!res.ok) {
       toast("Åtgärdsplanen kunde inte sparas.", "error");
       return;
     }
-    toast(res.sentToCustomer ? "Åtgärdsplanen är sparad. Lämna den till kommunen och registrera godkännandet här." : "Åtgärdsplanen är sparad.");
+    toast(
+      res.sentToCustomer
+        ? dropsApproval
+          ? "Åtgärdsplanen är sparad. Kommunens tidigare godkännande är borttaget – lämna planen till kommunen och registrera det nya godkännandet här."
+          : "Åtgärdsplanen är sparad. Lämna den till kommunen och registrera godkännandet här."
+        : "Åtgärdsplanen är sparad.",
+    );
     setEditPlan(false);
   };
   const saveSanctions = async () => {

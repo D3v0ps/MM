@@ -451,4 +451,19 @@ test("avtalsavvikelser: avtalsansvarig registrerar kommunens godkännande av åt
   await switchUser(page, info, "/avtalsavvikelser/cd-3", CHEF);
   await expect(main(page)).toContainText("Åtgärdsplan godkänd – pågår");
   await expect(main(page)).toContainText("Godkänd av kommunen (registrerat av Johan Berg)");
+
+  // Ändrad text i en godkänd plan tar bort kommunens godkännande – sidan frågar först (avtalet kräver kommunens godkännande).
+  const planCard = card(page, "Åtgärdsplan");
+  await planCard.getByRole("button", { name: "Ändra åtgärdsplan" }).click();
+  await page.fill("#cd-edit-plan", "Samordnaren ringer arbetsgivaren dagen innan varje ändring och bekräftar skriftligt.");
+  await planCard.getByRole("button", { name: "Spara åtgärdsplanen" }).click();
+  const ask = page.getByRole("dialog", { name: "Ta bort kommunens godkännande?" });
+  await expect(ask).toContainText("behöver godkännas igen");
+  await ask.getByRole("button", { name: "Avbryt" }).click();
+  await expect(ask).toHaveCount(0);
+  await expect(planCard).toContainText("Godkänd 1 feb 2027");
+  await planCard.getByRole("button", { name: "Spara åtgärdsplanen" }).click();
+  await page.getByRole("dialog", { name: "Ta bort kommunens godkännande?" }).getByRole("button", { name: "Spara och begär nytt godkännande" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Kommunens tidigare godkännande är borttaget" })).toBeVisible();
+  await expect(planCard).toContainText("Väntar på kommunen");
 });
