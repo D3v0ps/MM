@@ -88,7 +88,7 @@ test.describe("begränsad testare (appen)", () => {
     await go(page, "/admin/integrationer");
     await expect(page.getByRole("heading", { name: "Bakgrundsjobb", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: /Kör nu/ }).first()).toBeVisible();
-    for (const name of ["Underbiträden", "Regionlåsning", "Så ser kommunen det"]) await expect(page.getByRole("heading", { name, exact: true }), name).toHaveCount(0);
+    for (const name of ["Underbiträden", "Regionlåsning", "PUB-avtalet med Botkyrka"]) await expect(page.getByRole("heading", { name, exact: true }), name).toHaveCount(0);
     await expect(page.getByText(/Botkyrka godkände underbiträdena/)).toHaveCount(0);
     await expect(main(page).getByText("Underbiträdena, regionlåsningen och kommunens villkor visas inte för testare.")).toBeVisible();
     // Leverantörerna och regionerna står inte heller i integrationskorten eller i nyckeltalet "Data lagras i".

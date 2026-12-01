@@ -83,7 +83,8 @@ test("avtal: konfiguration och ej fastställda värden – ett avtal, ingen väl
   expect(t).not.toContain("Gallring av bilagor");
   expect((t.match(/Ej fastställt – regeln aktiveras inte/g) ?? []).length).toBeGreaterThanOrEqual(8);
   expect(t).toContain("Påslagen – steg 1–5");
-  expect(t).toContain("Enligt avtalet – beloppet syns bara för ekonomen.");
+  // Taket är ett belopp – systemadministratören ser bara "Enligt avtalet" (beslut 5).
+  expect(t).toMatch(/Tak per deltagare\s*Enligt avtalet/);
   expect(!/\b35 %/.test(t) || t.includes("Internt mål")).toBe(true);
   expect(t).not.toMatch(/deadline/i);
   // Bara kommunavtal i Miljonmatch (beslut 2026-10-06): ett avtal i testdatat – ingen avtalsväljare, ingen jämförelse.
@@ -171,13 +172,17 @@ test("avtal: inte i menyn – nås från Användare och roller; gamla adresser t
   }
   await switchTo(page, info, "/admin/avtal", ROBIN);
   // Eskaleringstrappans text räknas fram ur konfigurationen (steg med "skriftlig varning")
-  await expect(main(page)).toContainText("Skriftliga varningar kan ges på steg 1–3. 3 varningar kan leda till uppsägning.");
+  // Raderna under trappan (förut en fotnot, Karims designregel).
+  await expect(main(page)).toContainText(/Skriftliga varningar\s*Steg 1–3/);
+  await expect(main(page)).toContainText(/Uppsägning\s*Efter 3 varningar/);
   expect(relevant(errors)).toEqual([]);
 });
 
 test("avtal: interna regler – ändra, slå igenom i notiserna och återställ", async ({ page }, info) => {
   const errors = await open(page, info, "/admin/avtal?flik=interna", ROBIN);
-  await expect(main(page)).toContainText("Interna regler för Miljonbemanning – inte avtalskrav");
+  // Fliken säger att reglerna är Miljonbemannings egna – ingen förklarande ruta (Karims designregel).
+  await expect(page.getByRole("tab", { name: /Interna regler \(Miljonbemanning\)/ })).toHaveAttribute("aria-selected", "true");
+  await expect(main(page)).not.toContainText("Reglerna styr hur vi själva följer upp");
   const escBefore = Number((await text(page)).match(/Eskaleringar(\d+)/)?.[1]);
   expect(escBefore).toBe(3);
   await expect(main(page)).toContainText(/Påminnelser till coacher\s*17/);
@@ -270,15 +275,16 @@ test("användare: avtalsansvarig bjuder in och spärrar en kommunanvändare", as
   const table = page.getByRole("table", { name: "Kommunens användare" });
   // Kommunens chef finns inte längre (beslut 2026-10-07): fyra handläggare och rubrikraden.
   await expect(table.getByRole("row")).toHaveCount(5);
+  // Konto utan inbjudan (beslut 2026-10-07) står som en rad under tabellen – inte som förklaring i dialogen.
+  await expect(main(page)).toContainText("Konto utan inbjudan: alla med en adress på @botkyrka.se");
   await btn(page, "Bjud in kommunanvändare").click();
   const dialog = page.getByRole("dialog");
   await page.locator("#inv-name").fill("Kim Andersson");
   await page.locator("#inv-email").fill("kim.andersson@gmail.com");
   await page.locator("#inv-unit").fill("Arbetsmarknadsenheten Tumba");
-  // Kommunen har bara rollen handläggare och ingen beställarreferens (beslut 2026-10-07). Självregistreringen förklaras.
+  // Kommunen har bara rollen handläggare och ingen beställarreferens (beslut 2026-10-07).
   await expect(page.locator("#inv-role")).toHaveCount(0);
   await expect(dialog).not.toContainText("Beställarreferens");
-  await expect(dialog).toContainText("kan också skapa ett konto själv");
   await dialog.getByRole("button", { name: "Skicka inbjudan" }).click();
   await expect(dialog).toContainText("Adressen måste sluta på @botkyrka.se");
   // Ingen användare skapas med fel domän (tabellen är dold för skärmläsare medan dialogen är öppen)

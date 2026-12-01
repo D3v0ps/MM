@@ -2,11 +2,14 @@
 // Underbiträden och integrationer (/admin/integrationer, prototypens admin.integrationer): var personuppgifterna behandlas,
 // vilka tjänster Miljonmatch är kopplad till och hur bakgrundsjobben går. De flesta integrationerna och jobben är simulerade;
 // brevlådan avrop@ (beslut 4c) visar riktigt läge: kopplad, inte kopplad (med stegen) eller simulerad i testdatat.
+// Karims designregel (2026-11-11, 2026-11-27): ingen överrubrik, ingress eller förklarande fotnot. PUB-avtalets villkor
+// (förteckning, tredje land, nya underbiträden, ansvar, återlämning, incidenter) står som rader (KV) – de krävs, de förklarar inte.
+// Fortnox tekniska uppgifter (fynd U35) kommer från servern i Fortnox-kortets rader.
 import type { ReactNode } from "react";
 import { fmtDate, fmtDateTime } from "@/core/time";
 import { useCommand, useQuery } from "@/shell/backend";
 import { useRuntime } from "@/shell/runtime";
-import { Badge, BuildPhase, Button, Card, CellSub, DemoNote, Grid, Icon, Kpi, Notice, Page, QueryView, Section, Split, Stack, Table, toast } from "@/ui";
+import { Badge, BuildPhase, Button, Card, CellSub, Grid, Icon, Kpi, Notice, Page, QueryView, Section, Split, Table, toast } from "@/ui";
 import { TestDataReset } from "@/features/session/screens/test-data-reset";
 import {
   adminIntegrations, adminRunJob, type DataProtectionView, type IntegrationStatus, type IntegrationsView, type JobRow, type SubprocessorStatus,
@@ -45,11 +48,7 @@ function ThirdCountry() {
 export function IntegrationerScreen() {
   const q = useQuery(adminIntegrations, {});
   return (
-    <Page
-      title="Underbiträden och integrationer"
-      eyebrow="Systemadmin"
-      lead="Var personuppgifterna behandlas, vilka tjänster Miljonmatch är kopplad till och hur bakgrundsjobben går. All data ligger i Stockholm."
-    >
+    <Page title="Underbiträden och integrationer">
       {/* Bara testare i testmiljön: "Läs in testdata på nytt" (renderar ingenting för alla andra och i prototypen). */}
       <TestDataReset />
       <QueryView query={q}>{(d) => <IntegrationsContent d={d} />}</QueryView>
@@ -95,26 +94,14 @@ function IntegrationsContent({ d }: { d: IntegrationsView }) {
         <Masonry
           items={INT.map((x) => (
             <Card key={x.id} title={x.name} icon={x.icon} actions={<>{x.phase && <BuildPhase fas={x.phase} off={x.status === "off"} />}{INT_STATUS[x.status]}</>}>
-              <Stack gap="sm">
-                <p className="text-text-muted">{x.sub}</p>
-                <KV items={x.items} />
-              </Stack>
+              {/* Vad integrationen används till är en rad bland de andra – ingen underrubrik. */}
+              <KV items={[["Används till", x.sub], ...x.items]} />
             </Card>
           ))}
         />
       </Section>
 
-      <Card
-        title="Bakgrundsjobb"
-        icon="refresh"
-        flush
-        foot={
-          <span className="text-text-muted">
-            Jobben startas automatiskt varje minut. Ett jobb som körs om gör aldrig samma sak två gånger, försöker ett begränsat antal gånger och sparar
-            orsaken när något går fel.
-          </span>
-        }
-      >
+      <Card title="Bakgrundsjobb" icon="refresh" flush>
         <Table
           caption="Bakgrundsjobb"
           rows={d.jobs}
@@ -143,7 +130,6 @@ function IntegrationsContent({ d }: { d: IntegrationsView }) {
           ]}
         />
       </Card>
-      <DemoNote>Integrationerna och jobben är simulerade här. &quot;Kör nu&quot; loggas i revisionsloggen men läser inga riktiga mejl och raderar ingenting. I tjänsten läser jobbet avrop@ via Microsoft Graph varannan minut när brevlådan är kopplad.</DemoNote>
     </>
   );
 }
@@ -186,16 +172,19 @@ function DataProtection({ dp }: { dp: DataProtectionView }) {
   const title = `Botkyrka godkände underbiträdena ${fmtDate(dp.approvedOn)}${pending.length ? ` – ${pending.join(", ")} väntar på godkännande` : ""}`;
   return (
     <>
-      <Notice tone="warn" title={title}>
-        Beskedet ska in skriftligt i PUB-avtalets bilaga (förteckning över underbiträden), tillsammans med ett uttryckligt godkännande av eventuell åtkomst från tredje land – till exempel leverantörernas support. Det är ett förberedande steg (fas 0) som inte är klart ännu.
-      </Notice>
+      <Notice tone="warn" title={title} />
 
-      <Card
-        title="Underbiträden"
-        icon="shield"
-        flush
-        foot={<span className="text-text-muted">Listan hålls kort. Ett nytt verktyg som behandlar personuppgifter – till exempel felrapportering – läggs till här och godkänns av kommunen först.</span>}
-      >
+      <Card title="Underbiträden" icon="shield" flush>
+        {/* PUB-avtalets krav (förut en förklarande ruta och en fotnot) som rader. */}
+        <div className="border-b border-ljusgra px-[18px] py-3.5">
+          <KV
+            items={[
+              ["Skriftligt besked", "Ska in i PUB-avtalets bilaga (förteckning över underbiträden) – inte klart ännu (fas 0)"],
+              ["Åtkomst från tredje land", "Kräver kommunens uttryckliga skriftliga godkännande, till exempel för leverantörernas support"],
+              ["Nytt underbiträde", "Läggs till här och godkänns av kommunen först"],
+            ]}
+          />
+        </div>
         <Table
           caption="Underbiträden"
           rows={dp.subprocessors}
@@ -219,13 +208,16 @@ function DataProtection({ dp }: { dp: DataProtectionView }) {
             ))}
           </ul>
         </Card>
-        <Card title="Så ser kommunen det" icon="building">
-          <Stack gap="sm">
-            <p>Underbiträdesförteckningen och instruktionerna ingår i PUB-avtalet med Botkyrka. Kommunen är personuppgiftsansvarig och Miljonbemanning är personuppgiftsbiträde.</p>
-            <p className="text-text-muted">
-              Vid avtalsslut lämnas data tillbaka inom {dp.returnDataWithinDays ?? "–"} dagar och raderas sedan. Incidenter rapporteras till kommunen enligt PUB-avtalet.
-            </p>
-          </Stack>
+        <Card title="PUB-avtalet med Botkyrka" icon="building">
+          <KV
+            items={[
+              ["Personuppgiftsansvarig", "Kommunen"],
+              ["Personuppgiftsbiträde", "Miljonbemanning"],
+              ["Ingår i avtalet", "Underbiträdesförteckningen och instruktionerna"],
+              ["Vid avtalsslut", `Data lämnas tillbaka inom ${dp.returnDataWithinDays ?? "–"} dagar och raderas sedan`],
+              ["Incidenter", "Rapporteras till kommunen enligt PUB-avtalet"],
+            ]}
+          />
         </Card>
       </Split>
     </>

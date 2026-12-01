@@ -5,6 +5,8 @@
 // Kollegorna (beslut 2026-10-08, skarp drift): systemadministratören lägger till kollegor, ändrar roller (en eller flera) och
 // spärrar eller aktiverar – i appen, utan SQL. Mejlet till kollegan innehåller inga personuppgifter.
 // Avtal och konfiguration ligger inte i menyn (beslut 2026-10-06): systemadministratören når den härifrån och från Min vecka.
+// Karims designregel (2026-11-11, 2026-11-27): ingen överrubrik, ingress, hjälptext eller förklarande fotnot. Etiketterna är
+// frågor eller säger vad som ska skrivas; regeln om konto utan inbjudan står som en rad under kommunens användare.
 import { useState } from "react";
 import { isDormantRole, ROLE_LABEL, type StaffRole } from "@/api/roles";
 import { isTesterHiddenPath } from "@/api/tester-access";
@@ -27,16 +29,17 @@ import {
 import { INVITE_TEXT, STAFF_INVITE_TEXT } from "../templates";
 
 /**
- * Rollerna en kollega kan få, med hjälptext i klarspråk (samma ordning som i tabellen). Rollen handledare finns inte
- * (Karims beslut 2026-10-09, vilande i databasen) – två jobbcoacher har rollen coach.
+ * Rollerna en kollega kan få (samma ordning som i tabellen). Vad varje roll ser och gör står under fliken Behörigheter – inte
+ * som hjälptext vid kryssrutorna (Karims designregel). Rollen handledare finns inte (Karims beslut 2026-10-09, vilande i
+ * databasen) – två jobbcoacher har rollen coach.
  */
-const STAFF_ROLES: { role: StaffRole; label: string; help: string }[] = [
-  { role: "admin", label: "Systemadministratör", help: "Allt inklusive användare, avtal, integrationer och revisionslogg." },
-  { role: "avtalsansvarig", label: "Avtalsansvarig", help: "Accepterar och avböjer avrop, avtalsavvikelser, kommunanvändare, rapportbyggaren." },
-  { role: "samordnare", label: "Operativ samordnare", help: "Avropsinkorg, tilldelar coach, bokar första möte." },
-  { role: "coach", label: "Huvudcoach", help: "Egna ärenden: närvaro, möten, månadsbedömningar och rapporter." },
-  { role: "chef", label: "Chef och controller", help: "Nyckeltal, flaggor, avtalsavvikelser och loggkontroll – i läsläge." },
-  { role: "ekonom", label: "Ekonom", help: "Fakturaunderlag och belopp – inga anteckningar eller rapporter." },
+const STAFF_ROLES: { role: StaffRole; label: string }[] = [
+  { role: "admin", label: "Systemadministratör" },
+  { role: "avtalsansvarig", label: "Avtalsansvarig" },
+  { role: "samordnare", label: "Operativ samordnare" },
+  { role: "coach", label: "Huvudcoach" },
+  { role: "chef", label: "Chef och controller" },
+  { role: "ekonom", label: "Ekonom" },
 ];
 
 type UsersTab = "mb" | "kommun" | "matris";
@@ -73,7 +76,7 @@ function UsersContent({ d, contractLink }: { d: UsersView; contractLink: boolean
   ];
   const statusOf = (u: CustomerUserRow) =>
     !u.active ? (
-      <Badge tone="red" icon="lock">Spärrad</Badge>
+      <Badge tone="grey" icon="lock">Spärrad</Badge>
     ) : u.selfRegistered && !u.lastLoginAt ? (
       <Badge tone="outline" icon="user">Skapade kontot själv{u.invitedAt ? ` ${fmtDateShort(u.invitedAt)}` : ""}</Badge>
     ) : u.invitedAt && !u.lastLoginAt ? (
@@ -89,12 +92,6 @@ function UsersContent({ d, contractLink }: { d: UsersView; contractLink: boolean
   return (
     <Page
       title={d.isAdmin ? "Användare och roller" : "Kommunanvändare"}
-      eyebrow={d.isAdmin ? "Systemadmin" : `Avtalsansvarig · ${d.customerName}`}
-      lead={
-        d.isAdmin
-          ? "Kollegor och kommunens handläggare. Alla loggar in med e-post och engångskod."
-          : "Kommunens handläggare. De skapar sitt konto själva med en adress på kommunens domän, eller bjuds in här."
-      }
       actions={
         <>
           {contractLink && (
@@ -114,9 +111,9 @@ function UsersContent({ d, contractLink }: { d: UsersView; contractLink: boolean
       }
     >
       <Grid cols={d.isAdmin ? 4 : 3}>
-        {d.isAdmin && <Kpi label="Miljonbemanning" value={d.kpis.mbActive} sub="aktiva konton · e-post och engångskod" />}
+        {d.isAdmin && <Kpi label="Miljonbemanning" value={d.kpis.mbActive} sub="aktiva konton" />}
         <Kpi label={d.customerName} value={d.kpis.customerActive} sub={`aktiva konton i ${d.kpis.unitCount} enheter`} />
-        <Kpi label="Inloggade senaste 30 dagarna" value={d.kpis.loggedIn30} sub={`av ${d.customers.length} kommunanvändare – mejlbeställning kräver ingen inloggning`} />
+        <Kpi label="Inloggade senaste 30 dagarna" value={d.kpis.loggedIn30} sub={`av ${d.customers.length} kommunanvändare`} />
         <Kpi label="Väntande inbjudningar" value={d.kpis.invited} sub="har inte loggat in ännu" />
       </Grid>
       <Tabs id="anv" ariaLabel="Användare" active={tab} onChange={setTab} tabs={tabs} />
@@ -128,16 +125,11 @@ function UsersContent({ d, contractLink }: { d: UsersView; contractLink: boolean
             flush
             actions={
               <>
-                <span className="text-small text-text-muted">Adresser på:</span>
+                <span className="font-bold">Adresser på:</span>
                 {d.staffDomains.map((x) => (
                   <Badge tone="outline" key={x}>@{x}</Badge>
                 ))}
               </>
-            }
-            foot={
-              <span className="text-text-muted">
-                Rollerna gäller i avtalet. En kollega med flera roller väljer roll i sidopanelen. Inloggning sker med e-post och engångskod.
-              </span>
             }
           >
             <Table
@@ -152,7 +144,7 @@ function UsersContent({ d, contractLink }: { d: UsersView; contractLink: boolean
                       <Avatar name={u.name} size="sm" />
                       <span>
                         <span className="font-bold">{u.name}</span>
-                        {u.self && <span className="text-small text-text-muted"> (du)</span>}
+                        {u.self && <span> (du)</span>}
                         <CellSub>{u.email}</CellSub>
                         {/* Titeln under namnet i stället för en egen kolumn – Status och Åtgärd ryms på smal skärm. */}
                         {u.title && <CellSub>{u.title}</CellSub>}
@@ -173,7 +165,7 @@ function UsersContent({ d, contractLink }: { d: UsersView; contractLink: boolean
                     </>
                   ),
                 },
-                { key: "st", label: "Status", render: (u) => (u.active ? <Badge tone="blue" icon="check">Aktiv</Badge> : <Badge tone="red" icon="lock">Spärrad</Badge>) },
+                { key: "st", label: "Status", render: (u) => (u.active ? <Badge tone="blue" icon="check">Aktiv</Badge> : <Badge tone="grey" icon="lock">Spärrad</Badge>) },
                 {
                   key: "act", label: "Åtgärd",
                   render: (u) => (
@@ -200,7 +192,7 @@ function UsersContent({ d, contractLink }: { d: UsersView; contractLink: boolean
             flush
             actions={
               <>
-                <span className="text-small text-text-muted">Tillåtna domäner:</span>
+                <span className="font-bold">Tillåtna domäner:</span>
                 {d.domains.map((x) => (
                   <Badge tone="outline" key={x}>@{x}</Badge>
                 ))}
@@ -208,11 +200,10 @@ function UsersContent({ d, contractLink }: { d: UsersView; contractLink: boolean
             }
             foot={
               <Stack gap="sm" className="w-full">
-                <span className="text-text-muted">
-                  {d.selfRegistrationDomains.length
-                    ? `Alla med en adress som slutar på @${d.selfRegistrationDomains.join(" eller @")} kan skapa ett konto själva när de loggar in första gången. De blir handläggare och fyller i namn, telefon och enhet. `
-                    : "Ingen kan skapa ett konto själv i det här avtalet. "}
-                  Engångskoden gäller i 10 minuter och man har högst 5 försök. Ingen magisk länk – e-postskydd som Safe Links förbrukar sådana länkar i förväg. Mejlbeställning via avrop@ fungerar även för den som aldrig loggar in.
+                {/* Avtalets regel (beslut 2026-10-07) som en rad – förut en förklarande fotnot. */}
+                <span>
+                  <b>Konto utan inbjudan:</b>{" "}
+                  {d.selfRegistrationDomains.length ? `alla med en adress på @${d.selfRegistrationDomains.join(" eller @")} – de blir handläggare` : "nej – bara inbjudna"}
                 </span>
                 <DemoOnly>
                   <div className="max-w-full">
@@ -225,7 +216,7 @@ function UsersContent({ d, contractLink }: { d: UsersView; contractLink: boolean
             <Table
               caption="Kommunens användare"
               rows={d.customers}
-              empty="Inga kommunanvändare ännu. Handläggarna skapar sitt konto själva första gången de loggar in – eller bjud in dem med knappen ovan."
+              empty="Inga kommunanvändare ännu."
               rowTone={(u) => (!u.active ? "muted" : null)}
               columns={[
                 { key: "name", label: "Namn", render: (u) => (<><span className="font-bold">{u.name}</span><CellSub>{u.email}</CellSub></>) },
@@ -234,7 +225,7 @@ function UsersContent({ d, contractLink }: { d: UsersView; contractLink: boolean
                   render: (u) => (
                     <>
                       <span className="font-bold">Handläggare</span>
-                      <div>{u.unit || <span className="text-text-muted">Enhet inte ifylld</span>}</div>
+                      <div>{u.unit || "Enhet inte ifylld"}</div>
                     </>
                   ),
                 },
@@ -254,18 +245,7 @@ function UsersContent({ d, contractLink }: { d: UsersView; contractLink: boolean
         )}
         {tab === "matris" && (
           <Stack gap="lg">
-            <Card
-              title="Behörighetsmatris"
-              icon="shield"
-              flush
-              foot={
-                <span className="text-text-muted">
-                  Behörighet = avtal + roll. Tilldelningen styr notiser, påminnelser och Mina ärenden – inte vad man ser. Bara ekonomen ser belopp. Behörigheten
-                  upprätthålls i databasen med radnivåsäkerhet (RLS), inte bara i gränssnittet.
-                  <DemoOnly> Byt roll i prototypfältet för att testa.</DemoOnly>
-                </span>
-              }
-            >
+            <Card title="Behörighetsmatris" icon="shield" flush>
               <Matrix escalateTo={d.escalateTo} />
             </Card>
             <Card title="Roller enligt kravspecifikationen (§4)" icon="users" flush>
@@ -291,10 +271,10 @@ function UsersContent({ d, contractLink }: { d: UsersView; contractLink: boolean
 }
 
 // ================================================================ Lägg till kollega (beslut 2026-10-08)
-/** Kryssrutor för rollerna, med hjälptext per roll. */
+/** Kryssrutor för rollerna (en eller flera). */
 function RolePicker({ idPrefix, value, onChange, error }: { idPrefix: string; value: StaffRole[]; onChange: (roles: StaffRole[]) => void; error?: string }) {
   return (
-    <Field id={`${idPrefix}-roles`} label="Roller" required help="Välj en eller flera. Kollegan väljer sedan roll i sidopanelen." error={error}>
+    <Field id={`${idPrefix}-roles`} label="Vilka roller ska kollegan ha?" required error={error}>
       <div id={`${idPrefix}-roles`} role="group" aria-label="Roller" className="flex flex-col gap-1">
         {STAFF_ROLES.map((r) => (
           <Check
@@ -303,8 +283,7 @@ function RolePicker({ idPrefix, value, onChange, error }: { idPrefix: string; va
             checked={value.includes(r.role)}
             onCheckedChange={(on) => onChange(on ? [...value, r.role] : value.filter((x) => x !== r.role))}
           >
-            <span className="font-bold">{r.label}</span>
-            <span className="block text-small text-text-muted">{r.help}</span>
+            {r.label}
           </Check>
         ))}
       </div>
@@ -359,7 +338,6 @@ function StaffModal({ d, onClose }: { d: UsersView; onClose: () => void }) {
       }
     >
       <Stack>
-        <p className="text-text-muted">Kollegan loggar in med sin e-postadress på jobbet och en sexsiffrig engångskod. Rollerna gäller i avtalet och kan ändras när som helst.</p>
         {serverErr && <Notice tone="critical">{serverErr}</Notice>}
         {tried && (
           <ErrorSummary
@@ -368,13 +346,13 @@ function StaffModal({ d, onClose }: { d: UsersView; onClose: () => void }) {
           />
         )}
         <FormGrid>
-          <Field id="ny-kollega-name" label="Namn" required help="För- och efternamn." error={show("name")}>
+          <Field id="ny-kollega-name" label="För- och efternamn" required error={show("name")}>
             <Input value={f.name} onValueChange={set("name")} maxLength={120} />
           </Field>
-          <Field id="ny-kollega-email" label="E-postadress" required help={`Adressen på jobbet – slutar på @${domains.join(" eller @")}.`} error={show("email")}>
+          <Field id="ny-kollega-email" label={`E-postadress på jobbet (@${domains.join(" eller @")})`} required error={show("email")}>
             <Input type="email" value={f.email} onValueChange={set("email")} maxLength={200} />
           </Field>
-          <Field id="ny-kollega-title" label="Titel" help="Valfritt, till exempel Jobbcoach. Visas i listan över kollegor.">
+          <Field id="ny-kollega-title" label="Titel (valfritt)">
             <Input value={f.title} onValueChange={set("title")} maxLength={80} />
           </Field>
         </FormGrid>
@@ -431,7 +409,6 @@ function RolesModal({ user, onClose }: { user: MbUserRow; onClose: () => void })
       }
     >
       <Stack>
-        <p className="text-text-muted">Rollerna gäller i avtalet. Har kollegan flera roller väljer hen själv roll i sidopanelen.</p>
         {serverErr && <Notice tone="critical">{serverErr}</Notice>}
         {tried && err && <ErrorSummary items={[{ id: "roller-role-admin", text: err }]} title="Rätta det här innan du sparar" />}
         <RolePicker idPrefix="roller" value={roles} onChange={(r) => { setServerErr(null); setRoles(r); }} error={tried ? err : undefined} />
@@ -488,10 +465,6 @@ function InviteModal({ d, onClose }: { d: UsersView; onClose: () => void }) {
       }
     >
       <Stack>
-        <p className="text-text-muted">
-          Kommunens användare är handläggare. De loggar in med sin e-postadress och en sexsiffrig engångskod.
-          {d.selfRegistrationDomains.length ? ` Den som har en adress som slutar på @${d.selfRegistrationDomains.join(" eller @")} kan också skapa ett konto själv.` : ""}
-        </p>
         {serverErr && <Notice tone="critical">{serverErr}</Notice>}
         {tried && (
           <ErrorSummary
@@ -500,13 +473,13 @@ function InviteModal({ d, onClose }: { d: UsersView; onClose: () => void }) {
           />
         )}
         <FormGrid>
-          <Field id="inv-name" label="Namn" required help="För- och efternamn." error={show("name")}>
+          <Field id="inv-name" label="För- och efternamn" required error={show("name")}>
             <Input value={f.name} onValueChange={set("name")} />
           </Field>
-          <Field id="inv-email" label="E-postadress" required help={`Bara adresser som slutar på @${domains.join(" eller @")}.`} error={show("email")}>
+          <Field id="inv-email" label={`E-postadress (@${domains.join(" eller @")})`} required error={show("email")}>
             <Input type="email" value={f.email} onValueChange={set("email")} />
           </Field>
-          <Field id="inv-unit" label="Enhet" required help="Skriv vilken enhet personen arbetar på, till exempel Arbetsmarknadsenheten Alby." error={show("unit")}>
+          <Field id="inv-unit" label="Vilken enhet arbetar personen på?" required error={show("unit")}>
             <Input value={f.unit} onValueChange={set("unit")} maxLength={120} list="inv-unit-list" />
           </Field>
           <datalist id="inv-unit-list">
