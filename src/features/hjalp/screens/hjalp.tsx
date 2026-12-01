@@ -62,7 +62,8 @@ export function PortalHjalpScreen() {
   );
   return (
     <KomPage>
-      <KomHead eyebrow="Hjälp" title={markdownTitle(LATHUND_KOMMUN) ?? HJALP_TITLE} lead="Så skapar du ett konto, loggar in och beställer insatser. Längst ner finns mallen för beställning via mejl." />
+      {/* Ingen överrubrik och ingen ingress i portalen (Karims designregel) – lathunden börjar med sin egen inledning. */}
+      <KomHead title={markdownTitle(LATHUND_KOMMUN) ?? HJALP_TITLE} />
       <Markdown md={LATHUND_KOMMUN} skipTitle />
       <h2 id="mall-for-bestallning-via-mejl" className="mt-6 flex items-center gap-2.5 text-h2 font-extrabold tracking-[0.03em] uppercase portal:text-[1.25rem]">
         {markdownTitle(LATHUND_MALL) ?? "Mall för beställning via mejl"}

@@ -46,8 +46,13 @@ export type RecorderTexts = {
   recording: string;
   /** "Inspelningen är pausad" – följs av tiden. */
   paused: string;
-  /** "Högst {min} minuter." */
+  /** "Högst {min} minuter." – tom: ingen rad om längsta tiden (använd då timerMax). */
   maxInfo: string;
+  /**
+   * Längsta tiden i tidtagningen: "av {max}" ger "Spelar in 00:12 av 05:00" (också när inspelningen är pausad). Tom
+   * (standard): bara den inspelade tiden.
+   */
+  timerMax: string;
   /** Visas när inspelningen stoppats vid längsta tiden. */
   maxReached: string;
   /** Upplästa lägen (skärmläsare). */
@@ -82,6 +87,7 @@ export const RECORDER_TEXTS_SV: RecorderTexts = {
   recording: "Spelar in",
   paused: "Inspelningen är pausad",
   maxInfo: "Högst {minText}.",
+  timerMax: "",
   maxReached: "Inspelningen stoppades efter {minText}. Det är den längsta tillåtna tiden.",
   startedSr: "Inspelningen har startat.",
   pausedSr: "Inspelningen är pausad.",
@@ -219,6 +225,7 @@ export function Recorder({
   const maxMin = Math.max(1, Math.round(maxSeconds / 60));
   const minText = `${maxMin} ${maxMin === 1 ? "minut" : "minuter"}`;
   const mb = Math.round(maxBytes / (1024 * 1024));
+  const maxTimer = t.timerMax ? ` ${fill(t.timerMax, { max: mmss(maxSeconds) })}` : "";
 
   const elapsedMs = () => clock.current.doneMs + (clock.current.startMs != null ? Date.now() - clock.current.startMs : 0);
 
@@ -440,7 +447,7 @@ export function Recorder({
               <Button id={`${id}-start`} kind="primary" size={big} icon="mic" disabled={disabled || phase === "starting"} pending={phase === "starting"} onClick={() => void start()}>
                 {phase === "starting" ? t.starting : t.start}
               </Button>
-              <span className="text-small text-text-muted">{fill(t.maxInfo, { min: maxMin, minText })}</span>
+              {t.maxInfo && <span className="text-small text-text-muted">{fill(t.maxInfo, { min: maxMin, minText })}</span>}
             </div>
           )}
           {active && (
@@ -451,16 +458,20 @@ export function Recorder({
                   <span role="timer" className="inline-flex items-center gap-2 rounded-full bg-rod px-3 py-1.5 font-extrabold text-vit tabular-nums">
                     <span aria-hidden="true" className="size-2.5 animate-blink rounded-full bg-vit" />
                     {t.recording} {mmss(seconds)}
+                    {maxTimer}
                   </span>
                 ) : (
                   <Badge tone="grey" icon="pause">
                     {t.paused} · {mmss(seconds)}
+                    {maxTimer}
                   </Badge>
                 )}
-                <span className="text-small text-text-muted tabular-nums">
-                  {fill(t.maxInfo, { min: maxMin, minText })}
-                  {simulated && <span lang="sv"> Simulerad inspelning – inget ljud spelas in.</span>}
-                </span>
+                {(t.maxInfo || simulated) && (
+                  <span className="text-small text-text-muted tabular-nums">
+                    {t.maxInfo && fill(t.maxInfo, { min: maxMin, minText })}
+                    {simulated && <span lang="sv"> Simulerad inspelning – inget ljud spelas in.</span>}
+                  </span>
+                )}
               </div>
               <div className="flex flex-wrap items-center gap-2.5">
                 {phase === "recording" ? (

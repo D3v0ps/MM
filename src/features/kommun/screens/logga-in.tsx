@@ -4,13 +4,15 @@
 // Inloggningen går via AuthPort (useAuth, src/shell/session.tsx):
 //   riktiga appen   Supabase Auth via /api/auth/* (servern kontrollerar spärrat konto, tillåten domän och skriver revisionsloggen)
 //   prototypen      simulerad: vilken sexsiffrig kod som helst godtas och inloggningen byter till testpersonen med adressen
-// Själva kodkontrollen är simulerad i båda körlägena tills Supabase-inloggningen är godkänd (se DemoNote nedan).
+// Själva kodkontrollen är simulerad i båda körlägena tills Supabase-inloggningen är godkänd (SPEC.md §13, öppen fråga 9).
 // Svaret efter "Skicka kod" är alltid neutralt – skärmen avslöjar aldrig om en adress finns, är spärrad eller inte inbjuden.
 // Självregistrering (beslut 2026-10-07, synpunkt #2): en adress på en kommundomän som har avtal med Miljonbemanning får ett
 // konto vid första inloggningen och kommer till Mina uppgifter (r.created). Portalen nämner inte mejlbeställning (synpunkt #1).
 // Sidan är publik och hämtar inga data: texterna gäller alla beställare, inte ett visst avtal.
 // Beslut 2026-10-09 ("Vi behöver inte visa så mycket till kommunens handläggare"): kortet om varför en kod och listan om
-// utloggning och konto är borttagna – bara formuläret.
+// utloggning och konto är borttagna – bara formuläret. Karims designregel (2026-11-11, 2026-11-27): ingen överrubrik, ingress
+// eller hjälptext vid fälten – etiketterna säger vad som ska skrivas och felen resten. Det neutrala svaret efter Skicka kod står kvar.
+// Ingen stegvisare: två steg där etiketten och svaret efter Skicka kod redan säger var man är (samma sak sägs inte tre gånger).
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ROLE_LABEL, isCustomerRole } from "@/api/roles";
 import { safeReturnPath } from "@/core/return-path";
@@ -18,7 +20,7 @@ import { useNav } from "@/shell/nav";
 import type { ScreenProps } from "@/shell/routes";
 import { useRuntime } from "@/shell/runtime";
 import { isAuthenticated, useAuth, useSession } from "@/shell/session";
-import { Button, Card, DemoNote, Field, Input, Notice, Stepper, useToast } from "@/ui";
+import { Button, Card, DemoNote, Field, Input, Notice, useToast } from "@/ui";
 import { BACK_AFTER_LOGIN, LOGGED_OUT } from "@/features/session/screens/logga-in";
 import { PORTAL_FIRST_LOGIN_PATH } from "@/shell/nav-config";
 import { AUTH } from "../texts";
@@ -66,7 +68,7 @@ export function PortalLoginScreen({ query }: ScreenProps) {
     if (step === 1) codeRef.current?.querySelector("input")?.focus();
   }, [step]);
 
-  const heading = <KomHead eyebrow="Portal för beställare" title="Logga in" lead="För dig som beställer insatser från Miljonbemanning." />;
+  const heading = <KomHead title="Logga in" />;
   // Utloggad (?utloggad= från src/proxy.ts eller från appen när sessionen gick ut under besöket): säg varför, och att man
   // kommer tillbaka till sidan man var på.
   const reason = LOGGED_OUT[query.get("utloggad") ?? ""];
@@ -140,13 +142,12 @@ export function PortalLoginScreen({ query }: ScreenProps) {
           {backAfter ? ` ${BACK_AFTER_LOGIN}` : ""}
         </Notice>
       )}
-      <Stepper steps={["E-postadress", "Kod från mejlet"]} current={step} />
       <Card>
         {!auth ? (
           <Notice tone="warn">Inloggning med kod finns inte här. Välj testperson i fältet överst på sidan.</Notice>
         ) : step === 0 ? (
           <form className="flex flex-col gap-4" onSubmit={(e) => void send(e)} noValidate>
-            <Field id="kom-login-email" label="Din e-postadress" required error={emailErr ?? undefined} help="Använd din e-postadress på jobbet. Vi skickar en kod med sex siffror dit.">
+            <Field id="kom-login-email" label="Din e-postadress på jobbet" required error={emailErr ?? undefined}>
               <Input
                 type="email"
                 value={email}
@@ -169,7 +170,7 @@ export function PortalLoginScreen({ query }: ScreenProps) {
               {AUTH.maxAttempts} försök.
             </Notice>
             <div ref={codeRef}>
-              <Field id="kom-login-code" label="Kod" required error={codeErr ?? undefined} help="Sex siffror. Koden står i mejlet från Miljonbemanning. Titta i skräpposten om mejlet inte har kommit.">
+              <Field id="kom-login-code" label="Koden från mejlet" required error={codeErr ?? undefined}>
                 <Input
                   value={code}
                   inputMode="numeric"
@@ -209,11 +210,9 @@ export function PortalLoginScreen({ query }: ScreenProps) {
           </Notice>
         )}
       </Card>
+      {/* Bara i prototypen: hur man loggar in utan mejl (testarna behöver det). */}
       <DemoNote>
-        Inget mejl skickas. Alla sex siffror fungerar som kod, och e-postadressen väljer testperson. En ny adress som slutar på @botkyrka.se skapar ett nytt
-        konto som handläggare. Själva kodkontrollen är simulerad tills inloggningen med
-        Supabase är godkänd. I den riktiga tjänsten begränsas antalet försök per adress och per nätverksadress. Om e-postkod räcker för kommunens personal är en öppen
-        fråga till kommunens IT-avdelning.
+        Inget mejl skickas. Alla sex siffror fungerar som kod. En ny adress som slutar på @botkyrka.se blir ett nytt konto.
         {quick.length > 0 && (
           <span className="mt-2 flex flex-wrap gap-2.5">
             {quick.map((p) => (

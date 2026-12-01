@@ -10,6 +10,10 @@
 // bara mottagaren kvitterar), fryser en levererad rapport som saknar ögonblicksbild och visar dokumentet.
 // Ett utkast till rättelse visas som den senast levererade versionen. Kommunen ser aldrig interna knappar.
 // "Ladda ner PDF" laddar ned den version som visas (components/pdf-button.tsx – behörigheten kontrolleras och loggas på servern).
+// Karims designregel (2026-11-27): ingen förklaring bredvid knappen och ingen uppmaning om personnummer (B7) – kortet om frågor
+// har bara knappen till meddelandena, och visas bara när den finns. Rutorna om kvittens och rättelse har bara läget och
+// uppgifterna (vem som har öppnat rapporten och när, vilken version som visas), och när rapporten inte får visas står bara
+// rubriken – förklaringarna i DENIED är för Miljonbemannings sidor.
 import type { ReactNode } from "react";
 import { path } from "@/shell/nav";
 import { usePageTitle } from "@/shell/page-effects";
@@ -76,13 +80,11 @@ export function PortalReport({ reportId, from, query, next }: { reportId: string
   if (q.error) return <ErrorNotice error={q.error} onRetry={() => void q.refetch()} />;
   if (q.isLoading || !res) return <Loading />;
   if (!res.ok || !res.portal) {
-    const [t, b] = DENIED[res.ok ? "not_yours" : res.reason] ?? DENIED.not_yours;
+    const [t] = DENIED[res.ok ? "not_yours" : res.reason] ?? DENIED.not_yours;
     return (
       <Stack gap="lg">
         <BackButton from={from} caseId={null} query={query} />
-        <Empty icon="file" title={t}>
-          {b}
-        </Empty>
+        <Empty icon="file" title={t} />
         <div className="flex flex-wrap gap-3">
           <SupplierPerspective reportId={reportId} leadCoachId={null} />
         </div>
@@ -109,53 +111,53 @@ export function PortalReport({ reportId, from, query, next }: { reportId: string
                 Gäller {p.participant}, ärende <span className="whitespace-nowrap">{p.caseNumber}</span>.{" "}
               </>
             ))}
-          Levererad av Miljonbemanning {p.deliveredText}.{p.version > 1 ? ` Det här är version ${p.version}, som ersätter en tidigare version.` : ""}
+          Levererad av Miljonbemanning {p.deliveredText}.{p.version > 1 && !p.correcting ? ` Det här är version ${p.version}, som ersätter en tidigare version.` : ""}
         </p>
       </Stack>
       {/* Notisen "Rapporten är kvitterad" är borttagen (beslut 2026-10-09: "Vi behöver inte visa så mycket till kommunens
           handläggare"). Kvittensen sparas som förut (openedAt). */}
+      {/* Läst av någon annan än mottagaren: bara mottagarens öppning kvitterar (report.open) – rutan säger läget. */}
       {!p.isRecipient && (
-        <Notice tone="info" title="Kvitteras bara av mottagaren">
-          Rapporten skickades till {p.recipientName}. Den blir kvitterad först när {p.recipientName} öppnar den – inte när du läser den.{" "}
-          {p.openedAt ? `${p.recipientName} öppnade rapporten ${dtFull(p.openedAt)}.` : `${p.recipientName} har inte öppnat rapporten än.`}
-        </Notice>
+        <Notice
+          tone="info"
+          icon="eye"
+          title={p.openedAt ? `${p.recipientName} öppnade rapporten ${dtFull(p.openedAt)}` : `${p.recipientName} har inte öppnat rapporten än`}
+        />
       )}
+      {/* Versionen står här medan rapporten rättas – inte en gång till i stycket ovanför. */}
       {p.correcting && (
-        <Notice tone="info" title="Rapporten rättas">
-          Miljonbemanning håller på att rätta rapporten. Du ser den senast levererade versionen (version {p.version}) tills den rättade versionen är levererad.{p.emailOnDelivery ? " Du får ett mejl när den finns här." : ""}
+        <Notice tone="info" icon="clock" title="Rapporten rättas">
+          Du ser version {p.version}.
         </Notice>
       )}
       {p.superseded && (
         <Notice tone="warn" title="Rapporten har rättats">
-          Miljonbemanning har rättat rapporten. {p.newerId ? "Den rättade versionen finns nedan." : "Den rättade versionen visas här när den är levererad."}
-          {p.newerId && (
+          {p.newerId ? (
             <div className="mt-2">
               <Button kind="primary" to={`/portal/rapporter/${encodeURIComponent(p.newerId)}${from ? `?fran=${encodeURIComponent(from)}` : ""}`}>
                 Visa den rättade versionen
               </Button>
             </div>
+          ) : (
+            "Den rättade versionen är inte levererad än."
           )}
         </Notice>
       )}
       <div className="flex flex-wrap items-center gap-3">
         <PdfDownloadButton doc={res.doc} />
-        <span className="text-small text-text-muted portal:text-portal">Filen innehåller samma rapport som visas nedan.</span>
       </div>
       <ReportDocument doc={res.doc} />
       {/* Efter rapporten: vidare utan att leta i listan. */}
       {next && <div className="flex flex-wrap items-center gap-3">{next}</div>}
-      <Card title="Har du frågor om rapporten?" icon="message">
-        <Stack>
-          <p>Skicka ett meddelande till coachen i portalen. Skriv inte personnummer i e-post.</p>
-          {p.canMessage && p.caseId && (
-            <div>
-              <Button kind="primary" icon="message" to={`/portal/deltagare/${encodeURIComponent(p.caseId)}?flik=meddelanden`}>
-                Skriv till coachen
-              </Button>
-            </div>
-          )}
-        </Stack>
-      </Card>
+      {p.canMessage && p.caseId && (
+        <Card title="Har du frågor om rapporten?" icon="message">
+          <div>
+            <Button kind="primary" icon="message" to={`/portal/deltagare/${encodeURIComponent(p.caseId)}?flik=meddelanden`}>
+              Skriv till coachen
+            </Button>
+          </div>
+        </Card>
+      )}
       <div className="flex flex-wrap gap-3">
         <SupplierPerspective reportId={p.requestedId} leadCoachId={p.leadCoachId} />
       </div>
