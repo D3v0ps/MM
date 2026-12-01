@@ -548,10 +548,10 @@ describe("beslut 5: belopp bara för rollen ekonom – alla andra roller får te
   it("ekonomen (utan testarbegränsning) ser beloppen: fakturorna, fakturaunderlaget och prislistan", async () => {
     const lars = as("u-lars", "ekonom");
     const start = await any("ekonomi.start", {}, lars);
-    expect(start.current.totalOre).toBe(51133200);
+    expect(start.current.totalOre).toBe(51274400);
     expect(start.unbilled.totalOre).toBe(557400);
     const run = await any("ekonomi.run", { month: "2027-01" }, lars);
-    expect(run.invoices[0]).toMatchObject({ amountOre: 51133200, vatOre: 12783300 });
+    expect(run.invoices[0]).toMatchObject({ amountOre: 51274400, vatOre: 12818600 });
     expect(JSON.stringify(run)).toMatch(MONEY_ONLY);
     const prices = await any("ekonomi.priceList", {}, lars);
     expect(prices.items).toHaveLength(12);

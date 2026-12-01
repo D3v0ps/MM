@@ -91,7 +91,9 @@ function asPrototype(r: Report, m: unknown): unknown {
     return { ...(m as object), docText: protoDocText((m as { docText: string }).docText) };
   }
   if (r.kind !== "order_confirmation" || !m) return m;
-  const { period, ...rest } = m as OrderModel;
+  // Det första mötets datum och tid (Karims beslut 2026-11-27) finns inte i den gamla prototypen.
+  const { period, firstMeetingAt, ...rest } = m as OrderModel;
+  void firstMeetingAt;
   const c = db.cases.find((x) => x.id === r.caseId)!;
   expect(period).toBe(orderPeriodText(c));
   expect(canonicalJson(m)).not.toMatch(/price/i);

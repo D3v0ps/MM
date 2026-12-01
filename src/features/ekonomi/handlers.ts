@@ -13,7 +13,8 @@ import { loadDb } from "@/api/load";
 import type { Role } from "@/api/roles";
 import { ApiError, handleCommand, handleQuery, type Ctx } from "@/api/server";
 import {
-  BILLED_STATUSES, billableWeeks, billingLines, findInvoice, fortnoxKeyOf, fortnoxNumber, invoiceLookup, invoiceOfCase, isCreated, monthEnded, monthInvoices, reissueLines, reissueRound, unbilledOld,
+  BILLED_STATUSES, billableWeeks, billingLines, findInvoice, fortnoxKeyOf, fortnoxNumber, invoiceLookup, invoiceOfCase, isCreated, monthEnded, monthInvoices, NOT_STARTED_LABEL,
+  notStartedSpan, notStartedText, plannedStartOf, reissueLines, reissueRound, unbilledOld,
   type BillingMonth, type InvoiceLineView, type MonthInvoice,
 } from "@/core/billing";
 import { areaForMonth, inOrder } from "@/core/area-changes";
@@ -773,7 +774,9 @@ handleQuery(ekoCase, { roles: BILLING, commercial: true }, async (ctx, p) => {
   return {
     canAct: b.canAct, caseId: c.id, caseNumber: c.caseNumber, name: "–", areaName: areaName(b.areas, priceArea), articleNo: item?.fortnoxArticleNo || "–",
     areaChanges: changes.map((x) => ({ fromArea: x.fromArea, toArea: x.toArea, effectiveMonth: x.effectiveMonth, changedAt: x.changedAt })), currentArea,
-    priceOre: price, status: c.status, startDate: c.startDate, endDate: c.endDate, plannedEnd: c.plannedEnd, pausedWeeks: c.pausedWeeks, caseBuyerReference: c.buyerReference,
+    priceOre: price, status: c.status, startDate: c.startDate, plannedStart: plannedStartOf(c),
+    notStarted: weeks.some((w) => w.notStarted) ? { label: NOT_STARTED_LABEL, text: notStartedText(c) } : null,
+    endDate: c.endDate, plannedEnd: c.plannedEnd, pausedWeeks: c.pausedWeeks, caseBuyerReference: c.buyerReference,
     referredAt: c.referredAt, referrerId: c.referrerId, orderWeeks: c.orderValueWeeks || c.plannedWeeks || 0, accrued: qa(tally(led)),
     billed: qa(tally(led.filter((x) => x.kind === "billed"))), returned: qa(tally(led.filter((x) => x.kind === "returned"))),
     pending: qa(tally(led.filter((x) => x.kind === "unbilled"))), months, weeks, thisMonday: monday(today),
@@ -786,8 +789,9 @@ handleQuery(ekoCaseList, { roles: BILLING, commercial: true }, async (ctx) => {
   const cases = await ctx.repo.table("cases").list({ contractId: b.contract.id });
   return {
     canAct: b.canAct,
+    // Också ärenden som inte har startat men faktureras från planerat startdatum (Karims beslut 2026-11-25).
     cases: cases
-      .filter((c) => c.startDate)
+      .filter((c) => c.startDate || notStartedSpan(c, b.env))
       .sort((a, x) => (a.caseNumber < x.caseNumber ? 1 : a.caseNumber > x.caseNumber ? -1 : 0))
       .map((c) => ({ caseId: c.id, caseNumber: c.caseNumber, areaName: areaName(b.areas, c.primaryAreaCode), startDate: c.startDate, status: c.status })),
   };
@@ -876,6 +880,7 @@ handleQuery(ekoStart, { roles: BILLING, commercial: true }, async (ctx) => {
         l.checks.filter((ch) => ch.kind === "zero_week").map((ch) => ({
           id: `${r.month}:${l.caseId}:${ch.weekKey}`, month: r.month, caseId: l.caseId, caseNumber: l.caseNumber, weekKey: ch.weekKey ?? "",
           planned: l.weeks.find((w) => w.key === ch.weekKey)?.planned ?? null, approved: ch.severity === "approved", invoiceId: inv.id,
+          notStarted: !!l.weeks.find((w) => w.key === ch.weekKey)?.notStarted,
         })))));
 
   // Ofakturerade veckor äldre än varningsgränsen, per ärende

@@ -134,23 +134,26 @@ function MinVecka({ v }: { v: MinVeckaView }) {
         rest: { notes: [`Boka nytt första möte – ${c.caseNumber}. ${c.noShow.text}`], action: <>{rebook("ghost")}{close}</> },
         item: {
           icon: "calendar", when: whenText(c.firstMeetingAt, now).replace(/^./, (x) => x.toUpperCase()), title: <CaseName big caseId={c.caseId} name={c.name} caseNumber={c.caseNumber} />,
-          notes: [`Boka nytt första möte – ${c.caseNumber}.`, c.noShow.text, "Kom deltagaren aldrig? Avsluta insatsen. Kommunen har inte fått något besked."],
+          notes: [`Boka nytt första möte – ${c.caseNumber}.`, c.noShow.text],
           action: rebook("secondary"),
           children: <div className="flex flex-wrap gap-x-3">{close}</div>,
         },
       });
       continue;
     }
-    // Mötets tid har varit och inget är registrerat: "Deltagaren kom inte" som andra åtgärd (textknapp under raden).
+    // Inget är registrerat: "Deltagaren kom inte" som andra åtgärd (textknapp under raden) – före mötets tid "Deltagaren kan inte
+    // komma" (giltig frånvaro, Karims beslut 2026-11-27).
     const noShow = c.canRegisterNoShow ? (
       <Button kind="ghost" icon="x-circle" to={`/arenden/${enc}?uteblev=1`}>
-        Deltagaren kom inte {sr}
+        {c.noShowBeforeMeeting ? "Deltagaren kan inte komma" : "Deltagaren kom inte"} {sr}
       </Button>
     ) : null;
+    // Före mötets tid (samma dag) har mötet inte hållits än.
+    const startNote = c.noShowBeforeMeeting ? "Insats att starta efter första mötet." : "Insats att starta: första mötet har hållits.";
     parts.push({
       key: `starta:${c.caseId}`, group: c.caseId, dueAt: c.firstMeetingAt, weight: W.starta,
       rest: {
-        notes: ["Insats att starta: första mötet har hållits."],
+        notes: [startNote],
         action: (
           <>
             <Button kind="ghost" icon="play" to={`/arenden/${enc}?starta=1`}>
@@ -162,7 +165,7 @@ function MinVecka({ v }: { v: MinVeckaView }) {
       },
       item: {
         icon: "play", when: whenText(c.firstMeetingAt, now).replace(/^./, (x) => x.toUpperCase()), title: <CaseName big caseId={c.caseId} name={c.name} caseNumber={c.caseNumber} />,
-        notes: ["Insats att starta: första mötet har hållits. Starta insatsen så att tillfällen, närvaro och rapporter kommer igång."],
+        notes: [startNote],
         action: (
           <Button kind="secondary" icon="play" to={`/arenden/${enc}?starta=1`}>
             Starta insatsen {sr}

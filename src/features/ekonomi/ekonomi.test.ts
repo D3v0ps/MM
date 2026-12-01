@@ -145,8 +145,8 @@ describe("ekonomi.start", () => {
     const v = await qry(ekoStart, {});
     expect(v.canAct).toBe(true);
     expect(v.current).toMatchObject({
-      month: "2027-01", status: "draft", totalOre: 51133200, invoices: 1, count: 124, weeks: 356, blocked: 1, due: "2027-02-03T16:00", dueRelative: "Om 2 dagar", fortnoxDays: 3,
-      stepNow: 1, perContract: true, counts: { blocked: 1, zeroPending: 3, review: 0, ready: 0 },
+      month: "2027-01", status: "draft", totalOre: 51274400, invoices: 1, count: 125, weeks: 357, blocked: 1, due: "2027-02-03T16:00", dueRelative: "Om 2 dagar", fortnoxDays: 3,
+      stepNow: 1, perContract: true, counts: { blocked: 1, zeroPending: 4, review: 0, ready: 0 },
     });
     // Samma ofakturerade veckor som prototypens sel.unbilledOld (data-samples.json)
     expect(v.unbilled).toMatchObject({ totalOre: 557400, count: 4, limit: 45, prescText: "två månader" });
@@ -161,16 +161,17 @@ describe("ekonomi.start", () => {
     expect(v.returned.map((r) => [r.title, r.month, r.lines, r.quantity, r.amountOre, r.caseNumbers, r.refOk, r.credit])).toEqual([
       ["Tilläggsfaktura 2 · december 2026", "2026-12", 2, 10, 699000 + 694500, ["BOT-26-0117", "BOT-26-0121"], false, null],
     ]);
-    expect(v.refInvoices.map((r) => [r.title, r.buyerReference, r.lines])).toEqual([["Faktura januari 2027", null, 124], ["Tilläggsfaktura 2 · december 2026", "55102983", 2]]);
+    expect(v.refInvoices.map((r) => [r.title, r.buyerReference, r.lines])).toEqual([["Faktura januari 2027", null, 125], ["Tilläggsfaktura 2 · december 2026", "55102983", 2]]);
     expect(v.refSuggestions[JAN][0]).toEqual({ reference: "55102938", source: "Uppgift från Johan Berg" });
     expect(v.zero.map((z) => [z.caseNumber, z.weekKey, z.planned, z.approved])).toEqual([
       ["BOT-26-0157", "2027-W03", 3, false],
       ["BOT-26-0159", "2027-W02", 3, false],
       ["BOT-27-0031", "2027-W04", 3, false],
+      ["BOT-27-0043", "2027-W04", 0, false],
     ]);
     // Samma rader, veckor och belopp per månad som prototypens fakturor per ärende – nu en faktura per månad.
     expect(v.runs.map((r) => [r.month, r.status, r.invoices, r.count, r.weeks, r.totalOre, r.entries, r.todo])).toEqual([
-      ["2027-01", "draft", 1, 124, 356, 51133200, [["blocked", 1]], 1],
+      ["2027-01", "draft", 1, 125, 357, 51274400, [["blocked", 1]], 1],
       ["2026-12", "closed", 2, 131, 438, 63316500, [["sent", 1], ["returned", 1]], 1],
       ["2026-11", "closed", 1, 108, 313, 45639700, [["paid", 1]], 0],
       ["2026-10", "closed", 1, 69, 210, 30277300, [["paid", 1]], 0],
@@ -191,7 +192,7 @@ describe("ekonomi.start", () => {
 describe("ekonomi.run, ekonomi.line, ekonomi.preview och ekonomi.case", () => {
   it("januarikörningen: en faktura med en rad per ärende, regler och inga namn", async () => {
     const v = await qry(ekoRun, { month: "2027-01" });
-    expect(v).toMatchObject({ month: "2027-01", count: 124, totalOre: 51133200, weeks: 356, vatOre: 12783300, calendarWeeks: 4, run: { status: "draft" } });
+    expect(v).toMatchObject({ month: "2027-01", count: 125, totalOre: 51274400, weeks: 357, vatOre: 12818600, calendarWeeks: 4, run: { status: "draft" } });
     expect(v.due).toEqual({ at: "2027-02-03T16:00", sla: { label: "Senast 3 feb kl. 16.00", tone: "ok" }, days: 3 });
     expect(v.rules).toMatchObject({ perContract: true, refLen: "8–10", poText: "9 siffror som börjar med 99" });
     // Månadens veckor och torsdagsregeln (samma som monthRules) – skrivs inte över av avtalets regler.
@@ -200,11 +201,11 @@ describe("ekonomi.run, ekonomi.line, ekonomi.preview och ekonomi.case", () => {
     expect(v.invoices).toHaveLength(1);
     const [inv] = v.invoices;
     expect(inv).toMatchObject({
-      id: JAN, title: "Faktura januari 2027", status: "blocked", buyerReference: null, ref: { label: "Saknas" }, blocked: true, needsApproval: true, remarks: 8,
-      amountOre: 51133200, quantity: 356, vat: [{ rate: 25, baseOre: 51133200, vatOre: 12783300 }], purchaseOrderNumber: "", poSet: false,
+      id: JAN, title: "Faktura januari 2027", status: "blocked", buyerReference: null, ref: { label: "Saknas" }, blocked: true, needsApproval: true, remarks: 9,
+      amountOre: 51274400, quantity: 357, vat: [{ rate: 25, baseOre: 51274400, vatOre: 12818600 }], purchaseOrderNumber: "", poSet: false,
     });
-    expect(inv.lines).toHaveLength(124);
-    expect(inv.lines.filter((l) => l.needsApproval).map((l) => l.caseNumber)).toEqual(["BOT-26-0157", "BOT-26-0159", "BOT-27-0031"]);
+    expect(inv.lines).toHaveLength(125);
+    expect(inv.lines.filter((l) => l.needsApproval).map((l) => l.caseNumber)).toEqual(["BOT-26-0157", "BOT-26-0159", "BOT-27-0031", "BOT-27-0043"]);
     expect(inv.refSuggestions.map((s) => s.reference)).toContain("55102938");
     expect(v.runs.map((r) => r.month)).toEqual(["2027-01", "2026-12", "2026-11", "2026-10", "2026-09"]);
     expectNoPersonalData(v);
@@ -233,8 +234,8 @@ describe("ekonomi.run, ekonomi.line, ekonomi.preview och ekonomi.case", () => {
     const v = await qry(ekoPreview, { month: "2027-01", caseId: "case-260132" });
     expect(v).toMatchObject({ invoiceId: JAN, caseId: "case-260132", caseNumber: "BOT-26-0132", invoices: [{ id: JAN, title: "Faktura januari 2027", status: "blocked" }] });
     expect(v.preview).toMatchObject({
-      invoiceDate: "2027-02-01", dueDate: "2027-03-03", roundingOre: 0, grossRoundedOre: 51133200 + 12783300, poText: "9 siffror som börjar med 99", refLen: "8–10",
-      invoiceText: "Fakturaunderlag januari 2027, avtal 332026110: 124 ärenden, 356 deltagarveckor. En rad per ärende – ärendenumret är faktureringsobjekt.",
+      invoiceDate: "2027-02-01", dueDate: "2027-03-03", roundingOre: 0, grossRoundedOre: 51274400 + 12818600, poText: "9 siffror som börjar med 99", refLen: "8–10",
+      invoiceText: "Fakturaunderlag januari 2027, avtal 332026110: 125 ärenden, 357 deltagarveckor. En rad per ärende – ärendenumret är faktureringsobjekt.",
       supplier: { name: "Miljonbemanning AB", orgNr: "556959-9318", vatNo: "SE556959931801" },
       customer: { name: "Botkyrka kommun", orgNr: "212000-2882", eInvoiceContact: "Botkyrkas e-handel (e-handel@botkyrka.se)" },
     });
@@ -243,7 +244,7 @@ describe("ekonomi.run, ekonomi.line, ekonomi.preview och ekonomi.case", () => {
       "Beställning BOT-26-0132: 10 veckor. Denna faktura: 3 veckor (v. 1, 3–4 2027), 4 194 kr. Tidigare fakturerat: 4 veckor, 5 592 kr. " +
         "Upparbetat inklusive denna faktura: 7 veckor, 9 786 kr. Återstår av beställningen: 3 veckor, 4 194 kr.",
     );
-    expect(Object.keys(v.preview?.notes ?? {})).toHaveLength(124);
+    expect(Object.keys(v.preview?.notes ?? {})).toHaveLength(125);
     expect(JSON.stringify(v)).not.toContain("Sjukhusvistelse"); // pausorsaken är en hälsouppgift
     expectNoPersonalData(v);
     // Med fakturans id: decembers tilläggsfaktura.
@@ -269,7 +270,8 @@ describe("ekonomi.run, ekonomi.line, ekonomi.preview och ekonomi.case", () => {
     expect(await qry(ekoCase, { caseId: "finns-inte" })).toBeNull();
     const list = await qry(ekoCaseList, {});
     expect(list.cases.length).toBeGreaterThan(100);
-    expect(list.cases.every((c) => c.startDate)).toBe(true);
+    // Startade ärenden – och BOT-27-0043, som inte har startat men faktureras från planerat startdatum (Karims beslut 2026-11-25).
+    expect(list.cases.filter((c) => !c.startDate).map((c) => c.caseNumber)).toEqual(["BOT-27-0043"]);
     expectNoPersonalData(list);
   });
 
@@ -277,7 +279,7 @@ describe("ekonomi.run, ekonomi.line, ekonomi.preview och ekonomi.case", () => {
     const f = await qry(ekoCsv, { month: "2027-01" });
     expect(f.filename).toBe("fakturaunderlag-2027-01.csv");
     const lines = f.csv.split("\r\n");
-    expect(lines).toHaveLength(125);
+    expect(lines).toHaveLength(126);
     expect(lines[0].startsWith("Faktura;Fakturans status;Beställarreferens;Inköpsordernummer;Ärendenummer (faktureringsobjekt);Avtalsområde;Artikel;Veckor")).toBe(true);
     expect(lines.slice(1).every((l) => l.startsWith("Faktura januari 2027;Stoppad;;;BOT-"))).toBe(true);
     expect(f.csv).toContain("BOT-26-0143");
@@ -292,7 +294,7 @@ describe("ekonomins åtgärder", () => {
   it("Fortnox: referens, godkännande, skapa (idempotens) och hämta status ett steg i taget", async () => {
     await approveZeroWeeks();
     expect(await cmd(invoiceSetBuyerRef, { month: "2027-01", invoiceId: JAN, reference: "55102938" })).toMatchObject({ ok: true });
-    expect(await cmd(billingApproveInvoice, { month: "2027-01", invoiceId: JAN })).toMatchObject({ ok: true, lines: 124 });
+    expect(await cmd(billingApproveInvoice, { month: "2027-01", invoiceId: JAN })).toMatchObject({ ok: true, lines: 125 });
     const first = await cmd(billingSendFortnox, { month: "2027-01", invoiceIds: [JAN] });
     expect(first).toMatchObject({ ok: true, created: [JAN] });
     expect(rows("fortnox_runs").at(-1)).toMatchObject({ kind: "create", created: 1, skipped: 0, notReady: 0, blocked: 0, ranBy: "u-lars" });
@@ -302,7 +304,7 @@ describe("ekonomins åtgärder", () => {
     expect(run.fortnoxRuns.map((r) => [r.created, r.skipped])).toEqual([[0, 1], [1, 0]]);
     expect(run.invoices.map((x) => [x.status, x.hasKey, x.lines.every((l) => l.frozen)])).toEqual([["fortnox_created", true, true]]);
     // Samma summa som underlaget före skapandet.
-    expect(run.totalOre).toBe(51133200);
+    expect(run.totalOre).toBe(51274400);
     for (const next of ["booked", "sent", "paid"] as const) {
       expect(await cmd(ekoFortnoxSync, { month: "2027-01" })).toEqual({ ok: true, changed: 1 });
       expect((await qry(ekoRun, { month: "2027-01" })).invoices.map((x) => x.status)).toEqual([next]);
@@ -388,10 +390,10 @@ describe("ekonomins åtgärder", () => {
     expect(await cmd(billingSendFortnox, { month: "2027-01", invoiceIds: [JAN] })).toMatchObject({ ok: true, created: [JAN], skipped: [] });
     expect(rt.raw().get("invoice_drafts", JAN)?.status).toBe("fortnox_created");
     const lines = rows("invoice_lines").filter((l) => l.invoiceDraftId === JAN);
-    expect(lines).toHaveLength(124);
+    expect(lines).toHaveLength(125);
     expect(lines.find((l) => l.caseId === first.caseId)).toMatchObject({ quantity: first.quantity, description: first.lineText });
     expect(lines.some((l) => l.caseId === stray.id)).toBe(false);
-    expect((await qry(ekoRun, { month: "2027-01" })).totalOre).toBe(51133200);
+    expect((await qry(ekoRun, { month: "2027-01" })).totalOre).toBe(51274400);
     // En omkörning hoppar över den skapade fakturan.
     expect(await cmd(billingSendFortnox, { month: "2027-01", invoiceIds: [JAN] })).toMatchObject({ ok: true, created: [], skipped: [JAN] });
   });
@@ -405,7 +407,7 @@ describe("ekonomins åtgärder", () => {
     expect(rt.raw().get("invoice_drafts", JAN)).toBeUndefined();
     expect(await cmd(billingMarkManual, { month: "2027-01", invoiceId: JAN, invoiceNo: "20417" })).toEqual({ ok: true });
     expect(rt.raw().get("invoice_drafts", JAN)).toMatchObject({ status: "manual", manualInvoiceNo: "20417" });
-    expect(rows("invoice_lines").filter((l) => l.invoiceDraftId === JAN)).toHaveLength(124);
+    expect(rows("invoice_lines").filter((l) => l.invoiceDraftId === JAN)).toHaveLength(125);
   });
 
   it("fakturans status och kontroller i radens detalj och på ärendets sida gäller hela fakturan (olika inköpsordernummer)", async () => {
@@ -426,7 +428,7 @@ describe("ekonomins åtgärder", () => {
     cfg.billing!.invoicePer = "case_and_month";
     rt.store.updateRow("contracts", k.id, { config: cfg });
     const v = await qry(ekoRun, { month: "2027-01" });
-    expect(v.invoices.length).toBe(124);
+    expect(v.invoices.length).toBe(125);
     // Fakturans referens är ärendets (Miljonbemannings anteckning när beställningen togs emot) – kontrollerad som alla referenser.
     for (const inv of v.invoices) {
       const c = rt.raw().get("cases", inv.lines[0].caseId)!;
@@ -438,7 +440,7 @@ describe("ekonomins åtgärder", () => {
     // Skärmen skickar alla månadens fakturor i ett anrop (fler än 100).
     const r = await cmd(billingSendFortnox, { month: "2027-01", invoiceIds: v.invoices.map((x) => x.id) });
     expect(r).toMatchObject({ ok: true, created: [] });
-    if (r.ok) expect(r.notApproved.length + r.blocked.length).toBe(124);
+    if (r.ok) expect(r.notApproved.length + r.blocked.length).toBe(125);
   });
 
   it("fråga samordnaren: bara ärendenummer och veckor – inga namn", async () => {
@@ -546,5 +548,82 @@ describe("exempelpris, pris 0 kr eller inget pris stoppar fakturan", () => {
     await cmd(invoiceSetBuyerRef, { month: "2027-01", invoiceId: JAN, reference: "55102938" });
     await approveZeroWeeks();
     expect(await cmd(billingMarkManual, { month: "2027-01", invoiceId: JAN, invoiceNo: "20417" })).toMatchObject({ ok: true });
+  });
+});
+
+// ================================================================ Fakturera från planerat startdatum (Karims beslut 2026-11-25)
+// BOT-27-0043 är bekräftat utan startdatum, planerat startdatum fredag 29 januari: v. 4 i januari och v. 5 i februari.
+describe("Ej startad – fakturerat från planerat startdatum (Karims beslut 2026-11-25)", () => {
+  const NS = "case-270043";
+
+  it("ärendets sida: Planerad start, upplysningen och veckorna märkta Ej startad – ärendet finns i sökningen", async () => {
+    const v = (await qry(ekoCase, { caseId: NS }))!;
+    expect(v).toMatchObject({
+      status: "confirmed", startDate: null, plannedStart: "2027-01-29",
+      notStarted: { label: "Ej startad – från planerat startdatum", text: "Planerat startdatum 29 jan 2027. Deltagaren har inte startat." },
+    });
+    expect(v.weeks.map((w) => [w.key, w.notStarted, w.partial])).toEqual([["2027-W04", true, true], ["2027-W05", true, false]]);
+    expect(v.months.map((m) => [m.mk, m.qty])).toEqual([["2027-01", 1], ["2027-02", 1]]);
+    expect(v.accrued.qty).toBe(2);
+    const list = await qry(ekoCaseList, {});
+    expect(list.cases.find((c) => c.caseId === NS)).toMatchObject({ caseNumber: "BOT-27-0043", startDate: null, status: "confirmed" });
+    // Bekräftat men utan planerat startdatum (inget första möte bokat): inte i listan.
+    expect(list.cases.some((c) => c.caseNumber === "BOT-27-0039")).toBe(false);
+    expectNoPersonalData(v);
+  });
+
+  it("samordnarens vanliga ombokning efter planerat startdatum: ett öppet underlag räknas om från det nya planerade startdatumet", async () => {
+    const sara = as("u-sara", "samordnare");
+    expect((await qry(ekoRun, { month: "2027-01" })).invoices[0].lines.some((l) => l.caseId === NS)).toBe(true);
+    // Ingen registrering: ny version av orderbekräftelsen med det nya mötet – planerat startdatum följer med.
+    expect(await rt.run("command", "arenden.caseBookFirstMeeting", { caseId: NS, at: "2027-02-10T10:00" }, sara)).toMatchObject({ ok: true });
+    expect(rt.raw().get("cases", NS)).toMatchObject({ plannedStart: "2027-02-10", firstMeetingAt: "2027-02-10T10:00" });
+    expect((await qry(ekoRun, { month: "2027-01" })).invoices[0].lines.some((l) => l.caseId === NS)).toBe(false);
+    expect((await qry(ekoCase, { caseId: NS }))!.weeks).toEqual([]);
+  });
+
+  it("samordnarens vanliga ombokning nekas när en månad med veckor före starten är fakturerad eller godkänd – ingenting ändras", async () => {
+    const sara = as("u-sara", "samordnare");
+    const book = () => rt.run("command", "arenden.caseBookFirstMeeting", { caseId: NS, at: "2027-02-10T10:00" }, sara);
+    const before = rt.raw().get("cases", NS)!;
+    const reps = rows("reports").filter((r) => r.caseId === NS).length;
+    const out = rows("outbound_messages").length;
+    await cmd(invoiceSetBuyerRef, { month: "2027-01", invoiceId: JAN, reference: "55102938" });
+    await approveZeroWeeks();
+    expect(await cmd(billingApproveInvoice, { month: "2027-01", invoiceId: JAN })).toMatchObject({ ok: true });
+    expect(await book()).toEqual({
+      ok: false, error: "invoiced",
+      message: "Fakturan för januari 2027 är redan godkänd av ekonomen. Första mötet kan inte flyttas till 10 feb 2027 när månadens faktura är godkänd – kontakta ekonomen.",
+    });
+    expect(await cmd(billingMarkManual, { month: "2027-01", invoiceId: JAN, invoiceNo: "20417" })).toMatchObject({ ok: true });
+    expect(await book()).toEqual({
+      ok: false, error: "invoiced", message: "Januari 2027 är redan fakturerad. Ekonomen behöver kreditera fakturan innan första mötet kan flyttas till 10 feb 2027.",
+    });
+    expect(rt.raw().get("cases", NS)).toEqual(before);
+    expect(rows("reports").filter((r) => r.caseId === NS)).toHaveLength(reps);
+    expect(rows("outbound_messages")).toHaveLength(out);
+  });
+
+  it("körningen, radens dialog, startsidan och CSV-filen: Ingen närvaro med egen text, upplysningen Ej startad – godkänns som andra veckor", async () => {
+    const run = await qry(ekoRun, { month: "2027-01" });
+    const line = run.invoices[0].lines.find((l) => l.caseId === NS)!;
+    expect(line.lineText).toBe("BOT-27-0043 · v. 4 2027");
+    expect(line.checks.map((c) => [c.kind, c.severity, c.label])).toEqual([
+      ["zero_week", "needs_approval", "Ingen närvaro v. 4 2027"],
+      ["partial", "info", "Delvis vecka"],
+      ["not_started", "info", "Ej startad – från planerat startdatum"],
+    ]);
+    expect(line.checks[0].text).toMatch(/^Deltagaren hade inte startat\./);
+    const d = (await qry(ekoLine, { month: "2027-01", caseId: NS }))!;
+    expect(d.line.checks.find((c) => c.kind === "not_started")?.text).toBe("Planerat startdatum 29 jan 2027. Deltagaren har inte startat.");
+    const start = await qry(ekoStart, {});
+    expect(start.zero.find((z) => z.caseId === NS)).toMatchObject({ weekKey: "2027-W04", planned: 0, approved: false, notStarted: true });
+    expect(start.zero.filter((z) => z.caseId !== NS).every((z) => !z.notStarted)).toBe(true);
+    const csv = (await qry(ekoCsv, { month: "2027-01" })).csv.split("\r\n").find((l) => l.includes(";BOT-27-0043;"))!;
+    expect(csv).toContain("Ej startad – från planerat startdatum");
+    // Godkänns med samma kommando som andra veckor utan närvaro.
+    expect(await cmd(billingApproveZeroWeek, { month: "2027-01", caseId: NS, weekKey: "2027-W04", note: "Beställd och bekräftad." })).toMatchObject({ ok: true });
+    const after = (await qry(ekoRun, { month: "2027-01" })).invoices[0].lines.find((l) => l.caseId === NS)!;
+    expect([after.needsApproval, after.checks[0].severity]).toEqual([false, "approved"]);
   });
 });

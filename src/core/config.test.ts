@@ -124,7 +124,10 @@ describe("avtalskonfigurationen – samma värden som den gamla prototypen", () 
     expect(rest).toStrictEqual(protoRest);
     expect(protoBonus).toStrictEqual({ enabled: false, model: "ATT_FASTSTÄLLA enligt incitamentsmodellen", separateInvoice: true });
     expect(bonus.separateInvoice).toBe(true);
-    expect({ ...billing, invoicePer: "case_and_month", collectiveInvoiceAllowed: false }).toStrictEqual(protoBilling);
+    // Fakturera från planerat startdatum (Karims beslut 2026-11-25) finns inte i prototypen.
+    const { billFromPlannedStart, ...billingRest } = billing;
+    expect(billFromPlannedStart).toBe(true);
+    expect({ ...billingRest, invoicePer: "case_and_month", collectiveInvoiceAllowed: false }).toStrictEqual(protoBilling);
     const { clearFromLevel, anyFromLevel, ...prog } = progression;
     const { statDefinition, ...protoProg } = protoProgression as { statDefinition: { clear: string; any: string } };
     expect(prog).toStrictEqual(protoProg);

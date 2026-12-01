@@ -349,6 +349,13 @@ export type CaseBillingView = {
   currentArea: { areaName: string; articleNo: string; priceOre: number | null; month: MonthKey } | null;
   status: CaseStatus;
   startDate: LocalDate | null;
+  /** Planerat startdatum enligt orderbekräftelsen (planerad start, annars första mötets dag). */
+  plannedStart: LocalDate | null;
+  /**
+   * Ärendet har veckor före starten som faktureras från planerat startdatum (billing.billFromPlannedStart, Karims beslut
+   * 2026-11-25): etiketten och upplysningen (planerat startdatum och om deltagaren har startat). null annars.
+   */
+  notStarted: { label: string; text: string } | null;
   endDate: LocalDate | null;
   plannedEnd: LocalDate | null;
   pausedWeeks: WeekKey[];
@@ -370,7 +377,10 @@ export type CaseBillingView = {
 export const ekoCase = query("ekonomi.case", z.object({ caseId: IdSchema })).returns<CaseBillingView | null>();
 
 export type CasePickRow = { caseId: string; caseNumber: string; areaName: string; startDate: LocalDate | null; status: CaseStatus };
-/** Ärenden som har startat (sök på ärendenummer), nyast först. */
+/**
+ * Ärenden som har startat – och ärenden som inte har startat men faktureras från planerat startdatum (Karims beslut
+ * 2026-11-25) – sök på ärendenummer, nyast först.
+ */
 export const ekoCaseList = query("ekonomi.caseList", z.object({})).returns<{ canAct: boolean; cases: CasePickRow[] }>();
 
 /**
@@ -427,7 +437,11 @@ export type ReturnedRow = {
 /** En faktura som inte kan skapas eftersom beställarreferensen saknas eller är fel. */
 export type RefInvoiceRow = { invoiceId: string; month: MonthKey; title: string; status: InvoiceDisplayStatus; buyerReference: string | null; problem: string; lines: number };
 /** invoiceId = fakturan som veckan står på (Min vecka grupperar per faktura). */
-export type ZeroRow = { id: string; month: MonthKey; caseId: string; caseNumber: string; weekKey: WeekKey; planned: number | null; approved: boolean; invoiceId: string };
+export type ZeroRow = {
+  id: string; month: MonthKey; caseId: string; caseNumber: string; weekKey: WeekKey; planned: number | null; approved: boolean; invoiceId: string;
+  /** Veckan är före starten och faktureras från planerat startdatum (Karims beslut 2026-11-25). */
+  notStarted: boolean;
+};
 export type RunRow = { id: string; month: MonthKey; status: BillingRunStatus; invoices: number; count: number; weeks: number; totalOre: number; entries: [InvoiceDisplayStatus, number][]; todo: number };
 
 /** Ekonomens startsida (prototypens eko.start). */

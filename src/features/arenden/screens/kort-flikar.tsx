@@ -16,7 +16,7 @@ import { CaseBackgroundCard } from "./attachments";
 import { ParticipantFilesCard } from "./participant-files";
 import { NoteDialog } from "./kort-tidslinje";
 import { LatestNotesCard } from "./kort-anteckningar";
-import { NoShowNotice } from "./kort-uteblev";
+import { NoShowNotice, noShowAction } from "./kort-uteblev";
 import { ActivityModal } from "./kort-start";
 import { fmtDuration } from "@/core/format";
 import { recordingOffered } from "@/features/coach/api";
@@ -90,21 +90,16 @@ export function TabOversikt({ card, setTab, openModal }: TabProps) {
             {card.noShow?.current ? (
               <NoShowNotice card={card} onRebook={() => openModal("rebook")} />
             ) : card.start && (
-              <Notice tone="info" icon="play" title={dayOf(card.start.firstMeetingAt) <= today ? "Första mötet har hållits – starta insatsen" : "Nästa steg efter första mötet: starta insatsen"}>
+              <Notice tone="info" icon="play" title={card.start.firstMeetingAt <= now ? "Första mötet har hållits – starta insatsen" : "Nästa steg efter första mötet: starta insatsen"}>
                 <Stack gap="sm">
-                  <div>
-                    Första mötet {fmtDateTimeLong(card.start.firstMeetingAt)}. När insatsen startar blir ärendet Pågår, tillfällena skapas enligt veckoplanen och närvaron kan registreras.
-                    {card.noShow?.canRegister ? " Kom deltagaren inte? Registrera det – då startar insatsen inte och inget faktureras." : ""}
-                    {/* Deltagaren kom före det bokade mötet (Karims beslut 2026-11-09): insatsen startas den dag hen kom. */}
-                    {dayOf(card.start.firstMeetingAt) > today ? " Kom deltagaren före det bokade mötet? Starta insatsen och välj dagen hen kom." : ""}
-                  </div>
+                  <div>Första mötet {fmtDateTimeLong(card.start.firstMeetingAt)}.</div>
                   <div className="flex flex-wrap gap-2">
                     <Button kind="primary" icon="play" onClick={() => openModal("start")}>
                       Starta insatsen
                     </Button>
                     {card.noShow?.canRegister && (
                       <Button icon="x-circle" onClick={() => openModal("noshow")}>
-                        Deltagaren kom inte
+                        {noShowAction(card.noShow.kinds)}
                       </Button>
                     )}
                   </div>

@@ -1,14 +1,15 @@
 // Hanterare: Deltagaren kom inte till första mötet (Karims beslut 2026-11-09, migration 0040). Registreras via ./handlers.ts.
 //   Vem:        coach, samordnare och avtalsansvarig med full åtkomst (canEditCase – personen läses via behörigheten), samma som
 //               Starta insatsen. Kommunen och ekonomen nekas av rollkontrollen och ser aldrig registreringen.
-//   Regler:     noShowProblem i src/core/first-meeting.ts: ett bekräftat ärende utan startdatum, första mötet är bokat och har
-//               varit (Stockholms tid), mötet är det som dialogen visade och är inte redan registrerat, orsaken krävs vid giltig
-//               frånvaro (högst 300 tecken, inga personnummer).
+//   Regler:     noShowProblem i src/core/first-meeting.ts: ett bekräftat ärende utan startdatum, första mötet är bokat (och har
+//               varit för uteblev – giltig frånvaro går före mötets tid, Karims beslut 2026-11-27), mötet är det som dialogen visade
+//               och är inte redan registrerat, orsaken krävs vid giltig frånvaro (högst 300 tecken, inga personnummer).
 //   Skrivning:  via ctx.repo (RLS): raden i first_meeting_no_shows. Databasen prövar ärendet, mötet och tiden igen (triggern
 //               first_meeting_no_shows_check) och tillåter ett möte en gång (unikt index) – två samtidiga registreringar ger en rad.
 //   Utskick:    inga. Ingen notifyReferrer, ingen notifyParticipant, inga notiser – kommunen får inget besked (Karims beslut).
-//   Följder:    inga tillfällen och ingen närvaro skapas, inget faktureras och ingenting i närvarograden, rapporterna, resultatfilen,
-//               bonusen, den automatiska närvaron eller spärren för Ändra startdatum ändras. Insatsen startas först när ett nytt
+//   Följder:    inga tillfällen och ingen närvaro skapas, och ingenting i närvarograden, rapporterna, resultatfilen, faktureringen,
+//               bonusen, den automatiska närvaron eller spärren för Ändra startdatum ändras av registreringen (beställningen faktureras
+//               från planerat startdatum oavsett, Karims beslut 2026-11-25). Insatsen startas först när ett nytt
 //               första möte är bokat (arenden.caseBookFirstMeeting – coachen också, efter registreringen; arenden.caseStart nekar
 //               annars) – sedan tidigast det nya mötets dag, som vanligt. Nyckeltalet Första möte inom en vecka
 //               räknar det första bokade mötet (Karims beslut 2026-11-09) – registreringen ändrar det inte.

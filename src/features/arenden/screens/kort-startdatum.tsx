@@ -166,7 +166,6 @@ function StartDateModal({ v, onClose }: { v: StartDialogData; onClose: () => voi
           label="Nytt startdatum"
           required
           error={dateErr}
-          help={`Tidigast första mötets dag${v.earliest ? ` (${fmtDate(v.earliest)})` : ""}${v.latest ? `, senast ${fmtDate(v.latest)}` : ""}. Veckorna i fakturaunderlaget räknas från startdatumet.`}
         >
           <DateInput
             value={date}

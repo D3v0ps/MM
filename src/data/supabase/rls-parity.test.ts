@@ -4112,6 +4112,34 @@ describe("deltagaren kom inte till första mötet (0040): läsning och skrivning
     expect((await serviceInsert(r, rebooked)).ok).toBe(true);
   });
 
+  it("0047 (Karims beslut 2026-11-27): giltig frånvaro före mötets tid tillåts – uteblev bara när mötet har varit; för inloggade och servern", async () => {
+    // Mötet bokat om till i eftermiddag (efter klockan 09.12): före mötets tid.
+    const future: CasePrep = { sql: `update public.cases set first_meeting_at = '2027-02-01 14:00+01' where id = '${CASE}'`, patch: { firstMeetingAt: "2027-02-01T14:00" } };
+    const before: [string, Row, boolean][] = [
+      ["giltig före mötet", row("u-erik", { meetingAt: "2027-02-01T14:00", kind: "giltig", reason: "Ringde och kan inte komma." }), true],
+      ["uteblev före mötet", row("u-erik", { meetingAt: "2027-02-01T14:00", kind: "uteblev" }), false],
+      ["giltig före mötet utan orsak", row("u-erik", { meetingAt: "2027-02-01T14:00", kind: "giltig", reason: null }), false],
+      ["giltig för ett annat möte", row("u-erik", { meetingAt: "2027-02-02T14:00", kind: "giltig", reason: "Kan inte." }), false],
+    ];
+    for (const [label, r, want] of before) {
+      expect({ pg: await pgInsert("u-erik", r, future), mem: memInsert("u-erik", r, future) }, label).toEqual({ pg: want, mem: want });
+      const service = await serviceInsert(r, future);
+      expect({ ok: service.ok, mem: await memOk(system(memStore(future)).insert(r)) }, `${label} (servern)`).toEqual({ ok: want, mem: want });
+    }
+    // Efter mötets tid (fredag 29 januari kl. 14.00): båda slagen.
+    for (const kind of ["uteblev", "giltig"] as const) {
+      const r = row("u-erik", { kind, reason: kind === "giltig" ? "Sjuk enligt handläggaren." : null });
+      expect({ pg: await pgInsert("u-erik", r), mem: memInsert("u-erik", r) }, kind).toEqual({ pg: true, mem: true });
+      expect((await serviceInsert(r)).ok, `${kind} (servern)`).toBe(true);
+    }
+    // En giltig frånvaro före mötet spärrar startdatumet som förut (cases_start_date_no_show_guard): ärendet startar inte på mötet.
+    const blocked = await asUser(db, null, async (tx) => {
+      await tx.exec(ins(row("u-erik", { meetingAt: "2027-02-01T14:00", kind: "giltig", reason: "Kan inte komma." })));
+      return attempt(tx, `update public.cases set status = 'active', start_date = '2027-02-01' where id = '${CASE}'`);
+    }, { role: "service_role", before: prepare(future) });
+    expect(blocked).toMatchObject({ ok: false, code: "23514" });
+  });
+
   it("ett möte en gång: en andra registrering nekas (unikt index) – också för servern och i minnet", async () => {
     const got = await asWith("u-erik", null, async (tx) => ({
       first: await attempt(tx, ins(row("u-erik")), [], { keep: true }),

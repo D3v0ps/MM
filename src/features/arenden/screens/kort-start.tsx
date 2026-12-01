@@ -4,8 +4,9 @@
 // Används av deltagarkortet (kort.tsx, kort-flikar.tsx) och av Närvaro (src/features/coach/screens/narvaro.tsx).
 import { useState } from "react";
 import type { WeekPlanKind } from "@/core/config";
-import { EARLY_START_HELP, earlyStartDateProblem, movedMeetingAt, plannedEndFrom } from "@/core/early-start";
+import { earlyStartDateProblem, movedMeetingAt, plannedEndFrom } from "@/core/early-start";
 import { fmtDuration, plural } from "@/core/format";
+import { REGISTERED_TIME_TEXT } from "@/core/first-meeting";
 import { defaultWeekPlan, type WeekPlanRow } from "@/core/schedule";
 import { addWorkingDays, dayOf, fmtDate, fmtDateTimeLong, isWorkingDay, holidayName, timeOf, WEEKDAYS } from "@/core/time";
 import { useCommand, useQuery } from "@/shell/backend";
@@ -51,7 +52,6 @@ export function WeekPlanEditor({ days, onChange, idPrefix, error }: { days: Plan
   return (
     <fieldset className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0" aria-describedby={error ? `${idPrefix}-error` : undefined} aria-invalid={error ? true : undefined}>
       <legend className="mb-1 p-0 text-ui font-bold">Veckoplan</legend>
-      <div className="-mt-0.5 mb-1 text-small text-text-muted">Kryssa i dagarna deltagaren är hos er. Helgdagar hoppas över av sig själva.</div>
       {days.map((d, i) => (
         <div key={i} className={d.on ? "rounded-mb border border-ljusgra bg-ljusgra-ton px-3 pb-2" : undefined}>
           <Check id={`${idPrefix}-d${i}`} checked={d.on} onCheckedChange={(on) => set(i, { on })}>
@@ -93,8 +93,9 @@ const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
  * Starta insatsen (bekräftat ärende med bokat första möte) eller ändra veckoplanen i ett pågående ärende.
  * Deltagaren kom före det bokade mötet (Karims beslut 2026-11-09): ett startdatum före mötets dag går när dagen har varit eller
  * är i dag, inte ligger före beställningen och är en arbetsdag (samma regler som servern, src/core/early-start.ts). Dialogen
- * visar då klockslaget för mötet och säger vad som händer: första mötet flyttas, planerat slut räknas om och kommunen får en
- * uppdaterad orderbekräftelse. Veckoplanen följer det flyttade mötet så länge den inte har ändrats för hand.
+ * visar då klockslaget för mötet och att första mötet flyttas: planerat slut räknas om och kommunen får en uppdaterad
+ * orderbekräftelse – utom efter att deltagaren inte kom till ett första möte (Karims beslut 2026-11-27), då flyttas bara mötet.
+ * Veckoplanen följer det flyttade mötet så länge den inte har ändrats för hand.
  */
 export function StartModal({ card: c, mode, onClose }: { card: CaseCard; mode: "start" | "plan"; onClose: () => void }) {
   const start = useCommand(caseStart);
@@ -114,7 +115,11 @@ export function StartModal({ card: c, mode, onClose }: { card: CaseCard; mode: "
   const early = mode === "start" && !!s && !!meetingDay && DATE.test(startDate) && startDate < meetingDay;
   const earlyProblem = early && s ? earlyStartDateProblem({ referredAt: s.earliest, firstMeetingAt: s.firstMeetingAt }, startDate, today) : null;
   const movedAt = early && s && TIME.test(meetingTime) ? movedMeetingAt({ firstMeetingAt: s.firstMeetingAt }, startDate, meetingTime) : null;
-  const end = early && s ? plannedEndFrom(s.period, c.plannedEnd, startDate) : (c.endDate ?? c.plannedEnd);
+  // Det flyttade mötet får inte vara en tid som redan är registrerad som frånvaro (samma regel som servern, earlyStartProblem).
+  const registeredTime = !!movedAt && !!c.noShow?.registeredMeetings.includes(movedAt);
+  // Efter att deltagaren inte kom (Karims beslut 2026-11-27) står planerat slut kvar som i orderbekräftelsen.
+  const afterNoShow = !!c.noShow?.missedBefore;
+  const end = early && s && !afterNoShow ? plannedEndFrom(s.period, c.plannedEnd, startDate) : (c.endDate ?? c.plannedEnd);
   const suggested = early && s && movedAt && !earlyProblem
     ? defaultWeekPlan({ activities: s.planRows ? { defaultWeekPlan: s.planRows } : undefined }, movedAt)
     : initialPlan;
@@ -129,6 +134,7 @@ export function StartModal({ card: c, mode, onClose }: { card: CaseCard; mode: "
       else if (earlyProblem) e.date = earlyProblem.text;
       else if (end && startDate > end) e.date = `Startdatumet ligger efter planerat slut ${fmtDate(end)}.`;
       if (early && !TIME.test(meetingTime)) e.time = "Välj klockslag för mötet.";
+      else if (registeredTime) e.time = REGISTERED_TIME_TEXT;
     }
     const pe = dayErrors(days);
     if (pe) e.plan = pe;
@@ -144,7 +150,9 @@ export function StartModal({ card: c, mode, onClose }: { card: CaseCard; mode: "
       const until = res.plannedEnd ?? end;
       toast(
         `Insatsen är startad. ${plural(res.activities, "tillfälle", "tillfällen")} är inplanerade${until ? ` till och med ${fmtDate(until)}` : ""}.`
-        + (res.movedMeetingAt ? ` Första mötet är flyttat till ${fmtDateTimeLong(res.movedMeetingAt)} och kommunen har fått en uppdaterad orderbekräftelse.` : ""),
+        + (res.movedMeetingAt
+          ? ` Första mötet är flyttat till ${fmtDateTimeLong(res.movedMeetingAt)}${res.confirmationUpdated ? " och kommunen har fått en uppdaterad orderbekräftelse" : ""}.`
+          : ""),
       );
     } else {
       const res = await change.run({ caseId: c.caseId, plan }).catch(() => null);
@@ -182,55 +190,32 @@ export function StartModal({ card: c, mode, onClose }: { card: CaseCard; mode: "
         />
         {mode === "start" ? (
           <>
-            <Field id="arn-start-date" label="Startdatum" required error={tried ? err.date : null} help={EARLY_START_HELP}>
+            <Field id="arn-start-date" label="Startdatum" required error={tried ? err.date : null}>
               <DateInput value={startDate} onValueChange={(v) => { setStartDate(v); setErr({ ...err, date: null }); }} />
             </Field>
             {early && (
-              <Field
-                id="arn-start-time" label="Klockslag för mötet" required error={tried ? err.time : null}
-                help="När första mötet hölls den dagen. Det bokade mötets klockslag är förvalt."
-              >
+              <Field id="arn-start-time" label="Klockslag för mötet" required error={tried ? err.time : null}>
                 <TimeInput value={meetingTime} onValueChange={(v) => { setMeetingTime(v); setErr({ ...err, time: null }); }} />
               </Field>
             )}
             {early && earlyProblem && !(tried && err.date) && (
               <Notice tone="warn" title="Välj ett annat startdatum">{earlyProblem.text}</Notice>
             )}
+            {/* Det flyttade mötet som en rad (planerat slut står överst och följer med) – ingen förklaring (Karims designregel). */}
             {early && !earlyProblem && (
-              <Notice tone="info" icon="info" title="Första mötet flyttas" id="arn-start-early">
-                Deltagaren kom före det bokade mötet. Första mötet flyttas till {movedAt ? fmtDateTimeLong(movedAt) : fmtDate(startDate)} och planerat slut räknas om
-                till {end ? fmtDate(end) : "det som gäller för omfattningen"}. Kommunen får en uppdaterad orderbekräftelse.
-              </Notice>
+              <div id="arn-start-early">
+                <Kv items={[["Första mötet flyttas till", movedAt ? fmtDateTimeLong(movedAt) : fmtDate(startDate)]]} />
+              </div>
             )}
             {!early && startDate && !isWorkingDay(startDate) && (
               <Notice tone="warn" title="Inte en arbetsdag">{holidayName(startDate) ?? "Dagen"} – första tillfället blir nästa vardag enligt planen.</Notice>
             )}
           </>
-        ) : (
-          <Notice tone="info" icon="info" title="Vad som ändras">
-            Kommande tillfällen utan registrerad närvaro ersätts av den nya planen från och med i dag. Tillfällen med registrerad närvaro rörs aldrig.
-            Praktikdagar som hör till en praktik ligger kvar om planen inte själv innehåller praktikdagar.
-          </Notice>
-        )}
+        ) : null}
         <WeekPlanEditor days={days} onChange={(d) => { setEdited(d); if (err.plan) setErr({ ...err, plan: null }); }} idPrefix="arn-plan" error={tried ? err.plan : null} />
         <p className="m-0 text-text-muted">
-          {plural(perWeek, "tillfälle", "tillfällen")} per vecka{end ? ` till och med ${fmtDate(end)}` : ""}. Enstaka tillfällen kan läggas till eller tas bort efteråt under Närvaro.
+          {plural(perWeek, "tillfälle", "tillfällen")} per vecka{end ? ` till och med ${fmtDate(end)}` : ""}.
         </p>
-        {mode === "start" && (
-          <div className="rounded-mb border border-ljusgra bg-vit px-3 py-2.5">
-            <Label className="m-0">Det här händer när du startar</Label>
-            <MiniList
-              items={[
-                { key: "s", icon: "play", children: <>Ärendet blir <b>Pågår</b> med startdatumet. Veckorna från startdatumet räknas i fakturaunderlaget.</> },
-                { key: "a", icon: "calendar", children: "Tillfällena skapas enligt veckoplanen och visas under Närvaro och i Min vecka." },
-                ...(early && !earlyProblem
-                  ? [{ key: "m", icon: "mail" as const, children: "Första mötet flyttas till startdagen. Kommunen får ett mejl om att orderbekräftelsen är uppdaterad. Deltagaren får ingen kallelse – hen har redan kommit." }]
-                  : []),
-                { key: "l", icon: "book", children: "Starten sparas i historiken och revisionsloggen." },
-              ]}
-            />
-          </div>
-        )}
       </Stack>
     </Modal>
   );

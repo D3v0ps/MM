@@ -37,7 +37,7 @@ import { AcceptModal } from "@/features/inkorg/screens/modals";
 import { VoiceNotesRow } from "@/features/rost/screens/coach-parts";
 import { CaseGroupingRow } from "@/features/grupper/screens/grouping-card";
 import { CaseStartChange, CaseStartHistory } from "./kort-startdatum";
-import { NoShowModal } from "./kort-uteblev";
+import { NoShowModal, noShowAction } from "./kort-uteblev";
 import { CaseAreaChange, CaseAreaHistory } from "./kort-yrkesomrade";
 
 const CUST_WHO = { kommun_handlaggare: "kommunen" } as const;
@@ -776,7 +776,7 @@ function CaseActions({ card: c, openModal }: { card: CaseCard; openModal: (m: Mo
   // Starta insatsen (beslut 2026-10-08): det självklara nästa steget när första mötet är bokat. Inte när deltagaren inte kom till
   // det bokade mötet (servern skickar inget start då) – först ett nytt första möte.
   if (c.start) btns.push(<Button key="start" kind={rebookFirst ? "secondary" : "primary"} icon="play" className={btn} onClick={() => openModal("start")}>Starta insatsen</Button>);
-  if (ns?.canRegister) btns.push(<Button key="noshow" icon="x-circle" className={btn} onClick={() => openModal("noshow")}>Deltagaren kom inte</Button>);
+  if (ns?.canRegister) btns.push(<Button key="noshow" icon="x-circle" className={btn} onClick={() => openModal("noshow")}>{noShowAction(ns.kinds)}</Button>);
   if (c.manage && c.status === "confirmed" && !c.firstMeetingAt) btns.push(<Button key="meet" kind="primary" icon="calendar" className={btn} onClick={() => openModal("meeting")}>Boka första möte</Button>);
   // Ta emot (Karims beslut 2026-11-09): avtalets intagsansvarige tar emot beställningen här – samma dialog som inkorgens Acceptera.
   if (c.canReceive) btns.push(<Button key="receive" kind="primary" icon="check" className={btn} onClick={() => openModal("receive")}>Ta emot</Button>);
@@ -901,8 +901,9 @@ function MeetingModal({ card: c, onClose, rebook }: { card: CaseCard; onClose: (
       setErr("Välj datum och tid för mötet.");
       return;
     }
-    // Samma regel som servern (arenden.caseBookFirstMeeting): inte passerad, inte före beställningen, en ny tid och en arbetsdag.
-    const problem = firstMeetingBookingProblem(c, at, c.now);
+    // Samma regel som servern (arenden.caseBookFirstMeeting): inte passerad, inte före beställningen, en ny tid, inte en registrerad
+    // tid och en arbetsdag.
+    const problem = firstMeetingBookingProblem(c, at, c.now, c.noShow?.registeredMeetings);
     if (problem) {
       setErr(problem.text);
       return;
@@ -931,7 +932,8 @@ function MeetingModal({ card: c, onClose, rebook }: { card: CaseCard; onClose: (
           ["Ärende", <span key="n" className="font-bold tabular-nums">{c.caseNumber}</span>],
           ["Huvudcoach", c.leadCoach?.name ?? "–"],
           ["Beställt", fmtDateTimeLong(c.referredAt)],
-          ...(rebook && c.noShow?.current ? [["Kom inte till", fmtDateTimeLong(c.noShow.current.meetingAt)] as [string, ReactNode]] : []),
+          ...(rebook && c.noShow?.current ? [["Registrerat för mötet", fmtDateTimeLong(c.noShow.current.meetingAt)] as [string, ReactNode]] : []),
+          ["Plats", `Miljonbemanning ${c.location || ""}`.trim()],
         ]}
       />
       <Field
@@ -939,7 +941,6 @@ function MeetingModal({ card: c, onClose, rebook }: { card: CaseCard; onClose: (
         id="arn-meet-at"
         required
         error={err}
-        help={`Plats: Miljonbemanning ${c.location || ""}.`}
       >
         <DateTimeInput
           value={at}
@@ -949,16 +950,10 @@ function MeetingModal({ card: c, onClose, rebook }: { card: CaseCard; onClose: (
           }}
         />
       </Field>
-      <p>
-        {c.contactMissing
-          ? "Deltagaren saknar telefonnummer och e-postadress, så kallelsen når inte fram. Kontakta handläggaren och be om en kontaktuppgift."
-          : "Deltagaren får kallelsen med e-post och SMS när det går. Går det inte får samordnaren en uppgift att ringa deltagaren. Kallelsen innehåller bara tid och plats."}
-      </p>
-      {rebook && (
-        <p>
-          Den nya tiden ersätter den gamla. Kommunen får en uppdaterad orderbekräftelse med det nya mötet, som när ett möte bokas om – men aldrig varför. Att deltagaren
-          inte kom står kvar i tidslinjen och syns aldrig för kommunen.
-        </p>
+      {c.contactMissing && (
+        <Notice tone="warn" title="Kallelsen når inte fram">
+          Deltagaren saknar telefonnummer och e-postadress. Kontakta handläggaren och be om en kontaktuppgift.
+        </Notice>
       )}
     </Modal>
   );

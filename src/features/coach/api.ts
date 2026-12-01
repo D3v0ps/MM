@@ -433,12 +433,14 @@ export type MinVeckaView = {
    * Insatser att starta (beslut 2026-10-08): bekräftade ärenden vars första möte är i dag eller har passerat. Deltagaren kom inte
    * till första mötet (Karims beslut 2026-11-09): noShow = registreringen för ärendets nuvarande första möte (raden blir "Boka nytt
    * första möte" med Avsluta – deltagaren kom aldrig); canRegisterNoShow = mötets tid har varit och inget är registrerat (raden får
-   * "Deltagaren kom inte").
+   * "Deltagaren kom inte"). Giltig frånvaro går när som helst efter bokningen (Karims beslut 2026-11-27): canRegisterNoShow gäller
+   * också före mötets tid, och noShowBeforeMeeting = mötets tid har inte kommit (raden får "Deltagaren kan inte komma" och säger inte att mötet har hållits).
    */
   toStart: {
     caseId: string; caseNumber: string; name: string; leadCoach?: string | null; firstMeetingAt: LocalDateTime;
     noShow: { text: string } | null;
     canRegisterNoShow: boolean;
+    noShowBeforeMeeting: boolean;
   }[];
   /**
    * Nya beställningar att ta emot (Karims beslut 2026-11-09, 0041): beställningarna som väntar på svar i avtalen där coachen är
