@@ -14,9 +14,9 @@ import { useNav } from "@/shell/nav";
 import type { ScreenProps } from "@/shell/routes";
 import { kr } from "@/core/format";
 import { monthName } from "@/core/time";
-import { Button, Card, Empty, ErrorNotice, Field, IconText, Input, Loading, Notice, Page, Row, Select, Stack, Table, toast } from "@/ui";
+import { Button, Card, Empty, ErrorNotice, Field, IconText, Input, Loading, Notice, Page, Row, Select, Stack, Table, toast, useConfirm } from "@/ui";
 import { billingApproveInvoice, billingMarkManual, billingSendFortnox, ekoBonus, ekoReissue, type BonusBillingView } from "../api";
-import { CheckIcons, InvStatus, InvoicePoForm, InvoiceRefForm, RoleNotice, WRAP } from "./parts";
+import { CheckIcons, InvStatus, InvoicePoForm, InvoiceRefForm, reissueConfirm, RoleNotice, WRAP } from "./parts";
 
 const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 
@@ -65,6 +65,7 @@ function BonusInvoice({ v, inv }: { v: BonusBillingView; inv: BonusBillingView["
   const fortnox = useCommand(billingSendFortnox);
   const manual = useCommand(billingMarkManual);
   const reissue = useCommand(ekoReissue);
+  const confirm = useConfirm();
   const [no, setNo] = useState("");
   const month = inv.month;
   const canChange = v.canAct && !inv.created;
@@ -80,6 +81,7 @@ function BonusInvoice({ v, inv }: { v: BonusBillingView; inv: BonusBillingView["
   };
   // En returnerad bonusfaktura krediteras och görs om med samma bonussteg (ekonomi.reissue, samma som månadens faktura).
   const onReissue = async () => {
+    if (!(await confirm(reissueConfirm(true)))) return;
     const res = await reissue.run({ month, invoiceId: inv.id }).catch(() => null);
     if (!res || !res.ok) return toast(res && !res.ok ? res.message || "Rätta beställarreferensen innan du skapar en ny faktura." : "Fakturan kunde inte göras om.", "error");
     toast(res.reissued ? `${inv.title} är krediterad och en ny faktura är skapad.` : `${inv.title} är krediterad. Inget återstod att fakturera.`);

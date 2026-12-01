@@ -15,7 +15,7 @@ import { BuildPhase, Button, TodoList, useConfirm, toast, type TodoItem, type To
 import { ekoReissue, ekoTaskDone, type BillingStartView, type ReturnedRow, type TaskView, type UnbilledRow } from "../api";
 import { plural, refInfo } from "../model";
 import { invoiceTodos, type InvoiceTodo, type InvoiceTodoAction } from "../todo";
-import { InvoiceRefModal, type RefInvoice } from "./parts";
+import { InvoiceRefModal, reissueConfirm, type RefInvoice } from "./parts";
 
 /** Åtgärderna i listan: fyll i fakturans referens (dialogen), kreditera och skapa ny, markera uppgift som klar, öppna körningen. */
 export type BillingActions = {
@@ -44,6 +44,7 @@ export function useBillingActions(v: BillingStartView): BillingActions {
   const taskDoneCmd = useCommand(ekoTaskDone);
   const [refModal, setRefModal] = useState<RefInvoice | null>(null);
   const reissue = async (inv: ReturnedRow) => {
+    if (!(await confirm(reissueConfirm(inv.bonus)))) return;
     const r = await reissueCmd.run({ month: inv.month, invoiceId: inv.invoiceId });
     if (!r.ok) toast(r.message ?? "Rätta beställarreferensen innan du skapar en ny faktura.", "error");
     else if (!r.reissued) toast(`${inv.title} är krediterad. Inga veckor återstår att fakturera, så ingen ny faktura skapades.`);

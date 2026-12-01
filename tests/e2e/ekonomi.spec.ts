@@ -469,6 +469,11 @@ test("9. Att åtgärda: referensen på båda fakturorna, kreditera den returnera
   // Knappen fungerar – i appen står ingen "Kommer senare" bredvid den (bara prototypen visar utvecklingsfasen).
   if (!isDemo(info)) await expect(dec).not.toContainText("Kommer senare");
   await dec.getByRole("button", { name: /^Kreditera och skapa ny/ }).click();
+  // Följden för pengarna sägs i en bekräftelse före åtgärden (inte som hjälptext på sidan).
+  d = dialog(page);
+  await expect(d.getByRole("heading", { name: "Kreditera och skapa ny faktura?" })).toBeVisible();
+  await expect(d).toContainText("Raderna räknas på nytt från dagens underlag – en vecka som inte längre är debiterbar faktureras inte igen.");
+  await d.getByRole("button", { name: "Kreditera och skapa ny faktura" }).click();
   await expect(toasts(page)).toContainText(
     isDemo(info) ? `${DEC} är krediterad och en ny är skapad (simulerat).` : `${DEC} är krediterad och en ny är skapad.`,
   );

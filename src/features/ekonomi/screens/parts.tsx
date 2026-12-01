@@ -8,12 +8,25 @@ import { CASE_NUMBER_RE } from "@/core/cases";
 import { invoiceStatusLabel } from "@/core/labels";
 import { monthName } from "@/core/time";
 import { poNumberError } from "@/core/validation";
-import { Badge, Button, cn, Dot, Field, focusFirstError, focusSectionOf, Icon, Input, Kpi, Modal, Notice, toast, type BadgeTone, type IconName } from "@/ui";
+import { Badge, Button, cn, Dot, Field, focusFirstError, focusSectionOf, Icon, Input, Kpi, Modal, Notice, toast, type BadgeTone, type ConfirmOptions, type IconName } from "@/ui";
 import { invoiceSetBuyerRef, invoiceSetPo, type InvoiceCheckView, type LineRow, type RefSuggestion } from "../api";
 import { pl, plural, qtyKr, refError, refInfo, weekText, type InvoiceSummary, type RefInfo, type RefRules } from "../model";
 
 /** Knapptexter får brytas i ekonomins vyer och dialoger (prototypens .eko .btn { white-space: normal }). */
 export const WRAP = "[&_button:not([role=tab])]:whitespace-normal";
+
+/**
+ * Bekräftelsen före Kreditera och skapa ny (en returnerad faktura). Krediteringen går inte att ta tillbaka och den nya
+ * fakturans belopp kan bli ett annat – därför sägs följden före åtgärden, inte i en förklarande text på sidan (Karims
+ * designregel 2026-11-27: det som krävs flyttas till en bekräftelse). bonus = en bonusfaktura (samma bonussteg och belopp).
+ */
+export const reissueConfirm = (bonus: boolean): ConfirmOptions => ({
+  title: "Kreditera och skapa ny faktura?",
+  body: bonus
+    ? "Den nya bonusfakturan får samma bonussteg och belopp."
+    : "Raderna räknas på nytt från dagens underlag – en vecka som inte längre är debiterbar faktureras inte igen.",
+  confirmLabel: "Kreditera och skapa ny faktura",
+});
 
 // ---------------------------------------------------------------- KPI-rutor (värdet krymper så att det ryms, som prototypens .eko-kpis)
 export function EkoKpis({ children }: { children: ReactNode }) {

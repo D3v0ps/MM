@@ -25,7 +25,7 @@ import {
 } from "../api";
 import { BILLED, monthLabel, periodOf, pl, plural, weekText } from "../model";
 import {
-  CHECK, CheckIcons, EkoKpi, EkoKpis, FixBox, InvoicePoForm, InvoiceRefForm, InvStatus, PAGE_SIZE, Pager, Quote, RefBadge, RoleNotice, SectionTitle, SummaryList, WRAP,
+  CHECK, CheckIcons, EkoKpi, EkoKpis, FixBox, InvoicePoForm, InvoiceRefForm, InvStatus, PAGE_SIZE, Pager, Quote, RefBadge, reissueConfirm, RoleNotice, SectionTitle, SummaryList, WRAP,
 } from "./parts";
 
 type Filter = "alla" | "anmarkning" | "godkannande";
@@ -521,6 +521,7 @@ function InvoiceCard({
   const nav = useNav();
   const demo = useRuntime() === "demo";
   const reissueCmd = useCommand(ekoReissue);
+  const confirm = useConfirm();
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
   const [editRef, setEditRef] = useState(false);
@@ -542,6 +543,7 @@ function InvoiceCard({
   const editable = !inv.created || inv.status === "returned";
   const refProblem = inv.checks.find((c) => c.kind === "buyer_ref");
   const reissue = async () => {
+    if (!(await confirm(reissueConfirm(false)))) return;
     const r = await reissueCmd.run({ month: inv.month, invoiceId: inv.id });
     if (!r.ok) toast(r.message ?? "Rätta beställarreferensen innan du skapar en ny faktura.", "error");
     else if (!r.reissued) toast(`${inv.title} är krediterad. Inga veckor återstår att fakturera, så ingen ny faktura skapades.`);
