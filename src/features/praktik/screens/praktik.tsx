@@ -99,8 +99,8 @@ function ListContent({ d }: { d: EmployerListView }) {
       )}
       <Row className="items-end">
         <div className="flex-[1_1_260px]">
-          <Field id="emp-q" label="Sök arbetsgivare">
-            <Input type="search" value={search} onValueChange={setSearch} placeholder="Företag eller kontaktperson" />
+          <Field id="emp-q" label="Sök på företag eller kontaktperson">
+            <Input type="search" value={search} onValueChange={setSearch} />
           </Field>
         </div>
         <div className="flex-[1_1_220px]">

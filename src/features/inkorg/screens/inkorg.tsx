@@ -35,7 +35,7 @@ const MetaText = ({ icon, children }: { icon: IconName; children?: ReactNode }) 
  * Tolkningssättet visas bara när tolkningen är osäker (U22): fritext tolkad med AI, ingen tolkning alls, eller uppgifter som saknas.
  * Word-mallen, portalen, telefon och registrerat av Miljonbemanning är säkra – då står inget.
  */
-const methodUncertain = (r: Pick<InboxRow, "method" | "missing">): boolean => r.method === "ai" || r.method === "manual" || r.missing.length > 0;
+const methodUncertain = (method: InboxRow["method"], missing: boolean): boolean => method === "ai" || method === "manual" || missing;
 /** Rubrikrad i normal stil (16 px, fet) – versaler bara för sidrubriker och avsnittsetiketter. */
 const Label = ({ children }: { children?: ReactNode }) => <span className="text-body font-bold">{children}</span>;
 const Pair = ({ even, children }: { even?: boolean; children?: ReactNode }) => (
@@ -219,8 +219,8 @@ function Inbox({ data, emailId, caseId, latest, visa }: { data: InboxList; email
 }
 
 /**
- * Sammanfattning: första rutan visar samma tal som fliken "Att hantera" och menyräknaren. Övriga delar upp talet. Det mest
- * brådskande står inte här – det är listans första rad (samma SLA en gång, Karims designregel 2026-11-27).
+ * Sammanfattning: delar upp talet i fliken "Att hantera" (avrop, kompletteringar och övrigt). Totalen står bara i fliken och
+ * menyräknaren, och det mest brådskande är listans första rad – samma uppgift en gång (Karims designregel 2026-11-27).
  */
 function Summary({ pending }: { pending: InboxRow[] }) {
   const n = (cls: InboxRow["cls"]) => pending.filter((x) => x.cls === cls).length;
@@ -230,10 +230,6 @@ function Summary({ pending }: { pending: InboxRow[] }) {
   return (
     // Bara på bred skärm: på smal skärm visar fliken Att hantera samma antal och listan står först (S9).
     <div role="group" aria-label="Sammanfattning av inkorgen" className="flex flex-wrap items-stretch rounded-card border border-ljusgra bg-vit max-[1099px]:hidden" data-inkorg-summary="">
-      <div className={cell}>
-        <Label>Att hantera</Label>
-        <span className={num} data-summary-total="">{pending.length}</span>
-      </div>
       {parts.map(([label, k]) => (
         <div key={label} className={cell}>
           <Label>{label}</Label>
@@ -273,7 +269,7 @@ function Row({ it, active, onPick }: { it: InboxRow; active: boolean; onPick: Pi
           {it.pending && it.sla ? <SlaBadge sla={it.sla.sla} dueAt={it.sla.dueAt} /> : <Badge tone={stTone} icon={stIcon}>{stLabel}</Badge>}
           {/* Metod och ärendenummer är metadata (16 px, ikon + text) – bara status/SLA är märke. Metoden bara när tolkningen är osäker (U22). */}
           {it.cls === "order"
-            ? methodUncertain(it) && <MetaText icon={m.icon}>{m.label}</MetaText>
+            ? methodUncertain(it.method, it.missing.length > 0) && <MetaText icon={m.icon}>{m.label}</MetaText>
             : <MetaText icon={CLASS_ICON[it.cls] ?? "mail"}>{it.cancellation ? CANCELLATION_LABEL : CLASSIFICATION[it.cls]}</MetaText>}
           {it.caseNumber && <span className="text-body font-bold tabular-nums tracking-[0.01em]">{it.caseNumber}</span>}
         </span>
@@ -375,7 +371,8 @@ function DetailHead({
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <Badge tone={stTone} icon={stIcon}>{stLabel}</Badge>
-          {it.cls === "order" && (it.method === "ai" || it.method === "manual") && <MetaText icon={m.icon}>{m.label}</MetaText>}
+          {/* Samma regel som raden i listan (U22). */}
+          {it.body.kind === "order" && methodUncertain(it.method, !!it.body.missing) && <MetaText icon={m.icon}>{m.label}</MetaText>}
           {c && <span className="inline-flex flex-wrap items-center gap-1.5 text-body">Ärende <CaseLink caseId={c.id} caseNumber={c.number} /></span>}
           {it.handledText && <span className="text-body text-text-muted">{it.handledText}</span>}
         </div>

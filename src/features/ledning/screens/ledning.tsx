@@ -664,7 +664,7 @@ const PRIORITY: Record<string, string> = { jobb: "Hitta jobb", praktik: "Praktik
 /** Fördelningsrader: etikett, stapel och antal (prototypens ldg-dist). */
 function DistGrid({ children }: { children: ReactNode }) {
   return (
-    <div className="grid grid-cols-[minmax(0,10.5em)_minmax(0,1fr)_6.5em] items-center gap-x-3 gap-y-2 text-ui max-[520px]:grid-cols-[minmax(0,1fr)_6em] max-[520px]:[&>[role=img]]:order-3 max-[520px]:[&>[role=img]]:col-span-full">
+    <div className="grid grid-cols-[minmax(0,10.5em)_minmax(0,1fr)_6.5em] items-center gap-x-3 gap-y-2 text-body max-[520px]:grid-cols-[minmax(0,1fr)_6em] max-[520px]:[&>[role=img]]:order-3 max-[520px]:[&>[role=img]]:col-span-full">
       {children}
     </div>
   );

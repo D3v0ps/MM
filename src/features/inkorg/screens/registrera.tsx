@@ -241,7 +241,7 @@ function RegisterForm({ m }: { m: RegisterForm }) {
         <ErrorSummary title="Rätta det här innan du registrerar" items={Object.entries(errs).map(([k, text]) => ({ id: ERROR_FIELD[k] ?? "reg-channel", text }))} />
       )}
 
-      {section("Hur beställningen kom", "inbox", (
+      {section("Mottagen", "inbox", (
         <>
           {m.email ? (
             <p className="flex items-start gap-2">

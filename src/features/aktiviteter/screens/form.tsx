@@ -119,7 +119,7 @@ export function ActivityFields({
       <Field id={`${idPrefix}-langd`} label="Längd" required>
         <Select value={String(value.durationMin)} onValueChange={(v) => set("durationMin")(Number(v))} options={durationOptions(value.durationMin)} disabled={!!lockSchedule} />
       </Field>
-      <Field id={`${idPrefix}-plats`} label="Plats" required error={errs.location}>
+      <Field id={`${idPrefix}-plats`} label="Plats (står i inbjudan till deltagarna)" required error={errs.location}>
         <Input value={value.location} onValueChange={set("location")} maxLength={200} />
       </Field>
       <Field id={`${idPrefix}-mal`} label="Gruppmål (valfritt)" full>

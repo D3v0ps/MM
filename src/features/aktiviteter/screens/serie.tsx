@@ -102,7 +102,7 @@ export function SeriesEditModal({ s, onClose }: { s: SeriesEditable; onClose: ()
             <Field id="serie-namn" label="Namn" required full>
               <Input value={value.name} onValueChange={set("name")} maxLength={120} />
             </Field>
-            <Field id="serie-plats" label="Plats" required>
+            <Field id="serie-plats" label="Plats (står i inbjudan till deltagarna)" required>
               <Input value={value.location} onValueChange={set("location")} maxLength={200} />
             </Field>
             <Field id="serie-ansvarig" label="Ansvarig coach (valfritt)">

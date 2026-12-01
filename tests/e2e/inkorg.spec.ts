@@ -216,7 +216,8 @@ test("inkorgens antal: menyn, fliken och startsidan visar samma avrop – samma 
   const m = main(page);
   const n = "6"; // prototypens MM.sel.inboxToHandle().length vid demostart
   await expect(page.getByRole("navigation", { name: "Meny" }).getByRole("link", { name: /Avropsinkorg/ })).toContainText(n);
-  await expect(m.locator("[data-summary-total]")).toHaveText(n);
+  // Totalen står en gång – i fliken (och menyn). Sammanfattningen delar bara upp den (samma uppgift en gång).
+  await expect(m.locator("[data-summary-total]")).toHaveCount(0);
   await expect(m.getByRole("tab", { name: /Att hantera/ })).toContainText(n);
   const parts = await m.locator("[data-summary-part]").allInnerTexts();
   expect(parts.map(Number).reduce((a, b) => a + b, 0)).toBe(Number(n));
