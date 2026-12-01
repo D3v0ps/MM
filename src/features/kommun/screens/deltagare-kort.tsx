@@ -7,7 +7,7 @@
 // inget fasnamn, inget team, inget ordererkännande att visa, ingen kontaktväg, bostadsort eller yrkesspår och ingen
 // bakgrundsinformation från beställningen. Karims beslut 2026-11-25: ingen närvaro och inga tillfällen eller möten – närvaron
 // finns bara i de levererade veckorapporterna under Rapporter. Första mötet står kvar i orderbekräftelsen.
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { messageRead, messageSend } from "@/features/arenden/api";
 import { auditView } from "@/features/session/api";
 import { useCommand, useQuery } from "@/shell/backend";
@@ -108,7 +108,6 @@ function Detail({ d, tab, back }: { d: KomCaseDetail; tab: Tab; back: { label: s
 }
 
 // ---------------------------------------------------------------- Översikt
-const Muted = ({ children, className }: { children?: ReactNode; className?: string }) => <p className={cn("text-text-muted", className)}>{children}</p>;
 
 function Overview({ d, unreadMsgs, onTab }: { d: KomCaseDetail; unreadMsgs: KomMessage[]; onTab: (t: Tab) => void }) {
   const c = d.case;
@@ -233,14 +232,11 @@ function Overview({ d, unreadMsgs, onTab }: { d: KomCaseDetail; unreadMsgs: KomM
         ) : c.status === "declined" ? (
           <p>Beställningen avböjdes. Ingen orderbekräftelse skickas.</p>
         ) : (
-          <Stack gap="sm">
-            <p>
-              {c.acknowledgedAt
-                ? `Du får orderbekräftelsen senast ${fDTL(c.avropDue)}.`
-                : "Miljonbemanning går igenom beställningen och skickar ett ordererkännande till dig."}
-            </p>
-            <Muted>Den innehåller startdatum, ansvarig coach, tid för första mötet och omfattning.</Muted>
-          </Stack>
+          <p>
+            {c.acknowledgedAt
+              ? `Du får orderbekräftelsen senast ${fDTL(c.avropDue)}.`
+              : "Miljonbemanning går igenom beställningen och skickar ett ordererkännande till dig."}
+          </p>
         )}
       </Card>
       <Card title="Uppgifter om deltagaren" icon="user">
@@ -438,12 +434,7 @@ function Messages({ d, messages }: { d: KomCaseDetail; messages: KomMessage[] })
                   </div>
                 </Stack>
               )}
-              <Field
-                id="kom-msg"
-                label="Nytt meddelande"
-                error={err ?? undefined}
-                help="Skriv inga personnummer – ärendenumret räcker."
-              >
+              <Field id="kom-msg" label="Nytt meddelande" error={err ?? undefined}>
                 <TextArea
                   rows={4}
                   maxLength={2000}
@@ -462,12 +453,9 @@ function Messages({ d, messages }: { d: KomCaseDetail; messages: KomMessage[] })
                 </Button>
               </span>
             </Stack>
-          ) : (
-            <Muted>Meddelanden om deltagaren skickas av handläggaren som beställde insatsen ({c.referrerName}). Du kan läsa dem här.</Muted>
-          )}
+          ) : null}
         </Stack>
       </Card>
-      <p className="text-body text-text-muted">Säkra meddelanden ersätter mejl med personuppgifter. Allt sparas under ärendenumret och syns för den ansvariga coachen.</p>
     </Stack>
   );
 }

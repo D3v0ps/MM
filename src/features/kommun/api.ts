@@ -65,7 +65,6 @@ export type KomCase = {
   /** Första mötet senast (avtalets tidsgräns). */
   firstMeetingDue: string | null;
   referrerId: string | null;
-  referrerName: string;
 };
 
 /** Rapport i portalen (levererad till läsaren). */
@@ -169,13 +168,11 @@ export type KomOrderForm = {
   periods: { months: number[]; allowOther: boolean };
   /** Bilagor: högsta storlek i byte, högsta antal och filtyperna (accept-attributet och texten). */
   attachments: { maxBytes: number; maxFiles: number; accept: string; typesText: string };
-  /** "en vecka" – avtalets tidsgräns för första mötet. */
-  firstMeetingWithin: string;
   /** Besked om startdatum och coach senast, om beställningen skickas nu. */
   answerDue: string | null;
   /** Yrkesområdena: avtalets aktiva avtalsområden (contract_areas, samma källa som acceptdialogen) – värdet är koden. */
   areas: { value: string; label: string }[];
-  /** Namnet på avtalsområdet för "inget annat passar" (t.ex. "Övrigt") om avtalet har ett sådant – hjälptexten nämner det. */
+  /** Namnet på avtalsområdet för "inget annat passar" (t.ex. "Övrigt") om avtalet har ett sådant – mallen på hjälpsidan nämner det. */
   otherAreaName: string | null;
   /**
    * Kommundelarna per område (Karims beslut 2026-11-25) – värdet är nyckeln. Tom lista = avtalet har inga kommundelar, och

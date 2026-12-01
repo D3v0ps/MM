@@ -305,10 +305,11 @@ test("3. beställning i tre steg och en granskning: omfattning i månader, yrkes
   await expect(main(page), "kommundelen krävs").toContainText("Välj deltagarens kommundel.");
   await expect(page.locator("#kom-o-district optgroup")).toHaveCount(3);
   await expect(page.locator("#kom-o-district optgroup").first()).toHaveAttribute("label", "Norra Botkyrka");
-  // Listan är avtalets avtalsområden (samma källa som acceptdialogen) – hjälptexten nämner Övrigt.
+  // Listan är avtalets avtalsområden (samma källa som acceptdialogen). Bara etiketter – inga hjälptexter (Karims designregel).
   await expect(page.locator("#kom-o-area option"), "Välj yrkesområde och avtalets tolv avtalsområden").toHaveCount(13);
   await expect(page.locator("#kom-o-area option").nth(7)).toHaveText("Lager och logistik");
-  await expect(main(page)).toContainText("Det yrkesområde deltagaren ska arbeta mot. Välj Övrigt om inget passar.");
+  t = await mainText(page);
+  expect(t).not.toMatch(/Det yrkesområde deltagaren ska arbeta mot|Som i folkbokföringen|Tolv siffror|Går det inte ringer vi/);
   await page.fill("#kom-o-dphone", "070-000 1");
   await page.selectOption("#kom-o-area", "G");
   await page.selectOption("#kom-o-district", "fittja");
@@ -317,7 +318,7 @@ test("3. beställning i tre steg och en granskning: omfattning i månader, yrkes
   await page.fill("#kom-o-dphone", "070-000 11 22");
   await btn(page, /^Nästa/).click();
   await expect(main(page).getByRole("heading", { level: 2, name: "Bakgrundsinformation om deltagaren" })).toHaveCount(1);
-  await expect(main(page)).toContainText("Var så detaljerad som möjligt – det är en bra utgångspunkt för oss.");
+  await expect(main(page)).not.toContainText("Var så detaljerad som möjligt");
   await btn(page, /^Nästa/).click();
   await expect(main(page), "frågan om kartläggning krävs").toContainText("Svara om en kartläggning har genomförts.");
   const prior = page.getByRole("group", { name: "Har en kartläggning genomförts?" });

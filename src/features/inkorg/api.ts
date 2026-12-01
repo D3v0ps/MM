@@ -309,8 +309,6 @@ export type RegisterForm = {
   areas: { value: string; label: string }[];
   /** Kommundelarna per område (Karims beslut 2026-11-25) – tom lista när avtalet inte har dem. Valfri för Miljonbemanning. */
   districts: DistrictOptionGroup[];
-  /** "en arbetsdag" – svarstiden räknas från mottagandet. */
-  answerText: string;
   /** Mejlet som registreras (förifyllning), eller null vid telefon/annat. */
   email: { id: string; subject: string; from: string; fromAddress: string; receivedAt: string; receivedLong: string; attachments: number; prefill: RegisterPrefill } | null;
 };

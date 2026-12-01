@@ -436,7 +436,6 @@ function CaseSummary({ card: c, openModal }: { card: CaseCard; openModal: (m: Mo
         <Button kind="ghost" icon={all ? "chevron-up" : "chevron-down"} aria-expanded={all} aria-controls="arende-uppgifter" onClick={toggle}>
           {all ? "Dölj uppgifterna" : "Visa alla uppgifter"}
         </Button>
-        {!all && <span className="text-small text-text-muted max-[620px]:hidden">Insatsen, deltagaren, kommunen och teamet</span>}
       </div>
       <div id="arende-uppgifter" hidden={!all}>
         <CaseFacts card={c} onRegister={() => openModal("consent")} onEditContact={() => openModal("contact")} onEditDistrict={() => openModal("district")} />
@@ -593,12 +592,6 @@ function CaseFacts({ card: c, onRegister, onEditContact, onEditDistrict }: { car
           <Facts items={kommun} />
         </div>
       </div>
-      {c.manage && c.status !== "closed" && c.status !== "declined" && c.leadCoach && (
-        <p className="text-text-muted">
-          Byte av huvudcoach kräver orsak. {k ? k.name : "Handläggaren"} och nya coachen får notis.
-          {c.keyPersonnelChangeRequiresApproval ? " Avtalet kräver kommunens godkännande vid byte av nyckelpersonal." : ""}
-        </p>
-      )}
       {/* Smal skärm: samtyckets förklaring och knappar ligger här (huvudet visar bara läget) så att flikarna syns utan att skrolla. */}
       {!team && c.consent && (
         <div className="flex flex-col gap-2 min-[621px]:hidden">

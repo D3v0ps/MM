@@ -9,7 +9,7 @@ import { BONUS_STATUS_TEXT, progressStepLabel, SPEED_STEP } from "@/core/bonus";
 import { hidesCommercial } from "@/api/tester-access";
 import { duplicateActive } from "@/core/cases";
 import { districtOptionGroups, isUnset } from "@/core/config";
-import { avropDue, firstMeetingDays } from "@/core/sla";
+import { avropDue } from "@/core/sla";
 import { addDays, dayOf, diffDays, monday } from "@/core/time";
 import { by } from "@/core/util";
 import { pnrFormatValid } from "@/core/validation";
@@ -129,7 +129,6 @@ handleQuery(kommunOrderForm, { roles: HANDL }, async (ctx) => {
   const contract = k.active;
   if (!contract) throw new Error("Det finns inget aktivt avtal att beställa i");
   const cfg = k.cfg(contract.id);
-  const days = firstMeetingDays(cfg);
   const areas = (await ctx.repo.table("contract_areas").list({ contractId: contract.id, active: true })).sort(by("code"));
   const other = areas.find((a) => a.name.trim().toLowerCase() === "övrigt") ?? null;
   return {
@@ -137,7 +136,6 @@ handleQuery(kommunOrderForm, { roles: HANDL }, async (ctx) => {
     me: { name: k.me?.fullName ?? "", unit: k.me?.customerUnit ?? "", phone: k.me?.phone ?? "", email: k.me?.email ?? "" },
     periods: { months: [...cfg.orderPeriods.months], allowOther: cfg.orderPeriods.allowOther },
     attachments: { maxBytes: ATTACHMENT_MAX_BYTES, maxFiles: ATTACHMENT_MAX_FILES, accept: ATTACHMENT_ACCEPT, typesText: ATTACHMENT_TYPES_TEXT },
-    firstMeetingWithin: days === 7 ? "en vecka" : days ? `${days} dagar` : "kort tid",
     answerDue: avropDue({ referredAt: now }, cfg),
     areas: areas.map((a) => ({ value: a.code, label: a.name })),
     otherAreaName: other?.name ?? null,

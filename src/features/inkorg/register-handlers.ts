@@ -20,9 +20,8 @@ import { ATTACHMENT_ACCEPT, ATTACHMENT_MAX_BYTES, ATTACHMENT_MAX_FILES, ATTACHME
 import { hasRoleIn } from "../_shared/context";
 import { createOrder, homeDistrictFrom, UNIT_PNR } from "../arenden/order";
 import { inboxRegister, inboxRegisterForm, type RegisterForm, type RegisterHandler, type RegisterPrefill } from "./api";
-import { answerDays, inboxEnv, maskedPnr } from "./model";
+import { inboxEnv, maskedPnr } from "./model";
 import { priorFromExtract } from "./parse";
-import { workingDaysText } from "./texts";
 
 const ROLES: readonly Role[] = ["samordnare", "avtalsansvarig"];
 const EMAIL_NOT_FOUND = "Mejlet finns inte, eller så har du inte behörighet att se det.";
@@ -86,7 +85,7 @@ handleQuery(inboxRegisterForm, { roles: ROLES }, async (ctx, p) => {
     refPattern: e.cfg.billing.buyerReference.pattern, refLen: buyerRefLengthText(e.cfg),
     attachments: { maxBytes: ATTACHMENT_MAX_BYTES, maxFiles: ATTACHMENT_MAX_FILES, accept: ATTACHMENT_ACCEPT, typesText: ATTACHMENT_TYPES_TEXT },
     customerName: customer?.name ?? "Kommunen", customerDomains: (customer?.emailDomains ?? []).map((d) => d.toLowerCase()),
-    handlers: rows, answerText: workingDaysText(answerDays(e.cfg)), email,
+    handlers: rows, email,
     areas: areas.map((a) => ({ value: a.code, label: `${a.code} ${a.name}` })),
     districts: districtOptionGroups(e.cfg),
   };

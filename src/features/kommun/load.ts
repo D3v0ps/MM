@@ -86,7 +86,7 @@ export function komCase(c: Case, viewer: Viewer, k: KomContext): KomCase {
     plannedEnd: c.plannedEnd, orderPeriodMonths: c.orderPeriodMonths, otherPeriod: !!c.orderPeriodReason, plannedWeeks: c.orderValueWeeks || c.plannedWeeks,
     endDate: c.endDate, endReasonLabel: c.endReason ? endReasonLabel(c.endReason) : null,
     avropDue: avropDue(c, cfg), firstMeetingDue: firstMeetingDue(c, cfg),
-    referrerId: c.referrerId, referrerName: c.referrerId ? k.name(c.referrerId) : (c.referrerName ?? "–"),
+    referrerId: c.referrerId,
   };
 }
 

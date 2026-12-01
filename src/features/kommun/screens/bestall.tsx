@@ -376,16 +376,16 @@ function OrderForm({ m }: { m: KomOrderForm }) {
       <Stack>
         {contactOpen ? (
           <FormGrid>
-            <Field id="kom-o-name" label="Ditt namn" required error={E("contactName")} help="Den som beställer och är kontaktperson hos kommunen.">
+            <Field id="kom-o-name" label="Ditt namn" required error={E("contactName")}>
               <Input value={f.contactName} onValueChange={set("contactName")} autoComplete="name" />
             </Field>
-            <Field id="kom-o-unit" label="Enhet" required error={E("unit")} help="Skriv vilken enhet du arbetar på, till exempel Arbetsmarknadsenheten Alby.">
+            <Field id="kom-o-unit" label="Enhet" required error={E("unit")}>
               <Input value={f.unit} onValueChange={set("unit")} maxLength={120} />
             </Field>
-            <Field id="kom-o-phone" label="Ditt telefonnummer" required error={E("contactPhone")} help="Hit ringer vi om vi har frågor om beställningen.">
+            <Field id="kom-o-phone" label="Ditt telefonnummer" required error={E("contactPhone")}>
               <Input type="tel" value={f.contactPhone} onValueChange={set("contactPhone")} autoComplete="tel" />
             </Field>
-            <Field id="kom-o-email" label="Din e-postadress" required error={E("contactEmail")} help="Hit skickar vi ordererkännandet.">
+            <Field id="kom-o-email" label="Din e-postadress" required error={E("contactEmail")}>
               <Input type="email" value={f.contactEmail} onValueChange={set("contactEmail")} autoComplete="email" />
             </Field>
           </FormGrid>
@@ -404,16 +404,10 @@ function OrderForm({ m }: { m: KomOrderForm }) {
             <p>Uppgifterna kommer från ditt konto. Tryck på Ändra om någon annan ska vara kontaktperson för den här beställningen.</p>
           </Stack>
         )}
-        <Field
-          id="kom-o-start"
-          label="Önskat startdatum"
-          required
-          error={E("desiredStart")}
-          help={`Vi bokar första mötet inom ${m.firstMeetingWithin} från beställningen. Startdatumet bekräftas i orderbekräftelsen.`}
-        >
+        <Field id="kom-o-start" label="Önskat startdatum" required error={E("desiredStart")}>
           <Input type="date" value={f.desiredStart} onValueChange={set("desiredStart")} />
         </Field>
-        <Field id="kom-o-period" label="Omfattning" required error={E("period")} help="Hur länge insatsen ska pågå. Välj en annan tidsperiod bara om insatsen behöver en annan längd.">
+        <Field id="kom-o-period" label="Omfattning" required error={E("period")}>
           <Seg id="kom-o-period" ariaLabel="Omfattning" value={f.period} onValueChange={(v) => set("period")(v)} options={periodOptions} />
         </Field>
         {f.period && f.period !== OTHER && (
@@ -427,16 +421,10 @@ function OrderForm({ m }: { m: KomOrderForm }) {
         )}
         {f.period === OTHER && (
           <Stack>
-            <Field id="kom-o-end" label="Slutdatum" required error={E("otherEnd")} help="Den sista dagen i insatsen.">
+            <Field id="kom-o-end" label="Slutdatum" required error={E("otherEnd")}>
               <Input type="date" value={f.otherEnd} onValueChange={set("otherEnd")} />
             </Field>
-            <Field
-              id="kom-o-reason"
-              label="Motivering"
-              required
-              error={E("periodReason")}
-              help={`Berätta varför insatsen behöver en annan längd. Skriv inga diagnoser eller uppgifter om hälsa. Högst ${ORDER_REASON_MAX} tecken.`}
-            >
+            <Field id="kom-o-reason" label="Motivering" required error={E("periodReason")}>
               <TextArea rows={3} maxLength={ORDER_REASON_MAX} value={f.periodReason} onValueChange={set("periodReason")} />
             </Field>
           </Stack>
@@ -451,10 +439,10 @@ function OrderForm({ m }: { m: KomOrderForm }) {
           Vi använder uppgifterna för att kalla deltagaren och planera insatsen. Skriv inga diagnoser, inga uppgifter om hälsa och inga uppgifter om brott.
         </Notice>
         <FormGrid>
-          <Field id="kom-o-fn" label="Förnamn" required error={E("firstName")} help="Som i folkbokföringen.">
+          <Field id="kom-o-fn" label="Förnamn" required error={E("firstName")}>
             <Input value={f.firstName} onValueChange={set("firstName")} />
           </Field>
-          <Field id="kom-o-ln" label="Efternamn" required error={E("lastName")} help="Som i folkbokföringen.">
+          <Field id="kom-o-ln" label="Efternamn" required error={E("lastName")}>
             <Input value={f.lastName} onValueChange={set("lastName")} />
           </Field>
         </FormGrid>
@@ -463,7 +451,6 @@ function OrderForm({ m }: { m: KomOrderForm }) {
           label="Personnummer eller samordningsnummer"
           required
           error={E("pnr") ?? (dups.length ? "Personen har redan en pågående insats." : undefined)}
-          help="Tolv siffror: ÅÅÅÅMMDD-NNNN. Samordningsnummer skrivs på samma sätt. Numret visas bara maskerat i tjänsten."
         >
           <Input value={f.pnr} inputMode="numeric" maxLength={15} onValueChange={set("pnr")} />
         </Field>
@@ -478,21 +465,15 @@ function OrderForm({ m }: { m: KomOrderForm }) {
             </span>
           </legend>
           <FormGrid>
-            <Field id="kom-o-dphone" label="Deltagarens telefonnummer" error={E("phone")} help="Vi skickar kallelsen med e-post eller SMS. Går det inte ringer vi deltagaren.">
+            <Field id="kom-o-dphone" label="Deltagarens telefonnummer" error={E("phone")}>
               <Input type="tel" value={f.phone} onValueChange={set("phone")} />
             </Field>
-            <Field id="kom-o-demail" label="Deltagarens e-postadress" error={E("email")} help="Har deltagaren en e-postadress? Då skickar vi kallelsen dit.">
+            <Field id="kom-o-demail" label="Deltagarens e-postadress" error={E("email")}>
               <Input type="email" value={f.email} onValueChange={set("email")} />
             </Field>
           </FormGrid>
         </fieldset>
-        <Field
-          id="kom-o-area"
-          label="Yrkesområde"
-          required
-          error={E("primaryArea")}
-          help={`Det yrkesområde deltagaren ska arbeta mot.${m.otherAreaName ? ` Välj ${m.otherAreaName} om inget passar.` : ""}`}
-        >
+        <Field id="kom-o-area" label="Yrkesområde" required error={E("primaryArea")}>
           <Select value={f.primaryArea} onValueChange={set("primaryArea")} placeholder="Välj yrkesområde" options={m.areas} />
         </Field>
         {/* Kommundelen (Karims beslut 2026-11-25) – bara när avtalet har kommundelar. */}
@@ -507,17 +488,11 @@ function OrderForm({ m }: { m: KomOrderForm }) {
   if (step === 2) {
     body = (
       <Stack>
-        <Field
-          id="kom-o-prior"
-          label="Har en kartläggning genomförts?"
-          required
-          error={E("priorAssessment")}
-          help="Till exempel hos kommunen eller Arbetsförmedlingen. Svarar du ja kan du bifoga kartläggningen."
-        >
+        <Field id="kom-o-prior" label="Har en kartläggning genomförts?" required error={E("priorAssessment")}>
           <Seg id="kom-o-prior" ariaLabel="Har en kartläggning genomförts?" value={f.priorAssessment} onValueChange={(v) => void choosePrior(v)} options={PRIOR} />
         </Field>
         {f.priorAssessment === "yes" && (
-          <Field id="kom-o-files" label="Bifoga fil" error={E("attachments")} help="Bifoga kartläggningen om du har den. Det går också bra att inte bifoga något.">
+          <Field id="kom-o-files" label="Bifoga fil" error={E("attachments")}>
             <AttachmentPicker
               id="kom-o-files"
               caseId={null}
@@ -530,11 +505,7 @@ function OrderForm({ m }: { m: KomOrderForm }) {
             />
           </Field>
         )}
-        <Field
-          id="kom-o-bg"
-          label="Bakgrundsinformation"
-          help="Var så detaljerad som möjligt – det är en bra utgångspunkt för oss. Skriv om erfarenhet, utbildning, mål och vad personen behöver. Skriv inga diagnoser eller uppgifter om hälsa."
-        >
+        <Field id="kom-o-bg" label="Bakgrundsinformation">
           <TextArea rows={8} maxLength={BACKGROUND_MAX} value={f.background} onValueChange={set("background")} />
         </Field>
         <TalaIn fieldId="kom-o-bg" onText={(t) => setF((x) => ({ ...x, background: joinText(x.background, t, BACKGROUND_MAX) }))} />

@@ -182,7 +182,7 @@ describe("beställning", () => {
   it("formuläret: omfattningen i månader ur avtalet, yrkesområdena, bilagorna och tidsgränserna – ingen referens, inga yrkesspår eller priser", async () => {
     const f = await ask(kommunOrderForm, {}, maria());
     expect(f).toMatchObject({
-      customerName: "Botkyrka kommun", today: "2027-02-01", defaultStart: "2027-02-15", firstMeetingWithin: "en vecka", answerDue: "2027-02-02T09:12",
+      customerName: "Botkyrka kommun", today: "2027-02-01", defaultStart: "2027-02-15", answerDue: "2027-02-02T09:12",
       me: { name: "Maria Ekdahl", unit: "Arbetsmarknadsenheten Alby", email: "maria.ekdahl@botkyrka.se" },
       periods: { months: [6, 12], allowOther: true },
       attachments: { maxBytes: 10 * 1024 * 1024, maxFiles: 10 },
