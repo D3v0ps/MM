@@ -462,10 +462,12 @@ test("avtalsavvikelser: avtalsansvarig registrerar kommunens godkännande av åt
   await page.fill("#cd-edit-plan", "Samordnaren ringer arbetsgivaren dagen innan varje ändring och bekräftar skriftligt.");
   await planCard.getByRole("button", { name: "Spara åtgärdsplanen" }).click();
   const ask = page.getByRole("dialog", { name: "Ta bort kommunens godkännande?" });
-  await expect(ask).toContainText("behöver godkännas igen");
+  await expect(ask).toContainText("behöver planen godkännas igen");
   await ask.getByRole("button", { name: "Avbryt" }).click();
   await expect(ask).toHaveCount(0);
-  await expect(planCard).toContainText("Godkänd 1 feb 2027");
+  // Avbryt: inget sparat – texten står kvar i formuläret och planen är fortfarande godkänd.
+  await expect(page.locator("#cd-edit-plan")).toHaveValue(/ringer arbetsgivaren/);
+  await expect(main(page)).toContainText("Åtgärdsplan godkänd – pågår");
   await planCard.getByRole("button", { name: "Spara åtgärdsplanen" }).click();
   await page.getByRole("dialog", { name: "Ta bort kommunens godkännande?" }).getByRole("button", { name: "Spara och begär nytt godkännande" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Kommunens tidigare godkännande är borttaget" })).toBeVisible();
