@@ -330,10 +330,14 @@ function EventForm({ v, mode0 }: { v: Ok; mode0: Mode }) {
                   <Button kind="secondary" icon="paperclip" onClick={() => setE("file", fileFor(ev.verificationKind))}>
                     Bifoga fil
                   </Button>
+                  {/* Filens sanna läge, samma ord som i avslutet: ingen fil laddas upp ännu (granskningen 2026-12-01). */}
                   {ev.file && (
-                    <Badge tone="outline" icon="file">
-                      {ev.file}
-                    </Badge>
+                    <>
+                      <Badge tone="outline" icon="file">
+                        {ev.file}
+                      </Badge>
+                      <span className="text-body text-text-muted">{demo ? "Simulerad fil." : "Filen laddas inte upp ännu."}</span>
+                    </>
                   )}
                 </Row>
               )}

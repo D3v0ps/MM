@@ -741,6 +741,8 @@ test("Händelse och avslut: bonusunderlag, verifierat resultat, slutrapport och 
   await btn(group(page, "Verifiering"), "Anställningsbevis").click();
   await btn(page, "Bifoga fil").click();
   await expect(page.getByText("anstallningsbevis.pdf")).toBeVisible();
+  // Filens sanna läge vid märket, samma ord som i avslutet (granskningen 2026-12-01).
+  await expect(card(page, "Ny händelse").getByText(isDemo(info) ? "Simulerad fil." : "Filen laddas inte upp ännu.", { exact: true })).toBeVisible();
   await btn(page, "Registrera händelsen").click();
   await expect(events).toHaveCount(3);
   const row = events.filter({ hasText: "Arbete påbörjat" });
