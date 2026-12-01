@@ -20,7 +20,7 @@ import { useDraft, useUnsavedGuard } from "@/shell/guard";
 import type { ScreenProps } from "@/shell/routes";
 import { useSession } from "@/shell/session";
 import {
-  AiBox, AiTag, AutosaveStatus, Badge, BuildPhase, Button, Card, Check, DateInput, DateTimeInput, DemoNote, ErrorSummary, Evidence, Field, focusFirstError, FormGrid, Grid, Input, Kpi, Kv,
+  AiBox, AiTag, AutosaveStatus, Badge, BuildPhase, Button, Card, Check, DateInput, DateTimeInput, DemoNote, ErrorSummary, Evidence, Field, focusFirstError, focusSoon, FormGrid, Grid, Input, Kpi, Kv,
   List, Notice, ProcessSteps, Page,
   Recorder, Row, Seg, Select, SimulatedAiNotice, Stack, Status, STATUS_ICON, STATUS_TEXT, TextArea, Timeline, toast, useAuditView, type IconName, type RecordedAudio, type SegOption,
 } from "@/ui";
@@ -705,9 +705,10 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
                 const res = await consent.run({ caseId: c.caseId, value, language: value === "given" ? consentLang : undefined }).catch(() => null);
                 if (!res || !res.ok) {
                   toast(res && !res.ok && res.message ? res.message : "Samtycket kunde inte registreras.", "error");
-                  return;
+                  return false;
                 }
                 toast(value === "given" ? `Samtycket är registrerat (textversion v1.0, ${fmtDate(today)}, informerad av ${user.name || "coachen"}).` : "Nejet är registrerat. Dokumentera manuellt.");
+                return true;
               }}
             />
           )}
@@ -1123,7 +1124,11 @@ function AiSuggestion({
 }
 
 // ---------------------------------------------------------------- Samtycke
-/** Information och registrering av samtycke till inspelning och AI (SPEC §8.1 punkt 2). */
+/**
+ * Information och registrering av samtycke till inspelning och AI (SPEC §8.1 punkt 2). Frivilligheten som layout, inte som text
+ * (granskningen 2026-12-01): efter ett nej eller ett återkallat samtycke frågar coachen inte igen. Frågan ligger då bakom knappen
+ * "Deltagaren vill ändra sitt svar" – ett steg som bara tas när deltagaren själv tar upp det. Rubriken säger hur informationen ges.
+ */
 function ConsentPanel({
   v, informed, setInformed, lang, setLang, pending, onAnswer,
 }: {
@@ -1133,9 +1138,20 @@ function ConsentPanel({
   lang: string;
   setLang: (x: string) => void;
   pending: boolean;
-  onAnswer: (value: "given" | "declined") => Promise<void>;
+  /** true när svaret är registrerat. */
+  onAnswer: (value: "given" | "declined") => Promise<boolean>;
 }) {
   const status = v.aiConsent;
+  const answered = status === "declined" || status === "revoked";
+  const [asking, setAsking] = useState(!answered);
+  // Stängs frågan (eller registreras ett nytt nej) börjar nästa gång från en tom kryssruta.
+  const close = () => {
+    setInformed(false);
+    setAsking(false);
+  };
+  const answer = async (value: "given" | "declined") => {
+    if ((await onAnswer(value)) && value === "declined") close();
+  };
   return (
     <Stack>
       {/* Läget som status – samtyckestexten nedan och kryssrutan är det deltagaren och coachen behöver (Karims designregel). */}
@@ -1146,26 +1162,49 @@ function ConsentPanel({
             ? "Deltagaren har återkallat sitt samtycke."
             : undefined}
       </Notice>
-      <div className="flex flex-col gap-1.5 border-l-4 border-bla bg-vit px-3.5 py-2.5">
-        <span className="text-label font-bold tracking-[0.09em] text-text-muted uppercase">Information till deltagaren</span>
-        <p>Vi vill spela in samtalet. Då kan din coach skriva anteckningarna snabbare.</p>
-        <p>Ljudet raderas direkt när det har skrivits ut. Texten raderas när din coach har godkänt anteckningarna.</p>
-        <p>Det är frivilligt. Du kan säga nej eller ändra dig när du vill. Ett nej påverkar inte ditt stöd.</p>
-      </div>
-      <Field label="Språk för informationen" id="cons-lang">
-        <Seg id="cons-lang" ariaLabel="Språk för informationen" value={lang} onValueChange={setLang} options={CONSENT_LANGS.map((x) => ({ value: x, label: cap(x) }))} />
-      </Field>
-      <Check id="cons-informed" checked={informed} onCheckedChange={setInformed}>
-        Jag har informerat deltagaren och deltagaren har förstått informationen.
-      </Check>
-      <Row>
-        <Button kind="primary" icon="check" disabled={!informed} pending={pending} onClick={() => void onAnswer("given")}>
-          Deltagaren säger ja
-        </Button>
-        <Button kind="secondary" icon="x" disabled={!informed} pending={pending} onClick={() => void onAnswer("declined")}>
-          Deltagaren säger nej
-        </Button>
-      </Row>
+      {answered && (
+        <Row>
+          <Button
+            kind="secondary"
+            icon={asking ? "chevron-up" : "refresh"}
+            aria-expanded={asking}
+            aria-controls="cons-ask"
+            onClick={() => {
+              if (asking) close();
+              else {
+                setAsking(true);
+                focusSoon("cons-ask");
+              }
+            }}
+          >
+            Deltagaren vill ändra sitt svar
+          </Button>
+        </Row>
+      )}
+      {asking && (
+        <div id="cons-ask" tabIndex={-1} className="flex flex-col gap-4 outline-none">
+          <div className="flex flex-col gap-1.5 border-l-4 border-bla bg-vit px-3.5 py-2.5">
+            <span className="text-label font-bold tracking-[0.09em] text-text-muted uppercase">Läs upp eller ge informationen i skrift</span>
+            <p>Vi vill spela in samtalet. Då kan din coach skriva anteckningarna snabbare.</p>
+            <p>Ljudet raderas direkt när det har skrivits ut. Texten raderas när din coach har godkänt anteckningarna.</p>
+            <p>Det är frivilligt. Du kan säga nej eller ändra dig när du vill. Ett nej påverkar inte ditt stöd.</p>
+          </div>
+          <Field label="Språk för informationen" id="cons-lang">
+            <Seg id="cons-lang" ariaLabel="Språk för informationen" value={lang} onValueChange={setLang} options={CONSENT_LANGS.map((x) => ({ value: x, label: cap(x) }))} />
+          </Field>
+          <Check id="cons-informed" checked={informed} onCheckedChange={setInformed}>
+            Jag har informerat deltagaren och deltagaren har förstått informationen.
+          </Check>
+          <Row>
+            <Button kind="primary" icon="check" disabled={!informed} pending={pending} onClick={() => void answer("given")}>
+              Deltagaren säger ja
+            </Button>
+            <Button kind="secondary" icon="x" disabled={!informed} pending={pending} onClick={() => void answer("declined")}>
+              Deltagaren säger nej
+            </Button>
+          </Row>
+        </div>
+      )}
     </Stack>
   );
 }

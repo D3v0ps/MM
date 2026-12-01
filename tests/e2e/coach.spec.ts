@@ -538,6 +538,23 @@ test("Veckoavstämning: nekat samtycke; kollegans ärende öppnas (beslut 2026-1
   await btn(page, "Med AI-stöd").click();
   await expect(page.getByText(/Deltagaren sa nej/)).toBeVisible();
   await expect(btn(page, "Starta inspelning")).toHaveCount(0);
+  // Efter ett nej frågar coachen inte igen (frivilligheten som layout, granskningen 2026-12-01): frågan ligger bakom en knapp som
+  // bara används när deltagaren själv vill ändra sitt svar.
+  await expect(btn(page, "Deltagaren säger ja")).toHaveCount(0);
+  await expect(page.locator("#cons-informed")).toHaveCount(0);
+  const change = btn(page, "Deltagaren vill ändra sitt svar");
+  await expect(change).toHaveAttribute("aria-expanded", "false");
+  await change.click();
+  await expect(change).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByText("Läs upp eller ge informationen i skrift")).toBeVisible();
+  await expect(page.locator("#cons-ask")).toBeFocused();
+  await expect(btn(page, "Deltagaren säger ja")).toBeDisabled();
+  // Stängs frågan börjar nästa gång från en tom kryssruta.
+  await page.locator("#cons-informed").check();
+  await change.click();
+  await expect(btn(page, "Deltagaren säger ja")).toHaveCount(0);
+  await change.click();
+  await expect(page.locator("#cons-informed")).not.toBeChecked();
   // Eriks ärende: Amira når avstämningen (alla på Miljonbemanning arbetar i alla ärenden i avtalet).
   await go(page, info, `/avstamning/${SC.skyddad}`);
   await expect(page.getByText("Du saknar åtkomst till ärendet")).toHaveCount(0);
