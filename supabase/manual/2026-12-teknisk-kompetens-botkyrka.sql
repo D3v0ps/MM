@@ -17,9 +17,11 @@
 --
 -- Vad filen gör, i en transaktion:
 --   - Vägrar (ingenting ändras) om 0048 saknas (kontrollen progress_goals_step_items_check tar inte emot teknisk_kompetens), om det
---     inte finns exakt ett avtal med avtalsnummer 332026110 eller om delmålet pg-c-bot-27 inte finns i det avtalet.
---   - Sätter step_items = {teknisk_kompetens} på delmålet – bara om det i dag är tomt ({}). Har någon redan satt punkter på
---     delmålet i appen rörs det inte (ett meddelande säger det). Namnet, området, ordningen och aktiv rörs aldrig.
+--     inte finns exakt ett avtal med avtalsnummer 332026110, om delmålet pg-c-bot-27 inte finns i det avtalet eller om delmålet
+--     redan räknas mot andra punkter än teknisk_kompetens (någon har valt punkter i appen – till exempel en punkt i steg 1). Då
+--     stoppar körningen med ett fel: ändra inte raden för hand, fråga Karim.
+--   - Sätter step_items = {teknisk_kompetens} på delmålet – bara om det i dag är tomt ({}). Är punkten redan satt
+--     ({teknisk_kompetens}) ändras ingenting. Namnet, området, ordningen och aktiv rörs aldrig.
 --   - Skriver en rad i revisionsloggen (progress_goal.updated, samma som Ändra i katalogen) – bara fälten, punkten och beslutets
 --     datum, aldrig delmålets namn. Loggradens id har körningens tid, så att varje verklig ändring loggas.
 -- Filen tål att köras igen: en andra körning ändrar ingenting och skriver ingen ny rad i revisionsloggen.
@@ -34,6 +36,7 @@
 --
 -- Kontroll efteråt:
 --   select id, area_key, step_items, updated_by from public.progress_goals where id = 'pg-c-bot-27';             -- {teknisk_kompetens}
+--     (är step_items något annat än {teknisk_kompetens} – stoppa och fråga Karim)
 --   select action, entity_id, details from public.audit_log where id like 'log-teknisk-kompetens-2026-12-01-%' order by occurred_at desc;
 
 begin;
@@ -60,11 +63,12 @@ begin
   ) then
     raise exception 'Hittar inte delmålet pg-c-bot-27 i avtalet med avtalsnummer 332026110 – ingenting ändras.';
   end if;
+  -- Har någon redan valt andra punkter i appen stoppar filen – en tyst körning utan ändring får inte se ut som klar.
   if exists (
     select 1 from public.progress_goals
      where id = 'pg-c-bot-27' and step_items <> '{}'::text[] and step_items <> array['teknisk_kompetens']::text[]
   ) then
-    raise notice 'Delmålet pg-c-bot-27 har redan andra punkter – det ändras inte.';
+    raise exception 'Delmålet pg-c-bot-27 räknas redan mot andra punkter – ingenting ändras. Fråga Karim.';
   end if;
 end
 $$;

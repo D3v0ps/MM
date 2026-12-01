@@ -2,8 +2,9 @@
 // filen: alla migrationer och testdatat, med delmålet pg-c-bot-27 ("Genomfört teknisk kompetensutveckling", Digital
 // självständighet) utan punkter – som produktionen. Bevisar att filen sätter punkten teknisk_kompetens bara när delmålet saknar
 // punkter, att inget annat på delmålet ändras, att punkten sedan räknas mot steg 2 (samma regler som appen), att revisionsloggen
-// bara får fälten, punkten och beslutets datum, att en andra körning inte ändrar något, att ett delmål som redan har punkter rörs inte,
-// och att filen vägrar utan 0048, utan exakt ett avtal och utan delmålet. Bara påhittade uppgifter.
+// bara får fälten, punkten och beslutets datum, att en andra körning inte ändrar något, och att filen vägrar (stoppar med ett fel,
+// ingenting ändras) när delmålet redan räknas mot andra punkter, utan 0048, utan exakt ett avtal och utan delmålet. Bara påhittade
+// uppgifter.
 // Kör: npx vitest run src/data/supabase/manual-teknisk-kompetens.test.ts
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
@@ -89,15 +90,19 @@ describe("supabase/manual/2026-12-teknisk-kompetens-botkyrka.sql", () => {
     expect(await snapshot(db)).toEqual(first);
   });
 
-  it("ett delmål som redan har andra punkter rörs inte – ingen rad i revisionsloggen", async () => {
-    const other = await databaseFromSnapshot(before);
-    await other.exec(`update public.progress_goals set step_items = array['utbildning']::text[], updated_by = 'u-johan', updated_at = '2026-12-01T10:00' where id = '${GOAL}'`);
-    const was = await snapshot(other);
-    await other.exec(sql());
-    expect(await snapshot(other)).toEqual(was);
-    expect(was.goal?.step_items).toEqual(["utbildning"]);
-    expect(was.logs).toEqual([]);
-    await other.close();
+  it("vägrar när delmålet redan räknas mot andra punkter – en punkt i steg 1 eller 2, också tillsammans med punkten – ingenting ändras, ingen rad i revisionsloggen", async () => {
+    for (const items of [["individuell_plan"], ["utbildning"], ["teknisk_kompetens", "utbildning"]]) {
+      const how = items.join(",");
+      const other = await databaseFromSnapshot(before);
+      await other.exec(`update public.progress_goals set step_items = array[${items.map((x) => `'${x}'`).join(", ")}]::text[], updated_by = 'u-johan', updated_at = '2026-12-01T10:00' where id = '${GOAL}'`);
+      const was = await snapshot(other);
+      await expect(other.exec(sql()), how).rejects.toThrow(/räknas redan mot andra punkter/);
+      await other.exec("rollback");
+      expect(await snapshot(other), how).toEqual(was);
+      expect(was.goal?.step_items, how).toEqual(items);
+      expect(was.logs, how).toEqual([]);
+      await other.close();
+    }
   }, 120_000);
 
   it("vägrar utan delmålet i avtalet – också när delmålet hör till ett annat avtal – ingenting ändras", async () => {
@@ -112,7 +117,7 @@ describe("supabase/manual/2026-12-teknisk-kompetens-botkyrka.sql", () => {
         `);
       }
       const was = await snapshot(other);
-      await expect(other.exec(sql()), how).rejects.toThrow(/pg-c-bot-27/);
+      await expect(other.exec(sql()), how).rejects.toThrow(/Hittar inte delmålet pg-c-bot-27/);
       await other.exec("rollback");
       expect(await snapshot(other), how).toEqual(was);
       await other.close();
