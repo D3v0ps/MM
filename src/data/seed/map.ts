@@ -39,7 +39,7 @@ function caseOf(c: PCase): Case {
     firstMeetingAt: c.firstMeetingAt, startDate: c.startDate, endDate: c.endDate, closedAt: c.closedAt, endReason: c.endReason, resultClass: c.resultClass,
     resultVerifiedAt: c.resultVerifiedAt, phase: c.phase, phaseSince: c.phaseSince ?? null, leadCoachId: c.leadCoachId, backgroundInfo: c.backgroundInfo,
     aiConsentStatus: c.aiConsent, meetingDay: c.meetingDay, meetingTime: c.meetingTime, location: c.location, pausedWeeks: [...c.pausedWeeks],
-    pauseReason: c.pauseReason ?? null, sourceEmailId: null,
+    pauseReason: c.pauseReason ?? null, sourceEmailId: null, homeDistrict: null,
     // Beställningsformuläret (beslut 2026-10-07): prototypens ärenden är beställda i veckor – omfattningen i månader och
     // kartläggningen sätts för de öppna avropen i decisions-2026-10-07.ts.
     orderPeriodMonths: null, orderPeriodReason: null, priorAssessment: null,

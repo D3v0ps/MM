@@ -29,7 +29,7 @@ export function mkCase(p: Partial<Case> & { id: string }): Case {
     buyerReference: "55102938", purchaseOrderNumber: null, primaryAreaCode: "G", secondaryAreaCode: null, vocationalTrack: "Lager", desiredStart: null, plannedStart: null,
     plannedWeeks: 10, plannedEnd: null, orderValueWeeks: 10, acknowledgedAt: null, confirmedAt: null, declinedAt: null, declineReason: null, firstMeetingAt: null,
     startDate: null, endDate: null, closedAt: null, endReason: null, resultClass: null, resultVerifiedAt: null, phase: 2, phaseSince: null, leadCoachId: "u-amira",
-    backgroundInfo: "", aiConsentStatus: "not_asked", meetingDay: null, meetingTime: null, location: "Alby", pausedWeeks: [], pauseReason: null, sourceEmailId: null,
+    backgroundInfo: "", aiConsentStatus: "not_asked", meetingDay: null, meetingTime: null, location: "Alby", pausedWeeks: [], pauseReason: null, sourceEmailId: null, homeDistrict: null,
     orderPeriodMonths: null, orderPeriodReason: null, priorAssessment: null,
     ...p,
   };

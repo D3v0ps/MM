@@ -656,6 +656,12 @@ export type Case = {
   pauseReason: string | null;
   /** Mejlet som beställningen kom med när den registrerades efter telefonsamtal (skyddade personuppgifter). */
   sourceEmailId: string | null;
+  /**
+   * Deltagarens kommundel – nyckeln i avtalets lista (contracts.config.districts, Karims beslut 2026-11-25, 0046). null = inte
+   * angiven. Kommunen anger den i beställningen; samordnaren, avtalsansvarig och coachen ändrar den på deltagarkortet. En nyckel
+   * som inte finns i avtalet räknas som "Uppgift saknas" i statistiken. Dold för ekonomen och i skyddade ärenden (cases_public).
+   */
+  homeDistrict: string | null;
 };
 
 /** Status- och coachbyten. */

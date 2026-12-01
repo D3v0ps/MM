@@ -881,6 +881,124 @@ describe("ärenden: cases_public döljer plats, mötestider och bakgrund i skydd
   });
 });
 
+// ================================================================ Kommundel (0046)
+describe("kommundel (0046, Karims beslut 2026-11-25): vem ändrar och vem läser – samma regler i RLS, triggern och policy.ts", () => {
+  /** Som testpersonen, med rollvalet för den som har flera roller, och ett förberedande steg som postgres. */
+  const asWith = <T,>(userId: string, fn: (tx: Tx) => Promise<T>, prep?: (tx: Tx) => Promise<void>) => {
+    const p = findPersona(userId);
+    const roles = new Set(data.memberships.filter((m) => m.userId === p.actor.userId).map((m) => m.role));
+    return asUser(db, authOf(p.actor.userId), fn, {
+      before: async (tx) => {
+        if (prep) await prep(tx);
+        if (roles.size > 1) await chooseRole(p.actor.userId, p.actor.role)(tx);
+      },
+    });
+  };
+  const SET_SQL = "update public.cases set home_district = $2 where id = $1";
+  const pgSet = async (userId: string, caseId: string, v: string | null, prep?: (tx: Tx) => Promise<void>) => allowed(await asWith(userId, (tx) => attempt(tx, SET_SQL, [caseId, v]), prep));
+  /** policy.ts för samma ändring – med ärendets rad ändrad före (som prep i databasen). */
+  const memSet = (userId: string, caseId: string, patch: Partial<Case>, before: Partial<Case> = {}) => {
+    const s = new MemoryStore<Tables>({ ...data, cases: data.cases.map((c) => (c.id === caseId ? { ...c, ...before } : c)) });
+    const r = s.raw();
+    return canWriteRow("cases", { ...r.get("cases", caseId)!, ...patch }, actorOf(findPersona(userId)), r);
+  };
+  // Kommunens handläggare: ett eget ärende som väntar på svar (acknowledged) och ett eget som pågår.
+  const kommunUsers = new Set(personas.filter((p) => p.actor.role === "kommun_handlaggare").map((p) => p.actor.userId));
+  const waiting = data.cases.find((c) => c.status === "acknowledged" && c.contractId === "c-bot" && !!c.referrerId && kommunUsers.has(c.referrerId) && c.personId !== SKYDDAD_PERSON.id)!;
+  const kommun = waiting.referrerId!;
+  const active = data.cases.find((c) => c.status === "active" && c.contractId === "c-bot" && c.referrerId === kommun && c.personId !== SKYDDAD_PERSON.id)!;
+
+  it("samordnaren, avtalsansvarig och coachen ändrar kommundelen när som helst; kommunen bara medan beställningen väntar på svar; ekonomen, chefen och systemadministratören aldrig", async () => {
+    expect(waiting).toBeTruthy();
+    expect(active).toBeTruthy();
+    const want: [string, string, boolean][] = [
+      ["u-sara", active.id, true], ["u-johan", active.id, true], ["u-amira", active.id, true],
+      ["u-sara", waiting.id, true], ["u-amira", waiting.id, true],
+      [kommun, waiting.id, true], [kommun, active.id, false],
+      ["u-lars", active.id, false], ["u-lars", waiting.id, false], ["u-karin", active.id, false], ["u-robin", active.id, false],
+    ];
+    for (const [userId, caseId, ok] of want) {
+      expect({ pg: await pgSet(userId, caseId, "fittja"), mem: memSet(userId, caseId, { homeDistrict: "fittja" }) }, `${userId} ${caseId}`).toEqual({ pg: ok, mem: ok });
+    }
+    // Ekonomen ändrar fortfarande beställarreferensen – bara kommundelen är stängd.
+    const ref = allowed(await asWith("u-lars", (tx) => attempt(tx, "update public.cases set buyer_reference = '1234567890' where id = $1", [active.id])));
+    expect({ pg: ref, mem: memSet("u-lars", active.id, { buyerReference: "1234567890" }) }).toEqual({ pg: true, mem: true });
+    // Triggern svarar 42501, som de andra spärrarna på ärendet.
+    expect(await asWith("u-lars", (tx) => attempt(tx, SET_SQL, [active.id, "fittja"]))).toMatchObject({ ok: false, code: "42501" });
+    expect(await asWith(kommun, (tx) => attempt(tx, SET_SQL, [active.id, "fittja"]))).toMatchObject({ ok: false, code: "42501" });
+  });
+
+  it("statusen avgör för kommunen: mottagen och kvitterad beställning ja – bekräftad, pågående, avböjd och avslutad nej (vidare än yrkesområdet med flit)", async () => {
+    for (const status of ["received", "acknowledged", "confirmed", "active", "declined", "closed"] as const) {
+      const want = status === "received" || status === "acknowledged";
+      const prep = async (tx: Tx) => {
+        await tx.query("update public.cases set status = $2 where id = $1", [waiting.id, status]);
+      };
+      expect({ pg: await pgSet(kommun, waiting.id, "alby", prep), mem: memSet(kommun, waiting.id, { homeDistrict: "alby" }, { status }) }, status).toEqual({ pg: want, mem: want });
+      // Miljonbemanning ändrar i alla lägen.
+      expect({ pg: await pgSet("u-sara", waiting.id, "alby", prep), mem: memSet("u-sara", waiting.id, { homeDistrict: "alby" }, { status }) }, `u-sara ${status}`).toEqual({ pg: true, mem: true });
+    }
+  });
+
+  it("en ändring som lämnar kommundelen oförändrad prövas inte – också ekonomen kan skriva samma värde", async () => {
+    const prep = async (tx: Tx) => {
+      await tx.query("update public.cases set home_district = 'tumba' where id = $1", [active.id]);
+    };
+    expect({ pg: await pgSet("u-lars", active.id, "tumba", prep), mem: memSet("u-lars", active.id, { homeDistrict: "tumba" }, { homeDistrict: "tumba" }) }).toEqual({ pg: true, mem: true });
+    expect({ pg: await pgSet("u-lars", active.id, null, prep), mem: memSet("u-lars", active.id, { homeDistrict: null }, { homeDistrict: "tumba" }) }).toEqual({ pg: false, mem: false });
+  });
+
+  it("formen på nyckeln (cases_home_district_format): gemen bokstav först, sedan gemener, siffror och understreck, högst 40 tecken – för alla, också servern", async () => {
+    const tries: [string | null, boolean][] = [
+      ["fittja", true], ["utanfor", true], ["a", true], [`a${"b".repeat(39)}`, true], ["norra_1", true], [null, true],
+      ["Fittja", false], ["", false], ["1alby", false], ["norra-botkyrka", false], ["grödinge", false], [" alby", false], [`a${"b".repeat(40)}`, false],
+    ];
+    const cur = raw.get("cases", active.id)!;
+    for (const [v, ok] of tries) {
+      const pg = allowed(await asUser(db, null, (tx) => attempt(tx, SET_SQL, [active.id, v]), { role: "service_role" }));
+      const mem = POLICIES.cases!.guard!({ ...cur, homeDistrict: v }, cur, raw);
+      expect({ pg, mem }, String(v)).toEqual({ pg: ok, mem: ok });
+    }
+  });
+
+  it("cases_public: kommundelen syns för Miljonbemanning och kommunen – null för ekonomen och i ett skyddat ärende för den som bara ser ärendet", async () => {
+    const ids = [active.id, SKYDDAD_CASE.id];
+    const prep = async (tx: Tx) => {
+      await tx.query("update public.cases set home_district = 'tumba' where id = any($1)", [ids]);
+    };
+    const pgRead = (userId: string, caseId: string) =>
+      asWith(userId, async (tx) => (await tx.query<{ home_district: string | null }>("select home_district from public.cases_public where id = $1", [caseId])).rows[0]?.home_district, prep);
+    const memStore = new MemoryStore<Tables>({ ...data, cases: data.cases.map((c) => (ids.includes(c.id) ? { ...c, homeDistrict: "tumba" } : c)) });
+    const memRead = async (userId: string, caseId: string) => (await new MemoryRepo<Tables>(memStore, actorOf(findPersona(userId)), POLICIES).table("cases").get(caseId))?.homeDistrict;
+    const cases: [string, string, string | null][] = [
+      ["u-sara", active.id, "tumba"], ["u-johan", active.id, "tumba"], ["u-amira", active.id, "tumba"], ["u-karin", active.id, "tumba"], [kommun, active.id, "tumba"],
+      ["u-lars", active.id, null],
+      // Det skyddade ärendet (den vilande spärren): samordnaren och chefen ser det bara som ärende – huvudcoachen och avtalsansvarig ser allt.
+      ["u-sara", SKYDDAD_CASE.id, null], ["u-karin", SKYDDAD_CASE.id, null], [SKYDDAD_CASE.leadCoachId!, SKYDDAD_CASE.id, "tumba"], ["u-johan", SKYDDAD_CASE.id, "tumba"],
+    ];
+    for (const [userId, caseId, want] of cases) {
+      expect({ pg: await pgRead(userId, caseId), mem: await memRead(userId, caseId) }, `${userId} ${caseId}`).toEqual({ pg: want, mem: want });
+    }
+  });
+
+  it("migrationen tål att köras igen: samma kolumn, kontroll, trigger och vy – inga rader ändras", async () => {
+    const state = async () => ({
+      cols: (await db.query<{ column_name: string }>("select column_name from information_schema.columns where table_schema = 'public' and table_name = 'cases_public' order by ordinal_position")).rows.map((r) => r.column_name),
+      tableCols: (await db.query<{ column_name: string }>("select column_name from information_schema.columns where table_schema = 'public' and table_name = 'cases' order by ordinal_position")).rows.map((r) => r.column_name),
+      checks: (await db.query("select conname, pg_get_constraintdef(oid) as def from pg_constraint where conname = 'cases_home_district_format'")).rows,
+      triggers: (await db.query("select tgname from pg_trigger where tgname = 'cases_district_guard'")).rows,
+      rows: (await db.query("select md5(string_agg(id || ':' || coalesce(home_district, '-'), ',' order by id)) as h, count(*)::int as n from public.cases")).rows,
+    });
+    const first = await state();
+    expect(first.cols.at(-1)).toBe("home_district");
+    expect(first.cols).toEqual(first.tableCols);
+    expect(first.checks).toHaveLength(1);
+    expect(first.triggers).toHaveLength(1);
+    await db.exec(readFileSync(`${MIGRATIONS_DIR}/0046_kommundel.sql`, "utf8"));
+    expect(await state()).toEqual(first);
+  });
+});
+
 // ================================================================ Kvittenser (0014)
 describe("kvittenser ändrar bara sina egna kolumner", () => {
   const maria = () => findPersona("k-maria");

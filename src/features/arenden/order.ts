@@ -127,6 +127,11 @@ export type CreateOrderInput = {
   purchaseOrderNumber?: string | null;
   /** Yrkesområdet (avtalsområdets kod). Kommunens formulär och mejlmallen frågar efter det (beslut 2026-10-09). */
   primaryArea?: string | null;
+  /**
+   * Deltagarens kommundel – nyckeln i avtalets lista (districts, Karims beslut 2026-11-25). Anroparen har kontrollerat att den
+   * finns i avtalet. Kommunens formulär och mejlmallen frågar efter den när avtalet har kommundelar.
+   */
+  homeDistrict?: string | null;
   secondaryArea?: string | null;
   vocationalTrack?: string | null;
   desiredStart?: LocalDate | null;
@@ -218,6 +223,7 @@ export async function createOrder(ctx: Ctx, p: CreateOrderInput): Promise<Create
     aiConsentStatus: "not_asked", meetingDay: null, meetingTime: null,
     // Mötesplatsen är Miljonbemannings kontor i Alby tills en annan plats bokas (som i prototypen).
     location: "Alby", pausedWeeks: [], pauseReason: null, sourceEmailId: p.sourceEmailId ?? null,
+    homeDistrict: p.homeDistrict || null,
   };
   await ctx.repo.table("cases").insert(c);
   await addCaseHistory(ctx, { caseId: c.id, fromStatus: null, toStatus: status, reason: `Beställning via ${SOURCE_TEXT[p.source]}` });
