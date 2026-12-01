@@ -49,9 +49,9 @@ async function orderAsMaria(page: Page, info: TestInfo, input: Record<string, un
   await switchPersona(page, MARIA);
   const res = await page.request.post("/api/rpc", { data: { kind: "command", key: "arenden.caseCreate", input } });
   expect(res.ok()).toBeTruthy();
-  const body = (await res.json()) as { ok: boolean; caseId: string };
-  expect(body.ok).toBe(true);
-  return body.caseId;
+  const body = (await res.json()) as { result: { ok: boolean; caseId: string } };
+  expect(body.result.ok).toBe(true);
+  return body.result.caseId;
 }
 
 /** Kommundelen på deltagarkortet (Visa alla uppgifter → Deltagaren). */
