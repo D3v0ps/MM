@@ -182,7 +182,14 @@ function UploadModal({ caseId, caseNumber, files: f, onClose }: { caseId: string
       }
     >
       <Stack>
-        <Kv items={[["Ärende", <span key="n" className="font-bold tabular-nums">{caseNumber}</span>]]} />
+        {/* Vem som ser filen som en rad i uppgifterna – inte som förklaring (Karims designregel 2026-11-27, som anteckningens dialog):
+            bilagorna i Bakgrund från beställningen kommer från kommunen, de här filerna ser kommunen aldrig. */}
+        <Kv
+          items={[
+            ["Ärende", <span key="n" className="font-bold tabular-nums">{caseNumber}</span>],
+            ["Vem ser filen?", "Bara Miljonbemanning"],
+          ]}
+        />
         <Field id="deltagarfil-typ" label="Vilken typ av fil är det?" required error={categoryError}>
           <Select
             value={category}

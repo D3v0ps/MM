@@ -56,7 +56,7 @@ test("filer på deltagarkortet: ladda upp ett CV med typ, hämta det och ta bort
   await expect(card.getByRole("list", { name: "Betyg och intyg", exact: true })).toContainText("Intyg truckkort A och B.pdf");
   await expect(card.getByRole("list", { name: "Betyg och intyg", exact: true })).toContainText("av Sara Lindqvist");
   await expect(card.getByRole("list", { name: "Övrigt", exact: true })).toHaveCount(0);
-  // Ingen förklarande rad i kortet (Karims designregel 2026-11-27).
+  // Ingen förklarande rad i kortet (Karims designregel 2026-11-27) – vem som ser filen står i uppladdningens dialog.
   await expect(card).not.toContainText("Filerna syns bara för Miljonbemanning");
   // Beställningens bilagor ligger kvar i kortet Bakgrund från beställningen – deltagarfilerna står inte där.
   await expect(main(page).getByRole("list", { name: "Bilagor" })).toHaveCount(0);
@@ -64,6 +64,8 @@ test("filer på deltagarkortet: ladda upp ett CV med typ, hämta det och ta bort
   // Ladda upp: typen och filen krävs – ingen hjälptext vid fälten; felet säger filtyp och storlek.
   await btn(card, "Ladda upp fil").click();
   const dialog = page.getByRole("dialog", { name: "Ladda upp fil" });
+  // Vem som ser filen står som en rad i dialogens uppgifter (aldrig kommunen).
+  await expect(dialog.locator('dt:text-is("Vem ser filen?") + dd')).toHaveText("Bara Miljonbemanning");
   await expect(dialog).not.toContainText("PDF, Word eller bild, högst 10 MB.");
   await btn(dialog, "Ladda upp").click();
   await expect(dialog).toContainText("Välj vilken typ av fil det är.");
