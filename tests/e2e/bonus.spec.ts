@@ -77,11 +77,14 @@ test("bonussteg 3: coachen skickar, kommunen godkänner i portalen och ekonomen 
   }
   await expect(main(page)).not.toContainText(AMOUNT);
   await btn(main(page), "Gå vidare till beslut").click();
+  await expect(main(page).getByRole("heading", { level: 1 })).toContainText(`Ditt beslut om steg 3 för ${CASE_NO}`);
   await btn(page.getByRole("group", { name: "Godkänner du underlaget om progression och resultat?" }), "Godkänn").click();
   await btn(main(page), "Fortsätt").click();
   await expect(main(page)).toContainText(`Du godkänner steg 3 (Arbete eller studier) för ${CASE_NO}.`);
   await btn(main(page), "Bekräfta beslutet").click();
   await expect(main(page)).toContainText("Du har godkänt underlaget om progression och resultat");
+  // Det beslutade läget visar inte underlaget – deltagaren och ärendenumret står som uppgifter under beskedet.
+  await expect(main(page)).toContainText(CASE_NO);
   await expect(main(page)).not.toContainText(/bonus/i);
   await expect(main(page)).not.toContainText(AMOUNT);
   await goAs(page, info, "/portal", MARIA);

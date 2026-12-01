@@ -6,8 +6,9 @@
 // Klarspråk, 18 px text (också i underlaget) och klickytor minst 44 × 44 px (portalens layout). Karims designregel (2026-11-11,
 // 2026-11-27): ingen överrubrik, ingress eller hjälptext – frågan är etiketten, ett personnummer i motiveringen stoppas av
 // servern med ett fel, och vad som händer står i bekräftelsen före beslutet. Underlagets avsnitt 1 har steget, deltagaren,
-// ärendenumret och när det skickades, så de står inte en gång till ovanför. Inga belopp och inga dokument: intygen skickas på
-// annat sätt. Visningen av underlaget loggas en gång per sidbesök.
+// ärendenumret och när det skickades, så de står inte en gång till ovanför. Beslutssteget har ärendenumret i rubriken, och
+// det beslutade läget (utan underlaget) har deltagaren och ärendenumret som uppgifter under beskedet. Inga belopp och inga
+// dokument: intygen skickas på annat sätt. Visningen av underlaget loggas en gång per sidbesök.
 import { useState } from "react";
 import { useCommand, useQuery } from "@/shell/backend";
 import { pick, useQueryPatch } from "@/shell/url-state";
@@ -79,6 +80,8 @@ function Content({ v, step }: { v: BonusPortalView; step: (typeof STEPS)[number]
           {done ? "Beslutet är sparat. Miljonbemanning får veta beslutet." : v.decision?.via === "mejl" ? "Beslut via mejl, registrerat av Miljonbemanning." : "Beslut i portalen."}
           {v.decision?.note && !done ? ` Motivering: ${v.decision.note}` : ""}
         </Notice>
+        {/* Utan underlaget på sidan: vem beslutet gäller står här (överrubriken är borttagen, uppgifterna flyttade hit). */}
+        <Kv items={[["Deltagare", v.participantName], ["Ärendenummer", v.caseNumber]]} />
         <Row>
           <UnderlagPdfButton claimId={v.claimId} />
           <Button kind="ghost" icon="arrow-right" to={`/portal/deltagare/${encodeURIComponent(v.caseId)}`}>Till deltagaren</Button>
@@ -90,7 +93,7 @@ function Content({ v, step }: { v: BonusPortalView; step: (typeof STEPS)[number]
   if (step === "beslut" && v.canDecide) {
     return (
       <KomPage narrow>
-        <KomHead title={`Ditt beslut om steg ${v.step}`} back={{ label: "Tillbaka till underlaget", to: self }} />
+        <KomHead title={`Ditt beslut om steg ${v.step} för ${v.caseNumber}`} back={{ label: "Tillbaka till underlaget", to: self }} />
         <Card>
           <Stack>
             <Field label="Godkänner du underlaget om progression och resultat?" id="bonus-beslut">
