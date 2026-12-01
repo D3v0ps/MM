@@ -135,7 +135,7 @@ function DoneButton() {
 function LevelHistory({ v }: { v: CaseGroupingsView }) {
   if (v.levelHistory.length < 1) return null;
   return (
-    <p className="m-0 text-small text-text-muted" data-testid="nivahistorik">
+    <p className="m-0 text-text-muted" data-testid="nivahistorik">
       <span className="font-bold">Nivåhistorik: </span>
       {v.levelHistory.map((h) => `${shortLevel(h.name)} från ${fmtDateShort(h.from)}${h.byName ? ` (${h.byName})` : ""}`).join(", ")}
     </p>
