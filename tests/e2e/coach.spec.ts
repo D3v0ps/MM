@@ -331,7 +331,10 @@ test("Veckoavstämning manuellt: röd status kräver avvikelse (Yusuf)", async (
   await expect(page.getByText(/Påminnelse: ingen dokumenterad progression/)).toBeVisible();
   // Ingen tickande dokumentationsklocka i formuläret (Karims designregel) – tiden mäts ändå och står i kvittot.
   await expect(page.getByText(/Dokumentationstid: \d+ min/)).toHaveCount(0);
-  await btn(group(page, "Veckomål uppnått"), "Nej").click();
+  // Frågan med förra veckans mål är knappgruppens namn (granskningen 2026-12-01) – målet hörs med skärmläsare.
+  await expect(page.locator("#ci-goal")).toHaveAttribute("aria-label", /^Nådde deltagaren (målet ”[^”]+”|veckomålet)\?$/);
+  await expect(page.getByText(/^Förra veckans mål:/)).toHaveCount(0);
+  await btn(page.locator("#ci-goal"), "Nej").click();
   await page.getByRole("group", { name: "Förslag på veckomål" }).getByRole("button").first().click();
   await expect(page.locator("#ci-nextgoal")).toHaveValue("Skicka tre ansökningar");
   await btn(group(page, "Antal arbetsgivarkontakter"), "0").click();
@@ -389,7 +392,7 @@ test("Mötesrapport utan starttid: dagen är förifylld och klockslaget tas frå
   await expect(page.locator("#ci-date")).toHaveValue("2027-02-01");
   await expect(page.locator("#ci-time")).toHaveCount(0);
   await expect(page.getByText("Starttid", { exact: true })).toHaveCount(0);
-  await btn(group(page, "Veckomål uppnått"), "Ja").click();
+  await btn(page.locator("#ci-goal"), "Ja").click();
   await page.getByRole("group", { name: "Förslag på veckomål" }).getByRole("button").first().click();
   await btn(group(page, "Antal arbetsgivarkontakter"), "0").click();
   await group(page, "Samlad status").getByRole("button", { name: /Grön/ }).click();

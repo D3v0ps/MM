@@ -655,6 +655,7 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
     );
   const goalSuggestions = (v.options.goalsByPhase[Number(form.phase)] ?? []).filter((x) => x !== form.nextGoal);
   const prevGoal = last?.nextGoal;
+  const goalQuestion = prevGoal ? `Nådde deltagaren målet ”${prevGoal}”?` : "Nådde deltagaren veckomålet?";
   const in7 = addDays(today, 7);
 
   return (
@@ -809,12 +810,11 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
           </Section>
 
           <Section>
-            {/* Förra veckans mål är data som frågan behöver – står ovanför valet, inte som hjälptext. */}
-            {prevGoal && <p className="m-0 text-body">Förra veckans mål: ”{prevGoal}”</p>}
             {pair(
               "goalStatus",
-              <Field label="Veckomål uppnått" id="ci-goal" required error={shown.goalStatus}>
-                <Seg id="ci-goal" ariaLabel="Veckomål uppnått" value={form.goalStatus} onValueChange={(x) => setF("goalStatus", x)} options={GOAL_OPTIONS} />
+              // Etiketten är frågan med förra veckans mål (granskningen 2026-12-01) – målet hörs också med skärmläsare i knappgruppen.
+              <Field label={goalQuestion} id="ci-goal" required error={shown.goalStatus}>
+                <Seg id="ci-goal" ariaLabel={goalQuestion} value={form.goalStatus} onValueChange={(x) => setF("goalStatus", x)} options={GOAL_OPTIONS} />
               </Field>,
             )}
             {pair(
