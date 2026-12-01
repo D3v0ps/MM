@@ -392,6 +392,34 @@ Kontroll efteråt (i SQL Editor):
 - Koden: driftsätt den förra versionen **efter** att nyckeln har tagits bort helt (`update public.contracts set config = config #- '{billing,billFromPlannedStart}' where contract_number = '332026110';`) – den äldre koden godtar inte nyckeln, inte heller med `false`.
 - 0047: behövs inte återställas – den äldre koden fungerar med den. Ska den ändå tillbaka, kör funktionen `mm.check_first_meeting_no_show()` ur 0040 igen (bara den `create or replace function`-satsen).
 
+### Teknisk kompetens i steg 2 (Karims beslut 2026-12-01) – 0048 FÖRE koden, den manuella filen EFTER koden
+
+SPEC beslutet 2026-12-01 och §7.17: punkten **Genomförd teknisk kompetensutveckling** (`teknisk_kompetens`) i steg 2, och delmålet `pg-c-bot-27` (Genomfört teknisk kompetensutveckling, Digital självständighet) räknas mot den. **Inte applicerad än** – appliceras efter Karims ja. Ordning: **0048 → koden → den manuella filen**.
+
+1. **`supabase/migrations/0048_teknisk_kompetens.sql`** i *SQL Editor* (hela filen – den tål att köras igen, och en andra körning ändrar ingenting). Kör migrationerna i nummerordning (0046 hör till en annan gren).
+   - **Ändras:** bara kontrollen `progress_goals_step_items_check` (från 0043) skapas om, med `teknisk_kompetens` tillagd. Den blir bara vidare: alla rader som finns uppfyller den, och koden från före 0048 fungerar som förut med den.
+   - **Oförändrat:** tabellen, raderna, policyerna, rättigheterna, triggrarna och indexen.
+   - **Lås:** filen sätter `lock_timeout = '5s'` och `statement_timeout = '60s'` överst (återställs sist). Kontrollen läser katalogen (ett tjugotal rader) under ett starkt lås tills filen är klar. Får satsen inte sitt lås inom 5 sekunder avbryts körningen med felkod **55P03** – kör då filen igen.
+   - **Varför före koden:** den nya koden erbjuder punkten i katalogen (Avtalet → Delmål). Utan 0048 nekar databasen den (23514) när avtalsansvarig väljer den.
+2. **Koden** med punkten driftsätts. Punkten syns direkt sist i steg 2 på kortet Progression och resultat som **Inte uppfyllt** – utan delmål att kryssa i tills den manuella filen är körd – och i katalogens Räknas mot.
+3. **`supabase/manual/2026-12-teknisk-kompetens-botkyrka.sql`** – körs en gång för hand i produktionen efter Karims ja, aldrig automatiskt. En transaktion. Vägrar (ingenting ändras) om 0048 saknas, om det inte finns exakt ett avtal med avtalsnummer 332026110 eller om delmålet `pg-c-bot-27` inte finns i det avtalet. Sätter `step_items = {teknisk_kompetens}` på delmålet **bara om det i dag saknar punkter** (har någon redan valt punkter i appen ändras ingenting och ett meddelande säger det), med `updated_by = 'system'`. Skriver en rad `progress_goal.updated` i revisionsloggen med `{"fields": ["stepItems"], "stepItems": ["teknisk_kompetens"], "decision": "2026-12-01"}` – aldrig delmålets namn. Tål att köras igen. Prövas i `src/data/supabase/manual-teknisk-kompetens.test.ts`.
+   - **Varför efter koden:** den äldre koden känner bara de tidigare punkterna. Den visar nyckeln i stället för texten i katalogen, räknar aldrig punkten mot steg 2, och ändras delmålet i katalogen kan punkten försvinna (hanteraren behåller bara kända punkter) eller ändringen nekas.
+
+**Obs – 0043 får inte köras ensam igen efter 0048:** 0043 skapar kontrollen på punkterna utan `teknisk_kompetens`. Används punkten (efter den manuella filen) stoppas 0043 med **23514** och ändrar ingenting; används den inte än blir kontrollen smalare tills 0048 körs igen. Kör alltid migrationerna i nummerordning (0043 … 0048).
+
+Kontroll efteråt (i SQL Editor):
+
+- `select pg_get_constraintdef(oid) like '%teknisk_kompetens%' from pg_constraint where conname = 'progress_goals_step_items_check';` svarar `true`, och `select count(*) from pg_constraint where conname = 'progress_goals_step_items_check';` svarar 1.
+- `select current_setting('lock_timeout'), current_setting('statement_timeout');` i samma flik efter 0048 svarar `0` och `0`.
+- Efter den manuella filen: `select step_items, updated_by from public.progress_goals where id = 'pg-c-bot-27';` svarar `{teknisk_kompetens}` och `system`, och `select action, details from public.audit_log where id like 'log-teknisk-kompetens-2026-12-01-%';` ger en rad.
+- Prova i appen: som avtalsansvarig visar **Avtalet → Delmål** delmålet Genomfört teknisk kompetensutveckling med märket **Steg 2 · Genomförd teknisk kompetensutveckling**, och Lägg till delmål har rutan sist under steg 2. Som coach visar deltagarkortets **Progression och resultat** punkten sist i steg 2; ett klick öppnar dialogen med delmålet. Som kommunens handläggare syns punkten bara i ett skickat underlag om steg 2 (Uppfyllt), aldrig delmålet.
+
+**Återställning:**
+
+- Den manuella filen: sätt tillbaka punkterna **först**, i en egen transaktion – `update public.progress_goals set step_items = '{}', updated_by = 'system', updated_at = now() where id = 'pg-c-bot-27' and step_items = array['teknisk_kompetens']::text[];` (och en rad `progress_goal.updated` i revisionsloggen som i filen). Förslag till steg 2 som redan skapats står kvar och granskas som vanligt.
+- Koden: driftsätt den förra versionen **efter** att inget delmål räknas mot punkten längre: `select id from public.progress_goals where 'teknisk_kompetens' = any (step_items);` ska inte ge några rader. Den äldre koden visar annars nyckeln i stället för texten och tar bort punkten när delmålet ändras.
+- 0048: behöver inte återställas – den äldre koden fungerar med den.
+
 ### Så läggs kollegor till (ingen SQL)
 
 1. Logga in som systemadministratör (Karim eller Ali) → **Användare och roller** (`/admin/anvandare`) → **Lägg till kollega**.
