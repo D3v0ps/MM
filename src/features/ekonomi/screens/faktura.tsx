@@ -65,6 +65,7 @@ function Faktura({ v, crumbs }: { v: InvoicePreviewView & { month: string }; cru
   const marked = v.caseId ? inv.lines.find((l) => l.caseId === v.caseId) ?? null : null;
   const first = marked ?? inv.lines[0];
   const remarks = inv.lines.filter((l) => !l.frozen && l.checks.some((c) => c.severity === "needs_approval" || c.severity === "warning")).length;
+  const checks = inv.checks.filter((c) => c.kind !== "buyer_ref");
   const mapping = [
     { id: "m1", f: "Er referens", p: "BuyerReference (BT-10)", v: inv.buyerReference || "–", note: `Kommunens beställarreferens, ${p.refLen} siffror, en per faktura. Krävs – utan den kan fakturan inte skapas.` },
     { id: "m2", f: "Ert ordernummer", p: "OrderReference (BT-13)", v: inv.purchaseOrderNumber || "Tomt", note: `Bara kommunens inköpsordernummer (${p.poText}). Aldrig ärendenumret eller andra egna nummer.` },
@@ -121,15 +122,18 @@ function Faktura({ v, crumbs }: { v: InvoicePreviewView & { month: string }; cru
               Manuellt fakturanummer: <b className="tabular-nums">{inv.manualInvoiceNo}</b>
             </span>
           )}
-          <span className="ml-2 font-bold">Kontroller:</span>
-          {inv.checks.length === 0 && remarks === 0 ? (
-            <span className="inline-flex items-center gap-1.5">
-              <Icon name="check-circle" />
-              Inga anmärkningar
-            </span>
+          {/* Beställarreferensen står i Peppol-fälten (BuyerReference) – inte också som kontroll här (stoppet sägs en gång). */}
+          {checks.length === 0 && remarks === 0 ? (
+            !inv.blocked && (
+              <span className="ml-2 inline-flex items-center gap-1.5">
+                <Icon name="check-circle" />
+                Inga anmärkningar
+              </span>
+            )
           ) : (
             <>
-              {inv.checks.map((ch, i) => (
+              <span className="ml-2 font-bold">Kontroller:</span>
+              {checks.map((ch, i) => (
                 <Badge key={`${ch.kind}-${i}`} tone={CHECK[ch.severity].tone} icon={CHECK[ch.severity].icon} className={CHECK[ch.severity].className} title={ch.text}>
                   {ch.label}
                 </Badge>
@@ -140,7 +144,7 @@ function Faktura({ v, crumbs }: { v: InvoicePreviewView & { month: string }; cru
         </div>
         {stepIdx >= 0 && <Stepper steps={STEP_LABEL} current={inv.status === "paid" ? STEPS.length : stepIdx} />}
       </div>
-      {/* Stoppad: statusen står en gång (märket och kontrollen ovan, BuyerReference nedan) – här bara vägen dit det rättas. */}
+      {/* Stoppad: märket ovan och orsaken (BuyerReference nedan, eller kontrollen) – här bara vägen dit det rättas. */}
       {inv.blocked && (
         <div>
           <Button kind="primary" icon="edit" to={`/ekonomi/${mk}`}>

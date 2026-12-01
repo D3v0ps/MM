@@ -414,7 +414,9 @@ test("7. fakturans förhandsvisning (Peppol): hela månadens faktura med raden m
   expect(t).toContain("9 siffror som börjar med 99");
   expect(t).toContain("8–10 siffror");
   expect(t).not.toContain("Saknas (saknas)");
-  // Stoppad: statusen står en gång (märket, kontrollen och BuyerReference) – ingen röd ruta, bara knappen dit det rättas.
+  // Stoppad: märket Stoppad och BuyerReference Saknas – ingen kontroll som upprepar referensen, ingen röd ruta, bara
+  // knappen dit det rättas.
+  expect(t).not.toContain("Beställarreferens saknas eller är fel");
   expect(t).not.toContain("Fakturan kan inte skapas");
   expect(t).not.toContain("Fyll i det i fakturakörningen");
   await expect(main(page).getByRole("link", { name: "Fyll i referensen i fakturakörningen" })).toHaveAttribute("href", /\/ekonomi\/2027-01$/);
