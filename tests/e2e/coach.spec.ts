@@ -183,9 +183,10 @@ test("Min vecka visar att vecka 4 är klar när närvaron är registrerad", asyn
 test("Närvaro: snabbregistrering vecka 4 publicerar veckorapporterna automatiskt", async ({ page }, info) => {
   const errors = await open(page, info, "/narvaro?vecka=forra", COACH);
   await noBadText(page);
-  // Ingressen säger regeln med klockslaget från den automatiska närvarons inställning (paket 1, C4).
-  await expect(main(page)).toContainText("Registrera bara frånvaro och sen ankomst, senast kl. 18.00 samma dag. Övriga blir Närvarande automatiskt.");
-  await expect(page.getByTestId("narvaro-regel")).toContainText("Kl. 18.00 blir passerade tillfällen utan registrering Närvarande automatiskt");
+  // Karims designregel: ingen ingress, ingen ruta som förklarar registreringen och ingen märkning "Ej registrerad" på raderna.
+  await expect(main(page)).not.toContainText("Registrera bara frånvaro och sen ankomst");
+  await expect(page.getByTestId("narvaro-regel")).toHaveCount(0);
+  await expect(main(page).getByRole("heading", { name: "Så fungerar registreringen" })).toHaveCount(0);
   // Listan först – filtren bakom Filtrera, de valda som text.
   // Alla deltagare är förvalt (granskningen 2026-11-11: Mina deltagare eller Alla deltagare).
   await expect(page.getByTestId("narvaro-filtertext")).toHaveText("Visar: Förra veckan (v. 4) · Ej registrerade · Hela veckan · Alla deltagare");
@@ -193,6 +194,10 @@ test("Närvaro: snabbregistrering vecka 4 publicerar veckorapporterna automatisk
   await expect(page.getByTestId("narvaro-raknare")).toContainText("6 tillfällen kvar – senast måndag 10.00");
   const rows = page.getByTestId("narvaro-rad");
   await expect(rows).toHaveCount(6);
+  // En sista tid på sidan: räknaren och SLA-märket, ingen andra mening "Registrera senast …".
+  await expect(page.getByTestId("narvaro-raknare")).not.toContainText("Registrera senast");
+  // "Ej registrerad" bara för skärmläsaren – ingen märkning på varje rad.
+  await expect(rows.first().getByText("Ej registrerad", { exact: true })).toHaveClass(/sr-only/);
   // Nadia onsdag: giltig frånvaro kräver orsak
   await btn(rows.nth(0), "Giltig frånvaro").click();
   await expect(page.getByRole("group", { name: "Orsak till giltig frånvaro" })).toBeVisible();
@@ -222,7 +227,7 @@ test("Närvaro: snabbregistrering vecka 4 publicerar veckorapporterna automatisk
 
 test("Närvaro: rollen handledare finns inte – Petra (coach utan egna ärenden) ser coachens vy med alla deltagare i avtalet", async ({ page }, info) => {
   const errors = await open(page, info, "/narvaro?vecka=forra", PETRA);
-  await expect(main(page)).toContainText("Snabbregistrering");
+  await expect(main(page).getByRole("heading", { level: 1, name: "Närvaro" })).toBeVisible();
   await expect(main(page)).not.toContainText("Handledare – dina teamärenden");
   await expect(main(page)).not.toContainText("där du ingår i teamet");
   // Alla coacher ser alla deltagare (Karims beslut 2026-11-11): förra veckans sex oregistrerade tillfällen, med huvudcoachen på raden.
@@ -263,7 +268,7 @@ test("Närvaro: 'Markera övriga som närvarande' för hela den visade listan �
   await expect(dialog).toContainText("Nadia Warsame (BOT-26-0143) · ons 27 jan");
   await expect(dialog).toContainText("Elif Yilmaz (BOT-27-0003)");
   await expect(dialog).toContainText("Amal Hassan (BOT-27-0012)");
-  await expect(dialog).toContainText("Tillfällen som redan är registrerade ändras inte.");
+  await expect(dialog).not.toContainText("Tillfällen som redan är registrerade ändras inte.");
   await dialog.getByRole("button", { name: "Markera 3 som närvarande" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByRole("status").filter({ hasText: "3 av 3 tillfällen markerade som närvarande" })).toBeVisible();

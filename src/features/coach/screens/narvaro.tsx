@@ -3,9 +3,9 @@
 // publiceras automatiskt när alla hennes deltagare är registrerade. Coach (ärenden där hen är huvudcoach) och handledare (teamärenden)
 // – listan följer tilldelningen även om alla ärenden i avtalet är läsbara (beslut 2026-10-09).
 // Port av prototypens coach.narvaro och åtgärden coach.attendanceSet.
-// UX-genomgången, paket 1 (C4, C5):
-//   * Ingressen säger regeln: registrera bara frånvaro och sen ankomst, senast kl. <tid> samma dag – övriga blir Närvarande
-//     automatiskt. Klockslaget kommer från samma källa som jobbet auto_attendance (NarvaroView.autoAttendance).
+// UX-genomgången, paket 1 (C5), och Karims designregel (2026-11-11, 2026-11-27): inget ögonbryn, ingen ingress, ingen
+// ruta som förklarar registreringen – en sista tid (räknaren), ett rött ämne (SLA-märket) och ingen märkning "Ej registrerad"
+// på varje rad (knappgruppen utan val säger det; skärmläsaren får texten).
 //   * Listan först. Vecka, Visa, Dag och Yrkesområde/Nivå/Tagg ligger bakom knappen Filtrera – de valda filtren står som text.
 //   * "Markera övriga som närvarande (N)" gäller hela den visade listan (ett kommando per dag, coach.attendanceSetAll – redan
 //     registrerade ändras aldrig, enskilda rättas efteråt med radens knappar). Bekräftelsen finns kvar: Ångra skulle kräva att
@@ -15,13 +15,13 @@
 import { useState, type ReactNode } from "react";
 import { uniq } from "@/core/util";
 import { fmtDuration, plural } from "@/core/format";
-import { addDays, dayOf, fmtDateTime, fmtDateTimeLong, fmtTime, fmtWeekday, isWorkingDay, weekday, WEEKDAYS_SHORT, type LocalDate } from "@/core/time";
+import { addDays, dayOf, fmtDateTime, fmtTime, fmtWeekday, isWorkingDay, weekday, WEEKDAYS_SHORT, type LocalDate } from "@/core/time";
 import { useCommand, useQuery } from "@/shell/backend";
 import { Link } from "@/shell/nav";
 import type { ScreenProps } from "@/shell/routes";
 import { useQueryPatch } from "@/shell/url-state";
 import { useSession } from "@/shell/session";
-import { Badge, Button, Card, cn, Disclosure, Empty, Notice, Page, Row, Seg, SlaBadge, Split, Stack, toast, useConfirm } from "@/ui";
+import { Badge, Button, Card, cn, Disclosure, Empty, Icon, Page, Row, Seg, SlaBadge, Stack, toast, useConfirm } from "@/ui";
 import { activityRemove } from "@/features/arenden/api";
 import { ActivityModal } from "@/features/arenden/screens/kort-start";
 import { useGroupingFilter } from "@/features/grupper/screens/grouping-filter";
@@ -33,8 +33,6 @@ type Show = "open" | "all";
 /** Alla deltagare i avtalet (förval – alla coacher ser alla, Karims beslut 2026-11-11) eller bara coachens egna. */
 type Whose = "alla" | "mina";
 
-/** Tomt läge: säger vad som gör att tillfällen dyker upp (tom databas, nytt ärende utan schema). */
-const NO_SESSIONS_TEXT = "Tillfällen skapas när insatsen startas – knappen Starta insatsen på deltagarkortet efter första mötet. Sedan registrerar du närvaron här med ett klick per tillfälle.";
 type AttStatus = "present" | "late" | "absent_valid" | "absent_invalid";
 
 export function NarvaroScreen({ query }: ScreenProps) {
@@ -52,15 +50,6 @@ export function NarvaroScreen({ query }: ScreenProps) {
   const param = query.get("vecka");
   const initial: Week = param === "forra" ? "last" : param === "denna" ? "this" : openOf(v, "last").length ? "last" : "this";
   return <Narvaro key={whose} v={v} initial={initial} caseId={caseId} whose={whose} filters={gf.fields} filterLabels={gf.labels} />;
-}
-
-/** "18:00" -> "18.00" (svensk tid i text). */
-const clock = (at: string) => at.replace(":", ".");
-/** Ingressen: regeln för den automatiska närvaron (C4). Utan automatisk närvaro: registrera varje tillfälle. */
-export function narvaroLead(auto: NarvaroView["autoAttendance"], dueText: string): string {
-  return auto.on
-    ? `Registrera bara frånvaro och sen ankomst, senast kl. ${clock(auto.at)} samma dag. Övriga blir Närvarande automatiskt.`
-    : `Ett klick per tillfälle. Förra veckans närvaro ska vara registrerad senast ${dueText}.`;
 }
 
 const onlyCases = (v: NarvaroView, keep: (caseId: string) => boolean): NarvaroView => ({
@@ -177,7 +166,6 @@ function Narvaro({ v, initial, caseId, whose, filters, filterLabels = [] }: { v:
               </li>
             ))}
           </ul>
-          <p>Tillfällen som redan är registrerade ändras inte. Enskilda rättar du efteråt med knapparna på raden.</p>
         </Stack>
       ),
       confirmLabel: `Markera ${n} som närvarande`,
@@ -234,43 +222,41 @@ function Narvaro({ v, initial, caseId, whose, filters, filterLabels = [] }: { v:
       >
         <div className="w-[58px] flex-none">
           <div className="text-[1.0625rem] font-extrabold tabular-nums">{fmtTime(a.startsAt)}</div>
-          <div className="text-small text-text-muted">{WEEKDAYS_SHORT[weekday(a.startsAt)]}</div>
+          <div className="text-body text-text-muted">{WEEKDAYS_SHORT[weekday(a.startsAt)]}</div>
         </div>
         <div className="flex min-w-0 flex-col gap-[3px]">
           <div className="font-bold">{a.name}</div>
-          <div className="text-small text-text-muted">
+          <div className="text-body text-text-muted">
             {k.label} · {a.location} · {fmtDuration(a.durationMin)} · <span data-testid="arendenummer" className="tabular-nums tracking-[0.01em]">{a.caseNumber}</span>
             {a.leadCoach ? ` · huvudcoach ${a.leadCoach}` : ""}
           </div>
-          {/* Statusen en gång per rad: den valda står i knappgruppen – här bara det som knappgruppen inte visar. */}
-          <Row gap="sm">
-            {at ? (
-              <>
+          {/* Statusen en gång per rad: den valda står i knappgruppen – här bara det som knappgruppen inte visar. Ett passerat
+              tillfälle utan registrering har ingen märkning (knappgruppen utan val säger det) – bara text för skärmläsaren. */}
+          {at ? (
+            (at.status === "absent_valid" && at.reason) || at.source === "auto" || (at.status === "absent_invalid" && a.repeated) ? (
+              <Row gap="sm">
                 {at.status === "absent_valid" && at.reason && <span className="text-body">Orsak: {at.reason}</span>}
                 {at.source === "auto" && <AutoBadge />}
-              </>
-            ) : future ? (
-              <Badge tone="outline" icon="clock">
-                Planerat
-              </Badge>
-            ) : (
-              // Kontur med ring, som AttBadge: räknarkortet ovanför är sidans enda röda ämne (Min veckas stil, beslut 2026-10-06).
-              <Badge tone="outline" icon="circle">
-                Ej registrerad
-              </Badge>
-            )}
-            {at?.status === "absent_invalid" && a.repeated && (
-              <Badge tone="outline" icon="flag" className="[&_svg]:text-rod">
-                Upprepad ogiltig frånvaro – föreslå åtgärdsplan
-              </Badge>
-            )}
-          </Row>
+                {at.status === "absent_invalid" && a.repeated && (
+                  <Badge tone="outline" icon="flag" className="[&_svg]:text-rod">
+                    Upprepad ogiltig frånvaro – föreslå åtgärdsplan
+                  </Badge>
+                )}
+              </Row>
+            ) : null
+          ) : future ? (
+            <span className="inline-flex items-center gap-1.5 text-body">
+              <Icon name="clock" className="flex-none" />
+              Planerat
+            </span>
+          ) : (
+            <span className="sr-only">Ej registrerad</span>
+          )}
           {at?.status === "absent_invalid" && <div className="text-body text-text-muted">{v.sameDayText}</div>}
         </div>
         <div className="col-start-2 flex min-w-0 flex-col gap-2 max-[560px]:col-span-full max-[560px]:col-start-1">
           {future ? (
             <Row gap="sm">
-              <span className="text-body text-text-muted">Registreras när tillfället har startat.</span>
               {a.groupActivityId ? (
                 // Gruppaktivitet: deltagaren tas bort i aktivitetsvyn, så att det loggas på aktiviteten.
                 <Button kind="ghost" icon="users" to={`/aktiviteter/${encodeURIComponent(a.groupActivityId)}`}>
@@ -300,7 +286,7 @@ function Narvaro({ v, initial, caseId, whose, filters, filterLabels = [] }: { v:
               />
               {isPending && (
                 <div role="group" aria-label="Orsak till giltig frånvaro" className="flex flex-col gap-1.5 rounded-mb border-[1.5px] border-antracit px-3 py-2.5">
-                  <span className="text-body font-bold">Välj orsak (inga andra detaljer):</span>
+                  <span className="text-body font-bold">Vad är orsaken?</span>
                   <Seg
                     ariaLabel="Orsak"
                     value={at?.status === "absent_valid" ? at.reason : null}
@@ -331,20 +317,17 @@ function Narvaro({ v, initial, caseId, whose, filters, filterLabels = [] }: { v:
   ].join(" · ");
 
   return (
-    <Page
-      title="Närvaro"
-      eyebrow={role === "handledare" ? "Handledare – dina teamärenden" : "Snabbregistrering"}
-      lead={`${
-        role === "handledare" ? `Du ser tillfällen för ${v.caseCount === 1 ? "det ärende" : `de ${v.caseCount} ärenden`} där du ingår i teamet. ` : ""
-      }${narvaroLead(v.autoAttendance, v.dueText)}`}
-      crumbs={role === "coach" ? [MIN_VECKA_CRUMB, { label: "Närvaro" }] : undefined}
-    >
+    <Page title="Närvaro" crumbs={role === "coach" ? [MIN_VECKA_CRUMB, { label: "Närvaro" }] : undefined}>
       {caseId && (
-        <Notice tone="info" icon="filter" title={`Visar bara ${filteredLabel(v, caseId)}`}>
-          <Link to={`/narvaro?vecka=${week === "last" ? "forra" : "denna"}`} className="inline-flex min-h-11 items-center font-bold">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="inline-flex items-center gap-1.5 font-bold">
+            <Icon name="filter" className="flex-none" />
+            Visar bara {filteredLabel(v, caseId)}
+          </span>
+          <Link to={`/narvaro?vecka=${week === "last" ? "forra" : "denna"}`} className="inline-flex min-h-11 items-center font-bold text-antracit underline underline-offset-3">
             Visa alla deltagare
           </Link>
-        </Notice>
+        </div>
       )}
       {/* Filtren bakom en knapp – de valda står som text bredvid (C5). */}
       <Disclosure
@@ -412,7 +395,6 @@ function Narvaro({ v, initial, caseId, whose, filters, filterLabels = [] }: { v:
         icon="list"
         actions={
           <Row gap="sm">
-            <span className="text-small text-text-muted">{visible.length} visas</span>
             {openVisible.length > 0 && (
               <Button kind="primary" icon="check-square" pending={setAll.pending} onClick={() => void markOthers()}>
                 Markera övriga som närvarande ({openVisible.length})
@@ -435,7 +417,8 @@ function Narvaro({ v, initial, caseId, whose, filters, filterLabels = [] }: { v:
         {all.length > 0 && (
           <div
             data-testid="narvaro-raknare"
-            className={cn("flex flex-wrap items-center gap-x-5 gap-y-3 border-b border-ljusgra px-[18px] py-3.5", open.length > 0 ? "bg-rod-ton shadow-[inset_4px_0_0_var(--color-rod)]" : "bg-bla-ton")}
+            // Ett rött ämne: SLA-märket (rött bara när det brådskar). Räknaren har ingen röd yta.
+            className={cn("flex flex-wrap items-center gap-x-5 gap-y-3 border-b border-ljusgra px-[18px] py-3.5", open.length > 0 ? "bg-ljusgra-ton" : "bg-bla-ton")}
           >
             <span className="text-[2rem] leading-none font-extrabold tabular-nums" aria-hidden="true">
               {open.length}
@@ -447,7 +430,7 @@ function Narvaro({ v, initial, caseId, whose, filters, filterLabels = [] }: { v:
               <div className="text-body text-text-muted">
                 {passed.length - open.length} av {passed.length} passerade tillfällen registrerade
                 {autoCount > 0 ? ` (${autoCount} automatiskt registrerade)` : ""}
-                {all.length > passed.length ? ` · ${all.length - passed.length} planerade senare i veckan` : ""}. Registrera senast {fmtDateTimeLong(wk.dueAt)}.
+                {all.length > passed.length ? ` · ${all.length - passed.length} planerade senare i veckan` : ""}
               </div>
             </div>
             {open.length > 0 ? (
@@ -461,12 +444,10 @@ function Narvaro({ v, initial, caseId, whose, filters, filterLabels = [] }: { v:
         )}
         {/* Statusraden finns alltid (tom tills något markerats), så att skärmläsare läser upp resultatet. */}
         <p role="status" aria-live="polite" className={cn("m-0 text-body font-bold", bulk && "border-b border-ljusgra px-[18px] py-3")}>
-          {bulk ? [`${bulk.marked} av ${bulk.total} tillfällen markerade som närvarande. Rätta enskilda med knapparna på raden.`, ...bulk.published].join(" ") : ""}
+          {bulk ? [`${bulk.marked} av ${bulk.total} tillfällen markerade som närvarande.`, ...bulk.published].join(" ") : ""}
         </p>
         {all.length === 0 ? (
-          <Empty icon="calendar" title={`Inga tillfällen vecka ${wk.no}`}>
-            {NO_SESSIONS_TEXT}
-          </Empty>
+          <Empty icon="calendar" title={`Inga tillfällen vecka ${wk.no}`} />
         ) : visible.length === 0 ? (
           <Empty
             icon="check-square"
@@ -494,89 +475,56 @@ function Narvaro({ v, initial, caseId, whose, filters, filterLabels = [] }: { v:
         )}
       </Card>
 
-      <Split>
-        <Card
-          title={`Veckorapporter – vecka ${wk.no}`}
-          icon="file"
-          foot={
-            role === "coach" ? (
-              <Persp
-                role="kommun_handlaggare"
-                userId={customer ?? undefined}
-                to="/portal/rapporter"
-                label="Se veckorapporten från kundens håll"
-              />
-            ) : undefined
-          }
-        >
-          {week === "this" ? (
-            <p>
-              Veckorapporten för vecka {wk.no} skapas {fmtWeekday(addDays(v.weeks.this.mon, 7))} och publiceras när allt är registrerat, senast {v.pubText}.
-            </p>
-          ) : wk.reports.length === 0 ? (
-            <p className="text-text-muted">Inga veckorapporter berörs.</p>
-          ) : (
-            <Stack gap="sm">
-              {wk.reports.map((x) => (
-                <div key={x.recipientId} className="flex flex-wrap items-center justify-between gap-3 border-b border-ljusgra py-2">
-                  <div className="flex min-w-0 flex-col gap-0.5">
-                    <span className="font-bold">{x.name}</span>
-                    <span className="text-small text-text-muted">
-                      {x.unit}
-                      {x.mine > 0 ? ` · ${x.mine} av dina tillfällen kvar` : ""}
-                    </span>
-                  </div>
-                  <Row gap="sm">
-                    {x.publishedAt ? (
-                      <Badge tone="blue" icon="check">
-                        Publicerad {fmtDateTime(x.publishedAt)}
-                      </Badge>
-                    ) : (
-                      <Badge tone="outline" icon="clock">
-                        Väntar på närvaro{x.left > 0 ? ` (${x.left} kvar)` : ""}
-                      </Badge>
-                    )}
-                    {x.reportId && role === "coach" && (
-                      <Button kind="ghost" to={`/rapporter/${encodeURIComponent(x.reportId)}`}>
-                        Se veckorapporten
-                      </Button>
-                    )}
-                  </Row>
-                </div>
-              ))}
-            </Stack>
-          )}
-          <p className="mt-2.5 text-body text-text-muted">
-            Rapporten har en sektion per deltagare: planerade tillfällen, närvaro, frånvaro med orsak och risk.
-            {v.weeklyEmail ? " Handläggaren får ett mejl utan personuppgifter: ”Veckorapporten finns i portalen – logga in för att läsa.”" : ""}
-          </p>
-        </Card>
-        <Card title="Så fungerar registreringen" icon="info">
+      <Card
+        title={`Veckorapporter – vecka ${wk.no}`}
+        icon="file"
+        foot={
+          role === "coach" ? (
+            <Persp
+              role="kommun_handlaggare"
+              userId={customer ?? undefined}
+              to="/portal/rapporter"
+              label="Se veckorapporten från kundens håll"
+            />
+          ) : undefined
+        }
+      >
+        {week === "this" ? (
+          <p>Publiceras senast {v.pubText}.</p>
+        ) : wk.reports.length === 0 ? (
+          <p className="text-text-muted">Inga veckorapporter berörs.</p>
+        ) : (
           <Stack gap="sm">
-            <ul className="m-0 flex list-disc flex-col gap-2 pl-5">
-              {v.autoAttendance.on ? (
-                <li data-testid="narvaro-regel">
-                  <b>Registrera bara frånvaro och sen ankomst</b>, senast kl. {clock(v.autoAttendance.at)} samma dag. Kl. {clock(v.autoAttendance.at)} blir passerade
-                  tillfällen utan registrering <b>Närvarande</b> automatiskt och märks <b>Automatiskt registrerad</b>. Du kan ändra dem efteråt. Helgdagar, pausade
-                  veckor och veckor vars veckorapport redan har skickats registreras inte automatiskt.
-                </li>
-              ) : (
-                <li data-testid="narvaro-regel">Närvaron registreras inte automatiskt. Registrera varje tillfälle.</li>
-              )}
-              <li>
-                <b>Närvarande</b> eller <b>Sen</b> räknas som närvaro.
-              </li>
-              <li>
-                <b>Giltig frånvaro</b> kräver en orsak: {v.absenceReasons.map((r) => r.toLowerCase()).join(", ")}. Inga andra detaljer.
-              </li>
-              <li>
-                <b>Ogiltig frånvaro</b> {v.repeatedRule.absentInvalid} gånger inom {v.repeatedRule.withinDays} dagar ger en flagga och förslag på åtgärdsplan.
-              </li>
-              <li>Påminnelse fredag eftermiddag och måndag morgon. Saknas registreringen {v.dueText} går en påminnelse till samordnaren.</li>
-            </ul>
+            {wk.reports.map((x) => (
+              <div key={x.recipientId} className="flex flex-wrap items-center justify-between gap-3 border-b border-ljusgra py-2">
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <span className="font-bold">{x.name}</span>
+                  <span className="text-body text-text-muted">
+                    {x.unit}
+                    {x.mine > 0 ? ` · ${x.mine} av dina tillfällen kvar` : ""}
+                  </span>
+                </div>
+                <Row gap="sm">
+                  {x.publishedAt ? (
+                    <Badge tone="blue" icon="check">
+                      Publicerad {fmtDateTime(x.publishedAt)}
+                    </Badge>
+                  ) : (
+                    <Badge tone="outline" icon="clock">
+                      Väntar på närvaro{x.left > 0 ? ` (${x.left} kvar)` : ""}
+                    </Badge>
+                  )}
+                  {x.reportId && role === "coach" && (
+                    <Button kind="ghost" to={`/rapporter/${encodeURIComponent(x.reportId)}`}>
+                      Se veckorapporten
+                    </Button>
+                  )}
+                </Row>
+              </div>
+            ))}
           </Stack>
-        </Card>
-      </Split>
+        )}
+      </Card>
       {adding && <ActivityModal cases={v.cases} caseId={caseId} now={now} onClose={() => setAdding(false)} />}
       {moving && (
         <ActivityModal
