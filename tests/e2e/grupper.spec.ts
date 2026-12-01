@@ -25,7 +25,9 @@ async function go(page: Page, info: TestInfo, to: string) {
 test("kartläggningen: coachen sätter nivå och Vill arbeta – gruppen är yrkesområdet; sparas direkt och syns i deltagarkortet", async ({ page }, info) => {
   const errors = await open(page, info, `/kartlaggning/${SC.amal}`, COACH);
   const c = card(page, "Nivå och yrkesområde");
-  await expect(c).toContainText("Kommunen ser dem aldrig");
+  // Märket säger att valen är interna – ingen förklarande rad (Karims designregel 2026-11-27).
+  await expect(c).toContainText("Bara för Miljonbemanning");
+  await expect(c).not.toContainText("Kommunen ser dem aldrig");
   await expect(c).toContainText("Välj nivå innan du godkänner kartläggningen");
   // Gruppen följer yrkesområdet – den väljs inte här, och fria grupper finns inte längre.
   await expect(c).toContainText("L – Övrigt");

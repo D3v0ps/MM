@@ -26,7 +26,7 @@ async function startChange(page: Page) {
   await expect(actions(page)).toBeVisible();
   const more = actions(page).getByRole("button", { name: "Fler åtgärder" });
   if (await more.count()) await more.click();
-  await startChange(page);
+  await btn(actions(page), "Ändra startdatum").click();
 }
 
 /** En annan testperson utan att nollställa det som gjorts i testet (prototypen spelar upp kommandologgen igen). */

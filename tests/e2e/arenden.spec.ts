@@ -452,7 +452,9 @@ test("13. perspektivbyten går till rätt roll och flik – bara till handlägga
 // ------------------------------------------------------------ 15. Texter på svenska och från avtalet
 test("15. klarspråk ('Tidpunkt' i stället för 'Timing') och registreringstiden från avtalet", async ({ page }, info) => {
   const errors = await open(page, info, `/arenden/${SC.nadia}?flik=praktik`, AMIRA);
-  await expect(main(page)).toContainText("rätt tidpunkt");
+  // De fyra rätten med etiketten och läget – inga förklaringar under (Karims designregel 2026-11-27).
+  await expect(main(page)).toContainText("Tidpunkt · Uppfyllt");
+  await expect(main(page)).not.toContainText("Varje praktikplats ska ha de fyra rätten");
   await expect(main(page)).not.toContainText(/timing|deadline/i);
   await switchTo(page, info, `/arenden/${SC.nadia}?flik=narvaro`, AMIRA);
   // Botkyrka: närvaron registreras senast måndag 10.00 (sla veckorapport_registrering). Nadia har två oregistrerade tillfällen.
