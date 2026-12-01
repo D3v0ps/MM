@@ -30,6 +30,8 @@ export const STEP_ITEM_LABEL: Record<StepItem, string> = {
   arbetsintervju: "Genomförd arbetsintervju",
   jobbspar: "Påbörjat jobbspår",
   utbildning: "Antagning till utbildningsförberedande aktivitet",
+  // Karims beslut 2026-12-01: "Teknisk kompetens ska vara i steg två inte ett."
+  teknisk_kompetens: "Genomförd teknisk kompetensutveckling",
 };
 /** Punkterna i ett steg (1 eller 2), i modellens ordning. */
 export const stepItemsOf = (step: number): readonly StepItem[] => (step === 1 ? STEP1_ITEMS : step === 2 ? STEP2_ITEMS : []);

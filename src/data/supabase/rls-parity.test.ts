@@ -5053,6 +5053,31 @@ describe("delmål (0043): katalogen, läget per ärende och delmålen på tillf�
     }
   });
 
+  it("punkten teknisk_kompetens i steg 2 (Karims beslut 2026-12-01, 0048): tas emot av kontrollen och policy.ts – en okänd punkt nekas fortfarande", async () => {
+    const goal = (stepItems: string[]): Tables["progress_goals"] => ({
+      id: "pg-t-teknisk", contractId: "c-bot", areaKey: "digital_sjalvstandighet", label: "Genomfört en kurs i kalkylprogram", sortOrder: 60, active: true,
+      stepItems: stepItems as Tables["progress_goals"]["stepItems"], createdBy: "u-johan", createdAt: at, updatedBy: null, updatedAt: null,
+    });
+    const ins = (key: string | null, g: Tables["progress_goals"]) => both(key, insertSql("progress_goals", g as unknown as Record<string, unknown>), (r) => r.table("progress_goals").insert(g));
+    const upd = (key: string | null, items: string[]) => {
+      const by = key ?? "system";
+      return both(key, `update public.progress_goals set step_items = array[${items.map((k) => `'${k}'`).join(", ")}]::text[], updated_by = '${by}', updated_at = '${at}' where id = '${G(11)}'`,
+        (r) => r.table("progress_goals").update(G(11), { stepItems: items as Tables["progress_goals"]["stepItems"], updatedBy: by, updatedAt: at }));
+    };
+    // Lägga till och ändra: avtalsansvarig, systemadministratören och servern (systemet).
+    expect(await ins("u-johan", goal(["teknisk_kompetens"]))).toEqual(yes);
+    expect(await ins("u-johan", goal(["praktik", "teknisk_kompetens"]))).toEqual(yes);
+    expect(await upd("u-johan", ["teknisk_kompetens"])).toEqual(yes);
+    expect(await upd("u-robin", ["teknisk_kompetens", "utbildning"])).toEqual(yes);
+    expect(await upd(null, ["teknisk_kompetens"])).toEqual(yes);
+    // En okänd punkt – ensam eller med den nya – nekas för alla, också systemet. Den som inte skriver katalogen nekas som förut.
+    expect(await ins("u-johan", goal(["teknisk"]))).toEqual(no);
+    expect(await ins("u-johan", goal(["teknisk_kompetens", "okand"]))).toEqual(no);
+    expect(await upd("u-johan", ["teknisk_kompetens", "okand"])).toEqual(no);
+    expect(await upd(null, ["Teknisk_kompetens"])).toEqual(no);
+    expect(await upd("u-amira", ["teknisk_kompetens"])).toEqual(no);
+  });
+
   it("läget per ärende: den som arbetar i ärendet i eget namn och med källan manual – Tränar automatiskt bara systemet", async () => {
     const row = (by: string, patch: Partial<Tables["case_progress_goals"]> = {}): Tables["case_progress_goals"] => ({
       id: `cpg-t-${by}`, caseId: NADIA, contractId: "c-bot", goalId: G(24), status: "achieved", source: "manual", achievedOn: "2027-01-28", evidenceKind: null, evidenceId: null,

@@ -8,7 +8,8 @@ import type { ParamsOf, QueryDef, ResultOf } from "@/api/contract";
 import "@/api/handlers";
 import type { Actor, Role } from "@/api/roles";
 import { ApiError } from "@/api/server";
-import { customerSafeConfig } from "@/core/config";
+import { bonusModel, customerSafeConfig } from "@/core/config";
+import { STEP_ITEM_LABEL, stepItemsOf } from "@/core/progress-goals";
 import { listPersonas } from "@/data/actors";
 import type { MemoryData } from "@/data/memory";
 import { createMemoryRuntime, demoClock, type MemoryRuntime } from "@/data/memory-runtime";
@@ -19,6 +20,7 @@ import { readZip } from "@/core/export/read-zip.test-helper";
 import { MemoryRepo } from "@/data/memory";
 import { POLICIES } from "@/data/policy";
 import { minVecka } from "@/features/coach/api";
+import { goalAchieve, goalCatalog, goalCreate } from "@/features/delmal/api";
 import { billingExportXlsx, billingMarkManual, ekoBonus, ekoReissue, ekoRun, ekoStart, invoiceSetBuyerRef } from "@/features/ekonomi/api";
 import { kommunStart } from "@/features/kommun/api";
 import { notifList } from "@/features/notiser/api";
@@ -27,6 +29,7 @@ import { TEMPLATES } from "@/server/notify/templates";
 import {
   bonusCard, bonusCreate, bonusDecide, bonusPortal, bonusRecordMail, bonusReview, bonusSave, bonusSubmit, bonusUnderlag, bonusWithdraw, type BonusUnderlag,
 } from "./api";
+import { bonusRuleText } from "./underlag";
 import { underlagSections } from "./underlag-text";
 
 const SEED: MemoryData<Tables> = createSeed();
@@ -44,6 +47,7 @@ const amira = () => as("u-amira", "coach");
 const sara = () => as("u-sara", "samordnare");
 const maria = () => as("k-maria", "kommun_handlaggare");
 const lars = () => as("u-lars", "ekonom");
+const johan = () => as("u-johan", "avtalsansvarig");
 const rows = <N extends TableName>(name: N): Tables[N][] => rt.store.rows(name);
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const q = <D extends QueryDef<any, any>>(def: D, input: ParamsOf<D>, actor: Actor) => rt.run("query", def.key, input, actor) as Promise<ResultOf<D>>;
@@ -213,6 +217,77 @@ describe("redovisningsunderlaget", () => {
     // Visningen och nedladdningen loggas (tyst – räknar inte om något).
     expect(await cmd(bonusUnderlag, { claimId: S3, purpose: "view" }, maria())).toMatchObject({ ok: true });
     expect(rows("audit_log").filter((l) => l.entityId === S3).map((l) => l.action).slice(-1)).toEqual(["bonus_claim.underlag_viewed"]);
+  });
+});
+
+describe("teknisk kompetens i steg 2 (Karims beslut 2026-12-01) – från delmålet till kommunens beslut", () => {
+  /** Ett pågående ärende som Maria beställt, startat före 20 januari, utan anspråk och utan händelser som ger steg 2. */
+  const caseFor = () => {
+    const step2 = new Set<string>(bonusModel(SEED.contracts.find((x) => x.id === "c-bot")!.config)!.step2EventKinds);
+    const c = SEED.cases.find((x) => x.referrerId === "k-maria" && x.status === "active" && !!x.startDate && x.startDate < "2027-01-10"
+      && !SEED.bonus_claims.some((k) => k.caseId === x.id) && !SEED.outcome_events.some((e) => e.caseId === x.id && step2.has(e.kind)));
+    if (!c) throw new Error("inget ärende");
+    return c.id;
+  };
+  const POINT = "Genomförd teknisk kompetensutveckling";
+  const GOAL = "Genomfört teknisk kompetensutveckling";
+
+  it("regeltexten för steg 2 räknar upp alla punkter i steg 2 – också den nya", async () => {
+    const m = bonusModel(rt.raw().get("contracts", "c-bot")!.config)!;
+    const rule = bonusRuleText(m, 2);
+    for (const k of stepItemsOf(2)) expect(rule.toLowerCase(), k).toContain(STEP_ITEM_LABEL[k].toLowerCase());
+    expect(rule).toContain("antagning till utbildningsförberedande aktivitet eller genomförd teknisk kompetensutveckling.");
+    for (const k of stepItemsOf(1)) expect(bonusRuleText(m, 2).toLowerCase()).not.toContain(STEP_ITEM_LABEL[k].toLowerCase());
+  });
+
+  it("avtalsansvarig väljer punkten i katalogen; coachen markerar delmålet uppnått → förslag till steg 2 → skickas → kommunen ser punkten, aldrig delmålet", async () => {
+    const caseId = caseFor();
+    // Katalogen erbjuder punkten i steg 2.
+    const cat = await q(goalCatalog, {}, johan());
+    expect(cat?.stepItems.filter((x) => x.step === 2).map((x) => x.label).at(-1)).toBe(POINT);
+    expect(cat?.stepItems.find((x) => x.key === "teknisk_kompetens")).toEqual({ key: "teknisk_kompetens", label: POINT, step: 2 });
+    const created = await cmd(goalCreate, { contractId: "c-bot", areaKey: "digital_sjalvstandighet", label: `${GOAL} (test)`, stepItems: ["teknisk_kompetens"] }, johan());
+    expect(created).toMatchObject({ ok: true });
+    expect(rt.raw().get("progress_goals", created.id)).toMatchObject({ stepItems: ["teknisk_kompetens"] });
+
+    // Kortet Progression och resultat: punkten står sist i steg 2 och går att kryssa i.
+    const card = async () => {
+      const v = await q(bonusCard, { caseId }, amira());
+      if (!v.on) throw new Error("bonus av");
+      return v.steps.find((x) => x.step === 2)!;
+    };
+    const before = await card();
+    expect(before.items.map((x) => x.label).at(-1)).toBe(POINT);
+    expect(before.items.find((x) => x.label === POINT)).toMatchObject({ fulfilled: false, key: "teknisk_kompetens", options: [{ goalId: created.id, state: "none" }] });
+    expect(before.status).toBe("none");
+
+    // Uppnått → reglerna föreslår steg 2 direkt.
+    expect(await cmd(goalAchieve, { caseId, goalId: created.id, achievedOn: "2027-01-20", evidence: null }, amira())).toMatchObject({ ok: true, suggested: 1 });
+    const after = await card();
+    expect(after).toMatchObject({ status: "suggested", reachedOn: "2027-01-20", source: "auto" });
+    expect(rt.raw().get("bonus_claims", after.claimId!)).toMatchObject({ step: 2, outcomeEventId: null, reachedOn: "2027-01-20" });
+    expect(after.items.find((x) => x.label === POINT)).toMatchObject({ fulfilled: true, goals: [`${GOAL} (test)`] });
+    const claimId = after.claimId!;
+
+    // Coachen granskar och skickar: punkten fryses i underlaget – aldrig delmålet.
+    const fields = { basis: "", reachedOn: "2027-01-20", verificationKind: "kursintyg", verificationOn: "2027-01-20", checklist: {} };
+    expect(await cmd(bonusSubmit, { claimId, ...fields }, amira())).toMatchObject({ ok: true });
+    const u = rt.raw().get("bonus_claims", claimId)!.snapshot as unknown as BonusUnderlag;
+    expect(u.items).toEqual([{ label: POINT, fulfilled: true }]);
+    expect(u.rule).toContain("genomförd teknisk kompetensutveckling");
+    expect(JSON.stringify(u)).not.toContain(GOAL);
+
+    // Kommunen: punkten i underlaget och i portalens avsnitt, och beslutet som för de andra punkterna.
+    const v = await q(bonusPortal, { claimId }, maria());
+    expect(v).toMatchObject({ step: 2, status: "submitted", canDecide: true });
+    expect(v!.underlag.items).toEqual([{ label: POINT, fulfilled: true }]);
+    const sections = underlagSections(v!.underlag, v!.participantName);
+    expect(sections.flatMap((x) => x.rows)).toContainEqual([POINT, "Uppfyllt"]);
+    expect(JSON.stringify(v)).not.toContain(GOAL);
+    expect(JSON.stringify(v)).not.toMatch(MONEY);
+    expect(await cmd(bonusDecide, { claimId, decision: "approved" }, maria())).toMatchObject({ ok: true });
+    // Kortet visar det som skickades, också efteråt.
+    expect((await card()).items).toMatchObject([{ label: POINT, fulfilled: true }]);
   });
 });
 

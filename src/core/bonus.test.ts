@@ -168,6 +168,17 @@ describe("förslagen från regeln", () => {
     }), M, env("2027-01-10"));
     expect(withEvent.map((x) => [x.step, x.outcomeEventId])).toEqual([[2, "e1"]]);
   });
+  it("steg 2 från teknisk kompetens (Karims beslut 2026-12-01): delmålet som räknas mot punkten ger förslaget – aldrig steg 1", () => {
+    const c = mkCase({ id: "case-t", startDate: "2026-11-02" });
+    const tech = { ...GOALS[0], id: "pg-c-bot-27", areaKey: "digital_sjalvstandighet", label: "Genomfört teknisk kompetensutveckling", stepItems: ["teknisk_kompetens" as const] };
+    const row = { ...achieved(c.id, 1, "2026-12-15"), id: caseGoalId(c.id, tech.id), goalId: tech.id };
+    const d = db({ cases: [c], progress_goals: [...GOALS, tech], case_progress_goals: [row] });
+    expect(bonusSuggestions(d, M, env("2027-01-10")).map((x) => [x.step, x.outcomeEventId, x.reachedOn])).toEqual([[2, null, "2026-12-15"]]);
+    expect(caseStepItems(d, c, 2, M, "2027-01-10").filter((x) => x.fulfilled).map((x) => x.label)).toEqual(["Genomförd teknisk kompetensutveckling"]);
+    expect(caseStepItems(d, c, 1, M, "2027-01-10").some((x) => x.fulfilled)).toBe(false);
+    // Utan punkten (som delmålet i produktionen före den manuella filen): inget förslag.
+    expect(bonusSuggestions(db({ cases: [c], progress_goals: [...GOALS, { ...tech, stepItems: [] }], case_progress_goals: [row] }), M, env("2027-01-10"))).toEqual([]);
+  });
   it("bara delmål som uppnåtts under insatsen räknas: startdatumet flyttat fram (25 → 27 jan) – punkterna i steg 1 räknas inte längre", () => {
     const rows = (caseId: string) => [achieved(caseId, 3, "2027-01-25"), achieved(caseId, 13, "2027-01-26"), achieved(caseId, 20, "2027-01-26"), achieved(caseId, 4, "2027-01-26"), achieved(caseId, 17, "2027-01-28")];
     const run = (startDate: string) => {

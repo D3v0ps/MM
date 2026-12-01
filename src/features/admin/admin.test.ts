@@ -535,6 +535,14 @@ describe("revisionslogg och loggkontroll", () => {
     expect(detailText({ action: "feedback.replied", entity: "feedback", entityId: "fb-1", details: { replyId: "fbr-1" } }, l)).toBe("Svar: fbr-1");
   });
 
+  it("revisionsloggen: punkten teknisk kompetens i steg 2 (Karims beslut 2026-12-01) med sin text – aldrig nyckeln", () => {
+    const l: AuditLookups = { userName: () => null, caseNumber: () => null, kpiLabel: () => null, templateLabel: (k) => k };
+    // Samma rad som supabase/manual/2026-12-teknisk-kompetens-botkyrka.sql och Ändra i katalogen skriver.
+    const t = detailText({ action: "progress_goal.updated", entity: "progress_goal", entityId: "pg-c-bot-27", details: { fields: ["stepItems"], stepItems: ["teknisk_kompetens"], decision: "2026-12-01" } }, l, { full: true });
+    expect(t).toContain("Genomförd teknisk kompetensutveckling");
+    expect(t).not.toContain("teknisk_kompetens");
+  });
+
   it("chefens stickprov är samma poster som i den gamla prototypen – plus testdatats ändring av startdatum – och kräver anteckning vid avvikelse", async () => {
     const d = await rt.query(adminAuditLog, {}, karin());
     expect(d.logCheck.canSign).toBe(true);

@@ -426,9 +426,10 @@ export type BonusChecklistItem = (typeof BONUS_CHECKLIST_ITEMS)[number];
  * Punkterna i incitamentsmodellens steg 1 och 2 som ett delmål kan räknas mot (Karims beslut 2026-11-11, 0043 –
  * progress_goals.step_items). Steg 1: alla fyra ska vara uppfyllda (och närvaron och bedömningarna). Steg 2: en räcker. En punkt
  * är uppfylld när minst N av delmålen som räknas mot den är uppnådda (N ur avtalets bonus.stepItemMin, annars 1).
+ * Karims beslut 2026-12-01: teknisk_kompetens (genomförd teknisk kompetensutveckling) är en punkt i steg 2 (0048).
  */
 export const STEP1_ITEMS = ["individuell_plan", "ansokningshandlingar", "branschintroduktion", "arbetsgivarnara"] as const;
-export const STEP2_ITEMS = ["praktik", "validering", "branschintyg", "arbetsintervju", "jobbspar", "utbildning"] as const;
+export const STEP2_ITEMS = ["praktik", "validering", "branschintyg", "arbetsintervju", "jobbspar", "utbildning", "teknisk_kompetens"] as const;
 export const STEP_ITEMS = [...STEP1_ITEMS, ...STEP2_ITEMS] as const;
 export type StepItem = (typeof STEP_ITEMS)[number];
 /** Delmålets läge i ärendet (case_progress_goals.status, 0043): training = Tränar, achieved = Uppnått. Ingen rad = Inte påbörjat. */

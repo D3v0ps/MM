@@ -435,10 +435,16 @@ describe("katalogen – avtalsansvarig och systemadministratören", () => {
       ["narvaro_rutiner", 3], ["yrkesfardigheter", 3], ["arbetskapacitet", 2], ["sjalvstandighet", 2], ["digital_sjalvstandighet", 4], ["instruktioner", 2],
       ["arbetsgivarkontakter", 3], ["beredskap", 4], ["sprak_kommunikation", 2], ["ovrigt", 0],
     ]);
-    const res = await cmd(goalCreate, { contractId: "c-bot", areaKey: "ovrigt", label: "  Har  ett körkort ", stepItems: ["jobbspar", "praktik"] }, johan());
+    // Punkterna att välja: steg 1 och steg 2 i modellens ordning – teknisk kompetens sist i steg 2 (Karims beslut 2026-12-01).
+    expect(cat?.stepItems.map((x) => `${x.step} ${x.label}`)).toEqual([
+      "1 Genomförd individuell plan", "1 Förbättrade ansökningshandlingar", "1 Genomförd branschintroduktion", "1 Aktivt deltagande i arbetsgivarnära aktivitet",
+      "2 Praktik eller arbetsträning", "2 Validering", "2 Branschintyg", "2 Genomförd arbetsintervju", "2 Påbörjat jobbspår", "2 Antagning till utbildningsförberedande aktivitet",
+      "2 Genomförd teknisk kompetensutveckling",
+    ]);
+    const res = await cmd(goalCreate, { contractId: "c-bot", areaKey: "ovrigt", label: "  Har  ett körkort ", stepItems: ["teknisk_kompetens", "jobbspar", "praktik"] }, johan());
     expect(res).toMatchObject({ ok: true });
     const g = rows("progress_goals").find((x) => x.id === res.id)!;
-    expect(g).toMatchObject({ areaKey: "ovrigt", label: "Har ett körkort", stepItems: ["praktik", "jobbspar"], sortOrder: 10, active: true, createdBy: "u-johan" });
+    expect(g).toMatchObject({ areaKey: "ovrigt", label: "Har ett körkort", stepItems: ["praktik", "jobbspar", "teknisk_kompetens"], sortOrder: 10, active: true, createdBy: "u-johan" });
     expect(await cmd(goalCreate, { contractId: "c-bot", areaKey: "ovrigt", label: "har ett KÖRKORT", stepItems: [] }, robin())).toMatchObject({ ok: false, error: "duplicate" });
     expect(await cmd(goalCreate, { contractId: "c-bot", areaKey: "halsa_funktionellt", label: "X", stepItems: [] }, johan())).toMatchObject({ ok: false, error: "area" });
     expect(await cmd(goalUpdate, { id: g.id, label: "Har B-körkort", stepItems: [] }, robin())).toMatchObject({ ok: true, changed: true });
