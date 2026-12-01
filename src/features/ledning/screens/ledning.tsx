@@ -2,6 +2,7 @@
 // Ledningsvy för chef/controller (/ledning, prototypens chef.oversikt): resultat mot mål, prognos, trend, flaggor med
 // kvittens, tidig uppmärksamhet, SLA, ofakturerat, avtalsavvikelser, per coach, per avtalsområde och deltagarnas röst.
 // Mål, minsta antal och övriga avtalsvärden kommer från avtalskonfigurationen via frågorna – aldrig hårdkodade här.
+// Inga hjälptexter, förklarande rutor eller fotnoter (Karims designregel 2026-11-27): talen, etiketterna och statusmärkena räcker.
 import { useState, type ReactNode } from "react";
 import { TESTER_HIDDEN_TEXT } from "@/api/tester-access";
 import { kr, pct, plural } from "@/core/format";
@@ -48,11 +49,7 @@ export function LedningScreen({ query }: ScreenProps) {
   const [ackAlert, setAckAlert] = useState<AckTarget | null>(null);
   const h = head.data;
   return (
-    <Page
-      title="Ledningsvy"
-      eyebrow={h ? `Chef och controller · ${h.customerName}, avtal ${h.contractNumber}` : "Chef och controller"}
-      lead="Resultat mot mål, flaggor och tidig uppmärksamhet. Allt är i läsläge – du kvitterar flaggor med en kort åtgärdsplan."
-    >
+    <Page title="Ledningsvy">
       <Tabs
         id="ldg"
         ariaLabel="Ledningsvyns flikar"
@@ -94,12 +91,12 @@ function KpiContent({ d, onAck }: { d: LedningOverview; onAck: (a: AckTarget) =>
           value={rolling.value == null ? "–" : pct(rolling.value)}
           tone={tone}
           statusText={tone ? RR_STATUS[rolling.status]?.label : undefined}
-          sub={`${rolling.num} av ${rolling.den} avslut · minst ${rolling.minN} krävs för flagga`}
+          sub={`${rolling.num} av ${rolling.den} avslut`}
         >
           {!tone && <RrBadge status={rolling.status} noInternal={t.internal == null} />}
         </Kpi>
         <Kpi label="Sedan avtalsstart" value={sinceStart.value == null ? "–" : pct(sinceStart.value)} sub={`${sinceStart.num} av ${sinceStart.den} avslut sedan ${fmtDate(d.contractStart)}`} />
-        <Kpi label="Prognos" value={pct(forecast.value)} sub={`Om ${forecast.candidates} deltagare med arbetserbjudande eller i fas 5 når resultat`} />
+        <Kpi label="Prognos" value={pct(forecast.value)} />
         <Kpi
           label="Flaggor att hantera"
           value={String(d.alertCount)}
@@ -116,14 +113,14 @@ function KpiContent({ d, onAck }: { d: LedningOverview; onAck: (a: AckTarget) =>
               <Stack gap="xs" className="gap-0.5">
                 <Caps>Rullande 6 månader</Caps>
                 <Big>{rolling.value == null ? "–" : pct(rolling.value)}</Big>
-                <span className="text-small text-text-muted">
+                <span className="text-body text-text-muted">
                   {rolling.num} av {rolling.den} avslut räknas · {rolling.excluded} räknas inte · {rolling.prelim} väntar på verifiering
                 </span>
               </Stack>
               <Stack gap="xs" className="gap-0.5">
                 <Caps>Sedan start</Caps>
                 <span className="text-[1.5rem] font-bold tabular-nums">{sinceStart.value == null ? "–" : pct(sinceStart.value)}</span>
-                <span className="text-small text-text-muted">n = {sinceStart.den}</span>
+                <span className="text-body text-text-muted">n = {sinceStart.den}</span>
               </Stack>
               <Stack gap="sm" className="gap-1.5">
                 <div>
@@ -137,7 +134,7 @@ function KpiContent({ d, onAck }: { d: LedningOverview; onAck: (a: AckTarget) =>
                   </div>
                 )}
                 {!d.rrAlert && d.rrAckAt && (
-                  <span className="text-small text-text-muted">
+                  <span className="text-body text-text-muted">
                     <Icon name="check" /> Flaggan kvitterad {fmtDateTime(d.rrAckAt)}
                   </span>
                 )}
@@ -149,17 +146,6 @@ function KpiContent({ d, onAck }: { d: LedningOverview; onAck: (a: AckTarget) =>
               markers={markers}
               label={`Resultatgrad ${pct(rolling.value)}. Avtalsmål ${pct0(t.contract)}${t.internal != null ? `, internt mål ${pct0(t.internal)}` : ""}. Skala 0 till ${pct0(meterMax)}.`}
             />
-            {t.internal != null ? (
-              <div className="text-text-muted">
-                Skala 0–{pct0(meterMax)}. Under {pct0(t.internal)} blir flaggan <b>Bevaka</b> (till chef och controller). Under {pct0(t.contract)} blir den <b>Åtgärd krävs</b> (även till
-                avtalsansvarig). Ingen flagga förrän minst {t.minN} avslut finns i fönstret.
-              </div>
-            ) : (
-              <div className="text-text-muted">
-                Skala 0–{pct0(meterMax)}. Under avtalsmålet {pct0(t.contract)} blir flaggan <b>Åtgärd krävs</b> (till chef, controller och avtalsansvarig). Ingen flagga förrän minst {t.minN}{" "}
-                avslut finns i fönstret.
-              </div>
-            )}
             {d.resultDefinitionUnset && (
               <Notice tone="warn" title="Resultatdefinitionen är inte fastställd med Botkyrka">
                 <Stack gap="sm">
@@ -168,16 +154,8 @@ function KpiContent({ d, onAck }: { d: LedningOverview; onAck: (a: AckTarget) =>
                       <ProtoText>{d.prototypeDefinition}</ProtoText>
                     </span>
                   )}
-                  {demo ? (
-                    <span>
-                      I skarp drift är flaggorna Bevaka och Åtgärd krävs <b>vilande</b> tills definitionen är fastställd tillsammans med Botkyrka.
-                    </span>
-                  ) : (
-                    <span>
-                      Flaggorna Bevaka och Åtgärd krävs är <b>vilande</b> tills definitionen är fastställd tillsammans med Botkyrka. Följ prognosen och antalet
-                      avslut så länge.
-                    </span>
-                  )}
+                  {/* Status: flaggorna är vilande (i prototypen: i skarp drift). */}
+                  <span>{demo ? "I skarp drift är flaggorna Bevaka och Åtgärd krävs vilande." : "Flaggorna Bevaka och Åtgärd krävs är vilande."}</span>
                   <DemoOnly>
                     <span>
                       <Button kind="ghost" iconRight="arrow-right" to="/om/fragor">
@@ -198,23 +176,15 @@ function KpiContent({ d, onAck }: { d: LedningOverview; onAck: (a: AckTarget) =>
           <Card title="Prognos" icon="trending-up">
             <Stack>
               <Big>{pct(forecast.value)}</Big>
-              <p>
-                Om de <b>{forecast.candidates}</b> deltagarna med arbetserbjudande eller i fas 5 når resultat blir resultatgraden <b>{pct(forecast.value)}</b>.
-              </p>
               <Meter value={forecast.value || 0} max={meterMax} markers={markers} label={`Prognos ${pct(forecast.value)}`} />
-              <Stack gap="sm">
-                <div>
-                  <Caps>Bara de med arbetserbjudande</Caps>
-                  <div>
-                    <b>{pct(forecast.offerOnly)}</b> ({plural(forecast.withOffer, "deltagare", "deltagare")})
-                  </div>
-                </div>
-                <div>
-                  <Caps>Väntar på verifiering</Caps>
-                  <div>{forecast.prelim} avslut med resultat räknas med i prognosen.</div>
-                </div>
-              </Stack>
-              <div className="text-text-muted">Prognosen är ett räkneexempel.</div>
+              {/* Prognosens underlag som rader med data – ingen förklarande mening. */}
+              <Kv
+                items={[
+                  ["Deltagare med arbetserbjudande eller i fas 5", String(forecast.candidates)],
+                  ["Bara de med arbetserbjudande", `${pct(forecast.offerOnly)} (${plural(forecast.withOffer, "deltagare", "deltagare")})`],
+                  ["Avslut med resultat som väntar på verifiering", String(forecast.prelim)],
+                ]}
+              />
             </Stack>
           </Card>
           <CustomerCard c={d.customer} />
@@ -229,9 +199,7 @@ function KpiContent({ d, onAck }: { d: LedningOverview; onAck: (a: AckTarget) =>
         >
           <Stack>
             {d.flagAlerts.length === 0 ? (
-              <Empty icon="check-circle" title="Inga flaggor att kvittera">
-                Nya flaggor visas här när de uppstår.
-              </Empty>
+              <Empty icon="check-circle" title="Inga flaggor att kvittera" />
             ) : (
               <div>
                 {d.flagAlerts.map((a) => (
@@ -239,7 +207,6 @@ function KpiContent({ d, onAck }: { d: LedningOverview; onAck: (a: AckTarget) =>
                 ))}
               </div>
             )}
-            <div className="text-text-muted">Eskaleringar om utebliven progression visas under Tidig uppmärksamhet.</div>
             {d.acked.length > 0 && (
               <Details summary={`Kvitterade flaggor (${d.acked.length})`}>
                 <div>
@@ -272,7 +239,7 @@ function KpiContent({ d, onAck }: { d: LedningOverview; onAck: (a: AckTarget) =>
               </Stack>
             </div>
             <Stack gap="sm">
-              <span className="text-small font-bold">Öppna åtgärdsplaner</span>
+              <span className="font-bold">Öppna åtgärdsplaner</span>
               {d.cds.openPlans.length === 0 ? (
                 <span className="text-text-muted">Inga öppna åtgärdsplaner.</span>
               ) : (
@@ -282,15 +249,14 @@ function KpiContent({ d, onAck }: { d: LedningOverview; onAck: (a: AckTarget) =>
                     {x.sla && x.dueAt ? (
                       <SlaBadge sla={x.sla} dueAt={x.dueAt} />
                     ) : x.actionPlanDue ? (
-                      <span className="text-small">Klart senast {fmtDate(x.actionPlanDue)}</span>
+                      <span>Klart senast {fmtDate(x.actionPlanDue)}</span>
                     ) : (
-                      <span className="text-small text-text-muted">Datum saknas</span>
+                      <span className="text-text-muted">Datum saknas</span>
                     )}
                   </Row>
                 ))
               )}
             </Stack>
-            <div className="text-text-muted">{d.cds.warningsBeforeTermination} skriftliga varningar kan leda till uppsägning av avtalet.</div>
             <div>
               <Button iconRight="arrow-right" to="/avtalsavvikelser">
                 Öppna registret
@@ -300,8 +266,7 @@ function KpiContent({ d, onAck }: { d: LedningOverview; onAck: (a: AckTarget) =>
         </Card>
       </Grid>
 
-      <Stack gap="md" className="gap-3">
-        <Card title="Övriga KPI:er" icon="chart" flush>
+      <Card title="Övriga KPI:er" icon="chart" flush>
           <Table
             rowKey="key"
             caption="KPI:er mot mål"
@@ -322,11 +287,7 @@ function KpiContent({ d, onAck }: { d: LedningOverview; onAck: (a: AckTarget) =>
               { key: "status", label: "Status", render: (x) => <KpiStatusBadge status={x.status} /> },
             ]}
           />
-        </Card>
-        <p className="text-text-muted">
-          Mål som inte är fastställda med Botkyrka ger ingen flagga förrän de är fastställda. Sista dag för månadsrapporterna är ett förslag tills kommunen bekräftat den.
-        </p>
-      </Stack>
+      </Card>
     </Stack>
   );
 }
@@ -379,7 +340,7 @@ function SlaCard({ d }: { d: LedningOverview }) {
   return (
     <Card title="SLA-uppfyllnad" icon="clock">
       <Stack>
-        <div className="text-small text-text-muted">
+        <div className="text-body text-text-muted">
           {monthName(d.lastMonth)}
           {s.targetText ? ` · ${s.targetText}` : ""}
         </div>
@@ -388,7 +349,7 @@ function SlaCard({ d }: { d: LedningOverview }) {
           return (
             <div className="flex flex-col gap-1" key={x.key} data-sla-row={x.key}>
               <Row between className="gap-1.5">
-                <span className="text-small font-bold">{x.label}</span>
+                <span className="font-bold">{x.label}</span>
                 <span className="font-bold tabular-nums">{x.value == null ? "–" : pct(x.value)}</span>
               </Row>
               <MiniBar
@@ -398,7 +359,7 @@ function SlaCard({ d }: { d: LedningOverview }) {
                 label={`${x.label}: ${pct(x.value)}${x.target != null ? `, mål ${pct0(x.target)}` : ""}. ${st.label}.`}
               />
               <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                <span className="text-small text-text-muted">
+                <span className="text-body text-text-muted">
                   {x.num} av {x.den}
                   {x.target != null ? ` · mål ${pct0(x.target)}` : ""}
                 </span>
@@ -473,17 +434,13 @@ function UnbilledCard({ d }: { d: LedningOverview }) {
             ))}
           </Row>
         )}
-        <div className="text-text-muted">
-          Mål: 0 veckor. Preskription två månader efter utfört arbete. Äldsta veckan: {u.oldestDays != null ? `${u.oldestDays} dagar` : "–"}.
-        </div>
-        {u.canOpenBilling ? (
+        <div className="text-text-muted">Äldsta veckan: {u.oldestDays != null ? `${u.oldestDays} dagar` : "–"}.</div>
+        {u.canOpenBilling && (
           <div>
             <Button kind="ghost" iconRight="arrow-right" to="/ekonomi">
               Till faktureringen
             </Button>
           </div>
-        ) : (
-          <div className="text-text-muted">Ekonomen hanterar fakturorna.</div>
         )}
       </Stack>
     </Card>
@@ -517,7 +474,7 @@ function CoachTab() {
         return (
           <Stack gap="lg">
             <Tiles>
-              <Kpi label="Aktiva ärenden just nu" value={String(tot.active)} sub={`status aktiv i dag · fördelade på ${d.rows.length} coacher`} />
+              <Kpi label="Aktiva ärenden just nu" value={String(tot.active)} sub={`fördelade på ${d.rows.length} coacher`} />
               <Kpi
                 label="Resultatgrad, alla"
                 value={all.value == null ? "–" : pct(all.value)}
@@ -534,7 +491,8 @@ function CoachTab() {
               />
               <Kpi label="Påminnelser denna vecka" value={String(tot.reminders)} sub={`${tot.escalated} ärenden eskalerade till dig`} />
             </Tiles>
-            <Card title="Per coach" icon="users" flush actions={<span className="text-small text-text-muted">Aktiva just nu · resultatgrad rullande 6 mån · övrigt {lm}</span>}>
+            {/* Perioden står i rubriken och i kolumnerna (ingen förklarande rad): aktiva nu, resultatgrad 6 mån, övrigt förra månaden. */}
+            <Card title={`Per coach · ${lm}`} icon="users" flush>
               <div className="[&_td]:px-2 [&_td:first-child]:pl-3 [&_th]:px-2 [&_th]:whitespace-normal [&_th:first-child]:pl-3">
                 <Table
                   caption="Nyckeltal per coach"
@@ -544,12 +502,12 @@ function CoachTab() {
                     { key: "active", label: "Aktiva nu", num: true },
                     {
                       key: "rr",
-                      label: "Resultatgrad",
+                      label: "Resultatgrad, 6 mån",
                       render: (r) => (
                         <div className="flex min-w-[136px] flex-col gap-[5px]">
                           <Row between className="gap-1.5">
                             <span className="font-bold tabular-nums">{r.rr.value == null ? "–" : pct(r.rr.value)}</span>
-                            <span className="text-small text-text-muted tabular-nums">
+                            <span className="text-text-muted tabular-nums">
                               {r.rr.num} av {r.rr.den}
                             </span>
                           </Row>
@@ -562,7 +520,7 @@ function CoachTab() {
                     },
                     { key: "att", label: "Närvaro", num: true, render: (r) => <Num sub={`${r.att} av ${r.reg}`}>{r.attRate == null ? "–" : pct(r.attRate)}</Num> },
                     { key: "ci", label: "Mötesrapporter", num: true, render: (r) => <Num sub={`${r.wkOk} av ${r.wk} veckor`}>{r.ciRate == null ? "–" : pct(r.ciRate)}</Num> },
-                    { key: "doc", label: "Dokumentation", num: true, render: (r) => <Num sub="median utan AI"><span className="whitespace-nowrap">{fmtMin(r.docMedian)}</span></Num> },
+                    { key: "doc", label: "Dokumentation, median utan AI", num: true, render: (r) => <Num><span className="whitespace-nowrap">{fmtMin(r.docMedian)}</span></Num> },
                     { key: "rem", label: "Påminnelser", num: true, render: (r) => <Num sub={`${r.escalated} eskalerade`}>{r.reminders}</Num> },
                   ]}
                   footer={
@@ -587,20 +545,6 @@ function CoachTab() {
                 />
               </div>
             </Card>
-            <Grid cols={3}>
-              <Notice tone="info" title="Så räknas det">
-                Resultatgrad: avslut med verifierat resultat delat med avslut som räknas. Under {t.minN} avslut markeras underlaget som för litet och ingen flagga sätts. Närvarograd: närvarande
-                eller sen delat med registrerade tillfällen. Godkända mötesrapporter: andel veckor med en godkänd mötesrapport (startveckor och pausade veckor räknas inte).
-              </Notice>
-              <Notice tone="info" title="Dokumentationstid – baslinje">
-                Median minuter från mötets slut till godkänd mötesrapport, för möten dokumenterade <b>utan AI</b>. Baslinjen mäts i fas 1.{docGoal != null && ` Internt mål: högst ${docGoal} minuter.`}
-                Tidsvinsten med AI-stöd jämförs mot baslinjen i fas 2.
-              </Notice>
-              <Notice tone="warn" title="Påminnelser och eskaleringar">
-                Coachen får en påminnelse när ett ärende saknar progression en vecka. Efter {d.escalateAfterWeeks} veckor i rad eskaleras det till dig. Coachen ser bara sina påminnelser – aldrig
-                eskaleringen eller den här jämförelsen.
-              </Notice>
-            </Grid>
           </Stack>
         );
       }}
@@ -620,12 +564,12 @@ function AreaTab() {
         return (
           <Stack gap="lg">
             <Tiles>
-              <Kpi label="Aktiva just nu" value={String(d.total.active)} sub={`Deltagare med status aktiv i dag, i ${d.rows.filter((r) => r.active > 0).length} av ${d.rows.length} avtalsområden`} />
-              <Kpi label={`Aktiva under ${lm}`} value={String(d.monthActive)} sub="Aktiva någon gång under månaden – samma räknesätt som i beställarrapporten till kommunen" />
+              <Kpi label="Aktiva just nu" value={String(d.total.active)} sub={`i ${d.rows.filter((r) => r.active > 0).length} av ${d.rows.length} avtalsområden`} />
+              <Kpi label={`Aktiva under ${lm}`} value={String(d.monthActive)} />
               <Kpi label="Avslutade sedan start" value={String(d.total.closed)} sub={`${d.all.num} med verifierat resultat`} />
               <Kpi label="Områden med litet underlag" value={String(smallCount)} sub={`färre än ${d.minN} avslut som räknas`} />
             </Tiles>
-            <Card title="Per avtalsområde" icon="grid" flush actions={<span className="text-small text-text-muted">Resultatgrad sedan avtalsstart</span>}>
+            <Card title="Per avtalsområde" icon="grid" flush>
               <Table
                 caption="Deltagare och resultat per avtalsområde"
                 rowKey="code"
@@ -655,7 +599,7 @@ function AreaTab() {
                   { key: "closed", label: "Avslutade", num: true },
                   {
                     key: "rr",
-                    label: "Resultatgrad",
+                    label: "Resultatgrad sedan start",
                     num: true,
                     nowrap: true,
                     render: (r) =>
@@ -700,16 +644,6 @@ function AreaTab() {
                 }
               />
             </Card>
-            <Grid cols={2}>
-              <Notice tone="info" title="Små grupper">
-                Resultatgrad i områden med färre än {d.minN} avslut svänger kraftigt och ska inte jämföras rakt av.
-              </Notice>
-              <Notice tone="info" title="Två sätt att räkna aktiva">
-                &quot;Aktiva just nu&quot; är deltagare med status aktiv i dag. Beställarrapporten räknar i stället alla som var aktiva någon gång under månaden, även de som avslutades eller
-                startade under månaden.
-                {d.monthActive !== d.total.active ? ` Därför skiljer sig talen åt: ${d.total.active} just nu och ${d.monthActive} under ${lm}.` : ""}
-              </Notice>
-            </Grid>
           </Stack>
         );
       }}
@@ -755,9 +689,9 @@ function Dist({ d, max, satisfiedFrom, low, high, minN }: { d: PulseDistView; ma
 function DistRow({ label, value, tone, aria, children }: { label: string; value: number; tone?: "blue"; aria: string; children: ReactNode }) {
   return (
     <>
-      <span className="text-small">{label}</span>
+      <span>{label}</span>
       <MiniBar value={value} tone={tone} label={aria} />
-      <span className="text-right text-small whitespace-nowrap tabular-nums">{children}</span>
+      <span className="text-right whitespace-nowrap tabular-nums">{children}</span>
     </>
   );
 }
@@ -827,7 +761,6 @@ function PulseTab({ onAck }: { onAck: (a: AlertView) => void }) {
               <Card
                 title="Lågt betyg på kontakten med coachen"
                 icon="frown"
-                tone={d.lowOpen > 0 ? "red" : undefined}
                 actions={
                   d.lowOpen > 0 ? (
                     <Badge tone="outline" icon="alert" className="[&_svg]:text-rod">
