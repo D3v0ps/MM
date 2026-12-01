@@ -66,7 +66,9 @@ function protoSummary(m: SummaryModel): string {
     .replace(/(\d+) avvikelser på deltagarnivå/, (_, a: string) => `${uc(sm(+a))} avvikelser på deltagarnivå`);
 }
 function summaryAsPrototype(m: SummaryModel): unknown {
-  const { noProgression, avbrottNoResult, ...rest } = m;
+  // Statistiken (Karims beslut 2026-11-25) finns inte i den gamla prototypen: deltagarna är de aktiva under månaden.
+  const { noProgression, avbrottNoResult, statistics, ...rest } = m;
+  if (statistics) expect(statistics.participants, "statistics.participants").toBe(m.active);
   expect(noProgression, "noProgression").toEqual(expect.any(Number));
   expect(avbrottNoResult, "avbrottNoResult").toEqual(expect.any(Number));
   const rate = (x: SummaryModel["result"]["month"]) => {
@@ -252,5 +254,20 @@ describe("beställarrapporten: Karims beslut 2026-11-25 (exakta antal, avbrott, 
     expect(driftedSinceDelivery({ ...db, cases: db.cases.map((x) => (x.id === c.id ? { ...x, resultClass: "no_result" as const } : x)) }, snap, env)).toBe(true);
     // En ny ögonblicksbild (med fälten) jämförs som vanligt.
     expect(driftedSinceDelivery(db, { ...snap, snapshot: { ...snap.snapshot!, model: fresh } }, env)).toBe(false);
+  });
+
+  it("statistiken (Karims beslut 2026-11-25) räknas inte i kontrollen av levererade rapporter – kommundelen och födelseåret har ingen historik", () => {
+    const dec = rep("rep-16698");
+    const fresh = J(frozenModel(db, dec, env) as SummaryModel);
+    expect(fresh.statistics?.participants).toBe(fresh.active);
+    const snap: Report = { ...dec, snapshot: { reportId: dec.id, takenAt: "2027-01-12T10:05", deliveredAt: dec.deliveredAt, model: fresh } };
+    // Kommundelen rättas och ett födelseår fylls i efter leveransen: statistiken blir en annan, men rapporten har inte "ändrats".
+    const changed = {
+      ...db,
+      cases: db.cases.map((x) => ({ ...x, homeDistrict: "tumba" })),
+      persons: db.persons.map((p) => ({ ...p, birthYear: 1950 })),
+    };
+    expect(J(frozenModel(changed, dec, env) as SummaryModel).statistics).not.toEqual(fresh.statistics);
+    expect(driftedSinceDelivery(changed, snap, env)).toBe(false);
   });
 });

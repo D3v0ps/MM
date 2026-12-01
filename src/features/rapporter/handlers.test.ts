@@ -174,7 +174,10 @@ describe("rapporter.dokument läser rätt underlag", () => {
       } else if (d.doc.kind === "customer_summary") {
         // Dokumenterad avvikelse (Karims beslut 2026-11-25): avbrott per resultatrad, deltagare utan progression och avbrott
         // utan resultat är nya, och sammanfattningens förslag har exakta antal i stället för "färre än 5".
-        const { noProgression, avbrottNoResult, result, summary, ...rest } = d.doc.m;
+        // Statistiken (Karims beslut 2026-11-25) är ny: deltagarna är de aktiva under månaden och varje tabell går ihop med dem.
+        const { noProgression, avbrottNoResult, result, summary, statistics, ...rest } = d.doc.m;
+        expect(statistics?.participants).toBe(rest.active);
+        for (const t of statistics!.tables) expect(t.rows.find((r) => r.kind === "total")?.count, t.key).toBe(rest.active);
         expect([noProgression, avbrottNoResult, result.month.avbrott, result.rolling.avbrott, result.sinceStart.avbrott]).toEqual(Array(5).fill(expect.any(Number)));
         const rate = ({ avbrott: _a, ...x }: typeof result.month) => (void _a, x);
         expect({ ...rest, result: { ...result, month: rate(result.month), rolling: rate(result.rolling), sinceStart: rate(result.sinceStart) }, summary: s.model.summary }).toEqual(s.model);

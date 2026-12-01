@@ -10,7 +10,10 @@ import { pct } from "@/core/format";
 import { fmtTime, monthName as monthText, weekday, WEEKDAYS } from "@/core/time";
 import type { ReportDocView } from "../api";
 import type { ActivityModel, AttStats, DeviationModel, EventRow, ProgressionRow } from "../model";
-import { ATTENDANCE_RATE_RULE, BUYER_REFERENCE_LATER, customerSummaryContent, dayMonth, dFull, dtFull, isDelivered, isDraftDoc, monthRangeText, NO_PNR, PRINCIPLE, plain, reportTitle, ucfirst, weekRange, weekText, type SummaryTable } from "../report-helpers";
+import {
+  ATTENDANCE_RATE_RULE, BUYER_REFERENCE_LATER, customerSummaryContent, dayMonth, dFull, dtFull, isDelivered, isDraftDoc, monthRangeText, NO_PNR, PRINCIPLE, plain, reportTitle,
+  statisticsTables, summarySections, ucfirst, weekRange, weekText, type StatTableView, type SummaryTable,
+} from "../report-helpers";
 import { B, Check, CheckGrid, FixedText, H3, KEEP_TOGETHER_CHARS, Kv, Label, P, PdfDocument, Sec, Small, Stack2, Status, Table, Wait, type KvItem, type Rag } from "./primitives";
 import { PDF_COLOR } from "./theme";
 
@@ -378,43 +381,69 @@ const summaryTable = (t: SummaryTable, widths: readonly number[]) => (
 );
 
 /**
+ * Statistiktabellerna (Karims beslut 2026-11-25) – samma text som pappret (statisticsTables). Två tabeller i bredd; områdena och
+ * Totalt i fetstil. Varje tabell hålls ihop på en sida.
+ */
+export function StatTablesPdf({ tables }: { tables: readonly StatTableView[] }) {
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 14, rowGap: 10 }}>
+      {tables.map((t) => (
+        <View key={t.key} wrap={false} style={{ width: "48%" }}>
+          <Table
+            cols={[{ label: t.title, width: 72 }, { label: "Antal", width: 28, num: true }]}
+            rows={t.rows.map((r) => ({ key: r.key, cells: [r.label, r.count], bold: r.kind === "region" || r.kind === "total" }))}
+          />
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/**
  * Karims beslut 2026-11-25: exakta antal, bara yrkesområdet, resultattabellen Period · Resultat · Avbrott utan avtalsmålet,
  * närvaron i procent och inga hjälptexter. Innehållet kommer från customerSummaryContent – samma som HTML-pappret.
  */
 function CustomerSummaryPdf({ doc }: { doc: Doc<"customer_summary"> }) {
   const m = doc.m;
   const c = customerSummaryContent(m);
+  // Avsnittens nummer: Statistik är avsnitt 2 (Karims beslut 2026-11-25) – en äldre ögonblicksbild har den gamla numreringen.
+  const n = summarySections(m);
   return (
     // Ingen rad Mottagare: beställarrapporten lämnas till kommunen utanför Miljonmatch och har ingen mottagare här (beslut 2026-10-07).
     <PdfDocument metaTitle={metaTitle(doc)} title="Beställarrapport" label={isDraftDoc(doc.status) ? "Utkast" : null} watermark={!isDelivered(doc)} info={baseInfo(doc, null, [["Månad", monthText(m.month)]])}>
       <Superseded doc={doc} />
-      <Sec n="1" title="Deltagare">
+      <Sec n={n.participants} title="Deltagare">
         <Kv items={c.participants} />
         {summaryTable(c.areas, [46, 18, 18, 18])}
       </Sec>
-      <Sec n="2" title="Resultat">
+      {m.statistics && (
+        <Sec n={n.statistics} title="Statistik">
+          <StatTablesPdf tables={statisticsTables(m.statistics)} />
+        </Sec>
+      )}
+      <Sec n={n.results} title="Resultat">
         {/* Tre rader: rubrikraden och raderna hålls ihop på samma sida (annars kan rubrikraden upprepas ensam överst på nästa sida). */}
         <View wrap={false}>{summaryTable(c.results, [34, 40, 26])}</View>
       </Sec>
-      <Sec n="3" title="Progression">
+      <Sec n={n.progression} title="Progression">
         <Kv items={c.progression} />
         {summaryTable(c.progressionAreas, [52, 24, 24])}
       </Sec>
-      <Sec n="4" title="Närvaro">
+      <Sec n={n.attendance} title="Närvaro">
         <Kv items={c.attendance} />
       </Sec>
-      <Sec n="5" title="Avvikelser">
+      <Sec n={n.deviations} title="Avvikelser">
         <Kv items={c.deviations} />
       </Sec>
-      <Sec n="6" title="Nöjdhet">
+      <Sec n={n.pulse} title="Nöjdhet">
         <Kv items={c.pulse} />
       </Sec>
       {m.sla && (
-        <Sec n="7" title="Svarstider">
+        <Sec n={n.sla} title="Svarstider">
           <Kv items={m.sla} />
         </Sec>
       )}
-      <Sec n={m.sla ? "8" : "7"} title="Sammanfattning">
+      <Sec n={n.summary} title="Sammanfattning">
         {m.summary ? (
           <>
             <P>{m.summary}</P>

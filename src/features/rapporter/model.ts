@@ -17,7 +17,8 @@ import { orderPeriodText } from "@/core/cases";
 import { areaForMonth, secondaryAreaForMonth, trackForMonth } from "@/core/area-changes";
 import { addDays, addMonths, dayOf, diffDays, isoWeek, MONTHS, monday, monthEnd, monthKey, monthName, weekMonday, type LocalDate, type LocalDateTime, type MonthKey } from "@/core/time";
 import { by, groupBy, sum, uniq } from "@/core/util";
-import type { AttendanceStatus, Case, Db, MonthlyAssessment, MonthlyPlan, Report, ReportKind, TrafficLight } from "@/data/schema";
+import type { AttendanceStatus, Case, Db, MonthlyAssessment, MonthlyPlan, Person, Report, ReportKind, TrafficLight } from "@/data/schema";
+import { buildStatistics, type Statistics } from "@/core/statistics";
 import { dayMonth, dFull, dtFull, goalSentence, isDelivered, joinSv, lcfirst, plain, smallN, ucfirst, wdFull } from "./report-helpers";
 import { FACTS_VERSION, parseFacts, type FinalFacts, type MonthlyFacts, type ReportFacts } from "./facts";
 export { smallN };
@@ -34,6 +35,11 @@ export type ReportDb = Pick<
    * ärendet och mötets tid – aldrig slaget eller orsaken. Kommunen ser att mötet bokades om (orderbekräftelsen), aldrig varför.
    */
   first_meeting_no_shows: KpiDb["first_meeting_no_shows"];
+  /**
+   * Statistiken i beställarrapporten (Karims beslut 2026-11-25): bara de fyra sista siffrorna (kön) och födelseåret (ålder) – aldrig
+   * det krypterade numret eller namnet. Tom för andra rapporter.
+   */
+  persons: readonly Pick<Person, "id" | "personnummerLast4" | "birthYear">[];
 };
 
 export type ReportEnv = {
@@ -109,6 +115,13 @@ export type SummaryModel = {
   avbrottNoResult?: number;
   pulse: { responses: number; satisfaction: number | null; enough: boolean; period: string };
   contractorName: string; sla: Kv[] | null; summary: string | null;
+  /**
+   * Avsnitt 2 Statistik (Karims beslut 2026-11-25): kön, ålder, kommundel och anvisande enhet för deltagarna som var aktiva under
+   * månaden – exakta antal. Saknas i ögonblicksbilder från före beslutet: då visas rapporten utan avsnittet och med den gamla
+   * numreringen (summarySections i report-helpers.ts). Räknas inte i kontrollen av levererade rapporter (driftedSinceDelivery) –
+   * kommundelen och födelseåret har ingen historik.
+   */
+  statistics?: Statistics;
 };
 export type ReportModel = MonthlyModel | FinalModel | WeeklyModel | OrderModel | SummaryModel;
 
@@ -693,6 +706,8 @@ function buildSummary(src: Src, env: ReportEnv, r: Report, frozen: boolean): Sum
       period: pm === mk ? monthName(mk) : pm.slice(0, 4) === mk.slice(0, 4) ? `${MONTHS[Number(pm.slice(5)) - 1]}–${monthName(mk)}` : `${monthName(pm)} – ${monthName(mk)}`,
     },
     contractorName: env.contract.supplierName,
+    // Statistiken för deltagarna som var aktiva under månaden (samma urval som "Aktiva under månaden").
+    statistics: buildStatistics({ cases: active, persons: src.db.persons, profiles: src.db.profiles, month: mk }, cfg),
     sla: cfg.customerVisibility.seesSlaStats
       ? SLA_KPIS.map((key): Kv | null => {
           const v = kpiValue(kpiDb, key, { month: mk }, kpiEnv);
@@ -844,7 +859,9 @@ export function driftedSinceDelivery(db: ReportDb, r: Report, env: ReportEnv): b
   const built = build(makeSrc(db, env, r.deliveredAt, r.snapshot!.takenAt), env, r, true);
   if (!a || !built) return false;
   const b = likeSnapshot(built, a);
-  const norm = (m: ReportModel) => canonicalJson({ ...m, now: null, summary: null, recommendation: null, sla: null, basics: null });
+  // Statistiken (Karims beslut 2026-11-25) räknas inte: kommundelen och födelseåret har ingen historik, och en rättelse av dem ska
+  // inte se ut som ett ändrat underlag.
+  const norm = (m: ReportModel) => canonicalJson({ ...m, now: null, summary: null, recommendation: null, sla: null, basics: null, statistics: null });
   return norm(a) !== norm(b);
 }
 

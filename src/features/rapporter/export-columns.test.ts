@@ -9,6 +9,7 @@ import {
   columnsStillCompatible, EXPORT_SCHEMA_VERSION, exportColumns, fieldDescriptionRows, numberWord, qualifiedKeys, tableColumns, TABLE_LABEL, type ExportTable,
 } from "./export-columns";
 import { entryText, readZip } from "@/core/export/read-zip.test-helper";
+import { DATASETS, DIMENSION_LABEL, DIMENSIONS, MEASURE_KEYS } from "./builder/definition";
 
 const areas = createSeed().contract_areas.filter((a) => a.contractId === "c-bot");
 const cols = exportColumns(BOTKYRKA_CONFIG, areas);
@@ -188,5 +189,14 @@ describe("docs/RESULTATFIL.md stämmer med registret", () => {
     expect(doc).toContain("## 12. Det här finns inte med i filen – och varför");
     expect(doc).toContain("Tabellerna 2, 3 och 4 har inte deltagarens namn.");
     expect(doc).toContain("**Alla avslut finns i tabell 4 (Avslut) – räkna resultatgraden där.**");
+  });
+});
+
+describe("statistiken (Karims beslut 2026-11-25) finns bara i beställarrapporten och den interna månadsrapporten", () => {
+  it("resultatfilen, exporten och rapportbyggaren har ingen kommundel, inget kön, ingen ålder och inget födelseår", () => {
+    const words = /kommundel|home_?district|f(ö|o)delse|birth|(^|_)alder|(^|_)kon($|_)|gender|statistik/i;
+    expect(cols.map((c) => `${c.table}.${c.key} ${c.label}`).filter((x) => words.test(x))).toEqual([]);
+    expect([...DIMENSIONS, ...MEASURE_KEYS, ...DATASETS].filter((x) => words.test(x))).toEqual([]);
+    expect(Object.values(DIMENSION_LABEL).filter((x) => words.test(x))).toEqual([]);
   });
 });

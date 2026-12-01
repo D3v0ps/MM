@@ -1720,7 +1720,7 @@ handleQuery(caseMonthBasis, { roles: CASE_ROLES }, async (ctx, p): Promise<CaseM
     const rdb: ReportDb & Pick<Db, "case_notes"> = {
       cases: [c], activities: db.activities, attendance: db.attendance, check_ins: db.check_ins, monthly_assessments: db.monthly_assessments, monthly_plans: db.monthly_plans,
       outcome_events: db.outcome_events, deviations: db.deviations, tasks: db.tasks, audit_log: [], contract_deviations: [], pulse_responses: [], contract_areas: db.contract_areas,
-      profiles: db.profiles, price_items: [], reports: [], case_notes: db.case_notes, case_area_changes: db.case_area_changes, first_meeting_no_shows: [],
+      profiles: db.profiles, price_items: [], reports: [], case_notes: db.case_notes, case_area_changes: db.case_area_changes, first_meeting_no_shows: [], persons: [],
     };
     const m = monthlyPreview(rdb, c.id, month, renv);
     gaps = monthlyGaps(rdb, c.id, month, renv);
