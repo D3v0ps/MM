@@ -449,6 +449,13 @@ async function keepConfirmation(ctx: Ctx, c: Case): Promise<boolean> {
 const KEEP_CONFIRMATION_FAILED = "Orderbekräftelsen kunde inte sparas. Försök igen – inget har ändrats.";
 
 /**
+ * Planerat startdatum när bara mötet flyttas efter en registrering (Karims beslut 2026-11-27): saknas det i ärendet sätts det till
+ * dagen för det nuvarande mötet – samma dag som orderbekräftelsen (ombokningen innan dess gav en ny version) – så att faktureringen
+ * från planerat startdatum (plannedStartOf i src/core/billing.ts, annars första mötets dag) inte följer med det flyttade mötet.
+ */
+const keptPlannedStart = (c: Case): Partial<Case> => (c.plannedStart == null && c.firstMeetingAt ? { plannedStart: dayOf(c.firstMeetingAt) } : {});
+
+/**
  * Kommunen får en ny version av orderbekräftelsen när första mötet har flyttats (ärendet är redan ändrat): den nya versionen
  * levereras i portalen, den gamla märks ersatt, loggen får report.delivered och handläggaren ett mejl med bara ärendenummer och
  * länk – orderbekräftelsen visar alltid det möte och det slutdatum som gäller.
@@ -498,7 +505,7 @@ handleCommand(caseBookFirstMeeting, { roles: [...MANAGERS, "coach"] }, async (ct
   if (rebookAfterNoShow(c, noShows)) {
     if (c.plannedEnd && dayOf(p.at) > c.plannedEnd) return fail("after_end", "Mötet ligger efter planerat slut.");
     if (!(await keepConfirmation(ctx, c))) return fail("confirmation", KEEP_CONFIRMATION_FAILED);
-    const moved = await ctx.repo.table("cases").update(c.id, { firstMeetingAt: p.at });
+    const moved = await ctx.repo.table("cases").update(c.id, { firstMeetingAt: p.at, ...keptPlannedStart(c) });
     await ctx.audit({ action: "case.first_meeting_booked", entity: "case", entityId: c.id, contractId: c.contractId, details: { at: p.at, rebooked: true, reason: "after_no_show" } });
     const invitation = await sendMeetingInvitation(ctx, moved, p.at);
     return ok({ invitation: invitation.summary });
@@ -583,7 +590,7 @@ handleCommand(caseStart, { roles: START_ROLES }, async (ctx, p) => {
     if (problem) return fail(problem.code, problem.text);
     if (afterNoShow) {
       // Bara mötet flyttas till startdagen: planerat startdatum och planerat slut står kvar som i orderbekräftelsen.
-      move = { at, patch: { firstMeetingAt: at } };
+      move = { at, patch: { firstMeetingAt: at, ...keptPlannedStart(c) } };
     } else {
       const { cfg } = await contractOf(ctx, c.contractId);
       const period = periodFromStart(cfg, c, p.startDate);

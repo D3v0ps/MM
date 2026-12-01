@@ -298,6 +298,26 @@ describe("deltagarkortet, ombokningen och tidslinjen", () => {
     expect(weeks.map((w) => [w.key, !!w.notStarted])).toEqual([["2027-W04", true], ["2027-W05", false]]);
   });
 
+  it("fakturering: utan planerat startdatum i ärendet räknas veckorna från orderbekräftelsens möte – inte från det flyttade mötet", async () => {
+    // En äldre rad utan planned_start (accept sätter det sedan länge): planerat startdatum är då första mötets dag, 29 januari.
+    rt.store.updateRow("cases", CASE, { plannedStart: null });
+    const weeks = (now: string) => billableWeeks(rt.raw().get("cases", CASE)!, { activities: [...rows("activities")], attendance: [...rows("attendance")] }, { now, cfg: BOTKYRKA_CONFIG })
+      .map((w) => [w.key, !!w.notStarted]);
+    expect(weeks("2027-02-04T12:00")).toEqual([["2027-W04", true], ["2027-W05", true]]);
+    // Ett nytt möte efter registreringen flyttar bara mötet – planerat startdatum sätts till orderbekräftelsens dag, så att vecka 4
+    // fortfarande faktureras.
+    expect((await register(erik())).ok).toBe(true);
+    expect(await cmd("arenden.caseBookFirstMeeting", { caseId: CASE, at: "2027-02-03T10:00" }, erik())).toMatchObject({ ok: true });
+    expect(rt.raw().get("cases", CASE)).toMatchObject({ plannedStart: "2027-01-29", firstMeetingAt: "2027-02-03T10:00" });
+    expect(weeks("2027-02-04T12:00")).toEqual([["2027-W04", true], ["2027-W05", true]]);
+    // En tidig start efter det flyttar mötet igen – planerat startdatum står kvar.
+    rt.clock.set("2027-02-02T11:00");
+    const res = await cmd("arenden.caseStart", { caseId: CASE, startDate: "2027-02-02", meetingTime: "10:00", plan: defaultWeekPlan(BOTKYRKA_CONFIG, "2027-02-02T10:00") }, erik());
+    expect(res).toMatchObject({ ok: true, movedMeetingAt: "2027-02-02T10:00", confirmationUpdated: false });
+    expect(rt.raw().get("cases", CASE)).toMatchObject({ startDate: "2027-02-02", plannedStart: "2027-01-29", firstMeetingAt: "2027-02-02T10:00" });
+    expect(weeks("2027-02-04T12:00")).toEqual([["2027-W04", true], ["2027-W05", false]]);
+  });
+
   it("insatsen startas inte på mötet som deltagaren inte kom till – först efter ett nytt första möte, från det mötets dag", async () => {
     await register(erik());
     const plan = defaultWeekPlan(BOTKYRKA_CONFIG, MEETING);
