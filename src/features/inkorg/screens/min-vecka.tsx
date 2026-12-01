@@ -100,8 +100,8 @@ function Week({ v }: { v: StartView }) {
   const alertPart = (a: AlertView): Part => {
     const [sl, tone, icon] = SEV[a.severity] ?? SEV.info;
     // Ett rött ämne per rad: radens sista tid (försenad, brådskar) är det röda – flaggans märke har bara ram och ikon.
-    // I en sammanslagen rad står inte flaggans tid (radens sista tid står redan i vänsterkolumnen).
-    const note = (withTitle: boolean, withWhen: boolean) => (
+    // Flaggans tid (när den flaggades) står alltid: flaggor har ingen sista tid, så den är aldrig radens tid i vänsterkolumnen.
+    const note = (withTitle: boolean) => (
       <span key="f" className="inline-flex flex-wrap items-center gap-x-1.5">
         <Badge tone={tone === "red" ? "outline" : tone} icon={icon}>
           {sl}
@@ -109,15 +109,14 @@ function Week({ v }: { v: StartView }) {
         {a.phase && <BuildPhase fas={a.phase} />}
         <span>
           {withTitle ? <b className="text-antracit">{a.title}. </b> : null}
-          {a.text}
-          {withWhen ? <> <span className="whitespace-nowrap">({a.when})</span></> : null}
+          {a.text} <span className="whitespace-nowrap">({a.when})</span>
         </span>
       </span>
     );
     return {
       key: `flagga:${a.key}`, group: a.caseId, dueAt: null, weight: a.severity === "critical" ? W.kritisk : W.bevaka, flag: a, icon: a.severity === "critical" ? "alert" : "flag",
       title: a.caseId && a.caseNumber ? caseTitle(a.caseId, a.caseNumber, a.title) : <TitleLink to={a.href}>{a.title}</TitleLink>,
-      notes: (rowDue) => [note(false, !rowDue)], restNotes: () => [note(true, false)],
+      notes: [note(false)], restNotes: [note(true)],
       action: ackButton(a),
     };
   };

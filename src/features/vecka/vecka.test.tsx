@@ -121,6 +121,9 @@ describe("Min vecka per roll", () => {
     const titled = (n: string) => rows.filter((r) => (r.querySelector("a")?.textContent ?? "").includes(n));
     expect(titled("BOT-27-0039")).toHaveLength(1);
     expect(titled("BOT-27-0049")).toHaveLength(1);
+    // Flaggans tid (när den flaggades) står kvar i den sammanslagna raden – flaggor har ingen sista tid, så den är aldrig radens
+    // tid i vänsterkolumnen (granskningen 2026-12-01).
+    expect(titled("BOT-27-0039")[0].textContent).toMatch(/\.\s[^()]*\((i dag|i går|[a-zåäö]{3} \d{1,2} [a-zåäö]{3})( kl\. \d\d\.\d\d)?\)/);
     // Knapparna säger vad de gäller.
     expect(screen.getByRole("button", { name: "Acceptera BOT-27-0048" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Boka första mötet för BOT-27-0039" })).toBeTruthy();
