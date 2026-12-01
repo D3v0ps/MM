@@ -118,7 +118,11 @@ Under **Mina deltagare** ser du deltagarens underlag om progression och resultat
 
 ## Mina uppgifter
 
-Under **Mina uppgifter** i menyn ändrar du ditt namn, ditt telefonnummer och din enhet. E-postadressen är din inloggning och går inte att ändra där. Behöver du byta den, hör av dig till din kontakt på Miljonbemanning.
+Under **Mina uppgifter** i menyn ändrar du ditt namn, ditt telefonnummer och din enhet. E-postadressen är din inloggning och går inte att ändra där. Behöver du byta den, ring Miljonbemanning på 08-400 22 750.
+
+## Frågor
+
+Har du frågor kan du ringa Miljonbemanning på 08-400 22 750. Numret står längst ner på varje sida i portalen, bredvid **Hjälp**.
 
 ## Beställa via mejl
 

@@ -147,6 +147,16 @@ describe("kommunens portal", () => {
     expect(screen.queryByRole("button", { name: "Logga ut" })).toBeNull();
     // Ingen tagline bredvid ordmärket (Karims designregel 2026-11-27).
     expect(screen.queryByText("Portal för beställare")).toBeNull();
+    // Ingen sidfot på inloggningssidan – varken Hjälp eller telefonnumret.
+    expect(screen.queryByRole("contentinfo")).toBeNull();
+  });
+  it("sidfoten: Hjälp och Miljonbemannings telefonnummer som en länk att ringa", () => {
+    setup({ role: "kommun_handlaggare", path: "/portal/deltagare", routePath: "/portal/deltagare/:caseId?", area: "portal" });
+    const footer = screen.getByRole("contentinfo");
+    expect(within(footer).getByRole("link", { name: "Hjälp" })).toBeTruthy();
+    const tel = within(footer).getByRole("link", { name: "Ring Miljonbemanning på 08-400 22 750" });
+    expect(tel.getAttribute("href")).toBe("tel:+46840022750");
+    expect(tel.textContent).toContain("08-400 22 750");
   });
   it("smal skärm: portalen har samma Meny-knapp, och namnet finns kvar för skärmläsare på skrivbordet", () => {
     setup({ role: "kommun_handlaggare", path: "/portal/deltagare", routePath: "/portal/deltagare/:caseId?", area: "portal", unit: "Arbetsmarknadsenheten Alby" });
