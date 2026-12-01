@@ -116,6 +116,10 @@ test("beställarrapporten: avsnitt 2 Statistik med kön, ålder, kommundel och a
   await expect(tables.nth(2)).toContainText("Södra Botkyrka");
   await expect(tables.nth(2)).toContainText("Uppgift saknas");
   for (let i = 0; i < 4; i++) await expect(tables.nth(i).locator("tbody tr").last()).toContainText("Totalt");
+  // Kön och ålder räknas ur personuppgifterna (de fyra sista siffrorna och födelseåret) – inte bara Uppgift saknas.
+  const count = async (i: number, label: RegExp) => Number(((await tables.nth(i).innerText()).match(new RegExp(`${label.source}\\s+(\\d+)`)) ?? [])[1] ?? 0);
+  expect((await count(0, /Kvinna/)) + (await count(0, /Man/))).toBeGreaterThan(0);
+  expect((await count(1, /18–24/)) + (await count(1, /25–29/)) + (await count(1, /30–39/)) + (await count(1, /40–49/)) + (await count(1, /50–59/))).toBeGreaterThan(0);
   // Avsnitten i ordning: Deltagare, Statistik, Resultat.
   const heads = await m.getByRole("heading", { level: 2 }).allInnerTexts();
   expect(heads.map((h) => h.trim()).filter((h) => /^\d+\. /.test(h)).slice(0, 3).map((h) => h.toUpperCase())).toEqual(["1. DELTAGARE", "2. STATISTIK", "3. RESULTAT"]);
