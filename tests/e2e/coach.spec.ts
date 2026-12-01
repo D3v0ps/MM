@@ -323,7 +323,8 @@ test("Veckoavstämning manuellt: röd status kräver avvikelse (Yusuf)", async (
   const errors = await open(page, info, `/avstamning/${SC.yusuf}`, COACH);
   await noBadText(page);
   await expect(page.getByText(/Påminnelse: ingen dokumenterad progression/)).toBeVisible();
-  await expect(page.getByText(/Dokumentationstid: \d+ min/).first()).toBeVisible();
+  // Ingen tickande dokumentationsklocka i formuläret (Karims designregel) – tiden mäts ändå och står i kvittot.
+  await expect(page.getByText(/Dokumentationstid: \d+ min/)).toHaveCount(0);
   await btn(group(page, "Veckomål uppnått"), "Nej").click();
   await page.getByRole("group", { name: "Förslag på veckomål" }).getByRole("button").first().click();
   await expect(page.locator("#ci-nextgoal")).toHaveValue("Skicka tre ansökningar");
@@ -368,7 +369,7 @@ test("Veckoavstämning manuellt: röd status kräver avvikelse (Yusuf)", async (
   await expect(sent).toBeVisible();
   const notice = page.getByText(/^Föreslagen tid:/);
   await expect(notice).toContainText("Föreslagen tid: onsdag 3 feb 2027 kl. 10.00");
-  await expect(notice).toContainText("”Du har ett nytt meddelande om ärende BOT-26-0148 – logga in för att läsa.”");
+  await expect(notice).not.toContainText("Du har ett nytt meddelande om ärende");
   expect(await notice.innerText()).not.toMatch(/Yusuf|Abdi/);
   if (isDemo(info)) await expect(btn(page, "Se mötesförfrågan som kommunen")).toBeVisible();
   expect(errors).toEqual([]);
@@ -412,7 +413,7 @@ test("Veckoavstämning med AI-utkast: varje förslag bedöms och loggas (Mehmet)
   await expect(page.getByText("Ljudet är raderat")).toBeVisible();
   await btn(page, "Visa råtranskriptet").click();
   await expect(page.getByTestId("ratranskript")).toBeVisible();
-  await expect(page.getByText("Visningen loggas i revisionsloggen. Rapporter byggs aldrig från råtranskriptet.")).toBeVisible();
+  await expect(page.getByText("Visningen är loggad.")).toBeVisible();
   await group(page, "Samlad status").getByRole("button", { name: /Grön/ }).click();
   await btn(page, "Godkänn mötesrapporten").click();
   await expect(page.getByText(/Ta ställning till alla AI-förslag/)).toBeVisible();
@@ -420,11 +421,11 @@ test("Veckoavstämning med AI-utkast: varje förslag bedöms och loggas (Mehmet)
   await expect(page.locator("#ci-attc")).toHaveValue(/^Närvarande måndag, tisdag och torsdag\./);
   // Ändra men behåll värdet -> loggas som accepterat, och det syns
   await btn(aiGroup(page, "genomförda aktiviteter"), "Ändra").click();
-  await expect(aiGroup(page, "genomförda aktiviteter").getByText("Oförändrat – loggas som accepterat")).toBeVisible();
+  await expect(aiGroup(page, "genomförda aktiviteter").getByText("Oförändrat", { exact: true })).toBeVisible();
   await btn(aiGroup(page, "nytt veckomål"), "Ändra").click();
   await expect(page.locator("#ci-nextgoal")).toBeFocused();
   await page.locator("#ci-nextgoal").fill("Köra hela distributionsrundan själv på tisdag");
-  await expect(aiGroup(page, "nytt veckomål").getByText("Ändrat – loggas som ändrat")).toBeVisible();
+  await expect(aiGroup(page, "nytt veckomål").getByText("Ändrat", { exact: true })).toBeVisible();
   await btn(aiGroup(page, "hinder"), "Avvisa").click();
   await btn(page, "Godkänn mötesrapporten").click();
 
@@ -432,7 +433,7 @@ test("Veckoavstämning med AI-utkast: varje förslag bedöms och loggas (Mehmet)
   await expect(main(page)).toContainText(/AI-förslag\s*6 \/ 1 \/ 1/i);
   await expect(main(page)).toContainText(/Samlad status\s*Grön\s*Fas 3 · Yrkesspecifika moment/i);
   const log = card(page, "Loggade AI-beslut");
-  await expect(log.getByText("Du valde Ändra men behöll förslaget")).toBeVisible();
+  await expect(log.getByText("Du valde Ändra men behöll förslaget")).toHaveCount(0);
   await expect(log).toContainText(/Kommentar om närvaron\s*Förslag: Närvarande måndag, tisdag och torsdag\..*\s*Accepterat/);
   await expect(log).toContainText(/Veckomål uppnått\s*Förslag: Delvis\s*Accepterat/);
   await expect(log).toContainText(/Nytt veckomål\s*Förslag: .+ · Sparat: Köra hela distributionsrundan själv på tisdag\s*Ändrat/);
@@ -790,7 +791,7 @@ test("Deltagarkortet: Spela in mötet öppnar sidan MÖTE med inspelningsläget 
   const src = page.getByRole("group", { name: "Källa" });
   await expect(btn(src, "Spela in mötet")).toHaveAttribute("aria-pressed", "true");
   await expect(btn(page, isDemo(info) ? "Simulera en inspelning" : "Starta inspelning")).toBeVisible();
-  await expect(main(page)).toContainText("Spela in mötet eller fyll i mötesrapporten själv.");
+  await expect(main(page)).not.toContainText("Spela in mötet eller fyll i mötesrapporten själv.");
   // Yusuf har sagt nej till inspelning: huvudknappen är Nytt möte och ingen inspelningsknapp visas (kortet och fliken Möten).
   await go(page, info, `/arenden/${SC.yusuf}`);
   const yusuf = page.getByRole("group", { name: "Åtgärder" });

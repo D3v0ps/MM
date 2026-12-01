@@ -20,11 +20,10 @@ import { useDraft, useUnsavedGuard } from "@/shell/guard";
 import type { ScreenProps } from "@/shell/routes";
 import { useSession } from "@/shell/session";
 import {
-  AiBox, AiTag, AutosaveStatus, Badge, BuildPhase, Button, Card, Check, cn, DateInput, DateTimeInput, DemoNote, ErrorSummary, Evidence, Field, focusFirstError, FormGrid, Grid, Icon, Input, Kpi, Kv,
+  AiBox, AiTag, AutosaveStatus, Badge, BuildPhase, Button, Card, Check, DateInput, DateTimeInput, DemoNote, ErrorSummary, Evidence, Field, focusFirstError, FormGrid, Grid, Input, Kpi, Kv,
   List, Notice, ProcessSteps, Page,
   Recorder, Row, Seg, Select, SimulatedAiNotice, Stack, Status, STATUS_ICON, STATUS_TEXT, TextArea, Timeline, toast, useAuditView, type IconName, type RecordedAudio, type SegOption,
 } from "@/ui";
-import { Link } from "@/shell/nav";
 import { uploadStart } from "@/features/rost/api";
 import { runVoiceFlow } from "@/features/rost/client";
 import { VoiceNotesForCheckIn } from "@/features/rost/screens/coach-parts";
@@ -104,10 +103,8 @@ function Loaded({ v, rostId, spela }: { v: Ok; rostId: string | null; spela: boo
 function CheckInReadOnly({ v, ci }: { v: Ok; ci: CheckInView }) {
   const phaseText = (n: number | null) => (n ? `Fas ${n} · ${v.phases.find((p) => p.no === n)?.name ?? ""}` : "–");
   return (
-    <Page title={TITLE} eyebrow={`${v.head.name} · ${v.head.caseNumber}`} crumbs={caseCrumbs(v.head, TITLE)}>
-      <Notice tone="ok" title={`Godkänd ${fmtDateTime(ci.approvedAt)} av ${ci.approvedByName ?? "–"}`}>
-        En godkänd mötesrapport ändras inte. Behöver något rättas gör du ett nytt möte.
-      </Notice>
+    <Page title={TITLE} crumbs={caseCrumbs(v.head, TITLE)}>
+      <Notice tone="ok" title={`Godkänd ${fmtDateTime(ci.approvedAt)} av ${ci.approvedByName ?? "–"}`} />
       <Card title={`Mötesrapport ${fmtDateTimeLong(ci.heldAt)}`} icon="clipboard">
         <Kv
           items={[
@@ -137,35 +134,6 @@ function CheckInReadOnly({ v, ci }: { v: Ok; ci: CheckInView }) {
 }
 
 const ecText = (v: { count: string | null; types?: string[] | null } | null) => (v ? `${v.count}${v.types && v.types.length ? ` (${v.types.join(", ")})` : ""}` : "Framgår inte");
-
-// ================================================================ Dokumentationstiden
-/** Dokumentationstid (mål under 5 minuter, SPEC §7.5 och §8.5). Egen komponent så att bara klockan ritas om. */
-function DocTimer({ start, stopped, className }: { start: number; stopped?: number | null; className?: string }) {
-  const [nowMs, setNowMs] = useState(start);
-  useEffect(() => {
-    if (stopped != null) return undefined;
-    const id = setInterval(() => setNowMs(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, [stopped]);
-  const secs = Math.max(0, Math.round(((stopped ?? nowMs) - start) / 1000));
-  const m = Math.floor(secs / 60);
-  const s = secs % 60;
-  const over = m >= 5;
-  return (
-    <span
-      role="timer"
-      aria-live="off"
-      className={cn(
-        "inline-flex items-center gap-1.5 rounded-full bg-bla-ton2 px-3 py-1.5 font-bold text-antracit tabular-nums",
-        over && "border-2 border-rod bg-vit",
-        className,
-      )}
-    >
-      <Icon name={over ? "alert-circle" : "clock"} />
-      Dokumentationstid: {m} min {String(s).padStart(2, "0")} s<span className="text-small font-semibold">· mål under 5 min</span>
-    </span>
-  );
-}
 
 // ================================================================ Formuläret
 type FormState = {
@@ -690,35 +658,26 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
   const in7 = addDays(today, 7);
 
   return (
-    <Page
-      title={TITLE}
-      eyebrow={`${c.name} · ${c.caseNumber}`}
-      lead="Spela in mötet eller fyll i mötesrapporten själv. Datum, närvaro och förra veckans mål är förifyllda."
-      crumbs={caseCrumbs(c, TITLE)}
-    >
+    <Page title={TITLE} crumbs={caseCrumbs(c, TITLE)}>
       <Card>
         <CaseHeadView head={c} />
       </Card>
       {(formDraft.restored || devDraft.restored) && dirty && (
         <Notice tone="info" icon="edit" title="Ditt osparade utkast är återställt">
-          <Row gap="sm">
-            <span>Det du fyllde i senast finns kvar. Det är inte sparat ännu.</span>
-            <Button kind="ghost" icon="reset" onClick={restartDraft}>
-              Börja om
-            </Button>
-          </Row>
+          <Button kind="ghost" icon="reset" onClick={restartDraft}>
+            Börja om
+          </Button>
         </Notice>
       )}
 
       {v.watch && (
         <Notice tone="info" icon="bell" title={`Påminnelse: ingen dokumenterad progression ${v.watch.streak === 1 ? "förra veckan" : `${v.watch.streak} veckor i rad`}`}>
-          Orsak: {lc(v.watch.reason)} ({fmtWeekKey(v.watch.weekKey)}). Sätt ett konkret och nåbart veckomål tillsammans med deltagaren och dokumentera det här.
+          Orsak: {lc(v.watch.reason)} ({fmtWeekKey(v.watch.weekKey)}).
         </Notice>
       )}
       {draftElsewhere && (
         <Notice tone="warn" title={draftElsewhere.ai ? "Det finns en mötesrapport från AI att granska" : "Det finns ett sparat utkast"}>
           Möte {fmtDateTimeLong(draftElsewhere.heldAt)}.{" "}
-          {!draftElsewhere.ai && "Det du skriver här sparas inte automatiskt förrän du har öppnat utkastet eller sparat det här som ett nytt utkast. "}
           <Button kind="ghost" to={`/avstamning/${encodeURIComponent(c.caseId)}?avstamning=${encodeURIComponent(draftElsewhere.id)}`}>
             Öppna utkastet
           </Button>
@@ -733,12 +692,7 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
             onValueChange={setMethod}
             options={[{ value: "manual", label: "Manuellt", icon: "edit" }, { value: "ai", label: "Med AI-stöd", icon: "sparkles" }]}
           />
-          {method === "manual" && <p className="text-body text-text-muted">Manuell dokumentation är standard och fullt likvärdig. AI fyller samma formulär – det finns ingen separat AI-väg.</p>}
-          {method === "ai" && prot && (
-            <Notice tone="critical" title="AI används inte för det här ärendet">
-              Inget spelas in och ingen AI används i det här ärendet. Dokumentera manuellt.
-            </Notice>
-          )}
+          {method === "ai" && prot && <Notice tone="critical" title="AI används inte för det här ärendet" />}
           {method === "ai" && !prot && !consentOk && (
             <ConsentPanel
               v={v}
@@ -759,11 +713,11 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
           )}
           {method === "ai" && !prot && consentOk && (
             <Stack>
-              <Row gap="sm" className="text-small">
+              <Row gap="sm">
                 <Badge tone="bluetone" icon="shield">
                   Samtycke registrerat{v.consent?.givenAt ? ` ${fmtDate(v.consent.givenAt)}` : ""}
                 </Badge>
-                <span className="text-text-muted">
+                <span className="text-body text-text-muted">
                   {v.consent ? `Version ${v.consent.textVersion}, informerad av ${v.consent.informedByName} på ${v.consent.language || "lättläst svenska"}.` : ""}
                 </span>
                 {!sugg && !proc && (
@@ -814,15 +768,9 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
       </Card>
 
       <Card title="Mötesrapporten" icon="clipboard">
-        {sugg && method === "ai" && (
-          <div className="mb-4">
-            <Notice tone="info" title="Förslag från AI">
-              Acceptera, ändra eller avvisa varje förslag. Det som inte framgår av underlaget visas som <b>Framgår inte</b>.
-            </Notice>
-          </div>
-        )}
         <div>
-          <Section n="1" title="Datum, längd och sätt" ok={!!form.date} extra={<span className="text-small font-medium text-text-muted">Förifyllt från kalendern</span>}>
+          {/* Avsnitten har inga nummer och ingen rubrik som upprepar fältets etikett (Karims designregel) – rubrik bara när avsnittet har flera fält. */}
+          <Section>
             <FormGrid>
               <Field label="Datum" id="ci-date">
                 <DateInput value={form.date} onValueChange={(x) => setF("date", x)} />
@@ -839,37 +787,39 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
           <AttendanceSection caseId={c.caseId} from={lastWeekFrom} to={form.date} today={today}>
             {repeated && (
               <Notice tone="warn" title="Upprepad ogiltig frånvaro">
-                {repeated.count} ogiltiga frånvarotillfällen inom {repeated.withinDays} dagar. Överväg samlad status Röd med en åtgärdsplan.
+                {repeated.count} ogiltiga frånvarotillfällen inom {repeated.withinDays} dagar.
               </Notice>
             )}
             {pair(
               "attendanceComment",
-              <Field label="Kommentar om närvaron" id="ci-attc" help={`Valfritt. Till exempel vad ni kom överens om efter en frånvaro.${method === "ai" ? " Närvaron i sig registrerar du ovan – AI föreslår bara texten." : ""}`}>
+              <Field label="Kommentar om närvaron" id="ci-attc">
                 <Input value={form.attendanceComment} onValueChange={(x) => setF("attendanceComment", x)} maxLength={200} />
               </Field>,
             )}
           </AttendanceSection>
 
-          <Section n="3" title="Fas" ok={!!form.phase}>
+          <Section>
             {pair(
               "phase",
-              <Field label="Fas" id="ci-phase" required help={`Ärendet är i fas ${c.phase} sedan ${fmtDate(v.phaseSince)}.`}>
+              <Field label="Fas" id="ci-phase" required>
                 <Seg id="ci-phase" ariaLabel="Fas" value={form.phase} onValueChange={(x) => setF("phase", x)} options={v.phases.map((p) => ({ value: String(p.no), label: `${p.no} ${p.name}` }))} />
               </Field>,
             )}
           </Section>
 
-          <Section n="4" title="Veckomål" ok={!!form.goalStatus && !!form.nextGoal.trim()}>
+          <Section>
+            {/* Förra veckans mål är data som frågan behöver – står ovanför valet, inte som hjälptext. */}
+            {prevGoal && <p className="m-0 text-body">Förra veckans mål: ”{prevGoal}”</p>}
             {pair(
               "goalStatus",
-              <Field label="Veckomål uppnått" id="ci-goal" required error={shown.goalStatus} help={prevGoal ? `Förra veckans mål: ”${prevGoal}”` : "Stäm av målet från förra veckan."}>
+              <Field label="Veckomål uppnått" id="ci-goal" required error={shown.goalStatus}>
                 <Seg id="ci-goal" ariaLabel="Veckomål uppnått" value={form.goalStatus} onValueChange={(x) => setF("goalStatus", x)} options={GOAL_OPTIONS} />
               </Field>,
             )}
             {pair(
               "nextGoal",
               <>
-                <Field label="Nytt veckomål" id="ci-nextgoal" required error={shown.nextGoal} help="Kort och konkret. Välj ett förslag för fasen eller skriv eget.">
+                <Field label="Nytt veckomål" id="ci-nextgoal" required error={shown.nextGoal}>
                   <Input value={form.nextGoal} onValueChange={(x) => setF("nextGoal", x)} maxLength={140} />
                 </Field>
                 {goalSuggestions.length > 0 && (
@@ -879,24 +829,24 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
             )}
           </Section>
 
-          <Section n="5" title="Genomförda aktiviteter" ok={form.activitiesDone.length > 0}>
+          <Section>
             {pair(
               "activitiesDone",
-              <Field label="Aktiviteter under veckan" id="ci-acts" help="Välj alla som stämmer.">
+              <Field label="Genomförda aktiviteter" id="ci-acts">
                 <Seg id="ci-acts" multi ariaLabel="Genomförda aktiviteter" value={form.activitiesDone} onValueChange={(x) => setF("activitiesDone", x)} options={v.options.activityTypes} />
               </Field>,
             )}
           </Section>
 
-          <Section n="6" title="Arbetsgivarkontakter" ok={form.ecCount != null}>
+          <Section title="Arbetsgivarkontakter">
             {pair(
               "employerContacts",
               <Stack>
-                <Field label="Antal" id="ci-ec" required error={shown.ec} help="Konkreta kontakter under veckan.">
+                <Field label="Antal" id="ci-ec" required error={shown.ec}>
                   <Seg<Ec> id="ci-ec" ariaLabel="Antal arbetsgivarkontakter" value={form.ecCount} onValueChange={(x) => setF("ecCount", x)} options={["0", "1", "2+"]} />
                 </Field>
                 {ecOn && (
-                  <Field label="Typ" id="ci-ectype" help="Välj en eller flera.">
+                  <Field label="Typ" id="ci-ectype">
                     <Seg id="ci-ectype" multi ariaLabel="Typ av arbetsgivarkontakt" value={form.ecTypes} onValueChange={(x) => setF("ecTypes", x)} options={EC_TYPES.map((x) => ({ value: x, label: cap(x) }))} />
                   </Field>
                 )}
@@ -904,20 +854,14 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
             )}
           </Section>
 
-          <Section n="7" title="Samlad status" ok={!!form.overallStatus} extra={<span className="text-small font-medium text-text-muted">Ditt val – föreslås aldrig av AI</span>}>
-            <Field
-              label="Samlad status"
-              id="ci-status"
-              required
-              error={shown.overallStatus}
-              help="Grön = enligt plan. Gul = risk eller extra åtgärd. Röd = kräver omplanering eller dialog med kommunen."
-            >
+          <Section>
+            {/* Samlad status föreslås aldrig av AI (CLAUDE.md punkt 5) – valen säger vad Grön, Gul och Röd betyder. */}
+            <Field label="Samlad status" id="ci-status" required error={shown.overallStatus}>
               <Seg<Rag> id="ci-status" ariaLabel="Samlad status" value={form.overallStatus} onValueChange={(x) => setF("overallStatus", x)} options={STATUS_OPTIONS} />
             </Field>
             {form.overallStatus === "red" && (
-              <Card id="dev-card" tone="red" title="Avvikelse – krävs vid röd status" icon="alert">
+              <Card id="dev-card" title="Avvikelse" icon="alert">
                 <Stack>
-                  <p>Avvikelse = åtgärd. Röd status kan inte godkännas utan en avvikelse: beskriv vad som hänt, vad som ska göras, vem som ansvarar och när ni följer upp.</p>
                   {devSuggestion && (
                     <AiBox className="border-dashed bg-vit">
                       <Row gap="sm">
@@ -945,17 +889,17 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
                       </div>
                     </AiBox>
                   )}
-                  <Field label="Beskrivning" id="dev-desc" required error={shown.devDescription} help="Sakligt och funktionellt. Inga diagnoser.">
+                  <Field label="Beskrivning" id="dev-desc" required error={shown.devDescription}>
                     <TextArea rows={2} value={dev.description} onValueChange={(x) => setDev({ ...dev, description: x })} maxLength={300} />
                   </Field>
-                  <Field label="Åtgärd" id="dev-action" required error={shown.devAction} help="Vad görs för att planen ska hålla?">
+                  <Field label="Åtgärd" id="dev-action" required error={shown.devAction}>
                     <TextArea rows={2} value={dev.action} onValueChange={(x) => setDev({ ...dev, action: x })} maxLength={300} />
                   </Field>
                   <FormGrid>
                     <Field label="Ansvarig" id="dev-owner" required error={shown.devOwner}>
                       <Select value={dev.ownerId} placeholder="Välj ansvarig" onValueChange={(x) => setDev({ ...dev, ownerId: x })} options={v.owners.map((o) => ({ value: o.id, label: o.name }))} />
                     </Field>
-                    <Field label="Uppföljningsdatum" id="dev-follow" required error={shown.devFollow} help="Förslag: om en vecka.">
+                    <Field label="Uppföljningsdatum" id="dev-follow" required error={shown.devFollow}>
                       <DateInput value={dev.followUpOn} onValueChange={(x) => setDev({ ...dev, followUpOn: x })} />
                       {dev.followUpOn !== in7 && (
                         <div className="flex flex-wrap gap-1.5">
@@ -964,13 +908,7 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
                       )}
                     </Field>
                   </FormGrid>
-                  <Field
-                    label="Behöver beslut från kommunen"
-                    id="dev-cust"
-                    required
-                    error={shown.devCust}
-                    help="Till exempel om planen, omfattningen eller ett avbrott. Vid Ja får handläggaren en uppgift i portalen."
-                  >
+                  <Field label="Behöver beslut från kommunen" id="dev-cust" required error={shown.devCust}>
                     <Seg<"yes" | "no">
                       id="dev-cust"
                       ariaLabel="Behöver beslut från kommunen"
@@ -979,33 +917,28 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
                       options={[{ value: "yes", label: "Ja" }, { value: "no", label: "Nej" }]}
                     />
                   </Field>
-                  <p className="text-body text-text-muted">Efter godkännandet kan du kalla kommunen till ett uppföljningsmöte.</p>
                 </Stack>
               </Card>
             )}
           </Section>
 
-          <Section n="8" title="Hinder" ok>
+          <Section>
             {pair(
               "obstacles",
-              <Field label="Hinder" id="ci-obst" help="Välj inga om inget hindrar.">
+              <Field label="Hinder" id="ci-obst">
                 <Seg id="ci-obst" multi ariaLabel="Hinder" value={form.obstacles} onValueChange={(x) => setF("obstacles", x)} options={v.options.obstacles} />
               </Field>,
             )}
           </Section>
 
-          <Section n="9" title="Kort anteckning" ok={!!form.note.trim()}>
+          <Section>
             {pair(
               "note",
-              <Field
-                label="Anteckning"
-                id="ci-note"
-                help="Kort och saklig. Inga diagnoser eller omdömen om personen."
-              >
+              <Field label="Anteckning" id="ci-note">
                 <TextArea rows={3} value={form.note} onValueChange={(x) => setF("note", x)} maxLength={500} />
               </Field>,
             )}
-            <div className="text-right text-small text-text-muted">{form.note.length} av 500 tecken</div>
+            <div className="text-right text-body text-text-muted">{form.note.length} av 500 tecken</div>
             {!prot && (
               <VoiceNotesForCheckIn
                 caseId={c.caseId}
@@ -1033,7 +966,7 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
       <ErrorSummary items={summary} title={attempt ? "Mötesrapporten kan inte godkännas ännu" : "Rätta det här innan du sparar"} />
       {/* Knapparna ligger kvar längst ned på skärmen medan man fyller i formuläret. */}
       <div data-print="hide" className="sticky bottom-0 z-10 -mx-1 border-t border-ljusgra bg-vit px-1 py-2.5 shadow-[0_-6px_12px_-8px_rgb(30_37_43/0.25)]">
-        {/* Smal skärm: knapparna staplas i full bredd så att "Godkänn mötesrapporten" aldrig klipps; dokumentationstiden döljs (den syns i kvittot). */}
+        {/* Smal skärm: knapparna staplas i full bredd så att "Godkänn mötesrapporten" aldrig klipps. Ingen tickande klocka – dokumentationstiden står i kvittot. */}
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <div className="flex flex-wrap gap-2 max-[560px]:w-full max-[560px]:flex-col max-[560px]:[&>button]:w-full">
             <Button kind="primary" size="lg" icon="check" pending={save.pending} onClick={() => void doSave(true)}>
@@ -1043,32 +976,24 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
               Spara utkast
             </Button>
           </div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <AutosaveStatus state={autosave.state} savedAt={autosave.savedAt} invalidText={autosave.invalidText} />
-            <DocTimer start={start} className="max-[560px]:hidden" />
-          </div>
+          <AutosaveStatus state={autosave.state} savedAt={autosave.savedAt} invalidText={autosave.invalidText} />
         </div>
       </div>
-      <DemoNote>Dokumentationstiden mäts från att formuläret öppnas till godkännandet. Måttet används för att jämföra manuell dokumentation med AI-stöd (SPEC §8.5).</DemoNote>
     </Page>
   );
 }
 
 // ---------------------------------------------------------------- Delar av formuläret
-/** Numrerad sektion i avstämningen. Bock när sektionen är ifylld. */
-function Section({ n, title, ok, extra, children }: { n: string; title: string; ok?: boolean; extra?: ReactNode; children?: ReactNode }) {
+/** Ett avsnitt i mötesrapporten: linje mellan avsnitten, rubrik bara när avsnittet har flera fält (inga nummer). */
+function Section({ title, extra, children }: { title?: string; extra?: ReactNode; children?: ReactNode }) {
   return (
     <div className="flex flex-col gap-2.5 border-b border-ljusgra py-4 first:pt-0 last:border-b-0 last:pb-0">
-      <div className="flex flex-wrap items-center gap-2 text-body font-extrabold">
-        <span
-          aria-hidden="true"
-          className={cn("grid size-[26px] flex-none place-items-center rounded-full border-2 border-antracit text-meta [&_svg]:size-4", ok && "border-bla bg-bla")}
-        >
-          {ok ? <Icon name="check" /> : n}
-        </span>
-        <span>{title}</span>
-        {extra}
-      </div>
+      {title && (
+        <h3 className="m-0 flex flex-wrap items-center gap-x-2 text-body font-extrabold">
+          <span>{title}</span>
+          {extra}
+        </h3>
+      )}
       {children}
     </div>
   );
@@ -1079,16 +1004,7 @@ function AttendanceSection({ caseId, from, to, today, children }: { caseId: stri
   const q = useQuery(checkInAttendance, from && to ? { caseId, date: to } : null);
   const att = q.data;
   return (
-    <Section
-      n="2"
-      title="Närvaro senaste veckan"
-      ok={!!att && att.unregistered === 0}
-      extra={
-        <span className="text-small font-medium text-text-muted">
-          {from ? `${fmtDateShort(from)}–${fmtDateShort(to)}` : "–"} · från närvaroregistreringen
-        </span>
-      }
-    >
+    <Section title="Närvaro senaste veckan" extra={<span className="font-normal text-text-muted">{from ? `${fmtDateShort(from)}–${fmtDateShort(to)}` : "–"}</span>}>
       {att && (
         <Row gap="sm">
           {/* Nollor döljs – bara "närvarande" visas alltid, så att raden inte blir fyra nollor. */}
@@ -1116,13 +1032,11 @@ function AttendanceSection({ caseId, from, to, today, children }: { caseId: stri
               {att.unregistered} ej registrerade
             </Badge>
           )}
-          <span className="text-small text-text-muted">
-            {att.rate != null
-              ? `Närvarograd ${pct(att.rate, 0)} av ${att.planned} planerade`
-              : att.unregistered > 0
-                ? "Närvarograden räknas när tillfällena är registrerade"
-                : "Inga passerade tillfällen"}
-          </span>
+          {att.rate != null ? (
+            <span className="text-body text-text-muted">{`Närvarograd ${pct(att.rate, 0)} av ${att.planned} planerade`}</span>
+          ) : att.unregistered === 0 ? (
+            <span className="text-body text-text-muted">Inga passerade tillfällen</span>
+          ) : null}
         </Row>
       )}
       {att && att.unregistered > 0 && (
@@ -1156,27 +1070,25 @@ function AiSuggestion({
         <AiBox className="border-dashed bg-vit">
           <Row gap="sm">
             <AiTag />
-            <span className="text-small text-text-muted">Inget förslag</span>
           </Row>
           <div className="font-bold">Framgår inte</div>
-          <div className="text-body text-text-muted">{s.quote || "Framgår inte av underlaget. Fyll i själv."}</div>
+          {/* Citatet bara när det säger något mer än "Framgår inte". */}
+          {s.quote && !/^Framgår inte/.test(s.quote) ? <div className="text-body text-text-muted">{s.quote}</div> : null}
         </AiBox>
       </div>
     );
   }
-  const badge = !decision ? (
-    <span className="text-small text-text-muted">Ta ställning till förslaget</span>
-  ) : outcome === "rejected" ? (
+  const badge = !decision ? null : outcome === "rejected" ? (
     <Badge tone="outline" icon="x">
       Avvisat
     </Badge>
   ) : outcome === "edited" ? (
     <Badge tone="bluetone" icon="edit">
-      Ändrat – loggas som ändrat
+      Ändrat
     </Badge>
   ) : decision === "edit" ? (
     <Badge tone="outline" icon="edit">
-      Oförändrat – loggas som accepterat
+      Oförändrat
     </Badge>
   ) : (
     <Badge tone="bluetone" icon="check">
@@ -1194,7 +1106,6 @@ function AiSuggestion({
           {text(field, s.value)}
         </div>
         <Evidence quote={s.quote} t={s.t} />
-        {decision === "edit" && outcome !== "edited" && <div className="text-body">Ändra värdet i fältet. Behåller du förslaget loggas beslutet som accepterat.</div>}
         <Row gap="sm">
           <Button kind={decision === "accepted" ? "primary" : "secondary"} icon="check" ariaPressed={decision === "accepted"} onClick={() => onDecide(field, "accepted")}>
             Acceptera
@@ -1227,20 +1138,16 @@ function ConsentPanel({
   const status = v.aiConsent;
   return (
     <Stack>
+      {/* Läget som status – samtyckestexten nedan och kryssrutan är det deltagaren och coachen behöver (Karims designregel). */}
       <Notice tone="warn" title="Samtycke saknas">
         {status === "declined"
-          ? `Deltagaren sa nej ${v.consent?.declinedAt ? fmtDate(v.consent.declinedAt) : ""}. Ett nej får inga konsekvenser. Fråga bara igen om deltagaren själv tar upp det.`
+          ? `Deltagaren sa nej${v.consent?.declinedAt ? ` ${fmtDate(v.consent.declinedAt)}` : ""}.`
           : status === "revoked"
-            ? "Deltagaren har återkallat sitt samtycke. Dokumentera manuellt eller informera på nytt om deltagaren själv vill."
-            : "Deltagaren har inte fått frågan ännu. Inget får spelas in innan samtycket är registrerat."}{" "}
-        Samtycket registreras här nedan eller i{" "}
-        <Link to={`/arenden/${encodeURIComponent(v.head.caseId)}`} className="font-bold underline">
-          deltagarkortet
-        </Link>
-        .
+            ? "Deltagaren har återkallat sitt samtycke."
+            : undefined}
       </Notice>
       <div className="flex flex-col gap-1.5 border-l-4 border-bla bg-vit px-3.5 py-2.5">
-        <span className="text-label font-bold tracking-[0.09em] text-text-muted uppercase">Information till deltagaren (läs upp eller ge i skrift)</span>
+        <span className="text-label font-bold tracking-[0.09em] text-text-muted uppercase">Information till deltagaren</span>
         <p>Vi vill spela in samtalet. Då kan din coach skriva anteckningarna snabbare.</p>
         <p>Ljudet raderas direkt när det har skrivits ut. Texten raderas när din coach har godkänt anteckningarna.</p>
         <p>Det är frivilligt. Du kan säga nej eller ändra dig när du vill. Ett nej påverkar inte ditt stöd.</p>
@@ -1287,29 +1194,24 @@ function AiCapture({
   durationMin: number;
   today: string;
 }) {
+  // Felet "Skriv minst 20 tecken." vid anteckningarna (före de tidiga return-satserna – hookar anropas alltid).
+  const [notesErr, setNotesErr] = useState<string | null>(null);
   if (proc) {
     return (
-      <ProcessSteps
-        title={proc.steps.length > 2 ? "Inspelningen bearbetas" : "Underlaget tolkas"}
-        steps={proc.steps}
-        current={proc.i}
-        hint={proc.steps.length > 2 ? "Tar vanligtvis en till två minuter. Ljudet raderas så fort texten är klar." : undefined}
-      />
+      <ProcessSteps title={proc.steps.length > 2 ? "Inspelningen bearbetas" : "Underlaget tolkas"} steps={proc.steps} current={proc.i} />
     );
   }
   const maxSeconds = Math.max(60, recording.maxMinutes * 60);
   // AI av (produktion utan leverantör, beslut 2026-10-08): ingen källa att välja – klartext och den manuella vägen.
   if (recording.block === "ai_off") {
     return (
-      <Notice tone="warn" title="Tal till text är inte kopplat ännu">
-        Fyll i mötesrapporten själv så länge.
-      </Notice>
+      <Notice tone="warn" title="Tal till text är inte kopplat ännu" />
     );
   }
   const blocked =
     !recording.allowed && (source === "recording" || source === "upload") ? (
       <Notice tone="warn" title="Inspelning används inte">
-        {recording.blockText ?? "Inspelning kan inte göras i det här ärendet."} Välj Teams-transkript eller inklistrade anteckningar, eller dokumentera manuellt.
+        {recording.blockText ?? "Inspelning kan inte göras i det här ärendet."}
       </Notice>
     ) : null;
   return (
@@ -1328,20 +1230,13 @@ function AiCapture({
       {source === "recording" &&
         (blocked ?? (
           <Stack gap="sm">
-            <p className="text-body">
-              Spela in mötet i rummet. Pausa när samtalet går in på sådant som inte behövs för uppdraget. Ljudet laddas upp till en privat lagring i Sverige och
-              raderas direkt efter transkriberingen.
-            </p>
+            {/* Ingen förklarande text runt inspelningen (Karims designregel) – prototypen har kvar knappen Simulera en inspelning. */}
             <Recorder
               idPrefix="ci-rec"
               maxSeconds={maxSeconds}
               onActiveChange={setLocked}
               hold={hold}
-              texts={{
-                stop: "Stoppa och tolka",
-                hint: "Pausa när samtalet går in på sådant som inte behövs för uppdraget.",
-                simulateNote: `Webbläsaren i prototypen har ofta ingen mikrofon. Simulera en inspelning: tiden går men inget ljud spelas in, och förslagen bygger på ett påhittat samtal på ${durationMin} minuter. I tjänsten spelas samtalet in i webbläsaren.`,
-              }}
+              texts={{ stop: "Stoppa och tolka", simulateNote: "" }}
               onRecorded={(a) => onAudio(a, "recording")}
             />
           </Stack>
@@ -1359,7 +1254,6 @@ function AiCapture({
             />
             <DemoNote>
               <span className="flex flex-col items-start gap-2">
-                <span>Filen laddas inte upp i prototypen – den tolkas som ett påhittat samtal på {durationMin} minuter.</span>
                 <Button
                   kind="secondary"
                   icon="paperclip"
@@ -1378,8 +1272,6 @@ function AiCapture({
         ))}
       {source === "teams" && (
         <Stack gap="sm">
-          <p>Transkriptet (.vtt) hämtas från Teams-mötet. Ingen ljudbehandling behövs.</p>
-          <DemoNote>Kopplingen till Microsoft Graph är simulerad.</DemoNote>
           <div>
             <Button kind="primary" icon="video" onClick={() => start("teams")}>
               Hämta transkript från Teams
@@ -1389,11 +1281,27 @@ function AiCapture({
       )}
       {source === "notes" && (
         <Stack gap="sm">
-          <Field label="Dina anteckningar" id="ai-notes" help="Klistra in stödord eller anteckningar från mötet. Minst 20 tecken.">
-            <TextArea rows={4} value={notesText} onValueChange={setNotesText} maxLength={3000} />
+          {/* Minst 20 tecken: felet vid fältet när coachen trycker Tolka (ingen avstängd knapp och ingen hjälptext). */}
+          <Field label="Anteckningar från mötet" id="ai-notes" error={notesErr}>
+            <TextArea
+              rows={4}
+              value={notesText}
+              onValueChange={(x) => {
+                setNotesText(x);
+                if (notesErr && x.trim().length >= 20) setNotesErr(null);
+              }}
+              maxLength={3000}
+            />
           </Field>
           <div>
-            <Button kind="primary" icon="sparkles" disabled={notesText.trim().length < 20} onClick={() => start("notes")}>
+            <Button
+              kind="primary"
+              icon="sparkles"
+              onClick={() => {
+                if (notesText.trim().length < 20) setNotesErr("Skriv minst 20 tecken.");
+                else start("notes");
+              }}
+            >
               Tolka anteckningarna
             </Button>
           </div>
@@ -1434,9 +1342,9 @@ function AiSourceSummary({
         items={[
           src.audio
             ? { icon: "trash", filled: true, title: "Ljudet är raderat", sub: aiMeta?.audioDeletedAt ? `${fmtDateTimeLong(aiMeta.audioDeletedAt)} – direkt efter transkriberingen` : "Direkt efter transkriberingen" }
-            : { icon: "info", title: "Inget ljud", sub: source === "teams" ? "Transkriptet hämtades från Teams." : "Förslagen bygger på dina anteckningar." },
-          { icon: "file", title: "Råtranskriptet raderas när du godkänner", sub: aiMeta?.deleteBy ? `Senast ${fmtDate(aiMeta.deleteBy)} om mötesrapporten inte godkänns.` : "" },
-          { icon: "check", title: pending > 0 ? `${pending} förslag väntar på ditt beslut` : "Alla förslag är granskade", sub: "Varje beslut sparas och loggas." },
+            : { icon: "info", title: "Inget ljud" },
+          { icon: "file", title: "Råtranskriptet raderas när du godkänner", sub: aiMeta?.deleteBy ? `Senast ${fmtDate(aiMeta.deleteBy)}` : "" },
+          { icon: "check", title: pending > 0 ? `${pending} förslag väntar på ditt beslut` : "Alla förslag är granskade" },
         ]}
       />
       {transcript.length > 0 && (
@@ -1447,7 +1355,7 @@ function AiSourceSummary({
             </Button>
           </div>
           {showTranscript && <TranscriptPanel ciId={ciId} transcript={transcript} />}
-          {showTranscript && <span className="text-body text-text-muted">Visningen loggas i revisionsloggen. Rapporter byggs aldrig från råtranskriptet.</span>}
+          {showTranscript && <span className="text-body text-text-muted">Visningen är loggad.</span>}
         </Stack>
       )}
     </Stack>
@@ -1519,7 +1427,7 @@ function Receipt({ v, r, done }: { v: Ok; r: Extract<CheckInReceipt, { kind: "ok
     toast("Mötesförfrågan är skickad till kommunen.");
   };
   return (
-    <Page title="Mötesrapporten är godkänd" eyebrow={`${r.name} · ${r.caseNumber}`} crumbs={caseCrumbs({ caseId: v.head.caseId, caseNumber: r.caseNumber }, TITLE)}>
+    <Page title="Mötesrapporten är godkänd" crumbs={caseCrumbs({ caseId: v.head.caseId, caseNumber: r.caseNumber }, TITLE)}>
       <Grid cols={3}>
         <Kpi label="Dokumentationstid" value={`${m} min ${String(s).padStart(2, "0")} s`} sub={m < 5 ? "Under målet 5 min" : "Över målet 5 min"} tone={m < 5 ? undefined : "watch"} />
         <Kpi label="Samlad status" value={<Status value={ci?.overallStatus ?? null} short />} sub={ci?.phaseLabel ?? ""} />
@@ -1530,17 +1438,16 @@ function Receipt({ v, r, done }: { v: Ok; r: Extract<CheckInReceipt, { kind: "ok
         />
       </Grid>
       {done.decisions.length > 0 && (
-        <Card title="Loggade AI-beslut" icon="check-square" flush foot={<span className="text-body text-text-muted">Varje beslut sparas med vem som beslutade och när. Förslag som inte framgick av underlaget räknas inte.</span>}>
+        <Card title="Loggade AI-beslut" icon="check-square" flush>
           <List>
             {done.decisions.map((x) => (
               <div key={x.field} className="flex min-w-0 flex-wrap items-start gap-3 border-b border-ljusgra px-[18px] py-3 last:border-b-0">
                 <div className="flex min-w-0 flex-1 flex-col gap-[3px]">
                   <div className="font-bold">{FIELD_LABEL[x.field]}</div>
-                  <div className="text-small text-text-muted">
+                  <div className="text-body text-text-muted">
                     Förslag: {text(x.field, x.suggested)}
                     {x.decision === "edited" ? ` · Sparat: ${text(x.field, x.final)}` : ""}
                   </div>
-                  {x.clicked === "edit" && x.decision === "accepted" && <div className="text-body">Du valde Ändra men behöll förslaget. Därför loggas beslutet som accepterat.</div>}
                 </div>
                 <div className="flex flex-none">
                   <Badge tone={x.decision === "rejected" ? "outline" : "bluetone"} icon={x.decision === "rejected" ? "x" : x.decision === "edited" ? "edit" : "check"}>
@@ -1560,7 +1467,6 @@ function Receipt({ v, r, done }: { v: Ok; r: Extract<CheckInReceipt, { kind: "ok
                 ? { icon: "trash", filled: true, title: "Ljudet raderades direkt efter transkriberingen", sub: fmtDateTimeLong(ci.ai.audioDeletedAt) }
                 : { icon: "info", title: "Inget ljud användes" },
               { icon: "trash", filled: true, title: "Råtranskriptet raderades vid godkännandet", sub: ci.ai.rawTranscriptDeletedAt ? fmtDateTimeLong(ci.ai.rawTranscriptDeletedAt) : "" },
-              { icon: "check", filled: true, title: "Kvar finns bara godkända, strukturerade uppgifter", sub: "Det är dem månadsrapporten byggs av." },
             ]}
           />
         </Card>
@@ -1578,24 +1484,18 @@ function Receipt({ v, r, done }: { v: Ok; r: Extract<CheckInReceipt, { kind: "ok
               ]}
             />
             {dv.needsCustomerDecision && dv.taskCreated && (
-              <p className="text-body">Handläggaren {ref.name ?? ""} har fått en uppgift i portalen om att beslutet behövs. Mejlet innehåller bara ärendenumret.</p>
+              <p className="text-body">Handläggaren {ref.name ?? ""} har fått en uppgift i portalen om att beslutet behövs.</p>
             )}
             {!sent ? (
               <Stack>
-                <span className="flex items-center gap-2 text-label font-extrabold tracking-[0.1em] uppercase">
-                  <span aria-hidden="true" className="inline-block size-[0.5em] rounded-full bg-rod" />
-                  Kalla kommunen till uppföljning
-                </span>
-                <p className="text-body">
-                  Mötesförfrågan skickas som ett säkert meddelande i portalen till {ref.name ? `${ref.name}, ${ref.unit ?? ""}` : "handläggaren"}. Mejlet till handläggaren innehåller bara
-                  ärendenumret.
-                </p>
+                <span className="text-label font-extrabold tracking-[0.1em] uppercase">Kalla kommunen till uppföljning</span>
+                <Kv items={[["Till", ref.name ? `${ref.name}${ref.unit ? `, ${ref.unit}` : ""}` : "Handläggaren"]]} />
                 <FormGrid>
-                  <Field label="Föreslagen tid" id="call-at" help="Förslag: om två arbetsdagar.">
+                  <Field label="Föreslagen tid" id="call-at">
                     <DateTimeInput value={proposed} onValueChange={setProposed} />
                   </Field>
                 </FormGrid>
-                <Field label="Meddelande" id="call-body" help="Skriv inga känsliga detaljer.">
+                <Field label="Meddelande" id="call-body">
                   <TextArea rows={4} value={body} onValueChange={setEdited} maxLength={800} />
                 </Field>
                 <Row>
@@ -1607,7 +1507,7 @@ function Receipt({ v, r, done }: { v: Ok; r: Extract<CheckInReceipt, { kind: "ok
             ) : (
               <Stack>
                 <Notice tone="ok" title="Mötesförfrågan är skickad">
-                  Föreslagen tid: {fmtDateTimeLong(proposed)}. Handläggaren fick mejlet: ”Du har ett nytt meddelande om ärende {r.caseNumber} – logga in för att läsa.”
+                  Föreslagen tid: {fmtDateTimeLong(proposed)}.
                 </Notice>
                 <Row>
                   <Persp role={persp.role} userId={persp.userId} to={`/portal/deltagare/${encodeURIComponent(v.head.caseId)}`} label="Se mötesförfrågan som kommunen" />

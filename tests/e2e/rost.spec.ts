@@ -63,7 +63,8 @@ test("coachen spelar in avstämningen: paus, stopp, transkribering, ljudet rader
   await expect(btn(src, "Spela in mötet")).toHaveAttribute("aria-pressed", "true");
   await expect(btn(src, "Ladda upp ljudfil")).toBeVisible();
   await expect(main(page)).toContainText("Högst 60 minuter.");
-  if (isDemo(info)) await expect(main(page)).toContainText("Webbläsaren i prototypen har ofta ingen mikrofon");
+  // Prototypen: knappen Simulera en inspelning utan förklarande text (Karims designregel).
+  if (isDemo(info)) await expect(btn(page, "Simulera en inspelning")).toBeVisible();
   else await expect(main(page)).not.toContainText("Simulera en inspelning");
   await startRecording(page, info, "Starta inspelning");
   const timer = page.getByRole("timer").filter({ hasText: /^Spelar in \d\d:\d\d$/ });
