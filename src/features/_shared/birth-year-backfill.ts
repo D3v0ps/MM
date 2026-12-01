@@ -8,9 +8,14 @@
 //     personnummer – aldrig alla personer, och aldrig en rad utan personnummer (null eller tom sträng).
 //   - Dekrypterar personnumret på servern, räknar födelseåret (birthYearFromPnr, mot ctx.now()) och sparar bara året – med ett
 //     villkor (updateIf: födelseåret saknas fortfarande), så att ett år som redan finns aldrig skrivs över.
-//   - Ett nummer som inte går att dekryptera eller läsa räknas som överhoppat; raden lämnas utan födelseår.
+//   - Nyckeln prövas en gång innan något läses (kryptera och dekryptera ett fast provvärde). Saknas den eller är den fel kastas
+//     BirthYearKeyError – jobbet slutar som misslyckat utan nya försök, och supabase/manual/2026-11-fodelsear.sql lägger tillbaka
+//     det när nyckeln är rättad. Ett konfigurationsfel räknas alltså aldrig som överhoppade nummer.
+//   - Ett enskilt nummer som inte går att dekryptera eller läsa räknas som överhoppat; raden lämnas utan födelseår.
 //   - Revisionsloggen får en rad (person.birth_year_backfilled) per 50 ifyllda personer – bara id:n och antal, aldrig personnummer
-//     eller år. Raderna skrivs i finally, så att också en körning som avbryts loggar det som hann sparas.
+//     eller år. Den sista raden har antalet överhoppade; fylldes ingen i men några hoppades över skrivs en rad utan id:n
+//     (count 0, skipped n), så att varje överhoppat nummer syns i loggen. Raderna skrivs i finally, så att också en körning som
+//     avbryts loggar det som hann sparas.
 //   - Finns fler personer kvar svarar funktionen med markören (sista id:t i satsen); jobbet lägger då ett fortsättningsjobb.
 // Personnummer och födelseår loggas aldrig, varken i revisionsloggen, i felmeddelanden eller i jobbets utfall.
 import type { Ctx } from "@/api/server";
@@ -22,6 +27,27 @@ export const BIRTH_YEAR_BATCH = 100;
 export const BIRTH_YEAR_AUDIT_CHUNK = 50;
 /** Revisionsloggens åtgärd. */
 export const BIRTH_YEAR_AUDIT_ACTION = "person.birth_year_backfilled";
+/** Provvärdet för nyckelkontrollen – inget personnummer. */
+const KEY_PROBE = "nyckelkontroll";
+
+/** Nyckeln för personnummer saknas eller är fel: ett konfigurationsfel, inte ett nummer som inte går att läsa. Fast text. */
+export class BirthYearKeyError extends Error {
+  constructor() {
+    super("Nyckeln för personnummer saknas eller är fel");
+    this.name = "BirthYearKeyError";
+  }
+}
+
+/** Fungerar ctx.crypto? Kryptera och dekryptera provvärdet en gång. Kastar BirthYearKeyError, aldrig nyckelns eller värdets text. */
+export function assertPnrKey(ctx: Pick<Ctx, "crypto">): void {
+  let ok = false;
+  try {
+    ok = ctx.crypto.decryptPnr(ctx.crypto.encryptPnr(KEY_PROBE)) === KEY_PROBE;
+  } catch {
+    ok = false;
+  }
+  if (!ok) throw new BirthYearKeyError();
+}
 
 export type BirthYearRun = {
   /** Personer som fick födelseåret i den här körningen. */
@@ -33,6 +59,8 @@ export type BirthYearRun = {
 };
 
 export async function runBirthYearBackfill(ctx: Ctx, after = ""): Promise<BirthYearRun> {
+  // Konfigurationsfel (nyckeln saknas eller är trasig) stoppar körningen innan något läses.
+  assertPnrKey(ctx);
   const persons = ctx.system.table("persons");
   // ctx.system: ett systemsteg utan användare (service role). Bara id och det krypterade numret läses – aldrig namn.
   const rows = await persons.pick(
@@ -50,6 +78,7 @@ export async function runBirthYearBackfill(ctx: Ctx, after = ""): Promise<BirthY
       try {
         year = birthYearFromPnr(ctx.crypto.decryptPnr(p.personnummerEnc), refYear);
       } catch {
+        // Bara det här numret (nyckeln är prövad ovan): trasigt värde eller okänt format.
         year = null;
       }
       if (year == null) {
@@ -62,9 +91,12 @@ export async function runBirthYearBackfill(ctx: Ctx, after = ""): Promise<BirthY
       else skipped++;
     }
   } finally {
-    for (let i = 0; i < updatedIds.length; i += BIRTH_YEAR_AUDIT_CHUNK) {
-      const chunk = updatedIds.slice(i, i + BIRTH_YEAR_AUDIT_CHUNK);
-      const last = i + BIRTH_YEAR_AUDIT_CHUNK >= updatedIds.length;
+    // En rad per 50 ifyllda; den sista har antalet överhoppade. Inga ifyllda men några överhoppade: en rad utan id:n.
+    const chunks: string[][] = [];
+    for (let i = 0; i < updatedIds.length; i += BIRTH_YEAR_AUDIT_CHUNK) chunks.push(updatedIds.slice(i, i + BIRTH_YEAR_AUDIT_CHUNK));
+    if (!chunks.length && skipped > 0) chunks.push([]);
+    for (const [i, chunk] of chunks.entries()) {
+      const last = i === chunks.length - 1;
       await ctx.audit({
         action: BIRTH_YEAR_AUDIT_ACTION, entity: "person", entityId: null, contractId: null,
         details: { personIds: chunk, count: chunk.length, ...(last ? { skipped } : {}) },

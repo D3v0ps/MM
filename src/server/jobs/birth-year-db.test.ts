@@ -1,13 +1,15 @@
 // Födelseåret för befintliga personer (Karims beslut 2026-11-25) mot riktiga migrationer och testdatat (PGlite, supabase/seed.sql) –
 // som service role, precis som jobbkörningen i drift: den riktiga hanteraren (JOB_HANDLERS.birth_year_backfill) med en Ctx som läser
 // och skriver via appRepo(postgrestClient(tx)) – samma SupabaseRepo som produktionen, med PostgRESTs filter (is, gt, limit) och
-// det villkorade skrivandet (updateIf). Testdatats personnummer är krypterade med testdatats ersättning (TEST_PNR_CRYPTO).
+// det villkorade skrivandet (updateIf). Testdatats personnummer är krypterade med testdatats ersättning (TEST_PNR_CRYPTO). Saknas
+// nyckeln misslyckas jobbet utan nya försök.
 // Prövar också den manuella filen supabase/manual/2026-11-fodelsear.sql: den lägger jobbet i kön och lägger tillbaka misslyckade
 // jobb av slaget, en gång. Bara påhittade uppgifter.
 // Kör: npx vitest run src/server/jobs/birth-year-db.test.ts
 import { readFileSync } from "node:fs";
 import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
+import type { PnrCrypto } from "@/api/server";
 import { appRepo } from "@/data/supabase";
 import { asUser, createMigratedDatabase, loadSeed, postgrestClient, type Tx } from "@/data/supabase/pglite";
 import { encodeTestPnr, TEST_PNR_CRYPTO } from "@/data/seed/pnr";
@@ -15,6 +17,7 @@ import { MESSAGING_OFF } from "@/features/_shared/messaging-port";
 import { BIRTH_YEAR_BATCH } from "@/features/_shared/birth-year-backfill";
 import type { JobRow } from "../notify/types";
 import { BIRTH_YEAR_FIRST_JOB_ID, BIRTH_YEAR_JOB, birthYearContinuationId } from "./birth-year";
+import { isRetryable, JobError, safeErrorText } from "./errors";
 import { JOB_HANDLERS, type JobDeps } from "./registry";
 import { jobCtx } from "./system-ctx";
 
@@ -24,9 +27,9 @@ let db: PGlite;
 
 const asService = <T,>(fn: (tx: Tx) => Promise<T>) => asUser(db, null, fn, { role: "service_role" });
 /** Den riktiga hanteraren med systemstegens Ctx mot databasen i transaktionen. */
-async function runJob(tx: Tx, payload: Record<string, unknown>): Promise<string | void> {
+async function runJob(tx: Tx, payload: Record<string, unknown>, crypto: PnrCrypto = TEST_PNR_CRYPTO): Promise<string | void> {
   const system = appRepo(postgrestClient(tx));
-  const ctx = jobCtx({ system, enqueue: async () => undefined, crypto: TEST_PNR_CRYPTO, messaging: MESSAGING_OFF }, { now: NOW });
+  const ctx = jobCtx({ system, enqueue: async () => undefined, crypto, messaging: MESSAGING_OFF }, { now: NOW });
   const job = { id: "job-test", kind: BIRTH_YEAR_JOB, payload, status: "running", attempts: 1, runAfter: NOW, lastError: null, createdAt: NOW, createdBy: null, finishedAt: null } as unknown as JobRow;
   return JOB_HANDLERS[BIRTH_YEAR_JOB].run(job, { birthYearCtx: () => ctx } as unknown as JobDeps);
 }
@@ -67,7 +70,7 @@ describe("jobbet birth_year_backfill mot databasen", () => {
       const outcome = await runJob(tx, {});
       const after = await years(tx, ["pz-1", "pz-2", "pz-3", "pz-4", "pz-5", "pz-6"]);
       const firstLogs = await logs(tx);
-      // En andra körning ändrar ingenting och loggar ingenting.
+      // En andra körning ändrar ingenting – de två som inte går att läsa hoppas över igen och loggas på en rad utan id:n.
       const again = await runJob(tx, {});
       return { outcome, after, firstLogs, again, afterAgain: await years(tx, ["pz-1", "pz-2", "pz-3", "pz-4", "pz-5", "pz-6"]), logsAgain: await logs(tx), jobs: await continuations(tx) };
     });
@@ -77,7 +80,36 @@ describe("jobbet birth_year_backfill mot databasen", () => {
     expect(JSON.stringify(got.firstLogs)).not.toMatch(/1985|1990|0315|1234/);
     expect(got.again).toBe("updated:0 skipped:2");
     expect(got.afterAgain).toEqual(got.after);
-    expect(got.logsAgain).toEqual(got.firstLogs);
+    expect(got.logsAgain).toEqual([...got.firstLogs, { entity: "person", entity_id: null, details: { personIds: [], count: 0, skipped: 2 } }]);
+    expect(got.jobs).toEqual([]);
+  });
+
+  it("nyckeln saknas: jobbet misslyckas utan nya försök med en fast felorsak – inget läses, skrivs, loggas eller köas", async () => {
+    const broken: PnrCrypto = {
+      ...TEST_PNR_CRYPTO,
+      encryptPnr: () => {
+        throw new Error("MM_PNR_KEY saknas");
+      },
+      decryptPnr: () => {
+        throw new Error("MM_PNR_KEY saknas");
+      },
+    };
+    const got = await asService(async (tx) => {
+      await tx.query("update public.persons set birth_year = 1980");
+      await addPersons(tx, [["pk-1", encodeTestPnr("19850315-1234"), null]]);
+      let error: unknown = null;
+      try {
+        await runJob(tx, {}, broken);
+      } catch (e) {
+        error = e;
+      }
+      return { error, after: await years(tx, ["pk-1"]), logs: await logs(tx), jobs: await continuations(tx) };
+    });
+    expect(got.error).toBeInstanceOf(JobError);
+    expect(isRetryable(got.error)).toBe(false);
+    expect(safeErrorText(got.error)).toBe("Nyckeln för personnummer saknas eller är fel");
+    expect(got.after).toEqual({ "pk-1": null });
+    expect(got.logs).toEqual([]);
     expect(got.jobs).toEqual([]);
   });
 

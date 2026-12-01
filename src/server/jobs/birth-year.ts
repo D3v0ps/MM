@@ -6,10 +6,12 @@
 // fortsättningsjobb med samma slag, ett id som bestäms av markören (job-birth_year_backfill-efter-<id>) och payload { after: <id> }
 // – bara personens id, aldrig personnummer eller år. Två samtidiga försök att lägga samma fortsättning ger ett dubblettfel (23505)
 // som ignoreras. Den manuella filen lägger också tillbaka misslyckade jobb av slaget (också fortsättningarna) i kön.
+// Saknas nyckeln för personnummer, eller är den fel, misslyckas jobbet direkt utan nya försök (last_error säger det) – inget
+// räknas då som överhoppat.
 // Jobbets utfall är antal – aldrig id:n, personnummer eller år.
 import type { Ctx } from "@/api/server";
 import type { LocalDateTime } from "@/core/time";
-import { runBirthYearBackfill } from "@/features/_shared/birth-year-backfill";
+import { BirthYearKeyError, runBirthYearBackfill, type BirthYearRun } from "@/features/_shared/birth-year-backfill";
 import { JobError } from "./errors";
 import type { JobHandler } from "./runner";
 
@@ -50,7 +52,15 @@ export function birthYearHandler<D extends BirthYearDeps>(): JobHandler<D> {
     async run(job, d) {
       if (!d.birthYearCtx) throw new JobError("Födelseåren kan inte fyllas i här", { retryable: false });
       const ctx = d.birthYearCtx();
-      const res = await runBirthYearBackfill(ctx, birthYearCursor(job.payload));
+      let res: BirthYearRun;
+      try {
+        res = await runBirthYearBackfill(ctx, birthYearCursor(job.payload));
+      } catch (e) {
+        // Nyckeln saknas eller är fel: inga nya försök – jobbet slutar som misslyckat och den manuella filen lägger tillbaka det
+        // när nyckeln är rättad. Fast text, aldrig nyckelns eller numrets värde.
+        if (e instanceof BirthYearKeyError) throw new JobError(e.message, { retryable: false });
+        throw e;
+      }
       if (res.next) await queueBirthYearContinuation(ctx, res.next, ctx.now());
       return `updated:${res.updated} skipped:${res.skipped}${res.next ? " more" : ""}`;
     },

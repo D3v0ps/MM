@@ -1,6 +1,7 @@
 // Födelseåret för befintliga personer (Karims beslut 2026-11-25) mot testdatat i minnet: jobbets funktion läser bara personer
 // utan födelseår och med ett krypterat personnummer, i satser efter markören, skriver aldrig över ett år, räknar ett nummer som
-// inte går att läsa som överhoppat och loggar id:n och antal per 50 – aldrig personnummer eller år. Påhittade uppgifter.
+// inte går att läsa som överhoppat och loggar id:n och antal per 50 – aldrig personnummer eller år. Saknas nyckeln stoppar den
+// innan något läses. Påhittade uppgifter.
 // Samma funktion prövas mot riktiga migrationer i src/server/jobs/birth-year-db.test.ts.
 import { beforeEach, describe, expect, it } from "vitest";
 import { SYSTEM_ACTOR } from "@/api/roles";
@@ -10,14 +11,14 @@ import { POLICIES } from "@/data/policy";
 import { createSeed } from "@/data/seed";
 import { encodeTestPnr, TEST_PNR_CRYPTO } from "@/data/seed/pnr";
 import type { Person, Tables } from "@/data/schema";
-import { BIRTH_YEAR_AUDIT_ACTION, BIRTH_YEAR_BATCH, runBirthYearBackfill } from "./birth-year-backfill";
+import { BIRTH_YEAR_AUDIT_ACTION, BIRTH_YEAR_BATCH, BirthYearKeyError, runBirthYearBackfill } from "./birth-year-backfill";
 
 const SEED = createSeed();
 const NOW = "2027-02-01T09:12";
 let store: MemoryStore<Tables>;
 let reads: { where: unknown; limit: number | undefined }[];
 
-function ctx(): Ctx {
+function ctx(crypto: Ctx["crypto"] = TEST_PNR_CRYPTO): Ctx {
   const system = new MemoryRepo<Tables>(store, SYSTEM_ACTOR, POLICIES, { bypass: true }) as unknown as Ctx["system"];
   // Läsningarna av persons spelas in: aldrig list() av alla personer, bara pick med villkor och gräns.
   const persons = system.table("persons");
@@ -42,7 +43,7 @@ function ctx(): Ctx {
   let seq = 0;
   const newId = (p: string) => `${p}-t${++seq}`;
   return {
-    actor: SYSTEM_ACTOR, now: () => NOW, repo: sys, system: sys, newId, crypto: TEST_PNR_CRYPTO,
+    actor: SYSTEM_ACTOR, now: () => NOW, repo: sys, system: sys, newId, crypto,
     audit: async (e) => {
       await system.table("audit_log").insert({ id: newId("log"), occurredAt: NOW, actorId: "system", action: e.action, entity: e.entity, entityId: e.entityId, contractId: e.contractId ?? null, details: e.details ?? {} });
     },
@@ -108,11 +109,42 @@ describe("runBirthYearBackfill", () => {
     expect(logs()).toHaveLength(n);
   });
 
-  it("en andra körning ändrar ingenting – det som inte gick att läsa räknas som överhoppat igen", async () => {
-    await runBirthYearBackfill(ctx());
+  it("en andra körning ändrar ingenting – det som inte gick att läsa räknas som överhoppat igen och loggas på en rad utan id:n", async () => {
+    const c = ctx();
+    await runBirthYearBackfill(c);
     const after = JSON.stringify(store.rows("persons"));
-    expect(await runBirthYearBackfill(ctx())).toEqual({ updated: 0, skipped: 1, next: null });
+    expect(await runBirthYearBackfill(c)).toEqual({ updated: 0, skipped: 1, next: null });
     expect(JSON.stringify(store.rows("persons"))).toBe(after);
-    expect(logs()).toHaveLength(1);
+    expect(logs().map((l) => l.details)).toEqual([{ personIds: ["pz-1", "pz-2"], count: 2, skipped: 1 }, { personIds: [], count: 0, skipped: 1 }]);
+  });
+
+  it("en sats där inget nummer går att läsa loggar antalet överhoppade – summan i loggen stämmer med personerna utan år", async () => {
+    const bad = Array.from({ length: 120 }, (_, i) => person(`pb-${String(i).padStart(3, "0")}`, "19900230-1234", null));
+    store = new MemoryStore<Tables>({ ...structuredClone(SEED), persons: [...structuredClone(SEED.persons), ...bad] } as never);
+    const c = ctx();
+    const r1 = await runBirthYearBackfill(c);
+    expect(r1).toEqual({ updated: 0, skipped: 100, next: "pb-099" });
+    const r2 = await runBirthYearBackfill(c, r1.next!);
+    expect(r2).toEqual({ updated: 0, skipped: 20, next: null });
+    expect(logs().map((l) => l.details)).toEqual([{ personIds: [], count: 0, skipped: 100 }, { personIds: [], count: 0, skipped: 20 }]);
+    const skippedInLog = logs().reduce((n, l) => n + ((l.details as { skipped?: number }).skipped ?? 0), 0);
+    expect(skippedInLog).toBe(store.rows("persons").filter((p) => p.birthYear == null && p.personnummerEnc).length);
+  });
+
+  it("nyckeln saknas eller är fel: stoppar innan något läses – inget räknas som överhoppat, inget skrivs och ingen loggrad", async () => {
+    const before = JSON.stringify(store.rows("persons"));
+    const broken: Ctx["crypto"] = {
+      ...TEST_PNR_CRYPTO,
+      encryptPnr: () => {
+        throw new Error("MM_PNR_KEY saknas");
+      },
+    };
+    await expect(runBirthYearBackfill(ctx(broken))).rejects.toBeInstanceOf(BirthYearKeyError);
+    // En nyckel som krypterar men inte dekrypterar tillbaka samma värde är också fel.
+    const wrong: Ctx["crypto"] = { ...TEST_PNR_CRYPTO, decryptPnr: () => "annat" };
+    await expect(runBirthYearBackfill(ctx(wrong))).rejects.toThrow("Nyckeln för personnummer saknas eller är fel");
+    expect(reads).toEqual([]);
+    expect(JSON.stringify(store.rows("persons"))).toBe(before);
+    expect(logs()).toEqual([]);
   });
 });
