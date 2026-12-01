@@ -51,3 +51,44 @@ describe("orderbekräftelsens ögonblicksbild får mötets tid – av servern, a
     expect(res.ok && res.rows > 0).toBe(false);
   });
 });
+
+// Självregistreringen (linkCasesToProfile i src/features/session/self-register.ts, granskningen 2026-11-30): en handläggare som
+// beställde med mejl innan hen hade konto fick orderbekräftelsen levererad till ingen. När kontot skapas kopplar servern ärendet
+// och lägger till kontot som mottagare – då läser handläggaren orderbekräftelsen (reports_select läser delivered_to) och portalen
+// visar mötet ur den. Påhittat läge: BOT-27-0043 beställd av k-linda, orderbekräftelsen levererad till ingen.
+describe("självregistreringen: servern gör handläggaren till mottagare av orderbekräftelsen – då läser hen den", () => {
+  const LINDA = "k-linda";
+  const seen = (tx: Parameters<Parameters<typeof asUser>[2]>[0]) =>
+    tx.query<{ id: string }>("select id from public.reports where id = $1", [reportId]).then((r) => r.rows.length);
+  const append = (tx: Parameters<Parameters<typeof asUser>[2]>[0], keep = false) =>
+    attempt(tx, "update public.reports set delivered_to = array_append(delivered_to, $1) where id = $2", [LINDA, reportId], { keep });
+
+  beforeAll(async () => {
+    await db.query("update public.cases set referrer_id = $1 where id = $2", [LINDA, CASE]);
+    await db.query("update public.reports set delivered_to = '{}' where id = $1", [reportId]);
+  });
+
+  it("utan mottagare: handläggaren ser ärendet men inte orderbekräftelsen", async () => {
+    const got = await asUser(db, authUserIdFor(LINDA), async (tx) => ({
+      cases: (await tx.query("select id from public.cases_public where id = $1", [CASE])).rows.length,
+      reports: await seen(tx),
+    }));
+    expect(got).toEqual({ cases: 1, reports: 0 });
+  });
+
+  it("service role lägger till kontot i delivered_to på den levererade orderbekräftelsen – sedan läser handläggaren den", async () => {
+    const got = await asUser(db, null, async (tx) => {
+      const res = await append(tx, true);
+      await tx.exec("reset role");
+      await tx.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: authUserIdFor(LINDA), role: "authenticated" })]);
+      await tx.exec("set local role authenticated");
+      return { res, reports: await seen(tx) };
+    }, { role: "service_role" });
+    expect(got).toEqual({ res: { ok: true, rows: 1 }, reports: 1 });
+  });
+
+  it("handläggaren kan inte lägga till sig själv – bara kvittensen får ändras (0014)", async () => {
+    const res = await asUser(db, authUserIdFor(LINDA), (tx) => append(tx));
+    expect(res.ok && res.rows > 0).toBe(false);
+  });
+});
