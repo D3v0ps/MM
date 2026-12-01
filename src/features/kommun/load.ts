@@ -62,7 +62,8 @@ export async function komContext(ctx: Ctx): Promise<KomContext> {
 /**
  * Ärenden som läsaren har åtkomst till (prototypens sel.visibleCases). Vilande spärr för skyddade personuppgifter
  * (beslut 2026-10-07): ett ärende där handläggaren bara skulle ha nivån restricted/none visas inte (fail-closed) – det
- * avgör viewerFor; här filtreras bara på avtalen.
+ * avgör viewerFor; här filtreras bara på avtalen. Före starten är raderna firstMeetingAt ärendets möte – det flyttade efter en
+ * registrering. Kommunen ska se mötet ur orderbekräftelsen: skicka raderna genom confirmedMeetings och komCase.
  */
 export async function visibleCases(ctx: Ctx): Promise<Case[]> {
   const cases = await ctx.repo.table("cases").list();
@@ -74,7 +75,13 @@ export async function visibleCases(ctx: Ctx): Promise<Case[]> {
  * efter att deltagaren inte kom flyttas bara mötet, och kommunen behåller orderbekräftelsen med det ursprungliga mötet – portalen
  * visar samma möte tills insatsen startar. Läses via behörigheten (kommunen läser orderbekräftelser som levererats till den).
  * Bara ärenden där den levererade orderbekräftelsen är fryst med mötet (confirmationMeetingAt) – annars visar orderbekräftelsen
- * ärendets möte, som portalen.
+ * ärendets möte, som portalen. Handläggaren som skapade kontot efter beställningen är mottagare sedan självregistreringen
+ * (linkCasesToProfile).
+ *
+ * VARJE fråga där kommunen läser ett ärendes första möte måste gå via den här funktionen (komCase med meetings). Databasens väg
+ * – vyn cases_public ur mm.visible_cases() och policy.ts/MemoryRepo som speglar den – visar fortfarande ärendets första möte, också
+ * det flyttade: att maska det där är en databasändring som väntar på Karims besked (SPEC §7.4, öppen fråga från granskningen
+ * 2026-11-30).
  */
 export async function confirmedMeetings(ctx: Ctx, cases: readonly Case[]): Promise<Map<string, string | null>> {
   const open = cases.filter((c) => !c.startDate && c.firstMeetingAt);
