@@ -35,6 +35,8 @@ const PENALTY_OPTIONS = [
 ];
 const PENALTY_LABEL: Record<string, string> = { deviation: "Vite för avvikelse", information: "Vite för bristfällig information" };
 const monthOptions = (ms: string[]) => ms.map((mk) => ({ value: mk, label: monthName(mk) }));
+/** Kommunens sanktioner utöver varningarna (SPEC §3). Finns inte i avtalskonfigurationen – samma lista som stod här före designpasset. */
+const SANCTIONS = "Innehållen betalning, vite, avropsstopp och Miljonbemanning sist i rangordningen";
 /** Raden under typen i valet: ekonomins kommer från avtalskonfigurationen (economicDeviation). */
 const typeLineOf = (f: CdevForm, type: string) => (type === "ekonomi" ? f.economicHelp : CD_TYPES.find((x) => x.value === type)?.help);
 
@@ -174,8 +176,9 @@ function RegisterContent({ d }: { d: CdevRegister }) {
           statusText={c.open ? "Bevaka – öppna avvikelser" : undefined}
         />
         <Kpi label="Väntar på kommunens godkännande" value={String(c.waiting)} />
+        {/* Vad talet betyder står i etiketten (avtalskonfigurationen: warningsBeforeTermination) – ingen underrad. */}
         <Kpi
-          label="Skriftliga varningar"
+          label={`Skriftliga varningar – ${f.warningsBeforeTermination} kan leda till uppsägning`}
           value={`${c.warnings} av ${f.warningsBeforeTermination}`}
           tone={c.warnings > 0 ? "alert" : undefined}
           statusText={c.warnings > 0 ? `${plural(c.warnings, "varning", "varningar")} från kommunen` : undefined}
@@ -187,7 +190,11 @@ function RegisterContent({ d }: { d: CdevRegister }) {
         )}
       </Tiles>
       <Card title="Eskaleringstrappan" icon="layers" actions={<BuildPhase fas={2} />}>
-        <Ladder ladder={f.ladder} counts={d.stepCounts} current={d.maxStep} />
+        <Stack>
+          <Ladder ladder={f.ladder} counts={d.stepCounts} current={d.maxStep} />
+          {/* Kommunens övriga sanktioner (SPEC §3) som data under trappan – samma uppgift som före designpasset, ingen mening. */}
+          <Kv items={[["Kommunens sanktioner vid upprepade fel", SANCTIONS]]} />
+        </Stack>
       </Card>
       <Tabs
         id="cdev"

@@ -232,7 +232,7 @@ function KpiContent({ d, onAck }: { d: LedningOverview; onAck: (a: AckTarget) =>
                 <Big>{d.cds.open}</Big>
               </Stack>
               <Stack gap="xs" className="gap-0">
-                <Caps>Varningar</Caps>
+                <Caps>Varningar – {d.cds.warningsBeforeTermination} kan leda till uppsägning</Caps>
                 <Big>
                   {d.cds.warnings} av {d.cds.warningsBeforeTermination}
                 </Big>
