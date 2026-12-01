@@ -10,6 +10,7 @@
 // här (service role) och lämnas aldrig ut. Vilande spärr: skyddade personuppgifter får inga utskick.
 // Engångslänkar: utskicksloggen har länken utan token ("/rost/•••••"), och hela texten ligger i jobbets payload (body) tills
 // utskicket är avgjort (skickat, stoppat eller misslyckat) – då tas den bort ur jobbet (queue.ts, src/core/link-tokens.ts).
+import { TOKEN_MASK } from "@/core/link-tokens";
 import type { LocalDateTime } from "@/core/time";
 import { isParticipantRecipient } from "@/features/_shared/messaging-port";
 import { JobError } from "../jobs/errors";
@@ -18,6 +19,7 @@ import { ElksError, placeCallVia46elks, sendSmsVia46elks, type ElksCallConfig, t
 import { intendedRecipient, redirectNote } from "./redirect";
 import { renderEmail, type RenderConfig } from "./render";
 import { sendViaResend, type FetchLike, type ResendConfig } from "./resend";
+import { templateInfo } from "./templates";
 import type { DeliveryStatus, JobRow, NotifyRepo, OutboundRow } from "./types";
 
 /** SMS och utringning via 46elks (phoneEnv i config.ts). */
@@ -74,6 +76,9 @@ export async function deliverMessage(deps: SenderDeps, messageId: string, body?:
   const row = await t.get(messageId);
   if (!row) return "missing";
   if (row.status !== "queued") return "skipped";
+  // En engångslänk med maskerad token ("/puls/•••••") går aldrig ut: hela texten saknas i jobbet (den togs bort efter ett tidigare
+  // försök). Utskicket misslyckas med orsaken – Puls & kvalitetsmätningen lägger det i kön igen med ny text och nytt jobb.
+  if ((body ?? row.body).includes(TOKEN_MASK)) throw new JobError("Länken saknas i utskicket (token är maskerad) – läggs i kön igen med hela texten", { retryable: false });
   if (row.channel === "sms" || row.channel === "call") return deliverPhone(deps, row, body);
 
   const rcpt = await recipientOf(deps.repo, row, "email");
@@ -91,12 +96,15 @@ export async function deliverMessage(deps: SenderDeps, messageId: string, body?:
   // Testmiljön: mejl till en testperson går till testarens adress, med en rad om vem det skulle ha gått till (roll och organisation).
   const redirected = decision.action === "redirect";
   const note = redirected ? redirectNote(await intendedRecipient(deps.repo, row)) : null;
-  // Foten nämner svarsadressen (MM_EMAIL_REPLY_TO) när den finns – samma som Resend får som reply_to.
+  // Foten nämner svarsadressen när den finns – samma som Resend får som reply_to. Mejl till deltagare (Karims beslut 2026-11-25):
+  // aldrig avrop@ – bara MM_EMAIL_PARTICIPANT_REPLY_TO, annars ingen svarsadress.
+  const participant = isParticipantRecipient(row.to) || templateInfo(row.template)?.audience === "deltagare";
+  const replyTo = (participant ? deps.resend.participantReplyTo : deps.resend.replyTo) ?? null;
   const mail = renderEmail(body ? { ...row, body } : row, {
-    ...deps.render, testEnvironment: deps.gate.environment !== "production", redirectNote: note, replyTo: deps.resend.replyTo ?? null,
+    ...deps.render, testEnvironment: deps.gate.environment !== "production", redirectNote: note, replyTo,
   });
   const to = redirected ? decision.to : rcpt.to;
-  const res = await sendViaResend(deps.fetch, deps.resend, { ...mail, to, idempotencyKey: row.id, template: row.template });
+  const res = await sendViaResend(deps.fetch, { ...deps.resend, replyTo }, { ...mail, to, idempotencyKey: row.id, template: row.template });
   await t.update(row.id, { status: "sent", sentAt: deps.now, statusReason: redirected ? REASON.redirected : null, providerMessageId: res.id || null });
   return "sent";
 }

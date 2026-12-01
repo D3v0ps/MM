@@ -346,8 +346,9 @@ describe("pulssvar, notiser, revisionslogg och utskick", () => {
   it("coachen läser inga enskilda pulssvar – chef och samordnare gör det", async () => {
     expect(await count(AMIRA, "pulse_responses")).toBe(0);
     expect(await count(PETRA, "pulse_responses")).toBe(0);
-    expect(await count(KARIN, "pulse_responses")).toBe(217);
-    expect(await count(SARA, "pulse_responses")).toBe(217);
+    // 217 i prototypen plus 49 svar i Puls & kvalitetsmätningens decemberutskick (Karims beslut 2026-11-25) = 266.
+    expect(await count(KARIN, "pulse_responses")).toBe(266);
+    expect(await count(SARA, "pulse_responses")).toBe(266);
     expect(await count(MARIA, "pulse_responses")).toBe(0);
   });
   it("notiser bara till mottagaren", async () => {
@@ -361,16 +362,18 @@ describe("pulssvar, notiser, revisionslogg och utskick", () => {
     // 19: utskicket av den generiska mottagningsbekräftelsen för em-104 finns inte längre (skyddet borttaget 2026-10-07); plus
     // testdatats ändring av startdatum (Karims beslut 2026-10-29, seed/decisions-2026-10-29.ts) = 20; plus testdatats
     // bonusanspråk och december månads bonusfaktura (Karims beslut 2026-11-04, seed/decisions-2026-11-04.ts) = 41; plus startlistan
-    // med delmål och testdatats lägen (Karims beslut 2026-11-11, seed/decisions-2026-11-11-delmal.ts) = 51.
-    expect(await count(ROBIN, "audit_log")).toBe(51);
-    expect(await count(KARIN, "audit_log")).toBe(51);
+    // med delmål och testdatats lägen (Karims beslut 2026-11-11, seed/decisions-2026-11-11-delmal.ts) = 51; plus Puls &
+    // kvalitetsmätningens två körningar i december (Karims beslut 2026-11-25, seed/decisions-2026-11-25-puls.ts) = 53.
+    expect(await count(ROBIN, "audit_log")).toBe(53);
+    expect(await count(KARIN, "audit_log")).toBe(53);
     for (const a of [SARA, JOHAN, AMIRA, LARS, MARIA]) expect([a.role, await count(a, "audit_log")]).toEqual([a.role, 0]);
   });
   it("utskick: admin och samordnare", async () => {
     // 6: den generiska mottagningsbekräftelsen till em-104 skickas inte längre (skyddet borttaget 2026-10-07), och inget mejl om
-    // veckorapporten (granskningen 2026-11-11 – avtalet lämnar den utan e-post).
-    expect(await count(ROBIN, "outbound_messages")).toBe(6);
-    expect(await count(SARA, "outbound_messages")).toBe(6);
+    // veckorapporten (granskningen 2026-11-11 – avtalet lämnar den utan e-post). Plus Puls & kvalitetsmätningens 81 mejl och 48
+    // påminnelser i december (Karims beslut 2026-11-25, seed/decisions-2026-11-25-puls.ts) = 135.
+    expect(await count(ROBIN, "outbound_messages")).toBe(135);
+    expect(await count(SARA, "outbound_messages")).toBe(135);
     for (const a of [JOHAN, AMIRA, KARIN, LARS, MARIA]) expect([a.role, await count(a, "outbound_messages")]).toEqual([a.role, 0]);
   });
   it("interna regler: MB läser, kommunen inte", async () => {

@@ -6,6 +6,7 @@ import {
   bonusBillingModel,
   bonusModel,
   bonusStepLabel,
+  campaignAt,
   customerSafeConfig,
   ContractConfigSchema,
   CUSTOMER_CONTACT_NAME_MAX,
@@ -36,6 +37,8 @@ import {
   progressionFlags,
   progressionRuleText,
   progressionScaleLabel,
+  pulseCampaigns,
+  pulseScale,
   purchaseOrderPattern,
   recordingEnabled,
   recordingMaxMinutes,
@@ -106,7 +109,12 @@ describe("avtalskonfigurationen – samma värden som den gamla prototypen", () 
     const { texts, ai, customerVisibility, reportSchedule, progression, orderPeriods, selfRegistration, billing, activities, bonus, reportDelivery, ...restAll } = BOTKYRKA_CONFIG;
     const { weeklyAttendanceEmail, ...delivery } = reportDelivery;
     expect(weeklyAttendanceEmail).toBe(false);
-    const rest = { ...restAll, reportDelivery: delivery };
+    // Tillägg (Karims beslut 2026-11-25): Puls & kvalitetsmätningen – skalan 1–6 (nöjd 4–6), decemberutskicket och nöjdhetens
+    // etikett "Nöjdhet (andel 4–6)". Se testerna för pulse nedan.
+    const { scaleMax, satisfiedFrom, campaigns, ...pulse } = restAll.pulse;
+    expect([scaleMax, satisfiedFrom, campaigns?.map((c) => c.key)]).toEqual([6, 4, ["2026-12"]]);
+    const kpis = restAll.kpis.map((k) => (k.key === "nojdhet" ? { ...k, label: k.label?.replace("4–6", "4–5") } : k));
+    const rest = { ...restAll, reportDelivery: delivery, pulse, kpis };
     void reportSchedule;
     void activities;
     void orderPeriods;
@@ -631,5 +639,60 @@ describe("schema.ts", () => {
   it("contracts.config tar emot ett driftklart avtal och ett avtal i utkast", () => {
     const c: Pick<Contract, "config">[] = [{ config: BOTKYRKA_CONFIG }, { config: DRAFT }];
     expect(c.map((x) => x.config.casePrefix)).toEqual(["BOT", "NYK"]);
+  });
+});
+
+// ---------------------------------------------------------------- Puls & kvalitetsmätningen (Karims beslut 2026-11-25)
+describe("pulse – skalan och utskicken", () => {
+  const withPulse = (patch: Record<string, unknown>) => {
+    const cfg = structuredClone(BOTKYRKA_CONFIG) as unknown as { pulse: Record<string, unknown> };
+    cfg.pulse = { ...cfg.pulse, ...patch };
+    for (const [k, v] of Object.entries(cfg.pulse)) if (v === undefined) delete cfg.pulse[k];
+    return ContractConfigSchema.safeParse(cfg);
+  };
+  const messages = (r: ReturnType<typeof withPulse>) => (r.success ? [] : r.error.issues.map((i) => i.message));
+  const dec = { key: "2026-12", sendOn: "2026-12-14", sendAt: "09:00", remindOn: "2026-12-21", validThrough: "2027-01-03" };
+
+  it("Botkyrka: skalan 1–6 (nöjd 4–6), decemberutskicket och etiketten Nöjdhet (andel 4–6)", () => {
+    expect(pulseScale(BOTKYRKA_CONFIG)).toEqual({ max: 6, satisfiedFrom: 4 });
+    expect(pulseCampaigns(BOTKYRKA_CONFIG)).toEqual([dec]);
+    expect(BOTKYRKA_CONFIG.kpis.find((k) => k.key === "nojdhet")?.label).toBe("Nöjdhet (andel 4–6)");
+    expect(campaignAt(dec, dec.sendOn)).toBe("2026-12-14T09:00");
+    expect(campaignAt({}, "2026-12-21")).toBe("2026-12-21T09:00");
+  });
+
+  it("standardskalan 6/4 bara när avtalet saknar utskick – ett avtal med utskick men utan skala stoppas", () => {
+    const { scaleMax: _m, satisfiedFrom: _s, campaigns: _c, ...plain } = BOTKYRKA_CONFIG.pulse;
+    void _m;
+    void _s;
+    void _c;
+    expect(pulseScale({ pulse: plain })).toEqual({ max: 6, satisfiedFrom: 4 });
+    expect(pulseCampaigns({ pulse: plain })).toEqual([]);
+    expect(pulseScale(null)).toEqual({ max: 6, satisfiedFrom: 4 });
+    expect(() => pulseScale({ pulse: { ...plain, campaigns: [dec] } })).toThrow(/saknar skalan/);
+    expect(messages(withPulse({ scaleMax: undefined, satisfiedFrom: undefined }))).toEqual(["Utskick kräver skalan (scaleMax och satisfiedFrom)"]);
+  });
+
+  it("skalan: båda värdena eller inget, och nöjd inom skalan", () => {
+    expect(messages(withPulse({ satisfiedFrom: undefined }))).toContain("Ange både scaleMax och satisfiedFrom, eller ingen av dem");
+    expect(messages(withPulse({ satisfiedFrom: 7 }))).toEqual(["satisfiedFrom kan inte vara större än scaleMax"]);
+  });
+
+  it("datumens ordning, unika nycklar och inga överlappande utskick i avtalet", () => {
+    expect(messages(withPulse({ campaigns: [{ ...dec, validThrough: "2026-12-13" }] }))).toContain("validThrough kan inte vara före sendOn");
+    expect(messages(withPulse({ campaigns: [{ ...dec, remindOn: "2026-12-14" }] }))).toEqual(["remindOn ska vara efter sendOn och senast validThrough"]);
+    expect(messages(withPulse({ campaigns: [{ ...dec, remindOn: "2027-01-04" }] }))).toEqual(["remindOn ska vara efter sendOn och senast validThrough"]);
+    const { remindOn: _r, ...noReminder } = dec;
+    void _r;
+    expect(messages(withPulse({ campaigns: [dec, { ...noReminder, sendOn: "2027-03-01", validThrough: "2027-03-14" }] }))).toEqual(["Utskickens nycklar måste vara unika"]);
+    expect(messages(withPulse({ campaigns: [dec, { key: "2027-01", sendOn: "2027-01-03", validThrough: "2027-01-20" }] }))).toEqual(["Utskicken 2026-12 och 2027-01 överlappar"]);
+    expect(withPulse({ campaigns: [dec, { key: "2027-03", sendOn: "2027-03-01", validThrough: "2027-03-14" }] }).success).toBe(true);
+    expect(messages(withPulse({ campaigns: [{ ...dec, key: "December!" }] }))).toHaveLength(1);
+    expect(messages(withPulse({ campaigns: [{ ...dec, sendAt: "9" }] }))).toEqual(["Klockslag ska skrivas TT:MM"]);
+  });
+
+  it("utskicken läses sorterade på första dagen", () => {
+    const cfg = { pulse: { ...BOTKYRKA_CONFIG.pulse, campaigns: [{ key: "2027-03", sendOn: "2027-03-01", validThrough: "2027-03-14" }, dec] } };
+    expect(pulseCampaigns(cfg).map((c) => c.key)).toEqual(["2026-12", "2027-03"]);
   });
 });

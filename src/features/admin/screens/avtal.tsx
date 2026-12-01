@@ -5,11 +5,11 @@
 // systemadministratören når den från Användare och roller. Avtalsväljaren visas bara när det finns fler än ett avtal.
 // Alla värden kommer från contracts.config via frågorna – inget avtalsvärde är hårdkodat här.
 import { useState, type ReactNode } from "react";
-import { aiProviderText, isUnset, progressionRuleText, unsetHint, type ContractConfig } from "@/core/config";
+import { aiProviderText, campaignAt, isUnset, progressionRuleText, pulseCampaigns, pulseScale, unsetHint, type ContractConfig } from "@/core/config";
 import { kr, pct, plural } from "@/core/format";
 import { endReasonLabel } from "@/core/labels";
 import { swedishPhoneText } from "@/core/phone";
-import { fmtDate } from "@/core/time";
+import { fmtDate, fmtDateTimeLong } from "@/core/time";
 import { useCommand, useQuery } from "@/shell/backend";
 import { path, useNav } from "@/shell/nav";
 import type { ScreenProps } from "@/shell/routes";
@@ -564,15 +564,22 @@ const CARDS: Record<string, CardDef> = {
       />
     ),
   },
+  // Puls & kvalitetsmätningen (Karims beslut 2026-11-25): skalan och utskicken ur avtalet – tiderna via campaignAt.
   puls: {
-    title: "Pulsmätning", icon: "smile", has: (c) => !!c.pulse,
+    title: "Puls & kvalitetsmätning", icon: "smile", has: (c) => !!c.pulse,
     body: (c) => {
       const p = c.pulse!;
+      const scale = pulseScale(c);
       return (
         <KV
           items={[
-            ["Tillfällen", cap(p.occasions.map((o) => OCCASION[o] ?? o).join(" och "))],
-            ["Långa insatser", `Även var ${p.periodicEveryDays}:e dag`],
+            ["Skala", `1–${scale.max}`],
+            ["Nöjd", `${scale.satisfiedFrom}–${scale.max}`],
+            ...pulseCampaigns(c).map((x): [string, string] => [
+              `Utskick ${x.key}`,
+              [`Mejl ${fmtDateTimeLong(campaignAt(x, x.sendOn))}`, x.remindOn ? `påminnelse ${fmtDateTimeLong(campaignAt(x, x.remindOn))}` : null, `sista dag ${fmtDate(x.validThrough)}`].filter(Boolean).join(" · "),
+            ]),
+            ["Tillfällen (äldre pulsmätning)", cap(p.occasions.map((o) => OCCASION[o] ?? o).join(" och "))],
             ["Språk", cap(p.languages.map((l) => LANGUAGE[l] ?? l).join(", "))],
             ["Sammanställning", `Visas först vid minst ${p.minNForAggregate} svar`],
             ["Synlighet", "Coachen ser inte enskilda svar"],
@@ -748,7 +755,7 @@ function ConfigTab({ d }: { d: ContractView }) {
         <UnsetWarnings config={cfg} />
       ) : (
         <Notice tone="info" title={`Utkast – avtalet startar ${fmtDate(d.contract.startsOn)}`}>
-          Konfigurationen är inte komplett. Ärenden kan hanteras först när alla regler (faser, fakturering, pulsmätning med mera) är inlagda.
+          Konfigurationen är inte komplett. Ärenden kan hanteras först när alla regler (faser, fakturering, Puls & kvalitetsmätning med mera) är inlagda.
         </Notice>
       )}
       <FactsCard k={d.contract} yearShort={d.yearShort} />

@@ -34,7 +34,7 @@ function denyAllRepo(): { repo: AppRepo; attempts: string[] } {
 }
 
 const PARTICIPANT: Actor = { userId: PARTICIPANT_USER_ID, role: "deltagare", contractIds: [], customerUnit: null };
-const answers = { q1: 4, q2: 3, q3: 2, q4: "praktik", q5: "ja" };
+const answers = { q1: 4, q2: 2, q3: 5, q4: 3, q5: "ja" };
 
 let store: MemoryStore<Tables>;
 let now: LocalDateTime;
@@ -76,34 +76,34 @@ async function asAnon(kind: "query" | "command", key: string, input: unknown): P
 
 describe("pulslänken när deltagaren saknar alla rättigheter (anon i supabase-läget)", () => {
   it("länkens läge läses utan deltagarens repo", async () => {
-    expect(await asAnon("query", "puls.link", {})).toEqual({ state: "open", language: "sv", days: 7, location: "Alby" });
+    expect(await asAnon("query", "puls.link", {})).toEqual({ state: "open", max: 6, validThrough: "2027-02-08", location: "Alby" });
     expect(await asAnon("query", "puls.link", { token: "abcdefgh12345678" })).toMatchObject({ state: "missing" });
     expect(denied).toEqual([]);
   });
 
   it("svaret sparas, länken förbrukas, samordnaren får uppgiften och chefen flaggan – utan deltagarens repo", async () => {
     const before = { responses: rows("pulse_responses").length, tasks: rows("tasks").length, audit: rows("audit_log").length, out: rows("outbound_messages").length };
-    expect(await asAnon("command", "puls.submit", { language: "so", answers, text: "  Jag vill prata om min praktik.  " })).toEqual({ ok: true });
+    expect(await asAnon("command", "puls.submit", { answers, text: "  Jag vill prata om min praktik.  " })).toEqual({ ok: true });
     expect(denied).toEqual([]);
 
     const resp = rows("pulse_responses").at(-1)!;
     expect(rows("pulse_responses")).toHaveLength(before.responses + 1);
     expect(resp).toEqual({
-      id: resp.id, inviteId: "pi-demo", caseId: "case-260143", coachId: "u-amira", occasion: "periodic", language: "so",
-      answers: { q1: 4, q2: 3, q3: 2, q4: "praktik", q5: "ja" }, text: "Jag vill prata om min praktik.", contactRequested: true, submittedAt: "2027-02-01T09:13",
+      id: resp.id, inviteId: "pi-demo", caseId: "case-260143", coachId: "u-amira", occasion: "periodic", language: "sv",
+      answers: { v: 2, max: 6, satisfiedFrom: 4, q1: 4, q2: 2, q3: 5, q4: 3, q5: "ja" }, text: "Jag vill prata om min praktik.", contactRequested: true, submittedAt: "2027-02-01T09:13",
     });
-    expect(rows("pulse_invites").find((x) => x.id === "pi-demo")).toMatchObject({ usedAt: "2027-02-01T09:13", language: "so" });
+    expect(rows("pulse_invites").find((x) => x.id === "pi-demo")).toMatchObject({ usedAt: "2027-02-01T09:13", language: "sv" });
 
     expect(rows("tasks")).toHaveLength(before.tasks + 1);
     expect(rows("tasks").at(-1)).toMatchObject({
       toRole: "samordnare", toId: null, fromId: "system", kind: "pulse_contact", caseIds: ["case-260143"], responseId: resp.id, status: "open", createdAt: "2027-02-01T09:13",
-      text: "En deltagare vill bli kontaktad (pulsmätning 1 feb 2027, ärende BOT-26-0143). Avgör vem som tar kontakten.",
+      text: "En deltagare vill bli kontaktad (Puls & kvalitetsmätning 1 feb 2027, ärende BOT-26-0143). Avgör vem som tar kontakten.",
     });
     expect(rows("audit_log")).toHaveLength(before.audit + 1);
-    expect(rows("audit_log").at(-1)).toMatchObject({ action: "pulse.submitted", actorId: PARTICIPANT_USER_ID, entity: "pulse_response", entityId: resp.id, contractId: "c-bot", details: { caseId: "case-260143", language: "so", contactRequested: true } });
+    expect(rows("audit_log").at(-1)).toMatchObject({ action: "pulse.submitted", actorId: PARTICIPANT_USER_ID, entity: "pulse_response", entityId: resp.id, contractId: "c-bot", details: { caseId: "case-260143", language: "sv", contactRequested: true, version: 2 } });
     expect(rows("outbound_messages")).toHaveLength(before.out);
 
-    // Lågt betyg på stödet (fråga 3 = 2) går till chefen, kontaktönskan till samordnaren – ingenting till coachen.
+    // Lågt betyg på kontakten med coachen (fråga 2 = 2 av 6) går till chefen, kontaktönskan till samordnaren – ingenting till coachen.
     const db = Object.fromEntries(TABLE_NAMES.map((n) => [n, rows(n)])) as unknown as Db;
     const env = domainEnv(rows("contracts")[0], rows("org_settings")[0].settings, now);
     const kinds = (role: "samordnare" | "coach" | "chef", personaId: string) => alerts(db, { role, personaId }, env).filter((a) => a.key.includes(resp.id)).map((a) => a.kind);
@@ -113,27 +113,27 @@ describe("pulslänken när deltagaren saknar alla rättigheter (anon i supabase-
 
     // Länken går bara att använda en gång – också när svaret skrivs som systemsteg.
     expect(await asAnon("query", "puls.link", {})).toMatchObject({ state: "used" });
-    expect(await asAnon("command", "puls.submit", { language: "sv", answers: { q1: 5, q2: 5, q3: 5, q4: "jobb", q5: "nej" }, text: "" })).toMatchObject({ ok: false, error: "used" });
+    expect(await asAnon("command", "puls.submit", { answers: { q1: 5, q2: 5, q3: 5, q4: 5, q5: "nej" }, text: "" })).toMatchObject({ ok: false, error: "used" });
     expect(rows("pulse_responses")).toHaveLength(before.responses + 1);
     expect(denied).toEqual([]);
   });
 
   it("kontrollerna före systemstegen: okänd länk, utgången länk, skyddat ärende och ofullständigt svar sparar ingenting", async () => {
     const n = rows("pulse_responses").length;
-    expect(await asAnon("command", "puls.submit", { token: "abcdefgh12345678", language: "sv", answers, text: "" })).toMatchObject({ ok: false, error: "not_found" });
-    expect(await asAnon("command", "puls.submit", { language: "sv", answers: { ...answers, q5: null }, text: "" })).toMatchObject({ ok: false, error: "incomplete" });
+    expect(await asAnon("command", "puls.submit", { token: "abcdefgh12345678", answers, text: "" })).toMatchObject({ ok: false, error: "not_found" });
+    expect(await asAnon("command", "puls.submit", { answers: { ...answers, q5: null }, text: "" })).toMatchObject({ ok: false, error: "incomplete" });
 
     // Skyddat ärende: länken räknas som saknad (ska aldrig finnas, CLAUDE.md punkt 8).
     const inv = rows("pulse_invites").find((x) => x.id === "pi-demo")!;
     const c = rows("cases").find((x) => x.id === inv.caseId)!;
     const person = rows("persons").find((p) => p.id === c.personId)!;
     person.protectedIdentity = true;
-    expect(await asAnon("command", "puls.submit", { language: "sv", answers, text: "" })).toMatchObject({ ok: false, error: "not_found" });
+    expect(await asAnon("command", "puls.submit", { answers, text: "" })).toMatchObject({ ok: false, error: "not_found" });
     person.protectedIdentity = false;
 
     // Utgången länk
     now = inv.expiresAt;
-    expect(await asAnon("command", "puls.submit", { language: "sv", answers, text: "" })).toMatchObject({ ok: false, error: "expired" });
+    expect(await asAnon("command", "puls.submit", { answers, text: "" })).toMatchObject({ ok: false, error: "expired" });
 
     expect(rows("pulse_responses")).toHaveLength(n);
     expect(rows("pulse_invites").find((x) => x.id === "pi-demo")!.usedAt).toBeNull();
@@ -164,7 +164,7 @@ describe("två samtidiga svar på samma länk (unik nyckel på pulse_responses.i
       notify: async () => { throw new Error("Inget ska skickas"); },
       crypto: TEST_PNR_CRYPTO,
     };
-    expect(await execute("command", "puls.submit", { language: "sv", answers, text: "" }, ctx)).toMatchObject({ ok: false, error: "used", message: "Länken är redan använd." });
+    expect(await execute("command", "puls.submit", { answers, text: "" }, ctx)).toMatchObject({ ok: false, error: "used", message: "Länken är redan använd." });
     expect(rows("pulse_responses")).toHaveLength(before.responses + 1);
     expect(rows("pulse_invites").find((x) => x.id === "pi-demo")!.usedAt).toBeNull();
     expect(rows("tasks")).toHaveLength(before.tasks);

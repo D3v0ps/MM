@@ -125,7 +125,8 @@ export function customerSummaryContent(m: SummaryModel): SummaryContent {
     ],
     pulse: [
       ["Svarsperiod", m.pulse.period], ["Antal svar", num(m.pulse.responses)],
-      ["Andel nöjda (4–5)", m.pulse.responses >= m.minN ? pct(m.pulse.satisfaction, 0) : "–"],
+      // Intervallet ur avtalets skala (Karims beslut 2026-11-25); en ögonblicksbild från före beslutet har den äldre enkätens 4–5.
+      [`Andel nöjda (${m.pulse.satisfiedRange ?? "4–5"})`, m.pulse.responses >= m.minN ? pct(m.pulse.satisfaction, 0) : "–"],
     ],
   };
 }

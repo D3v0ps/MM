@@ -175,14 +175,21 @@ const ident = (s: string) => `"${s.replace(/"/g, '""')}"`;
  * samma rättigheter. Så kör testerna den riktiga SupabaseRepo (userRepo, appRepo) som en inloggad användare (asUser) och ser
  * det som bara databasen vet: kolumnrättigheter, policyer och triggrar.
  * Varje anrop körs i en egen savepoint (PostgREST: en transaktion per anrop) – ett fel lämnar resten av transaktionen orörd.
- * Stöder det SupabaseRepo skickar: select (kolumner, filter, ordning, range, count/head, maybeSingle), insert, update och delete
+ * Stöder det SupabaseRepo skickar: select (kolumner, jsonb-sökvägar med alias, filter, ordning, range, count/head, maybeSingle), insert, update och delete
  * med filtren eq, neq, gt, gte, lt, lte, in, is och not … is null. or() stöds inte (kastar).
  */
 export function postgrestClient(tx: Tx): PgClient {
   const from = (table: string) => {
     const rel = `"public".${ident(table)}`;
     const col = (c: string) => `${rel}.${ident(c.trim())}`;
-    const cols = (list: string | null) => (!list || list === "*" ? `${rel}.*` : list.split(",").map(col).join(", "));
+    // jsonb-sökväg med alias, som PostgREST: "message_id:payload->messageId" (pickJson). Nycklarna är redan kontrollerade av SupabaseRepo.
+    const jsonCol = (c: string) => {
+      const m = c.trim().match(/^(\w+):(\w+)((?:->\w+)+)$/);
+      if (!m) return col(c);
+      const keys = m[3].split("->").filter(Boolean).map((k) => `->'${k}'`).join("");
+      return `${col(m[2])}${keys} as ${ident(m[1])}`;
+    };
+    const cols = (list: string | null) => (!list || list === "*" ? `${rel}.*` : list.split(",").map(jsonCol).join(", "));
     const mk = (op: "select" | "insert" | "update" | "delete", values: unknown, columns: string | null, head = false) => {
       const st = { filters: [] as string[], params: [] as unknown[], order: [] as string[], range: null as [number, number] | null, returning: columns, single: false };
       const p = (v: unknown) => `$${st.params.push(v)}`;

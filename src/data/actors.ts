@@ -31,7 +31,7 @@ export const PROTOTYPE_ROLES: readonly PrototypeRole[] = [
   { key: "ekonom", label: "Ekonom", org: "mb", personaId: "u-lars", description: "Fakturaunderlag per ärende och månad – inga anteckningar eller rapporter." },
   { key: "admin", label: "Systemadmin", org: "mb", personaId: "u-robin", description: "Avtalskonfiguration, användare, underbiträden och logg." },
   { key: "kommun_handlaggare", label: "Kommunens handläggare", org: "customer", personaId: "k-maria", description: "Beställer, läser rapporter och skickar meddelanden." },
-  { key: "deltagare", label: "Deltagare (pulslänk)", org: "participant", personaId: null, description: "Svarar på pulsmätningen via engångslänk – ingen inloggning." },
+  { key: "deltagare", label: "Deltagare (Puls & kvalitetsmätning)", org: "participant", personaId: null, description: "Svarar på Puls & kvalitetsmätningen via engångslänk – ingen inloggning." },
 ];
 
 export type PrototypePerspective = { key: "leverantor" | "kund" | "deltagare"; label: string; long: string; roles: Role[]; defaultRole: Role };

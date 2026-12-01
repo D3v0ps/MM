@@ -32,7 +32,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "export.billing": "Exporterade fakturaunderlag", "export.audit_log": "Exporterade revisionslogg", "notify.email": "Skickade e-post", "kpi.computed": "Beräknade nyckeltal",
   "org_rule.updated": "Ändrade interna regler", "customer_user.invited": "Bjöd in kommunanvändare", "customer_user.blocked": "Spärrade kommunanvändare", "customer_user.reactivated": "Aktiverade kommunanvändare",
   "template.saved": "Sparade ny mallversion", "job.run_manual": "Körde bakgrundsjobb manuellt", "audit.log_check": "Signerade loggkontroll",
-  "pulse.submitted": "Pulssvar inskickat", "employer.added": "Lade till arbetsgivare", "placement.four_rights_updated": "Ändrade de fyra rätten", "placement.follow_up_added": "Lade till uppföljningsdatum",
+  "pulse.submitted": "Svar i Puls & kvalitetsmätningen", "pulse.campaign_sent": "Skickade Puls & kvalitetsmätningen", "employer.added": "Lade till arbetsgivare", "placement.four_rights_updated": "Ändrade de fyra rätten", "placement.follow_up_added": "Lade till uppföljningsdatum",
   "case.view_denied": "Nekades att öppna deltagarkort", "ai.blocked": "AI stoppades", "notify.suppressed": "Stoppade utskick", "email.registered_by_phone": "Registrerade avrop per telefon", "case.order_details_corrected": "Rättade beställningsuppgifter",
   "billing.fortnox_run": "Körde överföring till Fortnox", "billing.fortnox_status_synced": "Hämtade fakturastatus från Fortnox", "billing.credited_and_reissued": "Krediterade och fakturerade på nytt", "billing.run_closed": "Stängde fakturakörning", "billing.run_created": "Skapade månadens fakturakörning",
   // Fakturan per avtal och månad (beslut 2026-10-07): ekonomen fyller i kommunens referens och inköpsordernummer per faktura.
@@ -106,7 +106,7 @@ export const ENTITY_LABEL: Record<string, string> = {
   customer_user: "Kommunanvändare", contract_deviation: "Avtalsavvikelse", task: "Uppgift", case: "Ärende", person: "Person", report: "Rapport", inbound_email: "Mejl", ai_run: "AI-körning",
   attendance: "Närvaro", check_in: "Avstämning", deviation: "Avvikelse", monthly_assessment: "Månadsbedömning", intake_assessment: "Kartläggning", outcome_event: "Händelse", alert: "Flagga",
   consent: "Samtycke", billing_run: "Fakturakörning", contract: "Avtal", org_config: "Interna regler", profile: "Användare", template: "Mall", job: "Bakgrundsjobb", audit_log: "Revisionslogg",
-  pulse_response: "Pulssvar", employer: "Arbetsgivare", placement: "Praktikplats", feedback: "Synpunkt", case_note: "Anteckning",
+  pulse_response: "Svar i Puls & kvalitetsmätningen", employer: "Arbetsgivare", placement: "Praktikplats", feedback: "Synpunkt", case_note: "Anteckning",
   saved_report: "Sparad rapport", case_attachment: "Bilaga", invoice: "Faktura", group_activity: "Gruppaktivitet",
   grouping: "Nivå, grupp eller tagg", grouping_member: "Placering i nivå, grupp eller tagg", group_activity_series: "Återkommande aktivitet",
   bonus_claim: "Underlag om progression och resultat", price_item: "Prisrad", outbound_message: "Utskick",
@@ -135,6 +135,8 @@ const DETAIL_KEY: Record<string, string> = {
   // Filer på deltagarkortet (Karims beslut 2026-10-29): bara slaget – aldrig filnamnet eller vilken typ av fil det är (loggens
   // läsare, chef och admin, ser inte filerna – samma som Historik på deltagarkortet).
   fileKind: "Slag av fil",
+  // Puls & kvalitetsmätningens utskick (Karims beslut 2026-11-25): bara nyckeln och antalen.
+  key: "Utskick", invites: "Nya länkar", mails: "Mejl i kön", reminders: "Påminnelser", requeued: "Lagda i kön igen",
   // Första mötet (beslut 7, 2026-10-08): ombokning räknar om slutdatumet och ger en ny orderbekräftelse.
   rebooked: "Ombokat", plannedEnd: "Planerat slut", plannedWeeks: "Planerade veckor",
   // Efter att deltagaren inte kom (Karims beslut 2026-11-27): bara mötet flyttades – orderbekräftelsen står kvar.

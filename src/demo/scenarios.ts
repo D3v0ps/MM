@@ -86,9 +86,9 @@ export const SCENARIOS: readonly Scenario[] = [
     { role: "kommun_handlaggare", view: "kom.deltagare", params: {}, text: "Som kommunens handläggare: bara de deltagare du själv har beställt insatser för. Byt sedan till samordnare och jämför." },
     { role: "admin", view: "admin.logg", params: {}, text: "Revisionsloggen visar allt du gjort i prototypen, inklusive visningar av deltagarkort och personnummer." },
   ] },
-  { id: "s11", title: "Deltagarens röst", lead: "Pulsmätning via engångslänk, utan inloggning. Coachen ser inte enskilda svar.", steps: [
-    { role: "deltagare", view: "puls.svar", params: {}, text: "Svara på pulsmätningen. Byt gärna språk (svenska, engelska, arabiska, somaliska)." },
-    { role: "chef", view: "chef.oversikt", params: { tab: "puls" }, text: "Byt till ledningens vy. Aggregat visas först vid minst 5 svar. Lågt betyg på stödet går till chef, inte coach." },
+  { id: "s11", title: "Puls & kvalitetsmätning", lead: "Sex frågor via engångslänk, utan inloggning. Coachen ser inte enskilda svar.", steps: [
+    { role: "deltagare", view: "puls.svar", params: {}, text: "Svara på Puls & kvalitetsmätningen – sex frågor, skalan 1–6." },
+    { role: "chef", view: "chef.oversikt", params: { tab: "puls" }, text: "Byt till ledningens vy. Varje fördelning visas först vid minst 5 svar. Lågt betyg på kontakten med coachen går till chef, inte coach." },
   ] },
   { id: "s13", title: "Notiser, påminnelser och tidig eskalering", lead: "Coachen får notis vid tilldelning och påminnelse när progression uteblir. Två veckor i rad eskaleras till chef/controller – utan att coachen ser det.", steps: [
     { role: "samordnare", view: "sam.inkorg", params: { emailId: "em-106" }, text: "Acceptera avropet från Linda Karlsson och välj Amira Haddad som huvudcoach. Hon får en notis i appen och ett mejl utan personuppgifter." },

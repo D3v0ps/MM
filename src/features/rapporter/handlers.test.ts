@@ -14,6 +14,7 @@ import { MemoryRepo, type MemoryData } from "@/data/memory";
 import { POLICIES } from "@/data/policy";
 import { createSeed, DEMO_START, TEST_PNR_CRYPTO } from "@/data/seed";
 import { withoutAreaChanges } from "@/data/seed/decisions-2026-10-22";
+import { withoutPulseCampaign } from "@/data/seed/decisions-2026-11-25-puls";
 import type { AppRepo, Db, Report, TableName, Tables } from "@/data/schema";
 import { ensureFacts } from "./freeze";
 import { parseDocText } from "./facts";
@@ -30,7 +31,8 @@ import {
 
 // Facit (parity/facit.json) är från före bytet av yrkesområde i testdatat (Karims beslut 2026-10-22) – rapporterna visar
 // ärendets nuvarande yrkesområde, så testerna körs på testdatat utan bytet (som src/core/parity.test.ts).
-const SEED = withoutAreaChanges(createSeed() as unknown as Db) as unknown as MemoryData<Tables>;
+// Puls & kvalitetsmätningens decemberutskick (Karims beslut 2026-11-25) finns inte i facit – jämförelsen görs utan det.
+const SEED = withoutPulseCampaign(withoutAreaChanges(createSeed() as unknown as Db)) as unknown as MemoryData<Tables>;
 let rt: MemoryRuntime;
 beforeEach(() => {
   rt = createMemoryRuntime({ data: structuredClone(SEED), clock: demoClock(DEMO_START) });
@@ -174,10 +176,12 @@ describe("rapporter.dokument läser rätt underlag", () => {
       } else if (d.doc.kind === "customer_summary") {
         // Dokumenterad avvikelse (Karims beslut 2026-11-25): avbrott per resultatrad, deltagare utan progression och avbrott
         // utan resultat är nya, och sammanfattningens förslag har exakta antal i stället för "färre än 5".
-        const { noProgression, avbrottNoResult, result, summary, ...rest } = d.doc.m;
+        // Nöjdhetens intervall (Karims beslut 2026-11-25) är också nytt – testdatats svar är på den äldre enkäten (4–5).
+        const { noProgression, avbrottNoResult, result, summary, pulse: { satisfiedRange, ...pulse }, ...rest } = d.doc.m;
         expect([noProgression, avbrottNoResult, result.month.avbrott, result.rolling.avbrott, result.sinceStart.avbrott]).toEqual(Array(5).fill(expect.any(Number)));
+        expect(satisfiedRange).toBe("4–5");
         const rate = ({ avbrott: _a, ...x }: typeof result.month) => (void _a, x);
-        expect({ ...rest, result: { ...result, month: rate(result.month), rolling: rate(result.rolling), sinceStart: rate(result.sinceStart) }, summary: s.model.summary }).toEqual(s.model);
+        expect({ ...rest, pulse, result: { ...result, month: rate(result.month), rolling: rate(result.rolling), sinceStart: rate(result.sinceStart) }, summary: s.model.summary }).toEqual(s.model);
         if (s.model.summary != null) expect(summary).toBe(summaryFromNumbers(d.doc.m));
         expect(summary ?? "").not.toMatch(/färre än/i);
       } else expect(d.doc.m).toEqual(s.model);
