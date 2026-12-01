@@ -248,6 +248,10 @@ test("startsidan: tiden och rubriken överlappar inte (1280, 1024 och 390 px), s
   await goAs(page, info, SARA, "/min-vecka");
   await expect(todo(page).first()).toContainText("BOT-27-0043 · Insats att starta");
   await expect(todo(page).first()).toContainText("Försenad 3 dagar");
+  // Första mötets tid är en tidpunkt, inte en sista tid: utan "Senast", och anmärkningen säger vad tiden är (granskningen 2026-12-01).
+  await expect(todo(page).first()).toContainText(/Fre 29 jan kl\. 14\.00\s*Försenad 3 dagar/);
+  await expect(todo(page).first()).toContainText("Första mötet har hållits · coach Erik Sjöberg.");
+  await expect(todo(page).first()).not.toContainText("Senast");
   await expect(todo(page).first().locator("svg").first()).toBeVisible();
   await expect(todo(page).nth(1)).toContainText("Försenad 2 dagar");
   await expect(todo(page).nth(1).locator("svg").first()).toBeVisible();

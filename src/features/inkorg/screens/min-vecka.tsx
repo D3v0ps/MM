@@ -52,14 +52,18 @@ export function SamMinVeckaScreen() {
 type Booking = NonNullable<StartTask["rebook"]>;
 type Dialog = { kind: "ack"; a: AlertView } | { kind: "book"; c: Booking; rebook?: boolean } | { kind: "accept"; caseId: string; caseNumber: string } | null;
 
+/** Radens tid i vänsterkolumnen: due = tiden, event = en tidpunkt (första mötet) och ingen sista tid – står utan "Senast". */
+type RowWhen = { due: string | null; event: boolean };
+type Notes = ReactNode[] | ((row: RowWhen) => ReactNode[]);
 /**
  * En del i att göra-listan: rubrik, anmärkningar och åtgärd. restNotes = anmärkningarna när delen slås ihop med något annat i
- * ärendet (då står inte delens rubrik i radens rubrik) – med radens sista tid, så att samma tid inte står två gånger.
- * flag = en flagga (Kvittera med en textknapp när den inte är radens åtgärd).
+ * ärendet (då står inte delens rubrik i radens rubrik). Anmärkningarna kan bero på radens tid (RowWhen), så att samma tid inte
+ * står två gånger. flag = en flagga (Kvittera med en textknapp när den inte är radens åtgärd).
  */
-type Notes = ReactNode[] | ((rowDue: string | null) => ReactNode[]);
 type Part = TodoPart & {
   icon: TodoItem["icon"]; title: ReactNode; notes: Notes; restNotes?: Notes; action?: ReactNode; flag?: AlertView;
+  /** dueAt är en tidpunkt (första mötet), inte en sista tid: radens tid skrivs utan "Senast" när den kommer från delen. */
+  event?: boolean;
   /** En andra åtgärd som textknapp under anmärkningarna (t.ex. "Deltagaren kom inte" bredvid Starta insatsen). */
   extra?: ReactNode;
 };
@@ -175,10 +179,17 @@ function Week({ v }: { v: StartView }) {
         });
         continue;
       }
+      // Första mötets tid är en tidpunkt, inte en sista tid (event). Den står i anmärkningen som data – utom när den redan är
+      // radens tid i vänsterkolumnen. Före mötets tid (samma dag) har mötet inte hållits än.
+      const held = c.noShowBeforeMeeting ? "" : " har hållits";
       parts.push({
-        key: `starta:${c.caseId}`, group: c.caseId, dueAt: c.firstMeetingAt, weight: W.starta, icon: "play", title: caseTitle(c.caseId, c.caseNumber, "Insats att starta"),
-        // Mötets tid står redan i vänsterkolumnen – här coachen och om mötet har hållits (före mötets tid samma dag har det inte det).
-        notes: [c.noShowBeforeMeeting ? `Coach ${c.coachName}.` : `Coach ${c.coachName}. Första mötet har hållits.`],
+        key: `starta:${c.caseId}`, group: c.caseId, dueAt: c.firstMeetingAt, weight: W.starta, event: true, icon: "play",
+        title: caseTitle(c.caseId, c.caseNumber, "Insats att starta"),
+        notes: (row) => [
+          row.event && row.due === c.firstMeetingAt
+            ? `Första mötet${held} · coach ${c.coachName}.`
+            : `Första mötet ${whenText(c.firstMeetingAt, now)}${held} · coach ${c.coachName}.`,
+        ],
         action: (
           <Button kind="secondary" icon="play" to={`/arenden/${encodeURIComponent(c.caseId)}?starta=1`}>
             Starta insatsen <span className="sr-only">{c.caseNumber}</span>
@@ -205,7 +216,7 @@ function Week({ v }: { v: StartView }) {
     parts.push({
       key: `dl:${x.id}`, group: x.caseId, dueAt: x.dueAt, weight: W.forfaller, icon: "clock",
       title: x.caseId && x.caseNumber ? caseTitle(x.caseId, x.caseNumber, x.label) : <TitleLink to={x.href}>{x.label}{x.count ? ` · ${x.count} ärenden` : ""}</TitleLink>,
-      notes: [dlNote(x, false, now, null)], restNotes: (rowDue) => [dlNote(x, true, now, rowDue)],
+      notes: [dlNote(x, false, now, null)], restNotes: (row) => [dlNote(x, true, now, row.event ? null : row.due)],
       action: x.caseId && x.href ? (
         <Button kind="ghost" iconRight="arrow-right" to={x.href}>
           Öppna <span className="sr-only">{x.label.toLowerCase()} {x.caseNumber}</span>
@@ -217,13 +228,18 @@ function Week({ v }: { v: StartView }) {
   const rows = todoRows(parts);
   const sum = todoSummary(rows, now);
   const items: TodoItem[] = rows.map((r) => {
+    // Radens tid: utan "Senast" bara när allt som har den tiden är en tidpunkt (första mötet) – annars är det en sista tid.
+    const atDue = r.dueAt ? [r.main, ...r.rest].filter((p) => p.dueAt === r.dueAt) : [];
+    const row: RowWhen = { due: r.dueAt, event: atDue.length > 0 && atDue.every((p) => p.event) };
+    const whenAt = r.dueAt ? whenText(r.dueAt, now) : null;
     const flags = r.rest.map((p) => p.flag).filter((f): f is AlertView => !!f);
     // Övriga delar i samma ärende behåller sina knappar (t.ex. "Ringt – kallad" när ärendet också har ett avrop att svara på).
     const others = r.rest.filter((p) => !p.flag && p.action);
     const extras = [r.main, ...r.rest].filter((p) => p.extra);
     return {
-      key: r.key, icon: r.main.icon, title: r.main.title, when: r.dueAt ? `Senast ${whenText(r.dueAt, now)}` : undefined, status: statusOf(r.dueAt, now),
-      notes: [...notesOf(r.main.notes, r.dueAt), ...r.rest.flatMap((p) => notesOf(p.restNotes ?? p.notes, r.dueAt))], action: r.main.action,
+      key: r.key, icon: r.main.icon, title: r.main.title, when: whenAt ? (row.event ? whenAt.charAt(0).toUpperCase() + whenAt.slice(1) : `Senast ${whenAt}`) : undefined,
+      status: statusOf(r.dueAt, now),
+      notes: [...notesOf(r.main.notes, row), ...r.rest.flatMap((p) => notesOf(p.restNotes ?? p.notes, row))], action: r.main.action,
       // Flaggor i ett ärende som har en annan åtgärd: kvitteras med en textknapp under anmärkningarna.
       children:
         others.length || flags.length || extras.length ? (
@@ -278,7 +294,7 @@ function Week({ v }: { v: StartView }) {
             title={`Flaggor (${v.alerts.length})`}
             icon="flag"
             initial={5}
-            items={flagRows.map((r) => ({ key: r.key, icon: r.main.icon, title: r.main.title, notes: notesOf(r.main.notes, null), action: r.main.action }))}
+            items={flagRows.map((r) => ({ key: r.key, icon: r.main.icon, title: r.main.title, notes: notesOf(r.main.notes, { due: null, event: false }), action: r.main.action }))}
             empty="Inga öppna flaggor. Allt är kvitterat."
           />
           <AckedFlags acked={v.acked} />
@@ -301,12 +317,13 @@ function Week({ v }: { v: StartView }) {
   );
 }
 
-/** En dels anmärkningar – med radens sista tid när de beror på den. */
-const notesOf = (n: Notes, rowDue: string | null): ReactNode[] => (typeof n === "function" ? n(rowDue) : n);
+/** En dels anmärkningar – med radens tid när de beror på den. */
+const notesOf = (n: Notes, row: RowWhen): ReactNode[] => (typeof n === "function" ? n(row) : n);
 
 /**
  * Förfallotidens anmärkning: beskrivningen (utan ärendenumret, som står i rubriken) – med typen när den slås ihop med något annat,
- * och den sista dagen bara när den inte är radens egen (som redan står i vänsterkolumnen).
+ * och den sista dagen bara när den inte är radens egen sista tid (som redan står i vänsterkolumnen). rowDue = radens sista tid
+ * (null när radens tid är en tidpunkt, t.ex. första mötet).
  */
 function dlNote(x: StartView["deadlines"]["mine"][number], withLabel: boolean, now: string, rowDue: string | null): string {
   const desc = (x.caseId ? (x.sub ?? "").replace(`${x.caseNumber} · `, "").replace(x.caseNumber ?? "", "") : x.sub) ?? "";

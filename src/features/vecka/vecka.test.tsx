@@ -131,6 +131,11 @@ describe("Min vecka per roll", () => {
     // kom inte", sedan den försenade slutrapporten och avropet som brådskar.
     expect(rows[0].textContent).toContain("BOT-27-0043");
     expect(rows[0].textContent).toContain("Insats att starta");
+    // Första mötets tid är en tidpunkt, inte en sista tid (granskningen 2026-12-01): utan "Senast" i vänsterkolumnen, och
+    // anmärkningen säger vad tiden är – utan att upprepa den.
+    expect(rows[0].textContent).toContain("Fre 29 jan kl. 14.00");
+    expect(rows[0].textContent).not.toContain("Senast");
+    expect(rows[0].textContent).toContain("Första mötet har hållits · coach Erik Sjöberg.");
     expect(screen.getByRole("link", { name: "Deltagaren kom inte BOT-27-0043" }).getAttribute("href")).toContain("uteblev=1");
     expect(rows[1].textContent).toContain("Försenad");
     expect(rows[1].textContent).toContain("Slutrapport");
@@ -184,6 +189,9 @@ describe("Min vecka per roll", () => {
     // Ärendet står en gång – och båda åtgärderna finns i samma rad.
     expect(within(row).getByRole("link", { name: `Starta insatsen ${c.caseNumber}` })).toBeTruthy();
     expect(screen.getAllByRole("button", { name: `Ringt – kallad ${c.caseNumber}` })).toHaveLength(1);
+    // Radens tid är också uppgiftens sista tid ("Senast …"): då står första mötets tid kvar som data i anmärkningen, så att
+    // mötet inte läses som en sista tid (granskningen 2026-12-01).
+    expect(row.textContent).toContain("Första mötet i dag kl. 08.00 har hållits · coach");
   });
 
   it("deltagaren kom inte till första mötet (Karims beslut 2026-11-09): raden blir Boka nytt första möte – samordnaren bokar i dialogen, coachen också med Avsluta", async () => {
