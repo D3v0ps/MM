@@ -58,6 +58,8 @@ function protoDocText(t: string): string {
  * Dokumenterad avvikelse (Karims beslut 2026-11-25): beställarrapporten har exakta antal och tre nya fält – avbrott per
  * resultatrad, deltagare utan progression och avbrott utan resultat. Jämförelsen kontrollerar dem för sig (se nedan), tar
  * bort dem och skriver sammanfattningen med prototypens "färre än 5" – så att resten av modellen fortfarande jämförs med facit.
+ * Avvikelsemeningen säger bara att avvikelserna registrerades (den automatiska vid ogiltig frånvaro och Övrig avvikelse skapas
+ * utan åtgärd) – jämförelsen skriver tillbaka prototypens "har hanterats med åtgärd".
  */
 function protoSummary(m: SummaryModel): string {
   const sm = (n: number) => (n > 0 && n < m.minN ? `färre än ${m.minN}` : String(n));
@@ -65,7 +67,7 @@ function protoSummary(m: SummaryModel): string {
   return summaryFromNumbers(m)
     .replace(/var (\d+) deltagare aktiva och (\d+) nya/, (_, a: string, b: string) => `var ${sm(+a)} deltagare aktiva och ${sm(+b)} nya`)
     .replace(/startade\. (\d+) insatser avslutades, varav (\d+) till/, (_, a: string, b: string) => `startade. ${uc(sm(+a))} insatser avslutades, varav ${sm(+b)} till`)
-    .replace(/(\d+) avvikelser på deltagarnivå/, (_, a: string) => `${uc(sm(+a))} avvikelser på deltagarnivå`);
+    .replace(/(\d+) avvikelser? på deltagarnivå registrerades\./, (_, a: string) => `${uc(sm(+a))} avvikelser på deltagarnivå har hanterats med åtgärd.`);
 }
 function summaryAsPrototype(m: SummaryModel): unknown {
   const { noProgression, avbrottNoResult, deviationsByKind, ...rest } = m;
@@ -183,8 +185,12 @@ describe("beställarrapporten: Karims beslut 2026-11-25 (exakta antal, avbrott, 
     const small = { ...m, active: 3, started: 1, closed: 4, deviations: 2, result: { ...m.result, month: { ...m.result.month, num: 1 } } };
     const text = summaryFromNumbers(small);
     expect(text).toMatch(/^Under januari 2027 var 3 deltagare aktiva och 1 nya insatser startade\. 4 insatser avslutades, varav 1 till arbete eller studier\./);
-    expect(text).toContain("2 avvikelser på deltagarnivå har hanterats med åtgärd.");
+    expect(text).toContain("2 avvikelser på deltagarnivå registrerades.");
     expect(text).not.toMatch(/färre än/i);
+    // Den automatiska avvikelsen och Övrig avvikelse skapas utan åtgärd – meningen säger inte att de har hanterats med åtgärd.
+    expect(text).not.toMatch(/hanterats/);
+    expect(summaryFromNumbers({ ...small, deviations: 1 })).toContain(" 1 avvikelse på deltagarnivå registrerades.");
+    expect(summaryFromNumbers({ ...small, deviations: 0 })).toMatch(/ Inga avvikelser på deltagarnivå registrerades\.$/);
   });
 
   it("Avbrott per resultatrad: alla avslut i perioden med en avbrottsorsak – också flytt och kommunens beslut, som inte räknas i nämnaren", () => {

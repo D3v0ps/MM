@@ -11,7 +11,7 @@
 import { levelIsClear, progressionFlags, type OperationalConfig } from "@/core/config";
 import { activitiesOf, attendanceFor, byId, groupedBy } from "@/core/db-index";
 import { deviationsByKind, invalidAbsenceRule } from "@/core/deviations";
-import { pct } from "@/core/format";
+import { pct, plural } from "@/core/format";
 import { kpiValue, type KpiDb } from "@/core/kpi";
 import { areaName, endReasonLabel, eventLabel, isAbortEndReason, personName } from "@/core/labels";
 import { orderPeriodText } from "@/core/cases";
@@ -631,9 +631,13 @@ function buildOrder(src: Src, r: Report): OrderModel | null {
 
 // ================================================================ Beställarrapport (lämnas till kommunen av avtalsansvarig)
 
-/** Förslag till sammanfattning ur rapportens siffror (avsnitt 1–6). Exakta antal (Karims beslut 2026-11-25). Nämner aldrig det interna målet. */
+/**
+ * Förslag till sammanfattning ur rapportens siffror (avsnitt 1–6). Exakta antal (Karims beslut 2026-11-25). Nämner aldrig det interna
+ * målet. Avvikelserna: bara att de registrerades – den automatiska vid ogiltig frånvaro och Övrig avvikelse skapas utan åtgärd
+ * (Karims beslut 2026-11-25), så meningen säger inte att de har hanterats med åtgärd.
+ */
 export function summaryFromNumbers(m: SummaryModel): string {
-  return `Under ${monthName(m.month)} var ${m.active} deltagare aktiva och ${m.started} nya insatser startade. ${m.closed} insatser avslutades, varav ${m.result.month.num} till arbete eller studier. Närvarograden var ${pct(m.attendanceRate)}. ${m.deviations > 0 ? `${m.deviations} avvikelser på deltagarnivå har hanterats med åtgärd.` : "Inga avvikelser på deltagarnivå registrerades."}`;
+  return `Under ${monthName(m.month)} var ${m.active} deltagare aktiva och ${m.started} nya insatser startade. ${m.closed} insatser avslutades, varav ${m.result.month.num} till arbete eller studier. Närvarograden var ${pct(m.attendanceRate)}. ${m.deviations > 0 ? `${plural(m.deviations, "avvikelse", "avvikelser")} på deltagarnivå registrerades.` : "Inga avvikelser på deltagarnivå registrerades."}`;
 }
 
 /** SLA-nyckeltal som kommunen ser om avtalet säger det (customerVisibility.seesSlaStats). */
