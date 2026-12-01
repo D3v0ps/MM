@@ -473,8 +473,9 @@ test("portalbeställning från kommunen syns i inkorgen och kan accepteras", asy
   await expect(m.getByRole("heading", { name: "Beställning i portalen" })).toBeVisible(); // ?senaste=1 väljer den senast mottagna (scenario 3 steg 4)
   await expect(m.locator("[data-inkorg-detail]").getByText("BOT-27-0051").first()).toBeVisible();
   await expect(m.getByText("Ordererkännande", { exact: true })).toBeVisible();
-  // Beställningen kom via portalen (märket på kortet – ingen förklarande mening).
-  await expect(m.locator("[data-inkorg-detail]").getByText("Portalen", { exact: true })).toBeVisible();
+  // Beställningen från portalen: kortet med beställningens uppgifter. Sättet är säkert – inget märke "Portalen" (U22).
+  await expect(m.locator("[data-inkorg-detail]").getByText("1. Beställning och kontakt")).toBeVisible();
+  await expect(m.locator("[data-inkorg-detail]").getByText("Portalen", { exact: true })).toHaveCount(0);
   // Yrkesområdet från kommunens beställning (beslut 2026-10-09) står under Deltagare.
   await expect(m.locator("[data-inkorg-detail]")).toContainText(/Yrkesområde\s*F Lokalvård/);
   await m.getByRole("button", { name: "Acceptera", exact: true }).click();
@@ -574,7 +575,9 @@ test("registrera beställning per telefon: ärendenummer, ordererkännande och v
   await expect(m.getByText(/Registrerad av Sara Lindqvist i dag kl\. \d\d\.\d\d/)).toBeVisible();
   await expect(m.getByText("Skickat när beställningen registrerades")).toBeVisible();
   await expect(m.getByText("Anna Ny", { exact: true }).first()).toBeVisible();
-  await expect(m.locator("[data-inkorg-detail]").getByText("Telefon", { exact: true }).first()).toBeVisible();
+  // Beställningens uppgifter (registrerad per telefon – sättet är säkert, inget märke, U22).
+  await expect(m.locator("[data-inkorg-detail]").getByText("1. Beställning och kontakt")).toBeVisible();
+  await expect(m.locator("[data-inkorg-detail]")).toContainText(/Handläggare\s*Anna Ny/);
   await expect(m).not.toContainText("19930303");
   await expect(m.getByRole("button", { name: "Acceptera", exact: true })).toBeVisible();
   // Bilagan ligger i ärendet (acceptdialogens underlag) och yrkesområdet från registreringen är förvalt.

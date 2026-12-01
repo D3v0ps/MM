@@ -9,7 +9,6 @@ import { AiTag, Badge, Button, Card, CaseLink, CaseStatusBadge, ErrorNotice, Ico
 import {
   inboxConfirmation, inboxRevealPnr, type AckView, type CaseFieldsView, type DeclinedView, type DuplicateView, type ItemCase, type OriginalView, type ParsedView,
 } from "../api";
-import { METHOD } from "../texts";
 import { FieldRow, GroupTitle, IconLine, KommunSwitch, Legend, Quote, usePersona, useIsDemo, WrapBtns } from "./parts";
 
 export function OriginalCard({ o }: { o: OriginalView }) {
@@ -91,11 +90,13 @@ export function ParsedCard({ p }: { p: ParsedView }) {
   );
 }
 
-/** Beställning utan mejl (portal eller telefon) – samma tre steg som mallen, utan konfidens. */
+/**
+ * Beställning utan mejl (portal eller telefon) – samma tre steg som mallen, utan konfidens. Portalen, telefon och registrerat av
+ * Miljonbemanning är säkra – inget märke för sättet (U22, samma regel som raden i listan och huvudet).
+ */
 export function CaseFieldsCard({ v }: { v: CaseFieldsView }) {
-  const m = METHOD[v.method];
   return (
-    <Card title={v.title} icon="clipboard" actions={<Badge tone="outline" icon={m.icon}>{m.label}</Badge>} flush>
+    <Card title={v.title} icon="clipboard" flush>
       <div className="@container">
         {v.groups.map((g) => (
           <div key={g.title}>
