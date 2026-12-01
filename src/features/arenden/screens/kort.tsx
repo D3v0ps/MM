@@ -412,7 +412,7 @@ function CaseSummary({ card: c, openModal }: { card: CaseCard; openModal: (m: Mo
         )}
         {/* Nivå, yrkesområde (deltagarens grupp) och taggar – internt, coachmötet 2026-10-09 och Karims beslut 2026-10-22 – med Höj nivå
             och Ändra (dialogen har Byt yrkesområde). */}
-        <CaseGroupingRow caseId={c.caseId} className="inline-flex flex-wrap items-center gap-x-4 gap-y-1" areaAction={<CaseAreaChange caseId={c.caseId} />} />
+        <CaseGroupingRow caseId={c.caseId} className="contents" areaAction={<CaseAreaChange caseId={c.caseId} />} />
       </div>
       {/* Rad B: de viktigaste uppgifterna. Ändra startdatum (Karims beslut 2026-10-29) står bland åtgärderna – raden här ska
           rymmas på en rad (det kompakta huvudet, tests/e2e/navigering.spec.ts) – och ändringarna under raden. */}
