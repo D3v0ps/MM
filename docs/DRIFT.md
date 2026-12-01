@@ -290,7 +290,12 @@ select (c ->> 'phone') ~ '^\+46[1-9][0-9]{6,8}$' as phone_ok,
 
 ### Fakturera från planerat startdatum och uteblivet första möte (Karims beslut 2026-11-25 och 2026-11-27) – 0047 FÖRE koden, den manuella filen EFTER koden
 
-SPEC §6.2, §7.4 och §7.15. Tre steg i exakt den här ordningen:
+SPEC §6.2, §7.4 och §7.15. Två kontroller före allt annat, sedan tre steg i exakt den här ordningen.
+
+**Kontroller före driftsättningen (granskningen 2026-11-30, bara läsning i SQL Editor – svaren är antal, inga personuppgifter):**
+
+- **Grind – orderbekräftelser utan mottagare:** `select count(*) from public.cases c join public.reports r on r.case_id = c.id and r.kind = 'order_confirmation' and r.delivered_at is not null and not r.superseded where c.referrer_id is not null and cardinality(r.delivered_to) = 0;` Ska vara **0**. Raderna är handläggare som beställde med mejl innan de hade konto och sedan skapade ett: de kan inte läsa sin orderbekräftelse, och efter en ombokning efter en registrering skulle portalen visa det flyttade mötet. Den nya koden gör handläggaren till mottagare när kontot skapas (`linkCasesToProfile`) men rättar inte konton som redan finns. **Över 0: stoppa** och ta upp med Karim – en manuell fil som lägger till beställaren som mottagare behövs då (skrivs och testas som de andra i `supabase/manual/`).
+- **Upplysning – bekräftade ärenden utan planerat startdatum:** `select count(*) from public.cases where confirmed_at is not null and start_date is null and planned_start is null;` Accept sätter `planned_start` sedan länge, så svaret bör vara 0. Är det över 0 räknas veckorna före starten från första mötets dag (`plannedStartOf`) – samma dag som orderbekräftelsen, eftersom varje ombokning innan dess gav en ny version. Bokas ett nytt möte efter en registrering sätter koden `planned_start` till den dagen i samma ändring. Inget att köra; tala om antalet för Karim.
 
 1. **Migration 0047** – `supabase/migrations/0047_giltig_franvaro_fore_motet.sql` i *SQL Editor* (hela filen – den tål att köras igen, och en andra körning ändrar ingenting). Bara funktionen `mm.check_first_meeting_no_show()` (triggern `first_meeting_no_shows_check` från 0040) skrivs om med `create or replace`: giltig frånvaro tillåts före mötets tid, uteblev kräver som förut att mötet har varit. Reglerna blir vidare – koden från före 0047 fungerar som förut med den. Inga tabeller, rader, policyer eller rättigheter ändras. Filen sätter `lock_timeout = '5s'` och `statement_timeout = '60s'` överst (återställs sist); `create or replace function` tar inget lås på tabellerna. Körs efter 0044 – 0045 och 0046 hör till andra grenar och kan köras före eller efter, kör migrationerna i nummerordning när de finns.
 2. **Koden** med `billing.billFromPlannedStart`, Boka nytt första möte efter en registrering och Deltagaren kan inte komma driftsätts. Utan 0047 nekar databasen giltig frånvaro före mötets tid (23514 – "Första mötet har inte varit än").
@@ -303,6 +308,7 @@ Kontroll efteråt (i SQL Editor):
 - `select prosrc like '%new.kind = ''uteblev''%' from pg_proc where proname = 'check_first_meeting_no_show';` svarar `true`.
 - `select config->'billing'->'billFromPlannedStart' from public.contracts where contract_number = '332026110';` svarar `true`.
 - `select action, entity_id, details from public.audit_log where action = 'contract.config_updated' order by occurred_at desc limit 1;` visar `billing.billFromPlannedStart`.
+- Samma två kontroller som före driftsättningen svarar som då (grinden 0).
 - Prova i appen: avtalssidan visar **Före starten – Faktureras från planerat startdatum i orderbekräftelsen**. Ett bekräftat ärende som inte har startat och vars planerade startdatum har varit står i ekonomens körning med märket **Ej startad** och kontrollen Ingen närvaro. Före ett bokat första möte heter knappen på deltagarkortet **Deltagaren kan inte komma** (bara giltig frånvaro), och Boka nytt första möte efter en registrering skickar ingenting till kommunen – portalen visar mötet ur orderbekräftelsen.
 
 **Återställning:**

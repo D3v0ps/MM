@@ -165,12 +165,13 @@ Kom deltagaren tidigare än det bokade första mötet? Starta insatsen den dag h
 
 Det här händer:
 
-- Första mötet flyttas till startdagen. Planerat slut räknas om från den dagen. Dialogen visar det nya slutet innan du startar.
+- Första mötet flyttas till startdagen. Planerat slut räknas om från den dagen. Dialogen visar det nya mötet och det nya slutet innan du startar.
+- Klockslaget får inte vara en tid som redan är registrerad som frånvaro. Välj då ett annat klockslag.
 - Kommunen får ett mejl om att orderbekräftelsen är uppdaterad. Den nya orderbekräftelsen finns i portalen.
 - Deltagaren får ingen kallelse. Hen har redan kommit.
 - Veckorna räknas i fakturaunderlaget från startdatumet.
 - Ska mötet hållas en kommande dag före det bokade? Då bokar samordnaren om första mötet i stället.
-- Är månaden redan fakturerad eller godkänd av ekonomen går det inte. Kontakta ekonomen.
+- Är månaden redan fakturerad eller godkänd av ekonomen går det inte. Kontakta ekonomen. Det gäller också samordnarens ombokning av första mötet när den ändrar veckor före starten i en sådan månad.
 
 ### Deltagaren kom inte till första mötet
 
@@ -182,7 +183,7 @@ Starta inte insatsen för att kunna skriva frånvaro. Gör så här i stället:
 4. Tryck på **Spara**.
 5. Tryck på **Boka nytt första möte** och välj en ny tid. Kom deltagaren aldrig? Coachen trycker på **Avsluta – deltagaren kom aldrig** och väljer avslutsorsak.
 
-Hör deltagaren av sig före mötet och kan inte komma? Knappen heter då **Deltagaren kan inte komma**. Den finns från att mötet är bokat. Före mötets tid går bara **Giltig frånvaro**. Boka sedan ett nytt första möte.
+Hör deltagaren av sig före mötet och kan inte komma? Knappen heter då **Deltagaren kan inte komma**. På deltagarkortet finns den från att mötet är bokat, och på Min vecka på mötesdagen. Före mötets tid går bara **Giltig frånvaro**. Boka sedan ett nytt första möte.
 
 Det här gäller:
 
@@ -192,7 +193,7 @@ Det här gäller:
 - **Starta insatsen** försvinner tills ett nytt första möte är bokat. Insatsen startar tidigast samma dag som det nya mötet.
 - Det står kvar i tidslinjen, också när ett nytt möte är bokat. Det går inte att ändra eller ta bort.
 - När du bokar ett nytt första möte flyttas bara mötet. Planerat startdatum och planerat slut står kvar. Kommunen får ingenting: ingen ny orderbekräftelse och inget mejl. Kommunen ser mötet från orderbekräftelsen tills insatsen startar. Deltagaren får en ny kallelse.
-- Du kan boka ett nytt första möte efter varje gång deltagaren inte kommer. Det nya mötet får inte ligga efter planerat slut.
+- Du kan boka ett nytt första möte efter varje gång deltagaren inte kommer. Det nya mötet får inte ligga efter planerat slut. En tid som redan är registrerad som frånvaro går inte att boka igen.
 - Kommer deltagaren före det nya mötet och du startar insatsen den dagen flyttas bara mötet. Kommunen får ingen ny orderbekräftelse.
 - Den nya tiden gör inte ärendet sent i uppföljningen. Nyckeltalet för första mötet räknar det första bokade mötet.
 
