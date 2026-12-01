@@ -297,4 +297,28 @@ describe("beställarrapporten: avvikelserna per typ (Karims beslut 2026-11-25)",
     const decDev = db.deviations.find((x) => x.createdAt.startsWith("2026-12"))!;
     expect(driftedSinceDelivery({ ...db, deviations: db.deviations.map((x) => (x.id === decDev.id ? { ...x, kind: "absence" as const } : x)) }, withKinds, env)).toBe(true);
   });
+
+  it("gränsen är avtalets konfiguration vid leveransen: regeln på eller av efteråt ger ingen falsk ändring – antalen jämförs fortfarande", () => {
+    const dec = rep("rep-16698");
+    const { invalidAbsenceDeviation: _r, ...attendance } = env.cfg.attendance;
+    void _r;
+    const envOff: ReportEnv = { ...env, cfg: { ...env.cfg, attendance } };
+    // Levererad innan den manuella filen satt nyckeln (koden driftsatt först): ögonblicksbilden har ingen gräns.
+    const frozenOff = J(frozenModel(db, dec, envOff) as SummaryModel);
+    expect(frozenOff.deviationsByKind?.absencePercentAbove).toBeNull();
+    const snapOff: Report = { ...dec, snapshot: { reportId: dec.id, takenAt: "2027-01-12T10:05", deliveredAt: dec.deliveredAt, model: frozenOff } };
+    expect(driftedSinceDelivery(db, snapOff, envOff)).toBe(false);
+    // Nyckeln sätts (den manuella filen): ingen ändring – och rapporten visar fortfarande det som lämnades.
+    expect(driftedSinceDelivery(db, snapOff, env)).toBe(false);
+    expect((reportModel(db, snapOff, env) as SummaryModel).deviationsByKind?.absencePercentAbove).toBeNull();
+    // Spegelfallet: levererad med regeln, nyckeln tas bort (återställningens första steg).
+    const snapOn: Report = { ...snapOff, snapshot: { ...snapOff.snapshot!, model: J(frozenModel(db, dec, env) as SummaryModel) } };
+    expect(driftedSinceDelivery(db, snapOn, env)).toBe(false);
+    expect(driftedSinceDelivery(db, snapOn, envOff)).toBe(false);
+    // En verklig ändring av typen upptäcks fortfarande, med regeln på eller av.
+    const decDev = db.deviations.find((x) => x.createdAt.startsWith("2026-12") && x.kind !== "absence")!;
+    const changed = { ...db, deviations: db.deviations.map((x) => (x.id === decDev.id ? { ...x, kind: "absence" as const } : x)) };
+    expect(driftedSinceDelivery(changed, snapOff, env)).toBe(true);
+    expect(driftedSinceDelivery(changed, snapOn, envOff)).toBe(true);
+  });
 });

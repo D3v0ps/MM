@@ -842,6 +842,9 @@ function likeSnapshot(built: ReportModel, frozen: ReportModel): ReportModel {
   if (f.avbrottNoResult === undefined) delete m.avbrottNoResult;
   // Typerna (Karims beslut 2026-11-25) finns inte i ögonblicksbilder från före beslutet – en verklig ändring syns ändå i summan.
   if (f.deviationsByKind === undefined) delete m.deviationsByKind;
+  // Gränsen är avtalets konfiguration vid leveransen, inte underlag: att regeln slås på eller av (den manuella filen, eller
+  // återställningen i docs/DRIFT.md) är ingen ändring av rapporten. Antalen per typ jämförs fortfarande.
+  else if (m.deviationsByKind) m.deviationsByKind = { ...m.deviationsByKind, absencePercentAbove: f.deviationsByKind.absencePercentAbove };
   return m;
 }
 
