@@ -933,6 +933,7 @@ function MeetingModal({ card: c, onClose, rebook }: { card: CaseCard; onClose: (
           ["Huvudcoach", c.leadCoach?.name ?? "–"],
           ["Beställt", fmtDateTimeLong(c.referredAt)],
           ...(rebook && c.noShow?.current ? [["Registrerat för mötet", fmtDateTimeLong(c.noShow.current.meetingAt)] as [string, ReactNode]] : []),
+          ["Plats", `Miljonbemanning ${c.location || ""}`.trim()],
         ]}
       />
       <Field
@@ -940,7 +941,6 @@ function MeetingModal({ card: c, onClose, rebook }: { card: CaseCard; onClose: (
         id="arn-meet-at"
         required
         error={err}
-        help={`Plats: Miljonbemanning ${c.location || ""}.`}
       >
         <DateTimeInput
           value={at}
@@ -950,11 +950,11 @@ function MeetingModal({ card: c, onClose, rebook }: { card: CaseCard; onClose: (
           }}
         />
       </Field>
-      <p>
-        {c.contactMissing
-          ? "Deltagaren saknar telefonnummer och e-postadress, så kallelsen når inte fram. Kontakta handläggaren och be om en kontaktuppgift."
-          : "Deltagaren får kallelsen med e-post och SMS när det går. Går det inte får samordnaren en uppgift att ringa deltagaren. Kallelsen innehåller bara tid och plats."}
-      </p>
+      {c.contactMissing && (
+        <Notice tone="warn" title="Kallelsen når inte fram">
+          Deltagaren saknar telefonnummer och e-postadress. Kontakta handläggaren och be om en kontaktuppgift.
+        </Notice>
+      )}
     </Modal>
   );
 }

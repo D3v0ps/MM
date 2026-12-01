@@ -58,13 +58,14 @@ test("deltagaren kom före det bokade mötet: coachen startar insatsen i dag, f�
   const m = main(page);
   await expect(m).toContainText(CASE_NO);
   await expect(m).toContainText("Nästa steg efter första mötet: starta insatsen");
-  await expect(m).toContainText("Kom deltagaren före det bokade mötet? Starta insatsen och välj dagen hen kom.");
+  // Inga hjälptexter i rutan eller dialogen (Karims designregel).
+  await expect(m).not.toContainText("Kom deltagaren före det bokade mötet?");
   await expect(m).toContainText("7 aug 2027");
   await btn(m, "Starta insatsen").click();
   const d = dialog(page, "Starta insatsen");
   await expect(d).toBeVisible();
   await expect(d.locator("#arn-start-date")).toHaveValue("2027-02-08");
-  await expect(d).toContainText("Tidigast beställningens dag. Kom deltagaren före det bokade mötet? Välj dagen hen kom.");
+  await expect(d).not.toContainText("Tidigast beställningens dag");
   // Mötets dag: en vanlig start – inget klockslag och ingen ruta om att mötet flyttas.
   await expect(d.locator("#arn-start-time")).toHaveCount(0);
   await expect(d).not.toContainText("Första mötet flyttas till");
@@ -83,12 +84,17 @@ test("deltagaren kom före det bokade mötet: coachen startar insatsen i dag, f�
   // I dag: deltagaren kom före det bokade mötet. Dialogen säger vad som händer.
   await d.locator("#arn-start-date").fill("2027-02-01");
   await expect(d.locator("#arn-start-time")).toHaveValue("10:00");
-  await expect(d).toContainText("Deltagaren kom före det bokade mötet. Första mötet flyttas till måndag 1 feb 2027 kl. 10.00 och planerat slut räknas om till 31 juli 2027. Kommunen får en uppdaterad orderbekräftelse.");
+  // Det flyttade mötet som en rad, och planerat slut räknat om från startdagen överst.
+  const moved = d.locator("#arn-start-early");
+  await expect(moved).toContainText("Första mötet flyttas till");
+  await expect(moved).toContainText("måndag 1 feb 2027 kl. 10.00");
+  await expect(d).toContainText("31 juli 2027");
+  await expect(d).not.toContainText("Kommunen får en uppdaterad orderbekräftelse");
   // Inga hjälptexter i dialogen (Karims designregel).
   await expect(d).not.toContainText("Det här händer");
   // Klockslaget för mötet: rutan och veckoplanens coachträff följer med (planen är inte ändrad för hand).
   await d.locator("#arn-start-time").fill("09:00");
-  await expect(d).toContainText("Första mötet flyttas till måndag 1 feb 2027 kl. 09.00");
+  await expect(moved).toContainText("måndag 1 feb 2027 kl. 09.00");
   await expect(d.locator("#arn-plan-d0")).toBeChecked();
   await expect(d.locator("#arn-plan-k0")).toHaveValue("möte");
   await expect(d.locator("#arn-plan-t0")).toHaveValue("09:00");

@@ -90,13 +90,9 @@ export function TabOversikt({ card, setTab, openModal }: TabProps) {
             {card.noShow?.current ? (
               <NoShowNotice card={card} onRebook={() => openModal("rebook")} />
             ) : card.start && (
-              <Notice tone="info" icon="play" title={dayOf(card.start.firstMeetingAt) <= today ? "Första mötet har hållits – starta insatsen" : "Nästa steg efter första mötet: starta insatsen"}>
+              <Notice tone="info" icon="play" title={card.start.firstMeetingAt <= now ? "Första mötet har hållits – starta insatsen" : "Nästa steg efter första mötet: starta insatsen"}>
                 <Stack gap="sm">
-                  <div>
-                    Första mötet {fmtDateTimeLong(card.start.firstMeetingAt)}. När insatsen startar blir ärendet Pågår, tillfällena skapas enligt veckoplanen och närvaron kan registreras.
-                    {/* Deltagaren kom före det bokade mötet (Karims beslut 2026-11-09): insatsen startas den dag hen kom. */}
-                    {dayOf(card.start.firstMeetingAt) > today ? " Kom deltagaren före det bokade mötet? Starta insatsen och välj dagen hen kom." : ""}
-                  </div>
+                  <div>Första mötet {fmtDateTimeLong(card.start.firstMeetingAt)}.</div>
                   <div className="flex flex-wrap gap-2">
                     <Button kind="primary" icon="play" onClick={() => openModal("start")}>
                       Starta insatsen

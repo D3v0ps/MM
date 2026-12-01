@@ -74,7 +74,12 @@ export function NoShowModal({ card, onClose }: { card: CaseCard; onClose: () => 
           aria-describedby={err.kind ? "arn-noshow-kind-err" : undefined}
           data-invalid={err.kind ? "" : undefined}
         >
-          <legend className="mb-0.5 p-0 text-ui font-bold">Vad gäller? <span className="font-normal text-text-muted">(krävs)</span></legend>
+          <legend className="mb-0.5 p-0 text-ui font-bold">
+            Vad gäller?
+            <span className="font-extrabold before:ml-0.5 before:text-rod before:content-['*']">
+              <span className="sr-only">(obligatoriskt)</span>
+            </span>
+          </legend>
           {allowed.map((k) => (
             <label
               key={k}
@@ -86,6 +91,7 @@ export function NoShowModal({ card, onClose }: { card: CaseCard; onClose: () => 
                 name="arn-noshow-kind"
                 id={`arn-noshow-${k}`}
                 value={k}
+                required
                 checked={kind === k}
                 onChange={() => {
                   setKind(k);
@@ -103,7 +109,7 @@ export function NoShowModal({ card, onClose }: { card: CaseCard; onClose: () => 
             </div>
           )}
         </fieldset>
-        <Field label={kind === "giltig" ? "Orsak" : "Orsak (frivillig vid uteblev)"} id="arn-noshow-reason" required={kind === "giltig"} error={err.reason}>
+        <Field label="Orsak" id="arn-noshow-reason" required={kind === "giltig"} error={err.reason}>
           <TextArea
             value={reason}
             onValueChange={(v) => {
@@ -126,12 +132,10 @@ export function NoShowNotice({ card, onRebook }: { card: CaseCard; onRebook: () 
   const ns = card.noShow;
   const cur = ns?.current;
   if (!ns || !cur) return null;
-  const readOnly = card.readOnly || !card.edit;
   return (
     <Notice tone="warn" icon="x-circle" title={cur.text}>
       <Stack gap="sm">
         {cur.reason && <div>Orsak: {cur.reason}</div>}
-        {readOnly && <div>Ett nytt första möte bokas, eller så avslutas insatsen om deltagaren aldrig kom.</div>}
         {(ns.canRebook || ns.canClose) && (
           <div className="flex flex-wrap gap-2">
             {ns.canRebook && (

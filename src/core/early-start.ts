@@ -22,9 +22,6 @@ import {
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-/** Hjälptexten under Startdatum i dialogen Starta insatsen. */
-export const EARLY_START_HELP = "Tidigast beställningens dag. Kom deltagaren före det bokade mötet? Välj dagen hen kom.";
-
 /** Startdatumet ligger före det bokade första mötets dag. */
 export const isEarlyStart = (c: Pick<Case, "firstMeetingAt">, startDate: LocalDate): boolean => !!c.firstMeetingAt && startDate < dayOf(c.firstMeetingAt);
 

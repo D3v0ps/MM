@@ -635,10 +635,10 @@ function BookModal({ c, rebook, today, onClose }: { c: Booking; rebook?: boolean
       }
     >
       <p>
-        Huvudcoach: <b>{c.coachName}</b>.{rebook ? " Den nya tiden ersätter den gamla." : ""}
+        Huvudcoach: <b>{c.coachName}</b>
       </p>
       <FormGrid>
-        <Field id="ink-b-date" label="Datum" required help="En vardag." error={tried ? err : null}>
+        <Field id="ink-b-date" label="Datum" required error={tried ? err : null}>
           <DateInput value={date} onValueChange={setDate} />
         </Field>
         <Field id="ink-b-time" label="Tid" required>
@@ -646,7 +646,6 @@ function BookModal({ c, rebook, today, onClose }: { c: Booking; rebook?: boolean
         </Field>
       </FormGrid>
       {/* Ingen varning för en tid efter avtalets gräns (Karims beslut 2026-11-11: "Det ska inte vara med"). */}
-      <div className="text-text-muted">Deltagaren får kallelsen med e-post och SMS när det går. Går det inte får samordnaren en uppgift att ringa deltagaren. Kallelsen innehåller bara tid och plats.</div>
     </Modal>
   );
 }

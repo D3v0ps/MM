@@ -4,7 +4,7 @@
 // Används av deltagarkortet (kort.tsx, kort-flikar.tsx) och av Närvaro (src/features/coach/screens/narvaro.tsx).
 import { useState } from "react";
 import type { WeekPlanKind } from "@/core/config";
-import { EARLY_START_HELP, earlyStartDateProblem, movedMeetingAt, plannedEndFrom } from "@/core/early-start";
+import { earlyStartDateProblem, movedMeetingAt, plannedEndFrom } from "@/core/early-start";
 import { fmtDuration, plural } from "@/core/format";
 import { REGISTERED_TIME_TEXT } from "@/core/first-meeting";
 import { defaultWeekPlan, type WeekPlanRow } from "@/core/schedule";
@@ -52,7 +52,6 @@ export function WeekPlanEditor({ days, onChange, idPrefix, error }: { days: Plan
   return (
     <fieldset className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0" aria-describedby={error ? `${idPrefix}-error` : undefined} aria-invalid={error ? true : undefined}>
       <legend className="mb-1 p-0 text-ui font-bold">Veckoplan</legend>
-      <div className="-mt-0.5 mb-1 text-small text-text-muted">Kryssa i dagarna deltagaren är hos er. Helgdagar hoppas över av sig själva.</div>
       {days.map((d, i) => (
         <div key={i} className={d.on ? "rounded-mb border border-ljusgra bg-ljusgra-ton px-3 pb-2" : undefined}>
           <Check id={`${idPrefix}-d${i}`} checked={d.on} onCheckedChange={(on) => set(i, { on })}>
@@ -191,40 +190,31 @@ export function StartModal({ card: c, mode, onClose }: { card: CaseCard; mode: "
         />
         {mode === "start" ? (
           <>
-            <Field id="arn-start-date" label="Startdatum" required error={tried ? err.date : null} help={EARLY_START_HELP}>
+            <Field id="arn-start-date" label="Startdatum" required error={tried ? err.date : null}>
               <DateInput value={startDate} onValueChange={(v) => { setStartDate(v); setErr({ ...err, date: null }); }} />
             </Field>
             {early && (
-              <Field
-                id="arn-start-time" label="Klockslag för mötet" required error={tried ? err.time : null}
-                help="När första mötet hölls den dagen. Det bokade mötets klockslag är förvalt."
-              >
+              <Field id="arn-start-time" label="Klockslag för mötet" required error={tried ? err.time : null}>
                 <TimeInput value={meetingTime} onValueChange={(v) => { setMeetingTime(v); setErr({ ...err, time: null }); }} />
               </Field>
             )}
             {early && earlyProblem && !(tried && err.date) && (
               <Notice tone="warn" title="Välj ett annat startdatum">{earlyProblem.text}</Notice>
             )}
+            {/* Det flyttade mötet som en rad (planerat slut står överst och följer med) – ingen förklaring (Karims designregel). */}
             {early && !earlyProblem && (
-              <Notice tone="info" icon="info" title="Första mötet flyttas" id="arn-start-early">
-                {afterNoShow
-                  ? `Första mötet flyttas till ${movedAt ? fmtDateTimeLong(movedAt) : fmtDate(startDate)}.`
-                  : `Deltagaren kom före det bokade mötet. Första mötet flyttas till ${movedAt ? fmtDateTimeLong(movedAt) : fmtDate(startDate)} och planerat slut räknas om till ${end ? fmtDate(end) : "det som gäller för omfattningen"}. Kommunen får en uppdaterad orderbekräftelse.`}
-              </Notice>
+              <div id="arn-start-early">
+                <Kv items={[["Första mötet flyttas till", movedAt ? fmtDateTimeLong(movedAt) : fmtDate(startDate)]]} />
+              </div>
             )}
             {!early && startDate && !isWorkingDay(startDate) && (
               <Notice tone="warn" title="Inte en arbetsdag">{holidayName(startDate) ?? "Dagen"} – första tillfället blir nästa vardag enligt planen.</Notice>
             )}
           </>
-        ) : (
-          <Notice tone="info" icon="info" title="Vad som ändras">
-            Kommande tillfällen utan registrerad närvaro ersätts av den nya planen från och med i dag. Tillfällen med registrerad närvaro rörs aldrig.
-            Praktikdagar som hör till en praktik ligger kvar om planen inte själv innehåller praktikdagar.
-          </Notice>
-        )}
+        ) : null}
         <WeekPlanEditor days={days} onChange={(d) => { setEdited(d); if (err.plan) setErr({ ...err, plan: null }); }} idPrefix="arn-plan" error={tried ? err.plan : null} />
         <p className="m-0 text-text-muted">
-          {plural(perWeek, "tillfälle", "tillfällen")} per vecka{end ? ` till och med ${fmtDate(end)}` : ""}. Enstaka tillfällen kan läggas till eller tas bort efteråt under Närvaro.
+          {plural(perWeek, "tillfälle", "tillfällen")} per vecka{end ? ` till och med ${fmtDate(end)}` : ""}.
         </p>
       </Stack>
     </Modal>
