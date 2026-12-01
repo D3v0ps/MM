@@ -111,7 +111,7 @@ export function PortalReport({ reportId, from, query, next }: { reportId: string
                 Gäller {p.participant}, ärende <span className="whitespace-nowrap">{p.caseNumber}</span>.{" "}
               </>
             ))}
-          Levererad av Miljonbemanning {p.deliveredText}.{p.version > 1 ? ` Det här är version ${p.version}, som ersätter en tidigare version.` : ""}
+          Levererad av Miljonbemanning {p.deliveredText}.{p.version > 1 && !p.correcting ? ` Det här är version ${p.version}, som ersätter en tidigare version.` : ""}
         </p>
       </Stack>
       {/* Notisen "Rapporten är kvitterad" är borttagen (beslut 2026-10-09: "Vi behöver inte visa så mycket till kommunens
@@ -124,6 +124,7 @@ export function PortalReport({ reportId, from, query, next }: { reportId: string
           title={p.openedAt ? `${p.recipientName} öppnade rapporten ${dtFull(p.openedAt)}` : `${p.recipientName} har inte öppnat rapporten än`}
         />
       )}
+      {/* Versionen står här medan rapporten rättas – inte en gång till i stycket ovanför. */}
       {p.correcting && (
         <Notice tone="info" icon="clock" title="Rapporten rättas">
           Du ser version {p.version}.
