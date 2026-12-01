@@ -88,7 +88,7 @@ När en orderbekräftelse, månadsrapport eller slutrapport finns i portalen få
 
 1. Tryck på **Mina deltagare** på startsidan.
 2. Du ser bara de deltagare som du själv har beställt insatser för. Välj **Pågår** eller **Alla** överst i listan.
-3. Tryck på en deltagare för att se **Så långt har insatsen kommit**, **Orderbekräftelse**, **Levererade rapporter** och **Säkra meddelanden**. Deltagarens närvaro finns i veckorapporterna under **Rapporter och meddelanden**.
+3. Tryck på en deltagare för att se **Så långt har insatsen kommit**, **Orderbekräftelse** (när beställningen är bekräftad), **Levererade rapporter** och **Säkra meddelanden**. Deltagarens närvaro finns i veckorapporterna under **Rapporter och meddelanden**.
 4. Yrkesområdet och kommundelen står under deltagarens uppgifter. Är kommundelen fel? Skriv till coachen under **Säkra meddelanden**.
 5. Vill du skriva till coachen: tryck på **Nytt meddelande** under Säkra meddelanden. Skriv aldrig personnummer i ett meddelande. Ärendenumret räcker.
 

@@ -4,7 +4,7 @@
 // Inloggningen går via AuthPort (useAuth, src/shell/session.tsx):
 //   riktiga appen   Supabase Auth via /api/auth/* (servern kontrollerar spärrat konto, tillåten domän och skriver revisionsloggen)
 //   prototypen      simulerad: vilken sexsiffrig kod som helst godtas och inloggningen byter till testpersonen med adressen
-// Själva kodkontrollen är simulerad i båda körlägena tills Supabase-inloggningen är godkänd (se DemoNote nedan).
+// Själva kodkontrollen är simulerad i båda körlägena tills Supabase-inloggningen är godkänd (SPEC.md §13, öppen fråga 9).
 // Svaret efter "Skicka kod" är alltid neutralt – skärmen avslöjar aldrig om en adress finns, är spärrad eller inte inbjuden.
 // Självregistrering (beslut 2026-10-07, synpunkt #2): en adress på en kommundomän som har avtal med Miljonbemanning får ett
 // konto vid första inloggningen och kommer till Mina uppgifter (r.created). Portalen nämner inte mejlbeställning (synpunkt #1).

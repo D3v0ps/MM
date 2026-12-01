@@ -27,7 +27,7 @@ import { useCommand, useQuery } from "@/shell/backend";
 import { leaveWithoutAsking, useDraft, useUnsavedGuard } from "@/shell/guard";
 import { path, useNav } from "@/shell/nav";
 import {
-  Button, Card, ErrorNotice, ErrorSummary, focusFirstError, FormGrid, Icon, Input, Kv, Loading, Notice, PerspectiveLink, Seg, Select, Stack, TextArea,
+  Button, Card, DemoNote, ErrorNotice, ErrorSummary, focusFirstError, FormGrid, Icon, Input, Kv, Loading, Notice, PerspectiveLink, Seg, Select, Stack, TextArea,
   cn, useConfirm, useToast, Field,
 } from "@/ui";
 import { kommunDuplicate, kommunOrderForm, kommunReceipt, type KomDuplicate, type KomOrderForm } from "../api";
@@ -601,6 +601,8 @@ function OrderForm({ m }: { m: KomOrderForm }) {
           </Button>
         )}
       </div>
+      {/* Bara i prototypen, som inloggningens: testaren ska inte vänta på ett mejl. */}
+      <DemoNote>Mejlet skickas inte på riktigt.</DemoNote>
       <div className="flex flex-wrap items-center gap-3">
         <PerspectiveLink role="samordnare" to="/inkorg" label="Se hur beställningar tas emot hos Miljonbemanning" />
       </div>
