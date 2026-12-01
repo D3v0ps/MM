@@ -83,6 +83,15 @@ async function overviewOf(ctx: Ctx, { contract, cfg }: Chosen, month: MonthKey, 
     // Stegen i Progression och resultat: bara skickade och godkända (förslagen från regeln är inte en människas beslut). Inga belopp.
     showCommercial ? ctx.repo.table("bonus_claims").pick(["caseId", "step", "status", "reachedOn"], { contractId: contract.id, status: { in: ["submitted", "approved"] }, reachedOn: { gte: from, lte: to } }) : none<never>(),
   ]);
+  // Statistiken (Karims beslut 2026-11-25): bara de fyra sista siffrorna och födelseåret för personerna i yrkesområdets ärenden,
+  // och beställarnas enhet – via läsarens behörighet (en person som läsaren inte får se räknas som Uppgift saknas).
+  const areaCases = cases.filter((c) => ids.includes(c.id));
+  const personIds = [...new Set(areaCases.map((c) => c.personId))];
+  const referrerIds = [...new Set(areaCases.map((c) => c.referrerId).filter((x): x is string => !!x))];
+  const [persons, profiles] = await Promise.all([
+    personIds.length ? ctx.repo.table("persons").pick(["personnummerLast4", "birthYear"], { id: { in: personIds } }) : none<never>(),
+    referrerIds.length ? ctx.repo.table("profiles").pick(["customerUnit"], { id: { in: referrerIds } }) : none<never>(),
+  ]);
   const actIds = activities.map((a) => a.id);
   const groupIds = [...new Set(activities.map((a) => a.groupActivityId).filter((x): x is string => !!x))];
   const ownIds = activities.filter((a) => !a.groupActivityId).map((a) => a.id);
@@ -95,7 +104,7 @@ async function overviewOf(ctx: Ctx, { contract, cfg }: Chosen, month: MonthKey, 
   ]);
   const db: OverviewDb = {
     cases, case_area_changes: changes, contract_areas: areas, activities, attendance, group_activities: groups, activity_progress_goals: ownGoals,
-    monthly_assessments: assessments, progress_goals: goals, case_progress_goals: achieved, outcome_events: events, bonus_claims: claims,
+    monthly_assessments: assessments, progress_goals: goals, case_progress_goals: achieved, outcome_events: events, bonus_claims: claims, persons, profiles,
   };
   const view = buildMonthlyOverview(db, {
     cfg, contractStart: contract.startsOn, now: ctx.now(), month, area, showCommercial, showRate: !RATE_HIDDEN_ROLES.includes(ctx.actor.role),

@@ -101,7 +101,7 @@ export function buildStatistics(
     tables.push({
       key: "age", title: STAT_TITLE.age,
       rows: [
-        ...groups.map((g, i) => row(`g${i}`, g.label, ofCase.filter((x) => x === g).length, "row")),
+        ...groups.map((g, i) => row(`alder-${i + 1}`, g.label, ofCase.filter((x) => x === g).length, "row")),
         row("saknas", STAT_MISSING, ofCase.filter((x) => x === null).length, "missing"),
         row("total", STAT_TOTAL, n, "total"),
       ],
@@ -147,7 +147,7 @@ export function buildStatistics(
   units.sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, "sv"));
   tables.push({
     key: "unit", title: STAT_TITLE.unit,
-    rows: [...units.map((u, i) => row(`u${i}`, u.label, u.count, "row")), row("saknas", STAT_MISSING, missing, "missing"), row("total", STAT_TOTAL, n, "total")],
+    rows: [...units.map((u, i) => row(`enhet-${i + 1}`, u.label, u.count, "row")), row("saknas", STAT_MISSING, missing, "missing"), row("total", STAT_TOTAL, n, "total")],
   });
 
   return { participants: n, tables };

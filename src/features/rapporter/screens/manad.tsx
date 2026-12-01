@@ -22,6 +22,8 @@ import {
   type ParticipantSort, type RateView,
 } from "../api";
 import { FlowChart, OverviewBarChart } from "../components/manad-charts";
+import { StatTables } from "../components/stat-tables";
+import { statisticsTables } from "../report-helpers";
 
 const MONTH_RE = /^\d{4}-\d{2}$/;
 const AREA_RE = /^[A-Z0-9]{1,4}$/;
@@ -97,6 +99,7 @@ function Overview({ v, busy, sort }: { v: View; busy: boolean; sort: Participant
             <Kpi className={WEEK_KPI_SM} label="Närvarograd" value={v.attendance.total.rateText} />
           </WeekKpis>
           <FlowSection v={v} />
+          <StatisticsSection v={v} />
           <AttendanceSection v={v} />
           <ProgressionSection v={v} />
           <ActivitySection v={v} />
@@ -189,6 +192,21 @@ function FlowSection({ v }: { v: View }) {
           empty={`Inga avslut i ${v.monthLabel}.`}
           footer={v.flow.endReasons.length ? <Foot columns={REASON_COLS} row={{ key: "total", label: "Totalt", count: v.flow.total.ended }} /> : undefined}
         />
+      </Stack>
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------- Statistik (Karims beslut 2026-11-25)
+/** Kön, ålder, kommundel och anvisande enhet för deltagarna i urvalet – samma tabeller som beställarrapporten – och ett diagram per område. */
+function StatisticsSection({ v }: { v: View }) {
+  return (
+    <Card id="mr-statistik" title="Statistik" icon="chart">
+      <Stack>
+        <StatTables tables={statisticsTables(v.statistics.data)} />
+        {v.statistics.districtCharts.map((spec) => (
+          <OverviewBarChart key={spec.title} spec={spec} />
+        ))}
       </Stack>
     </Card>
   );

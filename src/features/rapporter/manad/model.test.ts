@@ -16,7 +16,7 @@ const env = (p: Partial<OverviewEnv> = {}): OverviewEnv => ({
 });
 const db = (p: Partial<OverviewDb> = {}): OverviewDb => ({
   cases: [], case_area_changes: [], contract_areas: AREAS, activities: [], attendance: [], group_activities: [], activity_progress_goals: [], monthly_assessments: [],
-  progress_goals: [], case_progress_goals: [], outcome_events: [], bonus_claims: [], ...p,
+  progress_goals: [], case_progress_goals: [], outcome_events: [], bonus_claims: [], persons: [], profiles: [], ...p,
 });
 const areasAt = (level: 0 | 1 | 2 | 3 | null, keys = BOTKYRKA_CONFIG.progression.areas): MonthlyAssessment["areas"] =>
   Object.fromEntries(keys.map((k) => [k, { level, observation: "", nextStep: "" }])) as MonthlyAssessment["areas"];
@@ -399,5 +399,43 @@ describe("diagrammens geometri", () => {
     const f = flowLayout([{ label: "G", started: 10, ended: 5 }], { width: 400, fontSize: 8, rowH: 14, barH: 8, labelW: 100, valueW: 20 });
     expect(f.rows[0].startedW).toBeCloseTo(f.half);
     expect(f.rows[0].endedW).toBeCloseTo(f.half / 2);
+  });
+});
+
+describe("statistik (Karims beslut 2026-11-25)", () => {
+  const withStats = CASES.map((c, i) => ({ ...c, personId: `p-${c.id}`, homeDistrict: ["fittja", "alby", "tumba", "utanfor_botkyrka", null, "fittja", "alby"][i], referrerUnit: i % 2 ? "Jobbcenter Alby" : null, referrerId: "k-1" }));
+  const persons = withStats.map((c, i) => ({ id: c.personId, personnummerLast4: `12${i}4`, birthYear: 1960 + i * 7 }));
+  const profiles = [{ id: "k-1", customerUnit: "Arbetsmarknadsenheten Alby" }];
+
+  it("deltagarna i urvalet (inskrivna i månaden), samma räkning som beställarrapporten – varje tabell går ihop med antalet deltagare", () => {
+    const v = buildMonthlyOverview(db({ cases: withStats, case_area_changes: [CHANGE], persons, profiles }), env());
+    const s = v.statistics.data;
+    expect(s.participants).toBe(v.totals.participants);
+    expect(s.tables.map((t) => t.key)).toEqual(["gender", "age", "district", "unit"]);
+    for (const t of s.tables) expect(t.rows.find((r) => r.kind === "total")?.count, t.key).toBe(5);
+    const district = s.tables.find((t) => t.key === "district")!.rows.map((r) => [r.label, r.count]);
+    expect(district.slice(0, 3)).toEqual([["Norra Botkyrka", 2], ["Alby", 1], ["Fittja", 1]]);
+    expect(district.slice(-3)).toEqual([["Utanför Botkyrka", 1], ["Uppgift saknas", 1], ["Totalt", 5]]);
+    // Filtret på yrkesområde: bara urvalets deltagare.
+    expect(buildMonthlyOverview(db({ cases: withStats, case_area_changes: [CHANGE], persons, profiles }), env({ area: "F" })).statistics.data.participants).toBe(1);
+  });
+
+  it("ett diagram per område med dess kommundelar i avtalets ordning – ett område med en enda kommundel får inget diagram", () => {
+    const v = buildMonthlyOverview(db({ cases: withStats, case_area_changes: [CHANGE], persons, profiles }), env());
+    expect(v.statistics.districtCharts.map((c) => c.title)).toEqual(["Deltagare per kommundel, Norra Botkyrka", "Deltagare per kommundel, Södra Botkyrka"]);
+    expect(v.statistics.districtCharts[0].bars.map((b) => [b.label, b.value])).toEqual([["Alby", 1], ["Fittja", 1], ["Hallunda", 0], ["Norsborg", 0]]);
+    expect(v.statistics.districtCharts[1].bars.find((b) => b.label === "Tumba")?.value).toBe(1);
+    expect(v.statistics.districtCharts.every((c) => c.unit === "antal")).toBe(true);
+    // Inga personnummer, födelseår eller namn i statistiken.
+    expect(JSON.stringify(v.statistics)).not.toMatch(/19[6-9]\d|200\d|12\d4/);
+  });
+
+  it("ett avtal utan kommundelar och åldersgrupper: bara kön och anvisande enhet, inga diagram", () => {
+    const { districts: _d, ...cfg } = BOTKYRKA_CONFIG;
+    void _d;
+    const bare = { ...cfg, statistics: { onRequestMaxPerYear: 2, free: true } } as typeof BOTKYRKA_CONFIG;
+    const v = buildMonthlyOverview(db({ cases: withStats, case_area_changes: [CHANGE], persons, profiles }), env({ cfg: bare }));
+    expect(v.statistics.data.tables.map((t) => t.key)).toEqual(["gender", "unit"]);
+    expect(v.statistics.districtCharts).toEqual([]);
   });
 });

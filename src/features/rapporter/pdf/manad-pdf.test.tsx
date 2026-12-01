@@ -89,6 +89,10 @@ describe("PDF för den interna månadsrapporten", () => {
     expect(text).toContain(m.participants.find((p) => p.outside)!.outside!);
     expect(text).toContain("G till D från februari 2027");
     expect(text).toContain("ej registrerade");
+    // Statistiken (Karims beslut 2026-11-25): tabellerna och ett diagram per område med flera kommundelar.
+    expect(text.toUpperCase()).toContain("STATISTIK");
+    for (const t of ["Kön", "Ålder", "Kommundel", "Anvisande enhet", "Norra Botkyrka", "Södra Botkyrka", "Uppgift saknas"]) expect(text, t).toContain(t);
+    for (const c of m.statistics.districtCharts) expect(text).toContain(squash(c.title));
     expect(looksLikePnr(text)).toBe(false);
     // Varje sida har sidfoten och ingen text hamnar utanför sidan.
     const pages = await pdfPages(buf);

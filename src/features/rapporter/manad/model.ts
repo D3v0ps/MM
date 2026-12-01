@@ -20,7 +20,8 @@
 import { areaForMonth } from "@/core/area-changes";
 import { attendanceStats, type AttendanceStats } from "@/core/attendance";
 import { bonusStepTitle } from "@/core/bonus";
-import { bonusModel, kpiDef, progressionAreas, progressionFlags, type OperationalConfig, type ProgressLevel } from "@/core/config";
+import { bonusModel, districtGroups, kpiDef, progressionAreas, progressionFlags, type OperationalConfig, type ProgressLevel } from "@/core/config";
+import { buildStatistics, type Statistics } from "@/core/statistics";
 import { pct, plural } from "@/core/format";
 import { resultRate, type ResultStatus } from "@/core/kpi";
 import { endReasonLabel, eventLabel, RESULT_CLASS_LABEL } from "@/core/labels";
@@ -29,7 +30,7 @@ import { addMonths, dayOf, fmtDate, fmtDateShort, monthEnd, monthKey, monthName,
 import {
   ACTIVITY_KINDS, END_REASONS, OUTCOME_EVENT_KINDS,
   type Activity, type ActivityKind, type ActivityProgressGoal, type Attendance, type BonusClaim, type Case, type CaseAreaChange, type CaseProgressGoal,
-  type ContractArea, type GroupActivity, type MonthlyAssessment, type OutcomeEvent, type ProgressGoal,
+  type ContractArea, type GroupActivity, type MonthlyAssessment, type OutcomeEvent, type Person, type Profile, type ProgressGoal,
 } from "@/data/schema";
 
 // ================================================================ Underlaget
@@ -56,6 +57,13 @@ export type OverviewDb = {
   outcome_events: readonly Pick<OutcomeEvent, "id" | "caseId" | "kind" | "occurredOn" | "verificationKind">[];
   /** Stegen i Progression och resultat – inga belopp (raden har aldrig något). Tom när läsaren inte får se dem. */
   bonus_claims: readonly Pick<BonusClaim, "id" | "caseId" | "step" | "status" | "reachedOn">[];
+  /**
+   * Statistiken (Karims beslut 2026-11-25): personerna i ärendena med bara de fyra sista siffrorna (kön) och födelseåret (ålder) –
+   * aldrig numret eller namnet. En person som läsaren inte får se saknas och räknas som Uppgift saknas.
+   */
+  persons: readonly Pick<Person, "id" | "personnummerLast4" | "birthYear">[];
+  /** Beställarnas enhet (anvisande enhet när ärendet saknar en). */
+  profiles: readonly Pick<Profile, "id" | "customerUnit">[];
 };
 
 export type OverviewEnv = {
@@ -199,6 +207,11 @@ export type MonthlyOverview = {
     steps: StepRow[] | null;
     chart: BarChartSpec;
   };
+  /**
+   * Statistiken för deltagarna i urvalet (Karims beslut 2026-11-25): kön, ålder, kommundel och anvisande enhet – samma räkning som
+   * beställarrapporten – och ett diagram per område med dess kommundelar (ett område med en enda kommundel får inget diagram).
+   */
+  statistics: { data: Statistics; districtCharts: BarChartSpec[] };
   participants: ParticipantRow[];
 };
 
@@ -543,8 +556,15 @@ export function buildMonthlyOverview(db: OverviewDb, env: OverviewEnv): MonthlyO
     ariaLabel: `Startade och avslutade insatser per yrkesområde, ${monthName(M)}. ${flowRows.length ? flowRows.map((r) => `${r.label}: ${r.started} startade, ${r.ended} avslutade`).join(". ") : "Inga uppgifter"}.`,
   };
   const levelBars = totalLevels.some((n) => n > 0) ? scale.map((s, i) => countBar(`niva-${i}`, `Nivå ${s}`, totalLevels[i])) : [];
+  // ---- Statistik (Karims beslut 2026-11-25): deltagarna i urvalet, samma räkning som beställarrapporten.
+  const statistics = buildStatistics({ cases: scope, persons: db.persons, profiles: db.profiles, month: M }, cfg);
+  const districtCharts = districtGroups(cfg)
+    .filter((g) => g.items.length > 1)
+    .map((g) => barChart(`Deltagare per kommundel, ${g.region.label}`, "antal", g.items.map((x) => countBar(x.key, x.label, scope.filter((c) => c.homeDistrict === x.key).length))));
+
   return {
     month: M, monthLabel: monthName(M), partial, area: env.area ? { code: env.area, label: areaLabelOf(env.area) } : null,
+    statistics: { data: statistics, districtCharts },
     totals: { participants: scope.length, atStart: flowTotal.atStart, started: flowTotal.started, ended: flowTotal.ended, atEnd: flowTotal.atEnd },
     flow: { rows: flowRows, total: flowTotal, endReasons, chart: flowChart },
     attendance: {

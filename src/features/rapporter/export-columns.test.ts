@@ -195,7 +195,7 @@ describe("docs/RESULTATFIL.md stämmer med registret", () => {
 describe("statistiken (Karims beslut 2026-11-25) finns bara i beställarrapporten och den interna månadsrapporten", () => {
   it("resultatfilen, exporten och rapportbyggaren har ingen kommundel, inget kön, ingen ålder och inget födelseår", () => {
     const words = /kommundel|home_?district|f(ö|o)delse|birth|(^|_)alder|(^|_)kon($|_)|gender|statistik/i;
-    expect(cols.map((c) => `${c.table}.${c.key} ${c.label}`).filter((x) => words.test(x))).toEqual([]);
+    expect(cols.map((c) => `${c.table}.${c.key} ${c.description}`).filter((x) => words.test(x))).toEqual([]);
     expect([...DIMENSIONS, ...MEASURE_KEYS, ...DATASETS].filter((x) => words.test(x))).toEqual([]);
     expect(Object.values(DIMENSION_LABEL).filter((x) => words.test(x))).toEqual([]);
   });
