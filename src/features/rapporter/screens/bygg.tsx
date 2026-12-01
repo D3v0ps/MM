@@ -9,7 +9,7 @@ import { useCommand, useQuery } from "@/shell/backend";
 import { leaveWithoutAsking, useUnsavedGuard } from "@/shell/guard";
 import { path, useNav } from "@/shell/nav";
 import type { ScreenProps } from "@/shell/routes";
-import { Button, Card, Check, ErrorNotice, Eyebrow, Field, Icon, Input, Loading, Notice, Page, Select, Stack, Stepper } from "@/ui";
+import { Button, Card, Check, ErrorNotice, Field, Icon, Input, Loading, Notice, Page, Select, Stack, Stepper } from "@/ui";
 import {
   builderCatalog, builderExport, builderPreview, canonicalJson, charCount, definitionIssue, firstChars, MAX_COLUMNS, MAX_MEASURES, savedReport, savedReportSave, savedReportShare, SPLIT_LABEL,
   SPLITS, STANDARD_COLUMNS, TEMPLATE_KEYS, titleError, VISIBILITY_LABEL, type BuilderCatalog, type BuilderView, type Dataset, type DefinitionStep, type Dimension,
@@ -322,11 +322,10 @@ function Builder({ cat, query, copy, saved }: { cat: BuilderCatalog; query: URLS
     go(step + 1);
   };
 
-  const header = editing ? saved!.title : draft?.title && step > 0 ? draft.title : "Ny rapport";
+  // Ingen ingress (Karims designregel): rapportens namn står i brödsmulorna (en sparad rapport) och i steget Spara.
   return (
     <Page
       title={editing ? "Ändra rapporten" : "Ny rapport"}
-      lead={editing || (draft?.title && step > 0) ? header : undefined}
       crumbs={[{ label: "Rapportbyggare", to: "/rapportbyggare" }, ...(editing ? [{ label: saved!.title, to: `/rapportbyggare/${saved!.id}` }] : []), { label: editing ? "Ändra" : "Ny rapport" }]}
     >
       <Stepper steps={STEPS} current={step} ariaLabel="Steg för att bygga en rapport" />
@@ -334,8 +333,8 @@ function Builder({ cat, query, copy, saved }: { cat: BuilderCatalog; query: URLS
       <div className="grid grid-cols-[minmax(0,420px)_minmax(0,1fr)] items-start gap-6 max-[1200px]:grid-cols-1">
         <Card>
           <Stack>
+            {/* Steget står i stegvisaren ovanför – ingen överrubrik "Steg 2 av 4" här också. */}
             <Stack gap="sm">
-              <Eyebrow>{`Steg ${step + 1} av ${STEPS.length}`}</Eyebrow>
               <h2 tabIndex={-1} ref={headRef as RefObject<HTMLHeadingElement | null>} className="text-h2 font-extrabold tracking-[0.03em] uppercase outline-none">
                 {TITLES[step]}
               </h2>
