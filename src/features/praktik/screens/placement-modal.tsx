@@ -7,7 +7,7 @@ import { addDays, dayOf, fmtDate, WEEKDAYS } from "@/core/time";
 import { emailValid } from "@/core/validation";
 import { useCommand, useQuery } from "@/shell/backend";
 import { Button, DateInput, Field, FormGrid, Input, Kv, Loading, Modal, Notice, Seg, Select, Stack, TextArea, TimeInput, toast } from "@/ui";
-// Inga help= eller "Det här händer"-rutor (Karims designregel 2026-11-27): planerat slut står i slutdagens etikett (data).
+// Inga hjälptexter vid fälten eller "Det här händer"-rutor (Karims designregel 2026-11-27): planerat slut står i slutdagens etikett (data).
 import { placementCreate, placementEnd, praktikList } from "../api";
 
 const NEW = "__ny__";

@@ -433,7 +433,7 @@ function OrderBody({ it, b, onPick }: { it: InboxItemDetail; b: OrderBodyView; o
 
 function SupplementBody({ b, onPick, onAccept }: { b: SupplementBodyView; onPick: Pick_; onAccept: () => void }) {
   const apply = useCommand(emailApplySupplement);
-  if (!b.linked) return <Notice tone="warn" title="Inte kopplad">Kompletteringen kunde inte kopplas till något ärende. Koppla den manuellt.</Notice>;
+  if (!b.linked) return <Notice tone="warn" title="Kompletteringen kunde inte kopplas till något ärende" />;
   type R = (typeof b.rows)[number];
   // Två kolumner (ryms på en smal skärm): fältet med nuvarande värde som underrad, och kompletteringens värde.
   const columns: Column<R>[] = [

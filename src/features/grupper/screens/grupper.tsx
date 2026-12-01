@@ -11,7 +11,7 @@
 //                         Byt namn för den som får ändra
 //   Taggar                som förut: byta namn, arkivera, återställa, nytt värde och ny kategori
 // Bara Miljonbemanning – aldrig kommunen eller ekonomen (rutten och frågan). Inget raderas. Allt är internt.
-// Inga ingresser, förklarande stycken eller help= (Karims designregel 2026-11-27): rubrikerna, antalen och knapparna räcker.
+// Inga ingresser, förklarande stycken eller hjälptexter vid fälten (Karims designregel 2026-11-27): rubrikerna, antalen och knapparna räcker.
 import { useEffect, useState } from "react";
 import { plural } from "@/core/format";
 import { planMeetingDay } from "@/core/audience";

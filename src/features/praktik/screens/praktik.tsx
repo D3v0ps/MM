@@ -1,7 +1,7 @@
 "use client";
 // Arbetsgivare och praktik (/praktik/:employerId?, prototypens praktik.arbetsgivare): det gemensamma arbetsgivarregistret
 // och praktikplatserna med de fyra rätten (SPEC §7.9, byggs i fas 3). Deltagarnas namn visas bara för ärenden man har åtkomst till.
-// Inga ögonbryn, ingresser eller help= (Karims designregel 2026-11-27). De fyra rättens rader står kvar – raden är valet.
+// Inga ögonbryn, ingresser eller hjälptexter vid fälten (Karims designregel 2026-11-27). De fyra rättens rader står kvar – raden är valet.
 import { useState } from "react";
 import { fmtDate, fmtDateShort, fmtWeekday } from "@/core/time";
 import { useCommand, useQuery } from "@/shell/backend";
