@@ -540,7 +540,11 @@ test("Månadsbedömning januari: allt är ifyllt automatiskt – coachen går ig
   const errors = await open(page, info, `/manadsbedomning/${SC.nadia}?manad=2027-01`, COACH);
   await expect(page.getByRole("heading", { level: 1, name: "Månadsbedömning januari 2027" })).toBeVisible();
   await noBadText(page);
-  await expect(main(page)).toContainText("Bedömningen är ifylld automatiskt. Gå igenom varje område och ändra det som inte stämmer.");
+  // Ingen ruta som förklarar förifyllnaden och inget kort "Skala och statistik" (Karims designregel) – det automatiska är märkt
+  // där det står, och tydlig/någon progression står som text och ikon i områdenas rubrikrad.
+  await expect(main(page)).not.toContainText("Bedömningen är ifylld automatiskt");
+  await expect(card(page, "Skala och statistik")).toHaveCount(0);
+  await expect(page.getByTestId("progression-lage")).toContainText(/Tydlig progression: (ja|nej)\s*Någon progression: (ja|nej)/);
   const table = page.getByTestId("progressionsomraden");
   const selects = table.locator("select");
   await expect(selects).toHaveCount(10);
@@ -618,7 +622,8 @@ test("Månadsbedömning januari: allt är ifyllt automatiskt – coachen går ig
 test("Månadsbedömning januari: 'Lägg till i sammanfattningen' lägger in anteckningen, och den finns kvar efter sparning (Nadia)", async ({ page }, info) => {
   const errors = await open(page, info, `/manadsbedomning/${SC.nadia}?manad=2027-01`, COACH);
   await expect(page.getByRole("heading", { level: 1, name: "Månadsbedömning januari 2027" })).toBeVisible();
-  await expect(main(page)).toContainText("Anteckningar från januari. De kommer inte med i rapporten av sig själva.");
+  await expect(card(page, "Anteckningar från januari")).toBeVisible();
+  await expect(main(page)).not.toContainText("De kommer inte med i rapporten av sig själva.");
   const note = "Handläggaren ringde och frågade om det planerade slutdatumet.";
   await expect(main(page)).toContainText(note);
   // Sammanfattningen är ifylld automatiskt (Karims beslut 2026-10-22) – anteckningen (hela texten, som börjar med note) läggs

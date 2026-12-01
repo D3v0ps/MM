@@ -240,9 +240,9 @@ test("kommunen talar in ett meddelande och beställningens bakgrund – inget lj
 
 test("månadsbedömningen: AI-utkast från mötesrapporter och anteckningar – AI skriver aldrig nivån", async ({ page }, info) => {
   const errors = await open(page, info, `/manadsbedomning/${SC.nadia}?manad=2027-01`, COACH);
-  const draft = card(page, "AI-utkast från mötesrapporter och anteckningar");
-  await expect(draft).toContainText("aldrig råtranskript");
-  await expect(draft).toContainText("aldrig nivå, grupper eller taggar");
+  // Kortet har bara knappen och läget – stycket om underlaget är borta (Karims designregel; reglerna gäller i servern).
+  const draft = card(page, "AI-utkast");
+  await expect(draft).not.toContainText("aldrig råtranskript");
   // Testdatat har redan AI-utkast i områdena – då säger knappen "Skapa nytt AI-utkast" redan från början (fynd B24).
   await btn(draft, /^Skapa (nytt )?AI-utkast/).click();
   await expect(draft).toContainText(/Skapade 1 feb kl\. \d\d\.\d\d/, { timeout: 20_000 });
