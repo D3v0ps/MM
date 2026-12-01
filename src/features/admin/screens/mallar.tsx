@@ -24,7 +24,7 @@ const listSv = (xs: readonly string[]) => (xs.length > 1 ? `${xs.slice(0, -1).jo
 
 /** Metadata med ikon (14 px) – i stället för ett märke (Min veckas stil: märken bara för status som kräver något). */
 const Meta = ({ icon, className, children }: { icon: IconName; className?: string; children?: ReactNode }) => (
-  <span className={cn("inline-flex items-center gap-1 text-small text-text-muted", className)}>
+  <span className={cn("inline-flex items-center gap-1 text-text-muted", className)}>
     <Icon name={icon} className="flex-none" />
     {children}
   </span>
@@ -125,10 +125,10 @@ function TemplatesTab({ d }: { d: TemplatesView }) {
                   <Icon name={t.channel === "sms" ? "message" : "mail"} className="mt-0.5" />
                   <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
                     <span className="font-bold">{t.name}</span>
-                    <span className="text-small text-text-muted">{t.to}</span>
+                    <span className="text-text-muted">{t.to}</span>
                     <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
                       <ChannelBadges t={t} />
-                      <span className="text-small text-text-muted">Version {t.version}</span>
+                      <span className="text-text-muted">Version {t.version}</span>
                       <CheckBadge c={checkOf(t)} />
                     </span>
                   </span>
@@ -285,11 +285,11 @@ function TemplateEditor({ tpl, all, canEdit, onDirty }: { tpl: TemplateView; all
             <div className="text-label font-bold tracking-[0.09em] text-text-muted uppercase">Tidigare versioner</div>
             <ul className="m-0 flex list-disc flex-col gap-0.5 pl-5">
               {tpl.history.map((h) => (
-                <li key={h.version} className="text-small">
+                <li key={h.version}>
                   Version {h.version} · {fmtDateTime(h.savedAt)} · {h.savedByName}
                 </li>
               ))}
-              <li className="text-small text-text-muted">
+              <li className="text-text-muted">
                 Version {tpl.baseVersion} · {fmtDate(tpl.baseUpdatedAt)} · ursprunglig
               </li>
             </ul>
@@ -365,7 +365,7 @@ function SendLogTab({ items }: { items: SendLogItem[] }) {
                       </DemoOnly>
                     )}
                   </span>
-                  <div className="text-small text-text-muted">
+                  <div className="text-text-muted">
                     {fmtDateTime(n.at)} · Till {n.to}
                     {n.caseNumber ? ` · ärende ${n.caseNumber}` : ""}
                   </div>

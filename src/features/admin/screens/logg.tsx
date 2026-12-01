@@ -118,7 +118,7 @@ function LogContent({ d, f, set, limit, setLimit }: { d: AuditLogView; f: Filter
               <Button kind="secondary" icon="chevron-down" onClick={() => setLimit(limit + 50)}>
                 Visa 50 till
               </Button>
-              <span className="text-small text-text-muted">
+              <span className="text-text-muted">
                 Visar {limit} av {rows.length}
               </span>
             </>
@@ -155,9 +155,9 @@ function LogContent({ d, f, set, limit, setLimit }: { d: AuditLogView; f: Filter
               </span>,
               <span key="o">
                 <span>{a.entityLabel}</span>
-                <div className="text-small text-text-muted">{a.caseId ? <CaseLink caseId={a.caseId} caseNumber={a.caseNumber} /> : a.entityText}</div>
+                <div className="text-text-muted">{a.caseId ? <CaseLink caseId={a.caseId} caseNumber={a.caseNumber} /> : a.entityText}</div>
               </span>,
-              <span key="d" className="text-small">
+              <span key="d">
                 {a.detailText || "–"}
                 {a.hasFull && <FullDetail id={a.id} />}
               </span>,
@@ -232,7 +232,7 @@ function LogCheck({ c }: { c: LogCheckView }) {
           <Button kind="primary" icon="check" disabled={!allSet} pending={sign.pending} onClick={() => void onSign()}>
             Signera loggkontrollen
           </Button>
-          <span className="text-small text-text-muted">
+          <span className="text-text-muted">
             {Object.keys(verdicts).length} av {c.sample.length} poster bedömda
           </span>
         </>
@@ -251,7 +251,7 @@ function LogCheck({ c }: { c: LogCheckView }) {
               <Row between key={a.id} className="border-b border-ljusgra py-2">
                 <div className="flex min-w-0 flex-[1_1_240px] flex-col gap-0.5">
                   <span className="font-bold">{a.actionLabel}</span>
-                  <span className="text-small text-text-muted">
+                  <span className="text-text-muted">
                     {fmtDateTime(a.at)} · {a.actorName} · {a.entityLabel}
                     {a.caseNumber ? ` ${a.caseNumber}` : ""}
                   </span>

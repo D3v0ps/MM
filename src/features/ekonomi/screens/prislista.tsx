@@ -30,7 +30,6 @@ export function PrislistaScreen() {
             items={[
               ["Avtal", <span key="a" className="tabular-nums">{d.contractNumber}</span>],
               ["Priser", d.items.length > 0 ? `${kr(Math.min(...prices))}–${kr(Math.max(...prices))} per deltagare och vecka exkl. moms` : "Inga"],
-              ["Fakturan", "Veckor gånger priset för ärendets avtalsområde"],
               ["Prisjustering", "Fasta i 12 månader, sedan enligt indexklausulen – högst en gång per tolvmånadersperiod, aldrig retroaktivt"],
               ["Vid justering", "En ny rad med nytt giltighetsdatum – den gamla sparas"],
             ]}

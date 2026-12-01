@@ -534,7 +534,7 @@ const CARDS: Record<string, CardDef> = {
               render: (k) => (
                 <>
                   <div className="font-bold">{k.label ?? k.key}</div>
-                  {k.windows && <div className="text-small text-text-muted">{cap(k.windows.map((w) => WINDOW[w] ?? w).join(", "))}</div>}
+                  {k.windows && <div className="text-text-muted">{cap(k.windows.map((w) => WINDOW[w] ?? w).join(", "))}</div>}
                 </>
               ),
             },

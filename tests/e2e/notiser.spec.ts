@@ -13,8 +13,7 @@ test("notiser: coachen ser tilldelningar och påminnelser men inga eskaleringar"
   await expect(main(page).getByRole("heading", { name: /notiser/i })).toBeVisible();
   await expect(main(page).getByRole("button", { name: "Alla (8)" })).toBeVisible();
   await expect(main(page).getByRole("button", { name: "Olästa (4)" })).toBeVisible();
-  // När påminnelserna skickas står som en rad – ingen förklarande ruta (Karims designregel).
-  await expect(main(page)).toContainText(/Påminnelser skickas\s*måndag 08\.00 för föregående vecka/);
+  // Ingen förklarande ruta om påminnelserna (Karims designregel).
   await expect(main(page)).not.toContainText("Så fungerar påminnelserna");
   await expect(items(page)).toHaveCount(8);
   const t = await main(page).innerText();

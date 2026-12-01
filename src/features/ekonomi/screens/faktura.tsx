@@ -154,7 +154,7 @@ function Faktura({ v, crumbs }: { v: InvoicePreviewView & { month: string }; cru
                 <span key="br">
                   {inv.buyerReference ? (
                     <>
-                      <span className="font-bold tabular-nums">{inv.buyerReference}</span> <span className="text-small">({inv.ref.label.toLowerCase()})</span>
+                      <span className="font-bold tabular-nums">{inv.buyerReference}</span> <span>({inv.ref.label.toLowerCase()})</span>
                     </>
                   ) : (
                     <span className="font-bold">{inv.ref.label}</span>

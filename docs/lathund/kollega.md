@@ -7,9 +7,9 @@ Miljonmatch är Miljonbemannings plattform för arbetsmarknadsinsatser. Här st�
 Du har inget lösenord. Du loggar in med din e-postadress på jobbet och en kod som skickas med mejl.
 
 1. Gå till **www.miljonmatch.se**.
-2. Skriv din e-postadress på jobbet under **Din e-postadress** och tryck på **Skicka kod**.
+2. Skriv din e-postadress på jobbet under **Din e-postadress på jobbet** och tryck på **Skicka kod**.
 3. Öppna mejlet från Miljonbemanning. Där står en kod med sex siffror. Titta i skräpposten om mejlet inte har kommit.
-4. Skriv koden i fältet **Kod** och tryck på **Logga in**.
+4. Skriv koden i fältet **Koden från mejlet** och tryck på **Logga in**.
 
 Bra att veta:
 
@@ -480,7 +480,7 @@ Fliken **Ekonomi** har **Fakturering**, **Fakturakörning** för förra månaden
 
 På Min vecka står en rad per faktura med allt som behöver göras – till exempel att beställarreferensen saknas, att veckor utan närvaro ska godkännas eller att veckor snart preskriberas – och en knapp. Dina uppgifter står på egna rader.
 
-1. Öppna **Fakturering**. Där ser du fakturakörningar per månad, stoppade fakturor och öppna uppgifter.
+1. Öppna **Fakturering**. Där står **Att åtgärda** – samma rader som på Min vecka, en per faktura – och fakturakörningarna per månad.
 2. Öppna månadens fakturakörning. Det blir en faktura per avtal och månad, med ett ärende per rad.
 3. Fyll i beställarreferensen under **Fyll i beställarreferensen** (8–10 siffror). Utan referens kan fakturan inte skapas.
 4. Under **Granska raderna och godkänn** kontrollerar du debiterbara veckor och godkänner.
@@ -538,9 +538,9 @@ Fliken **Administratör** har **Användare och roller**, **Underbiträden och in
 ### Lägga till en kollega
 
 1. Öppna **Användare och roller**.
-2. Tryck på **Lägg till kollega**. Fyll i **Namn**, **E-postadress** (måste vara en adress på Miljonbemannings domän), **Titel** och **Roller**.
+2. Tryck på **Lägg till kollega**. Fyll i **För- och efternamn**, **E-postadress på jobbet** (måste vara en adress på Miljonbemannings domän) och **Titel (valfritt)**, och svara på **Vilka roller ska kollegan ha?**.
 3. Tryck på **Lägg till kollega** i dialogen. Kollegan får ett mejl med en länk till appen och till den här lathunden. Inga personuppgifter i mejlet.
-4. Ändra roller senare under **Roller** och tryck på **Spara roller**.
+4. Ändra roller senare med **Ändra roller** på kollegans rad och tryck på **Spara roller**.
 
 ### Välja intagsansvarig
 

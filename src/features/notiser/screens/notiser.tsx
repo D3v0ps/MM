@@ -3,7 +3,7 @@
 // Varje notis har exakt en mottagare. Coachen ser sina påminnelser men aldrig att ett ärende eskalerats till chefen –
 // det styrs av vilka notiser hanteraren räknar fram för rollen, inte av skärmen.
 // Karims designregel (2026-11-11, 2026-11-27): ingen överrubrik, ingress eller förklarande ruta ("Så fungerar påminnelserna").
-// När påminnelserna skickas och att eskaleringen inte syns för coachen står som rader (Kv) – det är regler, ingen förklaring.
+// Att eskaleringen inte syns för coachen står som en rad (Kv) för mottagaren – en behörighetsregel, ingen förklaring.
 import { useState } from "react";
 import { fmtDateTime } from "@/core/time";
 import { useCommand, useQuery } from "@/shell/backend";
@@ -83,14 +83,9 @@ function NotiserContent({ d, onRead }: { d: NotifList; onRead: (ids: string[]) =
   };
   return (
     <>
-      {(d.isCoach || d.isEscalationRole) && (
-        <Kv
-          items={[
-            d.isCoach ? ["Påminnelser skickas", d.reminderSchedule] : null,
-            // Att coachen inte ser eskaleringen är en behörighetsregel som mottagaren behöver veta – en rad, ingen ruta.
-            d.isEscalationRole ? ["Eskaleras till dig", `Efter ${d.escalateAfterWeeks} veckor i rad utan progression – syns inte för coachen`] : null,
-          ]}
-        />
+      {d.isEscalationRole && (
+        // Att coachen inte ser eskaleringen är en behörighetsregel som mottagaren behöver veta – en rad, ingen ruta.
+        <Kv items={[["Eskaleras till dig", `Efter ${d.escalateAfterWeeks} veckor i rad utan progression – syns inte för coachen`]]} />
       )}
       <Row between>
         <Seg
@@ -152,7 +147,7 @@ function NotiserContent({ d, onRead }: { d: NotifList; onRead: (ids: string[]) =
                   <span className="block font-bold">{n.title}</span>
                   <span className="block">{n.body}</span>
                   {/* Kanalerna är metadata (14 px, ikon + text) – inga märken. */}
-                  <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-small text-text-muted">
+                  <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-text-muted">
                     <span>Kanaler:</span>
                     {n.channels.map((ch) => (
                       <span key={ch} className="inline-flex items-center gap-1">

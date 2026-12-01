@@ -527,7 +527,7 @@ function ShowStep({ ds, def, setDef, tried, issue, onGo }: {
                 <Check id={`bygg-matt-${m.key}`} checked={def.measures.includes(m.key)} onCheckedChange={(on) => toggleMeasure(m.key, on)} aria-describedby={`bygg-matt-${m.key}-help`}>
                   {m.label}
                 </Check>
-                <p id={`bygg-matt-${m.key}-help`} className="m-0 -mt-1 pl-8 text-small text-text-muted">
+                <p id={`bygg-matt-${m.key}-help`} className="m-0 -mt-1 pl-8 text-text-muted">
                   {m.help}
                 </p>
               </div>
@@ -557,9 +557,9 @@ function ShowStep({ ds, def, setDef, tried, issue, onGo }: {
                     <Check id={`bygg-kol-${c.key}`} checked={fixed || def.columns.includes(c.qualified)} disabled={fixed} onCheckedChange={(on) => toggleColumn(c.qualified, on)}>
                       <span className="flex flex-col">
                         <span>{c.description}</span>
-                        <span className="text-small text-text-muted">{c.key}</span>
-                        {fixed && <span className="text-small">Ärendenumret är alltid med.</span>}
-                        {c.key === "namn" && <span className="text-small">Filen får deltagarnas namn.</span>}
+                        <span className="text-text-muted">{c.key}</span>
+                        {fixed && <span>Ärendenumret är alltid med.</span>}
+                        {c.key === "namn" && <span>Filen får deltagarnas namn.</span>}
                       </span>
                     </Check>
                   </div>

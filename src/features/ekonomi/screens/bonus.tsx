@@ -5,8 +5,9 @@
 // fakturerad. En rad per bonussteg; ett anspråk som taket redan har nått får ingen rad och visas som "Taket är nått". Bara
 // ekonomen (belopp).
 // Karims designregel (2026-11-11, 2026-11-27): ingen ingress eller hjälptext; reglerna (taket) står som data på fakturan.
-// Månadsväljaren visar alltid den månad som visas (fynd: en månad utan bonusanspråk, t.ex. innevarande, saknades i listan
-// och väljaren visade då en annan månad än sidan).
+// Månadsväljaren visar alltid den månad som visas – månaden i adressen, inte kalendermånaden (fynd: en månad utan
+// bonusanspråk saknades i listan och väljaren visade då en annan månad än sidan; vid byte visade den förra månaden tills
+// nästa svar kom).
 import { useState } from "react";
 import { useCommand, useQuery } from "@/shell/backend";
 import { useNav } from "@/shell/nav";
@@ -25,14 +26,15 @@ export function BonusFakturaScreen({ params }: ScreenProps) {
   const crumbs = [{ label: "Fakturering", to: "/ekonomi" }, { label: "Bonusfakturor" }];
   if (q.error) return <Page className={WRAP} title="Bonusfakturor" crumbs={crumbs}><ErrorNotice error={q.error} onRetry={() => void q.refetch()} /></Page>;
   if (!q.data) return <Page className={WRAP} title="Bonusfakturor" crumbs={crumbs}><Loading /></Page>;
-  return <Content v={q.data} crumbs={crumbs} />;
+  // Månaden i adressen styr väljaren direkt (keepPrevious visar förra månadens svar medan nästa hämtas).
+  return <Content v={q.data} crumbs={crumbs} shown={month ?? q.data.month} />;
 }
 
-function Content({ v, crumbs }: { v: BonusBillingView; crumbs: { label: string; to?: string }[] }) {
+function Content({ v, crumbs, shown }: { v: BonusBillingView; crumbs: { label: string; to?: string }[]; shown: string | null }) {
   const nav = useNav();
   const title = v.month ? `Bonusfakturor ${monthName(v.month)}` : "Bonusfakturor";
   // Väljaren visar den månad som visas: månaderna med godkända anspråk, och den visade månaden om den saknas i listan.
-  const months = v.month && !v.months.includes(v.month) ? [v.month, ...v.months].sort().reverse() : v.months;
+  const months = shown && !v.months.includes(shown) ? [shown, ...v.months].sort().reverse() : v.months;
   return (
     <Page className={WRAP} title={title} crumbs={crumbs}>
       <RoleNotice canAct={v.canAct} />
@@ -40,7 +42,7 @@ function Content({ v, crumbs }: { v: BonusBillingView; crumbs: { label: string; 
       {months.length > 1 && (
         <div className="w-[260px] max-w-full">
           <Field label="Vilken månad godkände kommunen anspråken?" id="eko-bonus-manad">
-            <Select value={v.month ?? ""} onValueChange={(m) => nav.replace(`/ekonomi/bonus/${m}`)} options={months.map((m) => ({ value: m, label: cap(monthName(m)) }))} />
+            <Select value={shown ?? ""} onValueChange={(m) => nav.replace(`/ekonomi/bonus/${m}`)} options={months.map((m) => ({ value: m, label: cap(monthName(m)) }))} />
           </Field>
         </div>
       )}

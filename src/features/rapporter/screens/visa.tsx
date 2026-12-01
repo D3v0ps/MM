@@ -251,7 +251,7 @@ function StatusCard({ v, doc, onDeliver, onCorrect }: { v: ReportView; doc: Repo
         "Förfaller",
         <Row gap="sm" key="due">
           <SlaBadge sla={v.due.sla} dueAt={v.due.dueAt} />
-          <span className="text-small">{v.due.long}</span>
+          <span>{v.due.long}</span>
         </Row>,
       ]
     : null;

@@ -249,6 +249,14 @@ test("5. skapa i Fortnox: en faktura, idempotens, statussynk och stäng körning
   await page.getByRole("button", { name: `Godkänn ${JAN.toLowerCase()}` }).click();
   await expect(toasts(page)).toContainText(`${JAN} är godkänd (125 rader).`);
 
+  // Godkänd men inte skapad: Att åtgärda har ingen rad för fakturan – körningens rad på Fakturering säger vad som återstår och när.
+  await go(page, info, "/ekonomi");
+  const janRun = page.getByRole("table", { name: "Fakturakörningar per månad" }).getByRole("row").filter({ hasText: "Januari 2027" });
+  await expect(janRun).toContainText(/Skapa i Fortnox senast \d+ feb kl\. \d{2}\.\d{2}/);
+  await expect(todoRow(page, JAN)).toHaveCount(0);
+  await go(page, info, "/ekonomi/2027-01");
+  await expect(janCard(page)).toContainText("Godkänd");
+
   await page.getByRole("button", { name: "Skapa i Fortnox (1)" }).click();
   await dialog(page).getByRole("button", { name: "Skapa 1 faktura" }).click();
   // Prototypen säger "simulerat"; appen säger vilken status fakturan fick (ingen utvecklartext).

@@ -59,7 +59,7 @@ function RulesForm({ d }: { d: OrgRulesView }) {
                   Ångra ändringarna
                 </Button>
               ) : (
-                <span className="text-small text-text-muted">Inga osparade ändringar.</span>
+                <span className="text-text-muted">Inga osparade ändringar.</span>
               )}
             </>
           }

@@ -218,7 +218,7 @@ function Korning({ v, crumbs, filter, initialOpen }: { v: RunView & { month: str
       actions={
         monthOptions.length > 1 ? (
           <div className="flex flex-wrap items-center gap-1.5">
-            <label htmlFor="eko-month" className="text-small font-bold">
+            <label htmlFor="eko-month" className="font-bold">
               Månad
             </label>
             <div className="w-[210px] max-w-full">
@@ -554,7 +554,7 @@ function InvoiceCard({
       label: "Område",
       render: (r) => (
         <>
-          <span className="font-bold">{r.areaCode}</span> <span className="text-small text-text-muted">{r.areaTitle}</span>
+          <span className="font-bold">{r.areaCode}</span> <span className="text-text-muted">{r.areaTitle}</span>
         </>
       ),
     },
@@ -562,7 +562,7 @@ function InvoiceCard({
     { key: "quantity", label: "Antal", num: true },
     { key: "price", label: "À-pris", num: true, nowrap: true, render: (r) => kr(r.unitPriceOre) },
     { key: "amount", label: "Belopp", num: true, nowrap: true, render: (r) => <span className="font-bold">{kr(r.amountOre)}</span> },
-    { key: "checks", label: "Kontroller", render: (r) => (r.frozen ? <span className="text-small text-text-muted">Låst</span> : <CheckIcons checks={r.checks} column />) },
+    { key: "checks", label: "Kontroller", render: (r) => (r.frozen ? <span className="text-text-muted">Låst</span> : <CheckIcons checks={r.checks} column />) },
   ];
   return (
     <Card
@@ -764,7 +764,7 @@ function LineDetailBody({ d, queue, onClose, onOpen }: { d: LineDetailView; queu
             </Button>
           )}
           {pos >= 0 && (
-            <span className="text-small font-bold tabular-nums">
+            <span className="font-bold tabular-nums">
               {pos + 1} av {queue.length}
             </span>
           )}

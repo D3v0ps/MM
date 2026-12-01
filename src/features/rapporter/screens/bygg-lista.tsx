@@ -31,7 +31,7 @@ function ReportRows({ rows, empty }: { rows: SavedReportRow[]; empty: string }) 
             <Link to={`/rapportbyggare/${r.id}`} className="inline-flex min-h-11 items-center font-bold underline [overflow-wrap:anywhere]">
               {r.title}
             </Link>
-            <span className="text-small text-text-muted">
+            <span className="text-text-muted">
               {[r.outputLabel, r.datasetLabel, r.periodText, r.createdBy, r.dateText].filter(Boolean).join(" · ")}
             </span>
             <Sharing visibility={r.visibility} />

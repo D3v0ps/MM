@@ -7,7 +7,7 @@
 // står under Admin → Underbiträden och integrationer; här står bara Fortnox senaste körning och statushämtning.
 import { sessionPing } from "@/features/session/api";
 import { useQuery } from "@/shell/backend";
-import { fmtDateTime, monthName } from "@/core/time";
+import { fmtDateShort, fmtDateTime, fmtTime, monthName } from "@/core/time";
 import { kr, num } from "@/core/format";
 import { BuildPhase, Button, Card, ErrorNotice, IconText, Kv, Loading, Page, Table } from "@/ui";
 import { ekoStart, type BillingStartView, type RunRow } from "../api";
@@ -51,7 +51,17 @@ function Start({ v, now }: { v: BillingStartView; now: string }) {
             {
               key: "run",
               label: "Körning",
-              render: (r) => <IconText icon={r.status === "draft" ? "clock" : "check"}>{r.status === "draft" ? "Pågår" : "Stängd"}</IconText>,
+              // Alla fakturor är godkända och bara Skapa i Fortnox återstår (steg 3, stepNow 2): då har Att åtgärda ingen rad,
+              // så körningens sista dag i Fortnox (internt mål) står här – annars står tiden på fakturans rad (en gång).
+              render: (r) => (
+                <IconText icon={r.status === "draft" ? "clock" : "check"}>
+                  {r.status !== "draft"
+                    ? "Stängd"
+                    : v.current?.month === r.month && v.current.status === "draft" && v.current.stepNow === 2
+                      ? `Skapa i Fortnox senast ${fmtDateShort(v.current.due)} kl. ${fmtTime(v.current.due)}`
+                      : "Pågår"}
+                </IconText>
+              ),
             },
             { key: "invoices", label: "Fakturor", num: true, render: (r) => num(r.invoices) },
             { key: "count", label: "Rader", num: true, render: (r) => num(r.count) },

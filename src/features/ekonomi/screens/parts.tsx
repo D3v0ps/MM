@@ -81,7 +81,7 @@ const SHORT: Record<string, string> = {
 export function CheckIcons({ checks, column }: { checks: readonly InvoiceCheckView[]; column?: boolean }) {
   if (!checks.length) {
     return (
-      <span className="inline-flex items-center gap-1.5 text-small whitespace-nowrap">
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
         <Icon name="check" />
         Inga
       </span>
@@ -118,7 +118,7 @@ export function RefCell({ value, info: r }: { value: string | null; info: RefInf
   return (
     <div className="flex flex-col gap-0.5">
       <span className="font-bold whitespace-nowrap tabular-nums tracking-[0.01em]">{value || "–"}</span>
-      <span className="inline-flex items-center gap-1.5 text-small whitespace-nowrap">
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
         <Icon name={r.ok ? "check" : "x-circle"} />
         {r.label}
       </span>
@@ -137,17 +137,17 @@ export function RefBadge({ value, info: r }: { value: string | null; info: RefIn
 export const PAGE_SIZE = 20;
 export function Pager({ page, total, onPage, one = "rad", many = "rader" }: { page: number; total: number; onPage: (p: number) => void; one?: string; many?: string }) {
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  if (total <= PAGE_SIZE) return <span className="text-small text-text-muted">Visar {plural(total, one, many)}</span>;
+  if (total <= PAGE_SIZE) return <span className="text-text-muted">Visar {plural(total, one, many)}</span>;
   return (
     <div className="flex w-full flex-wrap items-center justify-between gap-3">
-      <span className="text-small text-text-muted">
+      <span className="text-text-muted">
         Visar {page * PAGE_SIZE + 1}–{Math.min(total, (page + 1) * PAGE_SIZE)} av {total}
       </span>
       <div className="flex flex-wrap items-center gap-1.5">
         <Button kind="secondary" icon="chevron-left" disabled={page === 0} onClick={() => onPage(page - 1)}>
           Föregående
         </Button>
-        <span className="text-small font-bold whitespace-nowrap" aria-live="polite">
+        <span className="font-bold whitespace-nowrap" aria-live="polite">
           Sida {page + 1} av {pages}
         </span>
         <Button kind="secondary" iconRight="chevron-right" disabled={page >= pages - 1} onClick={() => onPage(page + 1)}>
@@ -317,7 +317,7 @@ function LedgerRow({ label, sub, value, strong, sum }: { label: ReactNode; sub?:
     >
       <span className="min-w-0 flex-[1_1_200px]">
         <span className={cn(strong && "font-bold")}>{label}</span>
-        {sub && <span className="block text-meta font-normal text-text-muted">{sub}</span>}
+        {sub && <span className="block font-normal text-text-muted">{sub}</span>}
       </span>
       <span className={cn("ml-auto text-right", strong && "font-bold")}>{value}</span>
     </div>

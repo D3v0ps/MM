@@ -31,7 +31,7 @@ export function KV({ items, label = 170 }: { items: readonly (readonly [ReactNod
     <dl className="m-0">
       {rows.map(([k, v], i) => (
         <div key={i} className={cn("flex flex-wrap gap-x-4 gap-y-0.5 pb-[9px]", i > 0 && "border-t border-ljusgra pt-[9px]")}>
-          <dt className="text-[0.9375rem] font-semibold text-text-muted" style={{ flex: `1 1 ${label}px`, maxWidth: `${label + 70}px` }}>
+          <dt className="font-semibold text-text-muted" style={{ flex: `1 1 ${label}px`, maxWidth: `${label + 70}px` }}>
             {k}
           </dt>
           <dd className="m-0 min-w-0 [overflow-wrap:anywhere]" style={{ flex: "999 1 200px" }}>
@@ -117,15 +117,18 @@ export function YesNo({ v, yes = "Ja", no = "Nej" }: { v: boolean; yes?: string;
   );
 }
 
-/** Värde som inte är fastställt: märke och förklaring ("Förslag: 5 arbetsdagar"). */
+/**
+ * Värde som inte är fastställt: märke och förslaget ("Förslag: 5 arbetsdagar"). Grått märke med ikon – sidans röda signal är
+ * rutan överst med alla ej fastställda värden (Karims designregel: ett rött ämne per sida).
+ */
 export function Unset({ v }: { v: unknown }) {
   const h = unsetHint(v);
   return (
     <span className="inline-flex flex-col items-start gap-1">
-      <Badge tone="red" icon="alert">
+      <Badge tone="grey" icon="alert">
         {UNSET_TEXT}
       </Badge>
-      {h && <span className="text-small text-text-muted">{h}</span>}
+      {h && <span className="text-text-muted">{h}</span>}
     </span>
   );
 }
@@ -153,7 +156,7 @@ const MOBILE_LABEL =
 export function StackTable({ caption, columns, rows, empty }: { caption: string; columns: StackColumn[]; rows: StackRow[]; empty?: ReactNode }) {
   return (
     <div className="overflow-x-auto rounded-card max-[720px]:overflow-visible">
-      <table className="w-full border-collapse text-ui max-[720px]:block">
+      <table className="w-full border-collapse text-body max-[720px]:block">
         <caption className="sr-only">{caption}</caption>
         <thead className="max-[720px]:sr-only">
           <tr>
@@ -178,7 +181,7 @@ export function StackTable({ caption, columns, rows, empty }: { caption: string;
                 const c = columns[i];
                 if (c.rowHeader) {
                   return (
-                    <th key={i} scope="row" className={cn(TD, "text-left align-top text-[0.9375rem] font-bold whitespace-normal text-antracit max-[720px]:block")}>
+                    <th key={i} scope="row" className={cn(TD, "text-left align-top font-bold whitespace-normal text-antracit max-[720px]:block")}>
                       {cell}
                     </th>
                   );

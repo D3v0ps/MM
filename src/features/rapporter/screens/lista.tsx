@@ -71,7 +71,7 @@ function Tile({ label, value, sub, alert, active, onClick }: { label: string; va
       <Kpi label={label} value={String(value)} sub={sub} tone={alert ? "alert" : active ? "watch" : undefined}>
         {/* "Visa i listan" bara när det finns något att visa – under en nolla lovar den inget. */}
         {(active || value > 0) && (
-          <span className="mt-auto inline-flex items-center gap-1 text-small font-bold">
+          <span className="mt-auto inline-flex items-center gap-1 font-bold">
             <Icon name={active ? "check" : "filter"} />
             {active ? "Filtret är på" : "Visa i listan"}
           </span>
@@ -91,7 +91,7 @@ function DueCell({ r }: { r: ReportListRow }) {
         <SlaBadge sla={r.sla} dueAt={provisional ? null : r.dueAt} />
       </span>
       {r.dueText && (
-        <span className="text-small whitespace-nowrap text-text-muted" title={provisional ?? undefined}>
+        <span className="whitespace-nowrap text-text-muted" title={provisional ?? undefined}>
           {r.dueText}
           {provisional ? " (förslag)" : ""}
         </span>
@@ -180,7 +180,7 @@ function ListView({ data, query }: { data: ReportList; query: URLSearchParams })
           <Link to={hrefOf(x)} className="inline-flex min-h-11 items-center font-bold underline underline-offset-3">
             {x.title}
           </Link>
-          <span className="text-small text-text-muted">{x.sub}</span>
+          <span className="text-text-muted">{x.sub}</span>
         </div>
       ),
     },
@@ -192,7 +192,7 @@ function ListView({ data, query }: { data: ReportList; query: URLSearchParams })
           <div className="flex flex-wrap items-center gap-2">
             <ReportStatusBadge eff={x.eff} label={x.statusLabel} />
           </div>
-          <span className="text-small text-text-muted">{x.next.label}</span>
+          <span className="text-text-muted">{x.next.label}</span>
         </div>
       ),
     },
@@ -259,7 +259,7 @@ function ListView({ data, query }: { data: ReportList; query: URLSearchParams })
                       </span>
                     )}
                   </span>
-                  <span className="block text-small text-text-muted">
+                  <span className="block text-text-muted">
                     {x.next.label}
                     {x.version > 1 ? ` · version ${x.version}` : ""}
                     {!x.delivered && x.provisional ? " · förfallotiden är ett förslag" : ""}
