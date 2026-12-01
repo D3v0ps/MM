@@ -28,6 +28,16 @@ async function startChange(page: Page) {
   if (await more.count()) await more.click();
   await btn(actions(page), "Ändra startdatum").click();
 }
+/** Dialogen Ändra startdatum – exakt namn: bekräftelsen heter "Ändra startdatumet till …?". */
+const startDialog = (page: Page) => page.getByRole("dialog", { name: "Ändra startdatum", exact: true });
+/** Bekräftelsen före ändringen: följderna står där (Karims designregel 2026-11-27) – bekräfta. */
+async function confirmChange(page: Page, date: string) {
+  const c = page.getByRole("dialog", { name: `Ändra startdatumet till ${date}?`, exact: true });
+  await expect(c).toContainText("Motiveringen kan inte ändras efteråt. Kommunen ser det nya startdatumet men aldrig motiveringen.");
+  await btn(c, "Ändra startdatum").click();
+  await expect(c).toHaveCount(0);
+  return c;
+}
 
 /** En annan testperson utan att nollställa det som gjorts i testet (prototypen spelar upp kommandologgen igen). */
 async function goAs(page: Page, info: TestInfo, to: string, as: { userId: string; role: string }) {
@@ -50,8 +60,8 @@ test("ändra startdatum: motivering krävs, tillfället före det nya datumet ta
   await expect(startFact(page)).toContainText("Start:1 feb 2027");
   await expect(page.getByRole("list", { name: "Ändringar av startdatum" })).toHaveCount(0);
   await startChange(page);
-  const dialog = page.getByRole("dialog", { name: "Ändra startdatum" });
-  // Ingen ruta "Det här händer" och ingen hjälptext (Karims designregel 2026-11-27) – kvittensen säger vad som hände, och
+  const dialog = startDialog(page);
+  // Ingen ruta "Det här händer" och ingen hjälptext (Karims designregel 2026-11-27) – följderna står i bekräftelsen, och
   // räknaren visar antalet tecken.
   await expect(dialog).not.toContainText("Det här händer");
   await expect(dialog).not.toContainText("Flyttas starten senare");
@@ -65,6 +75,16 @@ test("ändra startdatum: motivering krävs, tillfället före det nya datumet ta
   await dialog.getByLabel("Varför ändras startdatumet?").fill(WHY);
   await expect(dialog).toContainText(`${WHY.length} av 300 tecken`);
   await btn(dialog, "Ändra startdatum").click();
+  // Bekräftelsen säger följderna innan något ändras: starten flyttas senare, så tillfällena före det nya datumet tas bort.
+  const confirm = page.getByRole("dialog", { name: "Ändra startdatumet till 3 feb 2027?", exact: true });
+  await expect(confirm).toContainText("Tillfällen före 3 feb 2027 utan registrerad närvaro eller med bara automatisk närvaro tas bort.");
+  // Avbryt i bekräftelsen: inget ändras och dialogen står kvar med det ifyllda.
+  await btn(confirm, "Avbryt").click();
+  await expect(confirm).toHaveCount(0);
+  await expect(dialog.getByLabel("Varför ändras startdatumet?")).toHaveValue(WHY);
+  await expect(startFact(page)).toContainText("Start:1 feb 2027");
+  await btn(dialog, "Ändra startdatum").click();
+  await confirmChange(page, "3 feb 2027");
   await expect(toasts(page)).toContainText("Startdatumet är ändrat till 3 feb 2027. 1 tillfälle före det nya datumet togs bort.");
   await expect(dialog).toHaveCount(0);
   await expect(startFact(page)).toContainText("Start:3 feb 2027");
@@ -85,10 +105,11 @@ test("ändra startdatum stoppas: fakturerad månad och registrerad närvaro – 
   const errors = await open(page, info, "/arenden/case-260126", COACH);
   await expect(startFact(page)).toContainText("Start:1 dec 2026");
   await startChange(page);
-  let dialog = page.getByRole("dialog", { name: "Ändra startdatum" });
+  let dialog = startDialog(page);
   await dialog.getByLabel("Nytt startdatum").fill("2026-12-08");
   await dialog.getByLabel("Varför ändras startdatumet?").fill(WHY);
   await btn(dialog, "Ändra startdatum").click();
+  await confirmChange(page, "8 dec 2026");
   await expect(dialog.getByRole("alert")).toContainText("December 2026 är redan fakturerad. Ekonomen behöver kreditera fakturan innan startdatumet kan ändras.");
   await expect(dialog.getByLabel("Nytt startdatum")).toHaveAttribute("aria-invalid", "true");
   // Avbryt: dialogen frågar om det ifyllda ska slängas.
@@ -103,20 +124,22 @@ test("ändra startdatum stoppas: fakturerad månad och registrerad närvaro – 
   await expect(history).toContainText("startdatum 1 feb 2027 → 26 jan 2027 (Amira Haddad)");
   await expect(history).toContainText("Motivering: Deltagaren började redan vid första mötet den 26 januari.");
   await startChange(page);
-  dialog = page.getByRole("dialog", { name: "Ändra startdatum" });
+  dialog = startDialog(page);
   await dialog.getByLabel("Nytt startdatum").fill("2027-02-02");
   await dialog.getByLabel("Varför ändras startdatumet?").fill(WHY);
   await btn(dialog, "Ändra startdatum").click();
+  await confirmChange(page, "2 feb 2027");
   await expect(dialog.getByRole("alert")).toContainText("3 tillfällen före det nya startdatumet har registrerad närvaro. Ett tillfälle med registrerad närvaro tas aldrig bort, så startdatumet kan vara senast 26 jan 2027.");
 
   // BOT-27-0002 startade 7 januari: januaris registrerade närvaro och godkända mötesrapporter stoppar en senare start.
   await goAs(page, info, "/arenden/case-270002", COACH);
   await expect(startFact(page)).toContainText("Start:7 jan 2027");
   await startChange(page);
-  dialog = page.getByRole("dialog", { name: "Ändra startdatum" });
+  dialog = startDialog(page);
   await dialog.getByLabel("Nytt startdatum").fill("2027-02-01");
   await dialog.getByLabel("Varför ändras startdatumet?").fill(WHY);
   await btn(dialog, "Ändra startdatum").click();
+  await confirmChange(page, "1 feb 2027");
   await expect(dialog.getByRole("alert")).toContainText(
     "Före det nya startdatumet finns 11 tillfällen med registrerad närvaro och 4 godkända mötesrapporter. De tas aldrig bort, så startdatumet kan vara senast 7 jan 2027.",
   );

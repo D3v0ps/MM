@@ -15,7 +15,7 @@ import { plural } from "@/core/format";
 import { START_MOTIVATION_MAX, START_MOTIVATION_MIN } from "@/core/start-date";
 import { dayOf, fmtDate, fmtDateShort, holidayName, isWorkingDay, monthName, type LocalDate, type MonthKey } from "@/core/time";
 import { useCommand, useQuery } from "@/shell/backend";
-import { Button, cn, DateInput, Field, Kv, Modal, ModalCancelButton, Notice, Stack, TextArea, toast, type ButtonKind } from "@/ui";
+import { Button, cn, DateInput, Field, Kv, Modal, ModalCancelButton, Notice, Stack, TextArea, toast, useConfirm, type ButtonKind } from "@/ui";
 import { caseChangeStart, caseStartView, type CaseCard } from "../api";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -106,6 +106,7 @@ export function startChangedText(
 
 function StartDateModal({ v, onClose }: { v: StartDialogData; onClose: () => void }) {
   const save = useCommand(caseChangeStart);
+  const confirm = useConfirm();
   const current = v.startDate ?? "";
   const [date, setDate] = useState(current);
   const [motivation, setMotivation] = useState("");
@@ -131,6 +132,20 @@ function StartDateModal({ v, onClose }: { v: StartDialogData; onClose: () => voi
   const submit = async () => {
     setTried(true);
     if (localDateErr || len < START_MOTIVATION_MIN || tooLong) return;
+    // Följderna som bekräftelse före ändringen – inte som förklaring i dialogen (Karims designregel 2026-11-27, som Byt
+    // yrkesområde). Tillfällen tas bort bara när starten flyttas senare; vid en tidigare start skapas inga bakåt.
+    const ok = await confirm({
+      title: `Ändra startdatumet till ${fmtDate(date)}?`,
+      body: [
+        date > current
+          ? `Tillfällen före ${fmtDate(date)} utan registrerad närvaro eller med bara automatisk närvaro tas bort.`
+          : "Inga tillfällen skapas bakåt.",
+        "Motiveringen kan inte ändras efteråt.",
+        "Kommunen ser det nya startdatumet men aldrig motiveringen.",
+      ].join(" "),
+      confirmLabel: "Ändra startdatum",
+    });
+    if (!ok) return;
     const res = await save.run({ caseId: v.caseId, startDate: date, expectedStartDate: current, motivation: motivation.trim() }).catch(() => null);
     if (!res || !res.ok) {
       if (res && !res.ok && (res.error === "motivation" || res.error === "pnr")) setServerErr({ motivation: res.message });

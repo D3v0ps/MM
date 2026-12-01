@@ -207,7 +207,7 @@ Började deltagaren en annan dag än den som registrerades? Huvudcoachen, de and
 1. Tryck på **Ändra startdatum** bland knapparna i deltagarkortets huvud – under **Fler åtgärder** om den inte står framme.
 2. Välj **Nytt startdatum**. Det kan vara tidigast första mötets dag och senast planerat slut.
 3. Svara kort på **Varför ändras startdatumet?**, 10–300 tecken. Räknaren under fältet visar hur många tecken du har skrivit. Skriv inga personnummer. Motiveringen sparas som en anteckning i deltagarkortet och kan inte ändras eller tas bort efteråt. Kommunen ser den aldrig.
-4. Tryck på **Ändra startdatum**.
+4. Tryck på **Ändra startdatum** och bekräfta. Bekräftelsen säger vad som händer med tillfällena före det nya datumet.
 
 Det här händer:
 
