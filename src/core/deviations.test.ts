@@ -5,7 +5,7 @@ import { attendanceStats } from "./attendance";
 import { BOTKYRKA_CONFIG, ContractConfigSchema, parseContractConfig } from "./config";
 import {
   absenceCount, absenceCountText, absenceDeviationId, absenceDeviationMonth, absenceDeviationText, absenceThresholdLabel, canPassAbsenceThreshold, deviationHasPnr,
-  deviationsByKind, invalidAbsenceRule, newAbsenceDeviation, OTHER_DEVIATION_LOCK_TEXT, otherDeviationCreatedAt, otherDeviationId, otherDeviationLock, otherDeviationMonth,
+  deviationKindRows, deviationsByKind, invalidAbsenceRule, newAbsenceDeviation, OTHER_DEVIATION_LOCK_TEXT, otherDeviationCreatedAt, otherDeviationId, otherDeviationLock, otherDeviationMonth,
   overAbsenceThreshold,
 } from "./deviations";
 import { mkActivity, mkAttendance, mkDeviation, testDb } from "./test-data";
@@ -145,6 +145,12 @@ describe("typerna i beställarrapporten", () => {
     ];
     expect(deviationsByKind(devs)).toEqual({ absence: 2, other: 2 });
     expect(deviationsByKind([])).toEqual({ absence: 0, other: 0 });
+  });
+  it("raderna: med regeln ogiltig frånvaro för sig – utan regeln räknas de automatiska med i Övriga, raderna blir alltid summan", () => {
+    expect(deviationKindRows({ absence: 1, other: 3, absencePercentAbove: 20 })).toEqual({ absence: { label: "Ogiltig frånvaro över 20 %", count: 1 }, other: 3 });
+    expect(deviationKindRows({ absence: 0, other: 3, absencePercentAbove: 25 })).toEqual({ absence: { label: "Ogiltig frånvaro över 25 %", count: 0 }, other: 3 });
+    expect(deviationKindRows({ absence: 1, other: 3, absencePercentAbove: null })).toEqual({ absence: null, other: 4 });
+    expect(deviationKindRows({ absence: 0, other: 0, absencePercentAbove: null })).toEqual({ absence: null, other: 0 });
   });
 });
 

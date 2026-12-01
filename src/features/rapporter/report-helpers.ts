@@ -11,7 +11,7 @@
 //   deliveredOk(r)       levererad (eller kvitterad) och inte ersatt av en rättelse
 //   DENIED[reason]       rubrik och text när rapporten inte får visas
 // Datum skrivs utan förkortningar ("1 februari 2027") eftersom dokumenten också visas i kommunportalen.
-import { absenceThresholdLabel } from "@/core/deviations";
+import { deviationKindRows } from "@/core/deviations";
 import { num, pct } from "@/core/format";
 import { reportKindLabel, reportStatusLabel } from "@/core/labels";
 import { addDays, fmtDateFull, fmtDateTimeFull, MONTHS, monthEnd, monthKey, monthName, weekday, weekMonday, WEEKDAYS, type MonthKey, type WeekKey } from "@/core/time";
@@ -92,14 +92,15 @@ export type SummaryContent = {
 };
 
 /**
- * Avvikelserna på deltagarnivå per typ (Karims beslut 2026-11-25): "Ogiltig frånvaro över 20 %" (gränsen ur avtalets konfiguration –
- * raden visas inte när regeln saknas) och "Övriga avvikelser" (övriga och Röd samlad status). En ögonblicksbild från före beslutet
- * (utan deviationsByKind) visar den gamla raden med summan.
+ * Avvikelserna på deltagarnivå per typ (Karims beslut 2026-11-25): "Ogiltig frånvaro över 20 %" (gränsen ur avtalets konfiguration)
+ * och "Övriga avvikelser" (övriga och Röd samlad status). Utan regeln visas bara Övriga avvikelser, med de automatiska inräknade –
+ * raderna blir alltid summan (deviationKindRows). En ögonblicksbild från före beslutet (utan deviationsByKind) visar den gamla raden
+ * med summan.
  */
 function participantDeviationRows(m: SummaryModel): Pair[] {
-  const k = m.deviationsByKind;
-  if (!k) return [["Avvikelser på deltagarnivå", num(m.deviations)]];
-  return [...(k.absencePercentAbove != null ? [[absenceThresholdLabel({ percentAbove: k.absencePercentAbove }), num(k.absence)] as Pair] : []), ["Övriga avvikelser", num(k.other)]];
+  if (!m.deviationsByKind) return [["Avvikelser på deltagarnivå", num(m.deviations)]];
+  const rows = deviationKindRows(m.deviationsByKind);
+  return [...(rows.absence ? [[rows.absence.label, num(rows.absence.count)] as Pair] : []), ["Övriga avvikelser", num(rows.other)]];
 }
 
 /**

@@ -15,7 +15,7 @@ import { ACTIVITY_TYPES } from "@/data/seed/constants";
 import { emptyDb, type Db, type Report } from "@/data/schema";
 import { canonicalJson, driftedSinceDelivery, frozenModel, reportModel, summaryFromNumbers, type OrderModel, type ReportEnv, type SummaryModel } from "./model";
 import { parseDocText } from "./facts";
-import { effStatus, goalSentence, periodText, reportTitle, statusLabel } from "./report-helpers";
+import { customerSummaryContent, effStatus, goalSentence, periodText, reportTitle, statusLabel } from "./report-helpers";
 
 type FacitRow = { model: string; title: string; period: string; eff: string; statusLabel: string; next: string; overdue: boolean; week: boolean };
 type Facit = { meta: { now: string; count: number }; sample: Record<string, { id: string; model: unknown }>; reports: Record<string, FacitRow> };
@@ -283,6 +283,24 @@ describe("beställarrapporten: avvikelserna per typ (Karims beslut 2026-11-25)",
     void _r;
     const off = reportModel(db, rep("rep-16699"), { ...env, cfg: { ...env.cfg, attendance } }) as SummaryModel;
     expect(off.deviationsByKind).toEqual({ absence: 0, other: jan.length, absencePercentAbove: null });
+  });
+
+  it("raderna i avsnittet Avvikelser: med regeln två rader – utan regeln räknas en automatisk avvikelse med i Övriga avvikelser", () => {
+    const jan = db.deviations.filter((x) => inJan(x.createdAt));
+    const withAbsence = { ...db, deviations: db.deviations.map((x) => (x.id === jan[0].id ? { ...x, kind: "absence" as const } : x)) };
+    const rows = (m: SummaryModel) => customerSummaryContent(m).deviations.slice(0, -3);
+    expect(rows(summary(withAbsence))).toEqual([["Ogiltig frånvaro över 20 %", "1"], ["Övriga avvikelser", String(jan.length - 1)]]);
+    const { invalidAbsenceDeviation: _r, ...attendance } = env.cfg.attendance;
+    void _r;
+    const off = reportModel(withAbsence, rep("rep-16699"), { ...env, cfg: { ...env.cfg, attendance } }) as SummaryModel;
+    expect(off.deviationsByKind).toEqual({ absence: 1, other: jan.length - 1, absencePercentAbove: null });
+    // Regeln avstängd (eller nyckeln borttagen vid en återställning): avvikelsen försvinner inte ur dokumentet till kommunen.
+    expect(rows(off)).toEqual([["Övriga avvikelser", String(jan.length)]]);
+    expect(customerSummaryContent(off).deviations.slice(-3).map(([k]) => k)).toEqual(["Avtalsavvikelser", "Deltagare utan progression", "Avbrott utan resultat"]);
+    // En ögonblicksbild från före beslutet: den gamla raden med summan.
+    const { deviationsByKind: _k, ...old } = off;
+    void _k;
+    expect(rows(old as SummaryModel)).toEqual([["Avvikelser på deltagarnivå", String(jan.length)]]);
   });
 
   it("en ögonblicksbild utan typerna ser inte ut att ha ändrats – en verklig ändring upptäcks fortfarande", () => {

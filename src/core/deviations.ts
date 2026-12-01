@@ -103,6 +103,17 @@ export function deviationsByKind(devs: readonly Pick<Deviation, "kind">[]): Devi
 /** Typerna som räknas som övriga avvikelser i beställarrapporten. */
 export const OTHER_DEVIATION_KINDS: readonly DeviationKind[] = ["other", "red_status"];
 
+export type DeviationKindRows = { absence: { label: string; count: number } | null; other: number };
+/**
+ * Raderna per typ i beställarrapporten och i APT-sammanställningen: med regeln "Ogiltig frånvaro över 20 %" (gränsen ur
+ * konfigurationen) för sig och Övriga avvikelser för sig. Utan regeln (nyckeln saknas) visas bara Övriga avvikelser – automatiska
+ * avvikelser från när regeln fanns räknas då där, så att raderna alltid blir summan.
+ */
+export function deviationKindRows(k: DeviationsByKind & { absencePercentAbove: number | null }): DeviationKindRows {
+  if (k.absencePercentAbove == null) return { absence: null, other: k.absence + k.other };
+  return { absence: { label: absenceThresholdLabel({ percentAbove: k.absencePercentAbove }), count: k.absence }, other: k.other };
+}
+
 // ---------------------------------------------------------------- Övrig avvikelse i månadsbedömningen
 
 /** Prefix för övrig avvikelses fasta id. */

@@ -259,6 +259,26 @@ describe("avtalsavvikelser", () => {
     expect([nov.createdCount, nov.closed, nov.lessons.map((x) => x.lessons)]).toEqual([1, 1, ["Automatisk eskalering infördes."]]);
   });
 
+  it("APT: utan regeln räknas de automatiska avvikelserna med i Övriga – raderna blir summan (Karims beslut 2026-11-25)", async () => {
+    // En av januaris övriga avvikelser blir automatisk (typen absence).
+    const jan = rt.rows("deviations").find((x) => x.createdAt.startsWith("2027-01") && x.kind !== "absence")!;
+    rt.store.updateRow("deviations", jan.id, { kind: "absence" });
+    const before = await rt.query(cdevMonth, { month: "2027-01" }, karin());
+    const { absence, other } = before.participantDeviationsByKind;
+    expect(absence).toBeGreaterThan(0);
+    expect(absence + other).toBe(before.participantDeviations);
+    expect(before.text).toMatch(new RegExp(`^Ogiltig frånvaro över 20 %: ${absence}$`, "m"));
+    const c = rt.store.raw().get("contracts", "c-bot")!;
+    const cfg = c.config as unknown as { attendance: Record<string, unknown> };
+    const { invalidAbsenceDeviation: _r, ...attendance } = cfg.attendance;
+    void _r;
+    rt.store.updateRow("contracts", c.id, { config: { ...c.config, attendance } as unknown as typeof c.config });
+    const m = await rt.query(cdevMonth, { month: "2027-01" }, karin());
+    expect(m.participantDeviationsByKind).toEqual({ absence, other, absencePercentAbove: null });
+    expect(m.text).not.toMatch(/^Ogiltig frånvaro över/m);
+    expect(m.text).toMatch(new RegExp(`^Övriga avvikelser på deltagarnivå: ${absence + other}$`, "m"));
+  });
+
   it("kommunens godkännande registreras av avtalsansvarig: datum, hur och vem – loggas utan personuppgifter", async () => {
     // cd-3 har en åtgärdsplan som väntar på kommunens godkännande.
     expect((await rt.query(cdevDetail, { id: "cd-3" }, johan())).found).toBe(true);
