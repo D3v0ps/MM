@@ -133,8 +133,8 @@ const sum = todoSummary(rows, now);
   <WeekMore label="Visa hela veckan" hideLabel="Dölj veckan">…veckokalendern…</WeekMore>
 </WeekPage>
 ```
-- `WeekPage` – `Page` med rubriken MIN VECKA, ögonbrynet "Namn · Titel" och ingressen "Måndag 1 februari · vecka 5. Det här behöver du göra …"
-  (`weekLead(today)`; `today` = dagens datum eller `null` medan klockan hämtas). Props: `today`, `actions?`, `className?`.
+- `WeekPage` – `Page` med rubriken MIN VECKA och till höger dagen och veckan "Måndag 1 februari · vecka 5" (`weekLead(today)`; `today` =
+  dagens datum eller `null` medan klockan hämtas) före `actions`. Inget ögonbryn och ingen ingress (Karims designregel). Props: `today`, `actions?`, `className?`.
 - `TodoList` – kortet med listan (`<ol aria-label={title}>`). Props: `id?` (rubriken `id-rubrik` kan ta emot fokus), `title`, `icon?`,
   `summary?` (kortets huvud, t.ex. "18 saker · 1 försenad"), `items: TodoItem[]`, `empty?` (tom lista = `DoneLine`), `foot?`, `initial?`
   (visa de första raderna och knappen "Visa alla N"). `TodoItem`: `key`, `when?` (tiden: "10.00" eller "Senast i dag kl. 10.00"), `status?`

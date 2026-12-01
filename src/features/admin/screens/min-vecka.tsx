@@ -16,7 +16,7 @@ import { useQuery } from "@/shell/backend";
 import { useRuntime } from "@/shell/runtime";
 import { useSession } from "@/shell/session";
 import {
-  Button, Card, DemoNote, DoneLine, ErrorNotice, focusSection, Icon, Kpi, Kv, List, ListItem, Loading, Split, Stack, TitleLink, WEEK_KPI_SM, WeekKpis, WeekPage,
+  Button, Card, DoneLine, ErrorNotice, focusSection, Kpi, Kv, List, ListItem, Loading, Split, Stack, TitleLink, WEEK_KPI_SM, WeekKpis, WeekPage,
 } from "@/ui";
 import { adminIntegrations, adminTemplates, adminUsers, type IntegrationsView, type TemplatesView, type UsersView } from "../api";
 import { jobHealth } from "../jobs";
@@ -61,7 +61,6 @@ export function AdminMinVeckaScreen() {
       ) : (
         <Week i={i.data} u={u.data} t={t.data} today={today} />
       )}
-      <DemoNote>Integrationerna och jobben är simulerade. Jobben körs på Underbiträden och integrationer.</DemoNote>
     </WeekPage>
   );
 }
@@ -97,7 +96,7 @@ function Week({ i, u, t, today }: { i: IntegrationsView; u: UsersView; t: Templa
           value={String(failedSends.length)}
           tone={failedSends.length ? "alert" : undefined}
           statusText="Kontrollera utskicksloggen"
-          sub={failedSends.length ? `De senaste ${SEND_DAYS} dagarna` : `Alla utskick de senaste ${SEND_DAYS} dagarna har gått iväg`}
+          sub={`De senaste ${SEND_DAYS} dagarna`}
         />
         <Kpi
           className={WEEK_KPI_SM}
@@ -105,7 +104,7 @@ function Week({ i, u, t, today }: { i: IntegrationsView; u: UsersView; t: Templa
           actionHint="Visa"
           label="Användare"
           value={String(users)}
-          sub={`aktiva konton · ${u.kpis.invited} inbjudna har inte loggat in`}
+          sub="aktiva konton"
         />
         <Kpi
           className={WEEK_KPI_SM}
@@ -113,7 +112,7 @@ function Week({ i, u, t, today }: { i: IntegrationsView; u: UsersView; t: Templa
           actionHint="Visa"
           label="Avrop@ senast läst"
           value={i.inboxState === "not_connected" ? "Inte kopplad" : i.inboxReadAt ? fmtTime(i.inboxReadAt) : "–"}
-          sub={i.inboxState === "not_connected" ? "Så här kopplar du: Underbiträden och integrationer" : i.latestMail ? `Senaste mejl ${fmtDateTime(i.latestMail)}` : "Inga mejl"}
+          sub={i.inboxState === "not_connected" ? undefined : i.latestMail ? `Senaste mejl ${fmtDateTime(i.latestMail)}` : "Inga mejl"}
         />
       </WeekKpis>
 
@@ -154,12 +153,9 @@ function Week({ i, u, t, today }: { i: IntegrationsView; u: UsersView; t: Templa
               tone="red"
               flush
               foot={
-                <>
-                  <span className="text-text-muted">De senaste {SEND_DAYS} dagarna. Kontrollera mottagaren och kanalen i utskicksloggen.</span>
-                  <Button kind="ghost" iconRight="arrow-right" to="/admin/mallar?flik=logg">
-                    Utskicksloggen
-                  </Button>
-                </>
+                <Button kind="ghost" iconRight="arrow-right" to="/admin/mallar?flik=logg">
+                  Utskicksloggen
+                </Button>
               }
             >
               <List>
@@ -206,13 +202,9 @@ function Week({ i, u, t, today }: { i: IntegrationsView; u: UsersView; t: Templa
 
           <Card title="Mallar och loggar" icon="mail" flush>
             <List>
-              <ListItem title={<TitleLink to="/admin/mallar">Mallar och utskick</TitleLink>}>
-                <span>Texterna i e-post och SMS. Inga personuppgifter.</span>
-              </ListItem>
+              <ListItem title={<TitleLink to="/admin/mallar">Mallar och utskick</TitleLink>} />
               <ListItem title={<TitleLink to="/admin/mallar?flik=logg">Utskicksloggen</TitleLink>} sub={`${t.sendLog.length} utskick`} />
-              <ListItem title={<TitleLink to="/admin/logg">Revisionslogg</TitleLink>}>
-                <span>Visningar, ändringar, exporter och AI-körningar.</span>
-              </ListItem>
+              <ListItem title={<TitleLink to="/admin/logg">Revisionslogg</TitleLink>} />
             </List>
           </Card>
 
@@ -248,15 +240,9 @@ function FeedbackCard() {
       ) : !list ? (
         <Loading />
       ) : (
-        <Stack gap="sm">
-          <p>
-            <b>{plural(n("ny"), "ny", "nya")}</b> · {n("diskutera")} att diskutera · {n("andras")} ska ändras
-          </p>
-          <p className="inline-flex items-start gap-1.5 text-text-muted">
-            <Icon name="info" className="mt-1 flex-none" />
-            <span>Öppna Alla synpunkter i raden Testmiljö överst för att läsa och svara.</span>
-          </p>
-        </Stack>
+        <p>
+          <b>{plural(n("ny"), "ny", "nya")}</b> · {n("diskutera")} att diskutera · {n("andras")} ska ändras
+        </p>
       )}
     </Card>
   );

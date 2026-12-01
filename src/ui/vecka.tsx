@@ -3,10 +3,8 @@
 // avsnitt och högerkolumn, men med rollens egna uppgifter. Delarna kommer från coachens Min vecka
 // (src/features/coach/screens/min-vecka.tsx) utan ändring i markup eller klasser. Stilreglerna: src/ui/README.md.
 import { useId, useState, type ReactNode } from "react";
-import { ROLE_LABEL, type Role } from "@/api/roles";
 import { fmtDateTimeLong, fmtWeekday, isoWeek, type LocalDate } from "@/core/time";
 import { Link } from "@/shell/nav";
-import { useSession } from "@/shell/session";
 import type { SlaView } from "./badge";
 import { CaseLink } from "./case";
 import { cn } from "./cn";
@@ -19,33 +17,31 @@ export const WEEK_KPI_SM = "max-[620px]:p-3 max-[620px]:[&>div:nth-child(2)]:tex
 
 const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 
-/** Ingressen: "Måndag 1 februari · vecka 5. Det här behöver du göra i dag och under veckan – det mest brådskande överst." */
+/** Dagen och veckan: "Måndag 1 februari · vecka 5" (data, ingen ingress). Tom medan klockan hämtas. */
 export function weekLead(today: LocalDate | null): string {
-  const rest = "Det här behöver du göra i dag och under veckan – det mest brådskande överst.";
-  return today ? `${cap(fmtWeekday(today))} · vecka ${isoWeek(today).week}. ${rest}` : rest;
+  return today ? `${cap(fmtWeekday(today))} · vecka ${isoWeek(today).week}` : "";
 }
 
 /**
- * Ögonbrynet "Namn · Titel". Rollens etikett (samma som i sidopanelen) i stället för titeln när titeln saknas, när titeln
- * själv är ett rollnamn (t.ex. "Systemadministratör" på alla) eller när kollegan har flera roller – då säger titeln inte
- * vilken roll sidan visas i.
- */
-export function weekEyebrow(user: { name: string; title?: string | null }, role: Role, ownRoles?: readonly Role[] | null): string | undefined {
-  if (!user.name) return undefined;
-  const title = (user.title ?? "").trim();
-  const isRoleName = Object.values(ROLE_LABEL).some((l) => l.toLowerCase() === title.toLowerCase());
-  const useRole = (ownRoles?.length ?? 0) > 1 || !title || isRoleName;
-  return `${user.name} · ${useRole ? ROLE_LABEL[role] : title}`;
-}
-
-/**
- * Sidan Min vecka: rubriken MIN VECKA, ögonbrynet "Namn · Titel" (weekEyebrow), veckoingressen och en primär knapp (actions).
+ * Sidan Min vecka: rubriken MIN VECKA och till höger dagen och veckan (weekLead) och en primär knapp (actions). Inget
+ * ögonbryn och ingen ingress (Karims designregel 2026-11-11 och 2026-11-27) – namnet och rollen står i sidopanelen.
  * today = dagens datum (demoklockan i prototypen och minnesläget); null medan klockan hämtas.
  */
 export function WeekPage({ today, actions, className, children }: { today: LocalDate | null; actions?: ReactNode; className?: string; children?: ReactNode }) {
-  const { user, actor, ownRoles } = useSession();
+  const date = weekLead(today);
   return (
-    <Page title="Min vecka" eyebrow={weekEyebrow(user, actor.role, ownRoles)} lead={weekLead(today)} actions={actions} className={className}>
+    <Page
+      title="Min vecka"
+      actions={
+        date || actions ? (
+          <>
+            {date && <span className="text-body font-bold">{date}</span>}
+            {actions}
+          </>
+        ) : undefined
+      }
+      className={className}
+    >
       {children}
     </Page>
   );
@@ -97,8 +93,8 @@ export function DoneLine({ id, title, icon, children }: { id?: string; title: st
         <Icon name={icon} />
         {title}
       </h2>
-      <span className="inline-flex min-w-0 items-start gap-1.5 text-small text-text-muted">
-        <Icon name="check-circle" className="mt-0.5 flex-none" />
+      <span className="inline-flex min-w-0 items-start gap-1.5 text-body text-text-muted">
+        <Icon name="check-circle" className="mt-1 flex-none" />
         <span>{children}</span>
       </span>
     </section>

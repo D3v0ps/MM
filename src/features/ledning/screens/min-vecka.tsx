@@ -14,7 +14,7 @@ import { reportList, type ReportList } from "@/features/rapporter/api";
 import { useWeekToday } from "@/features/vecka/today";
 import { useQuery } from "@/shell/backend";
 import {
-  Badge, Button, Card, DoneLine, ErrorNotice, focusSection, Kpi, Kv, List, ListItem, Loading, SlaBadge, Split, Stack, TitleLink, WEEK_KPI_SM, WeekKpis, WeekPage,
+  Button, Card, DoneLine, ErrorNotice, focusSection, Kpi, Kv, List, ListItem, Loading, SlaBadge, Split, Stack, TitleLink, WEEK_KPI_SM, WeekKpis, WeekPage,
 } from "@/ui";
 import { ledningOverview, type LedningOverview } from "../api";
 import { AckModal, AlertRow, EarlyCard, RR_STATUS, RrBadge, type AckTarget } from "./parts";
@@ -123,18 +123,15 @@ function Week({ o, dl, reports }: { o: LedningOverview; dl: DeadlinesView; repor
         <Stack>
           {o.flagAlerts.length === 0 ? (
             <DoneLine id="mv-flaggor" title="Flaggor för chef och controller" icon="flag">
-              Inga flaggor att kvittera. Nya flaggor visas här när de uppstår.
+              Inga flaggor att kvittera.
             </DoneLine>
           ) : (
-            <Card id="mv-flaggor" title="Flaggor för chef och controller" icon="flag" actions={<Badge tone="dark">{o.flagAlerts.length} att kvittera</Badge>}>
-              <Stack>
-                <div>
-                  {o.flagAlerts.map((a) => (
-                    <AlertRow key={a.key} a={a} onAck={setAckAlert} />
-                  ))}
-                </div>
-                <p className="text-text-muted">Eskaleringar om utebliven progression visas under Tidig uppmärksamhet.</p>
-              </Stack>
+            <Card id="mv-flaggor" title={`Flaggor för chef och controller (${o.flagAlerts.length})`} icon="flag">
+              <div>
+                {o.flagAlerts.map((a) => (
+                  <AlertRow key={a.key} a={a} onAck={setAckAlert} />
+                ))}
+              </div>
             </Card>
           )}
 
@@ -232,9 +229,12 @@ function Week({ o, dl, reports }: { o: LedningOverview; dl: DeadlinesView; repor
                   ],
                 ]}
               />
-              <div>
-                <RrBadge status={rolling.status} noInternal={o.targets.internal == null} />
-              </div>
+              {/* Statusen står i rutan Resultatgrad när den är Bevaka eller Åtgärd krävs – här bara annars (en gång på sidan). */}
+              {!rrTone && (
+                <div>
+                  <RrBadge status={rolling.status} noInternal={o.targets.internal == null} />
+                </div>
+              )}
             </Stack>
           </Card>
 
@@ -249,9 +249,7 @@ function Week({ o, dl, reports }: { o: LedningOverview; dl: DeadlinesView; repor
             }
           >
             <List>
-              <ListItem title={`${o.cds.open} öppna · ${o.cds.warnings} av ${o.cds.warningsBeforeTermination} varningar`}>
-                <span>{o.cds.warningsBeforeTermination} skriftliga varningar kan leda till uppsägning av avtalet.</span>
-              </ListItem>
+              <ListItem title={`${o.cds.open} öppna · ${o.cds.warnings} av ${o.cds.warningsBeforeTermination} varningar`} />
               {o.cds.openPlans.map((x) => (
                 <ListItem key={x.id} title={<TitleLink to={`/avtalsavvikelser/${encodeURIComponent(x.id)}`}>{x.description}</TitleLink>}>
                   {x.sla && x.dueAt ? (
@@ -259,7 +257,7 @@ function Week({ o, dl, reports }: { o: LedningOverview; dl: DeadlinesView; repor
                       <SlaBadge sla={x.sla} dueAt={x.dueAt} prefix="Åtgärdsplan" />
                     </span>
                   ) : (
-                    <span className="text-small text-text-muted">{x.actionPlanDue ? `Åtgärdsplan klar senast ${fmtDate(x.actionPlanDue)}` : "Datum saknas"}</span>
+                    <span className="text-body text-text-muted">{x.actionPlanDue ? `Åtgärdsplan klar senast ${fmtDate(x.actionPlanDue)}` : "Datum saknas"}</span>
                   )}
                 </ListItem>
               ))}

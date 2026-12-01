@@ -98,7 +98,8 @@ test("en ny beställning går till avtalets intagsansvarige: notis, rad på Min 
   // Min vecka: en rad per beställning som väntar på svar, med knappen Ta emot.
   await switchTo(page, info, "/min-vecka", AMIRA);
   for (const no of ["BOT-27-0048", WAITING_NO, "BOT-27-0050", NEW_NO]) await expect(m, no).toContainText(`Ny beställning att ta emot – ${no}`);
-  await expect(m).toContainText("Boka första mötet och tryck på Ta emot. Kommunen får orderbekräftelsen och samordnarna en notis.");
+  // Ingen förklarande mening på raderna (Karims designregel) – knappen Ta emot säger vad som ska göras.
+  await expect(m).not.toContainText("Boka första mötet och tryck på Ta emot");
   // Inga belopp på raderna.
   expect(await m.innerText()).not.toMatch(/\d\s?kr\b|kronor/i);
 

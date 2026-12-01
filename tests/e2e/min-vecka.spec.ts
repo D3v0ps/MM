@@ -117,11 +117,13 @@ test("Min vecka leder vidare: listan, rubrikerna och knappen i sidhuvudet", asyn
   await main(page).getByRole("link", { name: "Öppna körningen januari" }).click();
   await expect.poll(() => here(page, info)).toBe("/ekonomi/2027-01");
   await switchTo(page, info, "/min-vecka", SARA);
-  // Att göra-listan leder vidare: "Allt som förfaller" (Förfaller) och knappen i sidhuvudet till avropsinkorgen.
+  // Att göra-listan leder vidare: "Allt som förfaller" (Förfaller). Avropsinkorgen nås från menyn – sidhuvudet har ingen egen
+  // knapp till den (samma sak två gånger, Karims designregel), bara Ny aktivitet.
   await main(page).getByRole("link", { name: "Allt som förfaller" }).click();
   await expect.poll(() => here(page, info)).toBe("/forfaller");
   await switchTo(page, info, "/min-vecka", SARA);
-  await main(page).getByRole("link", { name: "Öppna avropsinkorgen" }).click();
+  await expect(main(page).getByRole("link", { name: "Öppna avropsinkorgen" })).toHaveCount(0);
+  await menu(page).getByRole("link", { name: /^Avropsinkorg/ }).first().click();
   await expect.poll(() => here(page, info)).toMatch(/^\/inkorg/);
   expect(errors).toEqual([]);
 });
