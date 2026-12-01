@@ -10,6 +10,8 @@
 // bara mottagaren kvitterar), fryser en levererad rapport som saknar ögonblicksbild och visar dokumentet.
 // Ett utkast till rättelse visas som den senast levererade versionen. Kommunen ser aldrig interna knappar.
 // "Ladda ner PDF" laddar ned den version som visas (components/pdf-button.tsx – behörigheten kontrolleras och loggas på servern).
+// Karims designregel (2026-11-27): ingen förklaring bredvid knappen och ingen uppmaning om personnummer (B7) – kortet om frågor
+// har bara knappen till meddelandena, och visas bara när den finns.
 import type { ReactNode } from "react";
 import { path } from "@/shell/nav";
 import { usePageTitle } from "@/shell/page-effects";
@@ -139,23 +141,19 @@ export function PortalReport({ reportId, from, query, next }: { reportId: string
       )}
       <div className="flex flex-wrap items-center gap-3">
         <PdfDownloadButton doc={res.doc} />
-        <span className="text-small text-text-muted portal:text-portal">Filen innehåller samma rapport som visas nedan.</span>
       </div>
       <ReportDocument doc={res.doc} />
       {/* Efter rapporten: vidare utan att leta i listan. */}
       {next && <div className="flex flex-wrap items-center gap-3">{next}</div>}
-      <Card title="Har du frågor om rapporten?" icon="message">
-        <Stack>
-          <p>Skicka ett meddelande till coachen i portalen. Skriv inte personnummer i e-post.</p>
-          {p.canMessage && p.caseId && (
-            <div>
-              <Button kind="primary" icon="message" to={`/portal/deltagare/${encodeURIComponent(p.caseId)}?flik=meddelanden`}>
-                Skriv till coachen
-              </Button>
-            </div>
-          )}
-        </Stack>
-      </Card>
+      {p.canMessage && p.caseId && (
+        <Card title="Har du frågor om rapporten?" icon="message">
+          <div>
+            <Button kind="primary" icon="message" to={`/portal/deltagare/${encodeURIComponent(p.caseId)}?flik=meddelanden`}>
+              Skriv till coachen
+            </Button>
+          </div>
+        </Card>
+      )}
       <div className="flex flex-wrap gap-3">
         <SupplierPerspective reportId={p.requestedId} leadCoachId={p.leadCoachId} />
       </div>

@@ -396,7 +396,10 @@ function PortalLayout({ match, children }: { match: RouteMatch; children: ReactN
   );
 }
 
-/** Portalens sidfot: Hjälp – lathunden för handläggare och mallen för beställning via mejl (docs/lathund). Inte på inloggningssidan. */
+/**
+ * Portalens sidfot: Hjälp – lathunden för handläggare och mallen för beställning via mejl (docs/lathund). Inte på inloggningssidan.
+ * Länken heter bara Hjälp (Karims designregel 2026-11-27: inga sekundära etiketter).
+ */
 function PortalFooter({ match }: { match: RouteMatch }) {
   const session = useSession();
   if (match.route.path === PORTAL_LOGIN_PATH || !isCustomerRole(session.actor.role)) return null;
@@ -409,7 +412,7 @@ function PortalFooter({ match }: { match: RouteMatch }) {
           className="inline-flex min-h-11 items-center gap-2 rounded-mb px-1 text-body font-bold text-antracit portal:text-body"
         >
           <Icon name="help" />
-          Hjälp – så beställer du, och mallen för beställning via mejl
+          Hjälp
         </Link>
       </div>
     </footer>
@@ -448,7 +451,6 @@ function PortalHeader({ match }: { match: RouteMatch }) {
     return (
       <header className={header} data-print="hide">
         <Brand name="Miljonbemanning" />
-        <span className="text-body text-text-muted max-[1360px]:hidden">Portal för beställare</span>
       </header>
     );
   }

@@ -2,14 +2,16 @@
 // Deltagarna i portalen (/portal/deltagare/:caseId?) – prototypens kom.deltagare. Utan caseId: listan (handläggarens
 // deltagare). Med caseId: deltagarens sida (deltagare-kort.tsx). Kommunen har bara rollen handläggare (beslut 2026-10-07).
 // Begrepp: deltagare = personen, insats = det kommunen beställt, ärendenummer = beställningens nummer.
+// Karims designregel (2026-11-11, 2026-11-27): ingen överrubrik, ingress eller hjälptext – sökfältets etikett säger vad man kan
+// söka på, och en rad visar status en gång (märket) med ärendenumret och det märket inte säger.
 import { useQuery } from "@/shell/backend";
 import { useNav } from "@/shell/nav";
 import { pick, pickInt, useMemoryState, useQueryPatch } from "@/shell/url-state";
 import type { ScreenProps } from "@/shell/routes";
 import { Badge, Button, Card, Empty, ErrorNotice, Field, Icon, Input, List, ListItem, Loading, PerspectiveLink, Seg, Stack } from "@/ui";
 import { kommunCaseList, type KomCaseList, type KomCaseRow } from "../api";
-import { shortStatus } from "../texts";
-import { KStatus, KomHead, KomPage, MoreButton, SubLine, UNREAD_EDGE } from "./parts";
+import { statusDetail } from "../texts";
+import { KStatus, KomHead, KomPage, MoreButton, SubLine } from "./parts";
 import { CaseDetail } from "./deltagare-kort";
 
 // Två urval (beslut 2026-10-09, "Vi behöver inte visa så mycket till kommunens handläggare"): Pågår och Alla.
@@ -57,12 +59,7 @@ function CaseList({ d }: { d: KomCaseList }) {
   const more = () => setLimit(20);
   return (
     <KomPage>
-      <KomHead
-        eyebrow={d.customerName}
-        title="Mina deltagare"
-        back={{ label: "Till start", to: "/portal" }}
-        lead="De deltagare som du har beställt en insats för. Välj en deltagare för att se hur insatsen går, rapporter och meddelanden."
-      />
+      <KomHead title="Mina deltagare" back={{ label: "Till start", to: "/portal" }} />
       {all.length === 0 ? (
         // Ny handläggare utan någon beställning: inga filter eller sökfält att tolka – bara nästa steg.
         <Card>
@@ -74,9 +71,7 @@ function CaseList({ d }: { d: KomCaseList }) {
                 Beställ ny insats
               </Button>
             }
-          >
-            När du har skickat en beställning visas deltagaren här med status, rapporter och meddelanden.
-          </Empty>
+          />
         </Card>
       ) : (
         <>
@@ -90,7 +85,7 @@ function CaseList({ d }: { d: KomCaseList }) {
               }}
               options={LIST_FILTERS.map((o) => ({ value: o.value, label: `${o.label} (${counts[o.value]})` }))}
             />
-            <Field id="kom-sok" label="Sök" help="Skriv deltagarens namn eller ärendenumret.">
+            <Field id="kom-sok" label="Sök på namn eller ärendenummer">
               <Input
                 type="search"
                 value={q}
@@ -126,31 +121,25 @@ function CaseList({ d }: { d: KomCaseList }) {
           </Stack>
           <Card flush title={`${rows.length} deltagare`} icon="users">
             {rows.length === 0 ? (
-              <Empty icon="search" title="Inga deltagare hittades">
-                Prova ett annat filter eller en annan sökning.
-              </Empty>
+              <Empty icon="search" title="Inga deltagare hittades" />
             ) : (
               <List>
-                {rows.slice(0, limit).map((c) => (
-                  <ListItem
-                    key={c.id}
-                    to={`/portal/deltagare/${encodeURIComponent(c.id)}`}
-                    className={c.unread > 0 || (c.status === "declined" && c.recentlyDeclined) ? UNREAD_EDGE : undefined}
-                    chevron
-                    title={c.name}
-                  >
-                    <span className="flex flex-wrap items-center gap-2.5">
-                      <KStatus c={c} />
-                      {c.unread > 0 && (
-                        <Badge tone="dark" icon="message">
-                          {c.unread === 1 ? "1 nytt meddelande" : `${c.unread} nya meddelanden`}
-                        </Badge>
-                      )}
-                    </span>
-                    <SubLine>{c.caseNumber}</SubLine>
-                    <SubLine>{shortStatus(c, d.phaseCount)}</SubLine>
-                  </ListItem>
-                ))}
+                {rows.slice(0, limit).map((c) => {
+                  const detail = statusDetail(c, d.phaseCount);
+                  return (
+                    <ListItem key={c.id} to={`/portal/deltagare/${encodeURIComponent(c.id)}`} chevron title={c.name}>
+                      <span className="flex flex-wrap items-center gap-2.5">
+                        <KStatus c={c} />
+                        {c.unread > 0 && (
+                          <Badge tone="dark" icon="message">
+                            {c.unread === 1 ? "1 nytt meddelande" : `${c.unread} nya meddelanden`}
+                          </Badge>
+                        )}
+                      </span>
+                      <SubLine>{detail ? `${c.caseNumber} · ${detail}` : c.caseNumber}</SubLine>
+                    </ListItem>
+                  );
+                })}
               </List>
             )}
             <MoreButton shown={Math.min(limit, rows.length)} total={rows.length} onMore={() => setLimit(limit + 20)} />

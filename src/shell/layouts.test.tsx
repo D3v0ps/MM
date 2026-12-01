@@ -145,7 +145,8 @@ describe("kommunens portal", () => {
     setup({ role: "kommun_handlaggare", path: "/portal/logga-in", area: "portal" });
     expect(screen.queryByRole("navigation", { name: "Portalmeny" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Logga ut" })).toBeNull();
-    expect(screen.getByText("Portal för beställare")).toBeTruthy();
+    // Ingen tagline bredvid ordmärket (Karims designregel 2026-11-27).
+    expect(screen.queryByText("Portal för beställare")).toBeNull();
   });
   it("smal skärm: portalen har samma Meny-knapp, och namnet finns kvar för skärmläsare på skrivbordet", () => {
     setup({ role: "kommun_handlaggare", path: "/portal/deltagare", routePath: "/portal/deltagare/:caseId?", area: "portal", unit: "Arbetsmarknadsenheten Alby" });

@@ -86,39 +86,17 @@ export function statusLook(c: Pick<KomCase, "status" | "firstMeetingAt">): Badge
 }
 export const statusName = (s: CaseStatus): string => STATUS[s].label;
 
-/** Status i en mening (deltagarens sida i portalen). Beslut 2026-10-09: ingen fas och inget fasnamn. */
-export function statusText(c: KomCase): string {
-  switch (c.status) {
-    case "received":
-      return "Beställningen är mottagen.";
-    case "acknowledged":
-      return `Beställningen är mottagen. Du får besked om startdatum och coach senast ${fDTL(c.avropDue)}.`;
-    case "confirmed":
-      return c.firstMeetingAt
-        ? `Insatsen är bekräftad. Första mötet är ${fDTL(c.firstMeetingAt)} i ${c.location || "Alby"}.`
-        : `Insatsen är bekräftad. Första mötet bokas senast ${fD(c.firstMeetingDue)}.`;
-    case "active":
-      return "Insatsen pågår.";
-    case "paused":
-      return "Insatsen är pausad.";
-    case "closed":
-      return `Insatsen avslutades ${fD(c.endDate)}.${c.endReasonLabel ? ` Orsak: ${c.endReasonLabel.toLowerCase()}.` : ""}`;
-    case "declined":
-      return `Miljonbemanning kunde inte ta emot beställningen.${c.declineReason ? ` Orsak: ${c.declineReason}` : ""}`;
-    default:
-      return "";
-  }
-}
-
-/** Status i kort form (listan). Fasen visas bara här – inte på deltagarens sida (beslut 2026-10-09). */
-export function shortStatus(c: KomCaseRow, phaseCount: number): string {
+/**
+ * Det som statusmärket inte redan säger, i listan (fasen visas bara här – inte på deltagarens sida, beslut 2026-10-09). Märket
+ * står bredvid, så ordet för statusen upprepas inte ("Avslutad", "Avböjd" …). null = märket räcker (mottagen, pausad).
+ */
+export function statusDetail(c: KomCaseRow, phaseCount: number): string | null {
   if (c.status === "active") return `Fas ${c.phase} av ${phaseCount} · ${phaseText(c.phaseName)}`;
   if (c.status === "acknowledged") return `Besked senast ${fDT(c.avropDue)}`;
   if (c.status === "confirmed") return c.firstMeetingAt ? `Första mötet ${fDT(c.firstMeetingAt)}` : "Första mötet bokas";
-  if (c.status === "closed") return `Avslutad ${fD(c.endDate)}${c.endReasonLabel ? ` · ${c.endReasonLabel}` : ""}`;
-  if (c.status === "declined") return `Avböjd ${fD(c.declinedAt)}`;
-  if (c.status === "received") return "Beställningen är mottagen";
-  return statusName(c.status);
+  if (c.status === "closed") return `${fD(c.endDate)}${c.endReasonLabel ? ` · ${c.endReasonLabel}` : ""}`;
+  if (c.status === "declined") return fD(c.declinedAt);
+  return null;
 }
 
 /**
