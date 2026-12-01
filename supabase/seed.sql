@@ -1912,7 +1912,7 @@ insert into public.grouping_members (id, contract_id, case_id, grouping_id, kind
   ('gm-case-270035-niva-1', 'c-bot', 'case-270035', 'grp-c-bot-niva-1', 'level', 'level', '2027-01-29T15:30', 'u-erik', null, null),
   ('gm-case-270036-niva-2', 'c-bot', 'case-270036', 'grp-c-bot-niva-2', 'level', 'level', '2027-01-26T15:30', 'u-erik', null, null);
 
--- progress_goals (25)
+-- progress_goals (26)
 insert into public.progress_goals (id, contract_id, area_key, label, sort_order, active, step_items, created_by, created_at, updated_by, updated_at) values
   ('pg-c-bot-01', 'c-bot', 'narvaro_rutiner', 'Kommer i tid tre veckor i rad', 10, true, '{}'::text[], 'system', '2026-11-11T18:00', null, null),
   ('pg-c-bot-02', 'c-bot', 'narvaro_rutiner', 'Meddelar frånvaro innan tillfället', 20, true, '{}'::text[], 'system', '2026-11-11T18:00', null, null),
@@ -1938,7 +1938,8 @@ insert into public.progress_goals (id, contract_id, area_key, label, sort_order,
   ('pg-c-bot-22', 'c-bot', 'beredskap', 'Påbörjat praktik eller arbetsträning', 30, true, array['praktik']::text[], 'system', '2026-11-11T18:00', null, null),
   ('pg-c-bot-23', 'c-bot', 'beredskap', 'Antagen till utbildningsförberedande aktivitet eller jobbspår', 40, true, array['jobbspar', 'utbildning']::text[], 'system', '2026-11-11T18:00', null, null),
   ('pg-c-bot-24', 'c-bot', 'sprak_kommunikation', 'Presenterar sig själv för en arbetsgivare', 10, true, '{}'::text[], 'system', '2026-11-11T18:00', null, null),
-  ('pg-c-bot-25', 'c-bot', 'sprak_kommunikation', 'Skriver ett kort mejl på svenska', 20, true, '{}'::text[], 'system', '2026-11-11T18:00', null, null);
+  ('pg-c-bot-25', 'c-bot', 'sprak_kommunikation', 'Skriver ett kort mejl på svenska', 20, true, '{}'::text[], 'system', '2026-11-11T18:00', null, null),
+  ('pg-c-bot-27', 'c-bot', 'digital_sjalvstandighet', 'Genomfört teknisk kompetensutveckling', 50, true, array['teknisk_kompetens']::text[], 'system', '2026-12-01T09:00', 'system', '2026-12-01T12:00');
 
 -- intake_assessments (225)
 insert into public.intake_assessments (id, case_id, work_experience, education, language_notes, digital_skills, driving_licence, work_goals, chosen_track, adaptations, first_week_goal, status, approved_by, approved_at, version) values
@@ -15331,7 +15332,7 @@ insert into public.ai_runs (id, case_id, kind, provider, model, input_ref, statu
 
 -- ai_field_decisions (0)
 
--- audit_log (53)
+-- audit_log (54)
 insert into public.audit_log (id, occurred_at, actor_id, action, entity, entity_id, contract_id, details) values
   ('log-17284', '2027-01-29T10:05', 'system', 'email.received', 'inbound_email', 'em-106', 'c-bot', '{"parseMethod":"template"}'::jsonb),
   ('log-17285', '2027-01-29T10:07', 'system', 'case.created', 'case', 'case-270048', 'c-bot', '{"number":"BOT-27-0048","source":"email"}'::jsonb),
@@ -15385,7 +15386,8 @@ insert into public.audit_log (id, occurred_at, actor_id, action, entity, entity_
   ('log-cpg-case-260002-pg-c-bot-20-uppnatt', '2026-11-12T10:00', 'u-erik', 'case_progress_goal.achieved', 'case_progress_goal', 'cpg-case-260002-pg-c-bot-20', 'c-bot', '{"caseId":"case-260002","goalId":"pg-c-bot-20","achievedOn":"2026-10-14","from":"none"}'::jsonb),
   ('log-cpg-case-260002-pg-c-bot-17-uppnatt', '2026-11-12T10:00', 'u-erik', 'case_progress_goal.achieved', 'case_progress_goal', 'cpg-case-260002-pg-c-bot-17', 'c-bot', '{"caseId":"case-260002","goalId":"pg-c-bot-17","achievedOn":"2026-10-21","from":"none"}'::jsonb),
   ('log-puls-2026-12-invite', '2026-12-14T09:00', 'system', 'pulse.campaign_sent', 'contract', 'c-bot', 'c-bot', '{"key":"2026-12","invites":82,"mails":81,"reminders":0,"requeued":0}'::jsonb),
-  ('log-puls-2026-12-reminder', '2026-12-21T09:00', 'system', 'pulse.campaign_sent', 'contract', 'c-bot', 'c-bot', '{"key":"2026-12","invites":0,"mails":48,"reminders":48,"requeued":0}'::jsonb);
+  ('log-puls-2026-12-reminder', '2026-12-21T09:00', 'system', 'pulse.campaign_sent', 'contract', 'c-bot', 'c-bot', '{"key":"2026-12","invites":0,"mails":48,"reminders":48,"requeued":0}'::jsonb),
+  ('log-pg-c-bot-27-steg2', '2026-12-01T12:00', 'system', 'progress_goal.updated', 'progress_goal', 'pg-c-bot-27', 'c-bot', '{"fields":["stepItems"],"stepItems":["teknisk_kompetens"],"decision":"2026-12-01"}'::jsonb);
 
 -- org_settings (1)
 insert into public.org_settings (id, organization_id, settings, updated_at, updated_by) values

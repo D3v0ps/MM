@@ -498,8 +498,9 @@ describe("revisionslogg och loggkontroll", () => {
     // Plus testdatats bonusanspråk (Karims beslut 2026-11-04, seed/decisions-2026-11-04.ts): förslag, skickat, beslut och
     // december månads bonusfaktura = 41. Plus startlistan med delmål och testdatats lägen (Karims beslut 2026-11-11,
     // seed/decisions-2026-11-11-delmal.ts) = 51. Plus Puls & kvalitetsmätningens två körningar i december (Karims beslut 2026-11-25,
-    // seed/decisions-2026-11-25-puls.ts) = 53.
-    expect(d.rows).toHaveLength(53);
+    // seed/decisions-2026-11-25-puls.ts) = 53. Plus delmålet för teknisk kompetensutveckling (Karims beslut 2026-12-01,
+    // seed/decisions-2026-12-01.ts) = 54.
+    expect(d.rows).toHaveLength(54);
     expect([d.views, d.exports, d.byTester]).toEqual([2, 0, 0]);
     const details = d.rows.map((r) => r.detailText).join("\n");
     for (const s of ["Tolkning: Word-mall", "Tolkning: AI", "Period: rullande 6 månader", "Typ: tolka mejl", "Typ: transkribering och utkast"]) {
@@ -517,6 +518,11 @@ describe("revisionslogg och loggkontroll", () => {
     expect(d.rows.find((r) => r.action === "case.start_date_changed")).toMatchObject({
       actorName: "Amira Haddad", caseNumber: "BOT-27-0031", detailText: "Ändring: csc-seed-0031 · Anteckning med motivering: note-startdatum-0031 · Ändringens nummer: 1 · Från: 1 feb 2027 · Till: 26 jan 2027",
     });
+    // Delmålet för teknisk kompetensutveckling: punkten i klarspråk – aldrig nyckeln eller delmålets namn.
+    const tech = d.rows.filter((r) => r.entityId === "pg-c-bot-27").map((r) => `${r.actionLabel}: ${r.detailText}`);
+    expect(tech).toHaveLength(1);
+    expect(tech.join("\n")).toContain("Genomförd teknisk kompetensutveckling");
+    expect(tech.join("\n")).not.toMatch(/teknisk_kompetens|digital_sjalvstandighet|Genomfört teknisk/);
     expect(d.actors.map((a) => a.label)).toEqual(["Amira Haddad", "Erik Sjöberg", "Karin Wallin", "Lars Nyström", "Maria Ekdahl", "Miljonmatch (automatiskt)", "Sara Lindqvist"]);
     expect(d.logCheck).toMatchObject({ month: "2027-01", canSign: false, done: null });
     await forbidden(rt.query(adminAuditLog, {}, sara()));

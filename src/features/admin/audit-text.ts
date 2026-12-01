@@ -183,6 +183,8 @@ const FIELD_WORD: Record<string, string> = {
   preferredContact: "kontaktväg", phone: "telefon", email: "e-post", address: "adress",
   // Ändrad gruppaktivitet (group_activity.updated, fields) – samma ord som kortets Historik.
   name: "namn", startsAt: "tid", durationMin: "längd", responsibleId: "ansvarig", goal: "gruppmål",
+  // Ändrat delmål i katalogen (progress_goal.updated, fields) – namnet och punkterna i steg 1–2 (också Karims beslut 2026-12-01).
+  label: "namn", stepItems: "räknas mot",
 };
 /** Ett fältnamn i loggen som läsbar svenska ("preferredContact" → "kontaktväg"). Okända namn visas som de är. */
 export const fieldWord = (code: string): string => FIELD_WORD[code] ?? code;

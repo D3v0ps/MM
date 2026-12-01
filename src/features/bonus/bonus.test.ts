@@ -20,7 +20,7 @@ import { readZip } from "@/core/export/read-zip.test-helper";
 import { MemoryRepo } from "@/data/memory";
 import { POLICIES } from "@/data/policy";
 import { minVecka } from "@/features/coach/api";
-import { goalAchieve, goalCatalog, goalCreate } from "@/features/delmal/api";
+import { goalAchieve, goalCatalog } from "@/features/delmal/api";
 import { billingExportXlsx, billingMarkManual, ekoBonus, ekoReissue, ekoRun, ekoStart, invoiceSetBuyerRef } from "@/features/ekonomi/api";
 import { kommunStart } from "@/features/kommun/api";
 import { notifList } from "@/features/notiser/api";
@@ -240,15 +240,14 @@ describe("teknisk kompetens i steg 2 (Karims beslut 2026-12-01) – från delmå
     for (const k of stepItemsOf(1)) expect(bonusRuleText(m, 2).toLowerCase()).not.toContain(STEP_ITEM_LABEL[k].toLowerCase());
   });
 
-  it("avtalsansvarig väljer punkten i katalogen; coachen markerar delmålet uppnått → förslag till steg 2 → skickas → kommunen ser punkten, aldrig delmålet", async () => {
+  it("katalogen har punkten och delmålet; coachen markerar delmålet uppnått → förslag till steg 2 → skickas → kommunen ser punkten, aldrig delmålet", async () => {
     const caseId = caseFor();
-    // Katalogen erbjuder punkten i steg 2.
+    // Katalogen erbjuder punkten i steg 2, och testdatats pg-c-bot-27 räknas mot den (som i produktionen efter den manuella filen).
     const cat = await q(goalCatalog, {}, johan());
     expect(cat?.stepItems.filter((x) => x.step === 2).map((x) => x.label).at(-1)).toBe(POINT);
     expect(cat?.stepItems.find((x) => x.key === "teknisk_kompetens")).toEqual({ key: "teknisk_kompetens", label: POINT, step: 2 });
-    const created = await cmd(goalCreate, { contractId: "c-bot", areaKey: "digital_sjalvstandighet", label: `${GOAL} (test)`, stepItems: ["teknisk_kompetens"] }, johan());
-    expect(created).toMatchObject({ ok: true });
-    expect(rt.raw().get("progress_goals", created.id)).toMatchObject({ stepItems: ["teknisk_kompetens"] });
+    const GOAL_ID = "pg-c-bot-27";
+    expect(cat?.areas.find((a) => a.key === "digital_sjalvstandighet")?.goals.find((g) => g.id === GOAL_ID)).toEqual({ id: GOAL_ID, label: GOAL, active: true, stepItems: ["teknisk_kompetens"] });
 
     // Kortet Progression och resultat: punkten står sist i steg 2 och går att kryssa i.
     const card = async () => {
@@ -258,15 +257,15 @@ describe("teknisk kompetens i steg 2 (Karims beslut 2026-12-01) – från delmå
     };
     const before = await card();
     expect(before.items.map((x) => x.label).at(-1)).toBe(POINT);
-    expect(before.items.find((x) => x.label === POINT)).toMatchObject({ fulfilled: false, key: "teknisk_kompetens", options: [{ goalId: created.id, state: "none" }] });
+    expect(before.items.find((x) => x.label === POINT)).toMatchObject({ fulfilled: false, key: "teknisk_kompetens", options: [{ goalId: GOAL_ID, state: "none" }] });
     expect(before.status).toBe("none");
 
     // Uppnått → reglerna föreslår steg 2 direkt.
-    expect(await cmd(goalAchieve, { caseId, goalId: created.id, achievedOn: "2027-01-20", evidence: null }, amira())).toMatchObject({ ok: true, suggested: 1 });
+    expect(await cmd(goalAchieve, { caseId, goalId: GOAL_ID, achievedOn: "2027-01-20", evidence: null }, amira())).toMatchObject({ ok: true, suggested: 1 });
     const after = await card();
     expect(after).toMatchObject({ status: "suggested", reachedOn: "2027-01-20", source: "auto" });
     expect(rt.raw().get("bonus_claims", after.claimId!)).toMatchObject({ step: 2, outcomeEventId: null, reachedOn: "2027-01-20" });
-    expect(after.items.find((x) => x.label === POINT)).toMatchObject({ fulfilled: true, goals: [`${GOAL} (test)`] });
+    expect(after.items.find((x) => x.label === POINT)).toMatchObject({ fulfilled: true, goals: [GOAL] });
     const claimId = after.claimId!;
 
     // Coachen granskar och skickar: punkten fryses i underlaget – aldrig delmålet.

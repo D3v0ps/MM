@@ -4993,8 +4993,13 @@ describe("delmål (0043): katalogen, läget per ärende och delmålen på tillf�
   const yes = { pg: true, mem: true };
   const no = { pg: false, mem: false };
 
-  it("testdatat: startlistan (25 delmål), Nadias lägen och BOT-26-0002:s uppnådda delmål", () => {
-    expect(data.progress_goals.filter((g) => g.contractId === "c-bot")).toHaveLength(25);
+  it("testdatat: startlistan (25 delmål), delmålet för teknisk kompetens, Nadias lägen och BOT-26-0002:s uppnådda delmål", () => {
+    const startlist = Array.from({ length: 25 }, (_, i) => G(i + 1));
+    expect(data.progress_goals.filter((g) => startlist.includes(g.id)).map((g) => g.contractId)).toEqual(startlist.map(() => "c-bot"));
+    // Karims beslut 2026-12-01 (seed/decisions-2026-12-01.ts): pg-c-bot-27 räknas mot teknisk_kompetens i steg 2 – inga andra delmål.
+    expect(data.progress_goals.filter((g) => g.contractId === "c-bot" && !startlist.includes(g.id)).map((g) => [g.id, g.areaKey, g.stepItems])).toEqual([
+      ["pg-c-bot-27", "digital_sjalvstandighet", ["teknisk_kompetens"]],
+    ]);
     expect(data.case_progress_goals.filter((r) => r.caseId === NADIA).map((r) => [r.goalId, r.status, r.source]).sort()).toEqual([
       [G(3), "training", "auto"], [G(5), "training", "auto"], [G(11), "achieved", "manual"], [G(20), "achieved", "manual"],
     ]);
@@ -5223,10 +5228,21 @@ describe("delmål (0043): katalogen, läget per ärende och delmålen på tillf�
     expect(await updSeries("u-sara", [G(2)])).toEqual(no);
   });
 
-  it("migrationen tål att köras igen (SQL Editor) och ändrar då ingenting", async () => {
+  it("migrationen tål att köras igen (SQL Editor) och ändrar då ingenting – i nummerordning, med 0048 efter", async () => {
     const file = readFileSync(`${MIGRATIONS_DIR}/0043_delmal.sql`, "utf8");
+    const after0048 = readFileSync(`${MIGRATIONS_DIR}/0048_teknisk_kompetens.sql`, "utf8");
     let res: Record<string, unknown> | null = null;
+    // Karims beslut 2026-12-01: 0043 skapar kontrollen på punkterna utan teknisk_kompetens. Används punkten (testdatats pg-c-bot-27)
+    // stoppas 0043 med 23514 och ändrar ingenting – som i SQL Editor, där hela filen är en transaktion (docs/DRIFT.md).
+    const refused = await db.transaction(async (tx) => {
+      const code = await tx.exec(file).then(() => null, (e: { code?: string }) => e.code ?? "error");
+      await tx.rollback();
+      return code;
+    });
+    expect(refused).toBe("23514");
     await db.transaction(async (tx) => {
+      // Som före den manuella filen: inget delmål räknas mot den nya punkten.
+      await tx.query("update public.progress_goals set step_items = array_remove(step_items, 'teknisk_kompetens') where 'teknisk_kompetens' = any (step_items)");
       const one = async <T,>(q: string) => (await tx.query<{ v: T }>(q)).rows[0].v;
       const state = async () => ({
         goals: await one<number>("select count(*)::int as v from public.progress_goals"),
@@ -5247,13 +5263,18 @@ describe("delmål (0043): katalogen, läget per ärende och delmålen på tillf�
       const before = await state();
       await tx.exec(file);
       await tx.exec(file);
+      await tx.exec(after0048);
       const after = await state();
-      res = { before, same: JSON.stringify(after) === JSON.stringify(before), lock: await one<string>("select current_setting('lock_timeout') as v") };
+      res = {
+        before, same: JSON.stringify(after) === JSON.stringify(before), lock: await one<string>("select current_setting('lock_timeout') as v"),
+        teknisk: await one<boolean>("select pg_get_constraintdef(oid) like '%teknisk_kompetens%' as v from pg_constraint where conname = 'progress_goals_step_items_check'"),
+      };
       await tx.rollback();
     });
     expect(res).toMatchObject({
+      teknisk: true,
       before: {
-        goals: 25, policies: 10, triggers: 5, ownTags: 2, activityColumns: 0, labelIndex: 1,
+        goals: 26, policies: 10, triggers: 5, ownTags: 2, activityColumns: 0, labelIndex: 1,
         ownGrants: "authenticated:INSERT,authenticated:SELECT,authenticated:UPDATE,service_role:DELETE,service_role:INSERT,service_role:SELECT,service_role:UPDATE",
         grants: "authenticated:DELETE,authenticated:INSERT,authenticated:SELECT,authenticated:UPDATE,service_role:DELETE,service_role:INSERT,service_role:SELECT,service_role:UPDATE",
       },

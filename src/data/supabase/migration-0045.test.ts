@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
-import { loadSeedForExistingTables, migrationFiles, SUPABASE_STUB_SQL } from "./pglite";
+import { loadSeedForExistingTables, migrationFiles, seedBefore0048, SUPABASE_STUB_SQL } from "./pglite";
 
 const MIGRATION = "0045_avvikelsetyp.sql";
 const AT = "2027-01-20T10:00";
@@ -30,7 +30,8 @@ beforeAll(async () => {
   await db.waitReady;
   await db.exec(SUPABASE_STUB_SQL);
   for (const f of files.slice(0, at)) await db.exec(readFileSync(f, "utf8"));
-  await loadSeedForExistingTables(db);
+  // Testdatat som före 0048 (Karims beslut 2026-12-01): kontrollen från 0043 tar inte emot punkten teknisk_kompetens.
+  await loadSeedForExistingTables(db, seedBefore0048());
   const ci = (await db.query<{ id: string; case_id: string }>("select id, case_id from public.check_ins order by id limit 1")).rows[0];
   checkInId = ci.id;
   caseId = ci.case_id;

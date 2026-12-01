@@ -432,7 +432,8 @@ describe("katalogen – avtalsansvarig och systemadministratören", () => {
     const cat = await q(goalCatalog, {}, johan());
     expect(cat?.canEdit).toBe(true);
     expect(cat?.areas.map((a) => [a.key, a.goals.length])).toEqual([
-      ["narvaro_rutiner", 3], ["yrkesfardigheter", 3], ["arbetskapacitet", 2], ["sjalvstandighet", 2], ["digital_sjalvstandighet", 4], ["instruktioner", 2],
+      // Digital självständighet: startlistans fyra och teknisk kompetensutveckling (Karims beslut 2026-12-01, seed/decisions-2026-12-01.ts).
+      ["narvaro_rutiner", 3], ["yrkesfardigheter", 3], ["arbetskapacitet", 2], ["sjalvstandighet", 2], ["digital_sjalvstandighet", 5], ["instruktioner", 2],
       ["arbetsgivarkontakter", 3], ["beredskap", 4], ["sprak_kommunikation", 2], ["ovrigt", 0],
     ]);
     // Punkterna att välja: steg 1 och steg 2 i modellens ordning – teknisk kompetens sist i steg 2 (Karims beslut 2026-12-01).
@@ -454,7 +455,8 @@ describe("katalogen – avtalsansvarig och systemadministratören", () => {
     // Ett inaktiverat delmål kan inte väljas på ett nytt tillfälle.
     expect(await cmd(groupActivityCreate, { name: "X", kind: "annat", startsAt: "2027-02-03T10:00", durationMin: 60, location: "Alby", caseIds: [], progressGoalIds: [G(1)] }, amira()))
       .toMatchObject({ ok: false, error: "goals" });
-    const logs = rows("audit_log").filter((l) => l.entity === "progress_goal");
+    // Bara det som hände i testet (testdatat har raderna för teknisk kompetensutveckling, 1 december).
+    const logs = rows("audit_log").filter((l) => l.entity === "progress_goal" && l.entityId !== "pg-c-bot-27");
     expect(logs.map((l) => l.action)).toEqual(["progress_goal.created", "progress_goal.updated", "progress_goal.reordered", "progress_goal.deactivated"]);
     expect(JSON.stringify(logs.map((l) => l.details))).not.toMatch(/körkort/i);
     // Coachen, samordnaren och ekonomen ändrar inte katalogen.
