@@ -205,7 +205,7 @@ function Deviations({ card, m }: { card: TabProps["card"]; m: CaseDeviations }) 
       )}
       {m.repeated && open.length === 0 && (
         <Notice tone="warn" title="Upprepad ogiltig frånvaro är flaggad">
-          {m.repeated.count} ogiltiga frånvarotillfällen inom {m.repeated.withinDays} dagar. Registrera en avvikelse med åtgärd och kalla kommunen till uppföljning.
+          {m.repeated.count} ogiltiga frånvarotillfällen inom {m.repeated.withinDays} dagar.
         </Notice>
       )}
       {devs.length === 0 && !form && (
@@ -462,9 +462,8 @@ function CallModal({
         </>
       }
     >
-      <p>Enligt avtalet kallar vi kommunen till uppföljning när en avvikelse kräver dialog eller beslut. Kontrollera texten och skicka.</p>
       <FormGrid>
-        <Field label="Gäller avvikelse" id="arn-call-dev" help="Texten fylls i utifrån avvikelsen du väljer.">
+        <Field label="Gäller avvikelse" id="arn-call-dev">
           <Select
             value={devId}
             onValueChange={(v) => {
@@ -485,7 +484,7 @@ function CallModal({
             }}
           />
         </Field>
-        <Field label="Meddelande till kommunen" id="arn-call-body" required full error={err.body} help="Du kan ändra texten.">
+        <Field label="Meddelande till kommunen" id="arn-call-body" required full error={err.body}>
           <TextArea
             value={body}
             onValueChange={(v) => {
