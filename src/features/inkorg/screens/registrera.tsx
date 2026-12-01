@@ -146,12 +146,7 @@ export function RegistreraScreen({ query }: ScreenProps) {
   const emailId = query.get("mejl") ?? undefined;
   const q = useQuery(inboxRegisterForm, { emailId });
   return (
-    <Page
-      title="Registrera beställning"
-      eyebrow="Avropsinkorg"
-      crumbs={[{ label: "Avropsinkorg", to: "/inkorg" }, { label: "Registrera beställning" }]}
-      lead="En beställning som kom med mejl, telefon eller på annat sätt."
-    >
+    <Page title="Registrera beställning" crumbs={[{ label: "Avropsinkorg", to: "/inkorg" }, { label: "Registrera beställning" }]}>
       {q.error ? <ErrorNotice error={q.error} onRetry={() => void q.refetch()} /> : !q.data ? <Loading /> : <RegisterForm key={q.data.email?.id ?? "ny"} m={q.data} />}
     </Page>
   );
@@ -238,8 +233,8 @@ function RegisterForm({ m }: { m: RegisterForm }) {
     <Stack>
       {m.email && (
         <Notice tone="info" icon="mail" title={`Från mejlet ”${m.email.subject}”`}>
-          Från {m.email.from} ({m.email.fromAddress}), mottaget {m.email.receivedLong}. Fälten nedan är förifyllda med det som gick att läsa ut – kontrollera mot originalet.
-          {m.email.attachments > 0 && ` ${m.email.attachments === 1 ? "Mejlets bilaga kopplas" : `Mejlets ${m.email.attachments} bilagor kopplas`} till ärendet.`}
+          Från {m.email.from} ({m.email.fromAddress}), mottaget {m.email.receivedLong}.
+          {m.email.attachments > 0 && ` ${m.email.attachments === 1 ? "En bilaga" : `${m.email.attachments} bilagor`}.`}
         </Notice>
       )}
       {showErr && Object.keys(errs).length > 0 && (
@@ -251,11 +246,11 @@ function RegisterForm({ m }: { m: RegisterForm }) {
           {m.email ? (
             <p className="flex items-start gap-2">
               <Icon name="mail" className="mt-1 flex-none" />
-              <span>Beställningen kom med <b>mejl</b> till avrop@ – mejlet kopplas till ärendet.</span>
+              <span>Kom med mejl</span>
             </p>
           ) : (
-            <Field id="reg-channel" label="Beställningen kom med" required>
-              <Seg id="reg-channel" ariaLabel="Beställningen kom med" value={f.channel} onValueChange={set("channel")} options={CHANNELS} />
+            <Field id="reg-channel" label="Hur kom beställningen?" required>
+              <Seg id="reg-channel" ariaLabel="Hur kom beställningen?" value={f.channel} onValueChange={set("channel")} options={CHANNELS} />
             </Field>
           )}
           <FormGrid>
@@ -279,7 +274,7 @@ function RegisterForm({ m }: { m: RegisterForm }) {
                 const h = m.handlers.find((x) => x.id === v);
                 setF((x) => ({ ...x, handlerId: v, referrerName: h ? h.name : x.referrerName, referrerEmail: h ? h.email : x.referrerEmail, referrerUnit: h ? h.unit : x.referrerUnit, referrerPhone: h ? h.phone : x.referrerPhone }));
               }}
-              options={[{ value: NEW_HANDLER, label: "Skriv uppgifterna (har inget konto, eller okänd)" }, ...m.handlers.map((h) => ({ value: h.id, label: `${h.name}${h.unit ? ` – ${h.unit}` : ""}` }))]}
+              options={[{ value: NEW_HANDLER, label: "Ingen i listan – skriv uppgifterna" }, ...m.handlers.map((h) => ({ value: h.id, label: `${h.name}${h.unit ? ` – ${h.unit}` : ""}` }))]}
             />
           </Field>
           <FormGrid>
@@ -315,7 +310,7 @@ function RegisterForm({ m }: { m: RegisterForm }) {
           {f.period && f.period !== OTHER && end && (
             <p className="flex items-start gap-2">
               <Icon name="calendar" className="mt-1 flex-none" />
-              <span>Planerat slut: <b>{end}</b> (räknas om från första mötet när avropet accepteras).</span>
+              <span>Planerat slut: <b>{end}</b></span>
             </p>
           )}
           {f.period === OTHER && (
@@ -394,9 +389,6 @@ function RegisterForm({ m }: { m: RegisterForm }) {
         </>
       ))}
 
-      <Notice tone="info" title="När du registrerar">
-        Ärendet får ärendenummer och handläggaren får ordererkännandet. Beställningen hamnar i Att hantera.
-      </Notice>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Button kind="ghost" icon="x" onClick={() => void cancel()}>Avbryt</Button>
         <Button kind="primary" size="lg" icon="check" pending={register.pending} onClick={() => void submit()}>Registrera beställningen</Button>

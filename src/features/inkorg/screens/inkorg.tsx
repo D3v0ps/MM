@@ -6,7 +6,6 @@
 // (/inkorg/<id>, ?arende=, ?senaste=1) eller trycker man på en rad visas bara posten, med "Till listan". Nyckeltalsrutorna
 // överst visas bara på bred skärm (fliken Att hantera har samma antal).
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ORDER_EMAIL } from "@/features/_shared/contact";
 import { messageSend } from "@/features/arenden/api";
 import { useCommand, usePrefetch, useQuery } from "@/shell/backend";
 import { path, useNav } from "@/shell/nav";
@@ -22,16 +21,23 @@ import {
 import { CANCELLATION_LABEL, CLASS_ICON, CLASSIFICATION, METHOD, statusLook } from "../texts";
 import { AckCard, CaseFieldsCard, ConfirmationCard, DeclinedCard, DuplicateCard, OriginalCard, ParsedCard } from "./cards";
 import { AcceptModal, CorrectModal, DeclineModal } from "./modals";
-import { Caps, IconLine, KommunSwitch, Quote, useIsDemo, WrapBtns } from "./parts";
+import { IconLine, KommunSwitch, Quote, useIsDemo, WrapBtns } from "./parts";
 
 type Pick_ = (id: string) => void;
-/** Metadata med ikon (14 px, dämpad) – i stället för ett konturmärke. */
+/** Metadata med ikon (16 px, dämpad) – i stället för ett konturmärke. */
 const MetaText = ({ icon, children }: { icon: IconName; children?: ReactNode }) => (
-  <span className="inline-flex items-center gap-1 text-small text-text-muted">
+  <span className="inline-flex items-center gap-1 text-body text-text-muted">
     <Icon name={icon} className="flex-none" />
     {children}
   </span>
 );
+/**
+ * Tolkningssättet visas bara när tolkningen är osäker (U22): fritext tolkad med AI, ingen tolkning alls, eller uppgifter som saknas.
+ * Word-mallen, portalen, telefon och registrerat av Miljonbemanning är säkra – då står inget.
+ */
+const methodUncertain = (r: Pick<InboxRow, "method" | "missing">): boolean => r.method === "ai" || r.method === "manual" || r.missing.length > 0;
+/** Rubrikrad i normal stil (16 px, fet) – versaler bara för sidrubriker och avsnittsetiketter. */
+const Label = ({ children }: { children?: ReactNode }) => <span className="text-body font-bold">{children}</span>;
 const Pair = ({ even, children }: { even?: boolean; children?: ReactNode }) => (
   <div className={cn("grid grid-cols-1 items-start gap-4", even ? "@min-[720px]:grid-cols-2" : "@min-[720px]:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]")}>{children}</div>
 );
@@ -42,8 +48,6 @@ export function InkorgScreen({ params, query }: ScreenProps) {
   return (
     <Page
       title="Avropsinkorg"
-      eyebrow={ORDER_EMAIL}
-      lead={q.data ? `Svara med Acceptera eller Avböj senast ${q.data.answerText} efter mottagandet.` : undefined}
       actions={
         <>
           {/* Beslut 4a (2026-10-08): avrop som kom med mejl som inte kunde tolkas, telefon eller på annat sätt registreras här.
@@ -153,16 +157,14 @@ function Inbox({ data, emailId, caseId, latest, visa }: { data: InboxList; email
               Registrera beställning
             </Button>
           }
-        >
-          Mejl till avrop@ läses in automatiskt och hamnar här. Kom en beställning per telefon? Registrera den.
-        </Empty>
+        />
       </Card>
     );
   }
 
   return (
     <>
-      <Summary pending={pending} selId={selId} onPick={pick} />
+      <Summary pending={pending} />
       <div className="grid grid-cols-1 items-start gap-5 min-[1100px]:grid-cols-[minmax(280px,340px)_minmax(0,1fr)]" data-inkorg-mode={detailOnly ? "post" : "lista"}>
         <div className={cn("flex min-w-0 flex-col gap-2", detailOnly && item && "max-[1099px]:hidden")} data-inkorg-list="">
           <Tabs<Tab>
@@ -175,17 +177,12 @@ function Inbox({ data, emailId, caseId, latest, visa }: { data: InboxList; email
             tabs={[{ id: "att", label: "Att hantera", count: pending.length }, { id: "hanterade", label: "Hanterade" }, { id: "alla", label: "Alla" }]}
             className="[&_[role=tab]]:gap-1.5 [&_[role=tab]]:px-3"
           />
-          {list.length > 0 && (
-            <span className="text-small text-text-muted">
-              {tab === "att" ? `${list.length} att hantera, mest brådskande först` : tab === "hanterade" ? `${list.length} hanterade, senaste först` : `${list.length} mejl och beställningar, senaste först`}
-            </span>
-          )}
           <Card flush foot={list.length > shown.length ? <Button kind="ghost" onClick={() => setShowAll(true)}>Visa alla {list.length}</Button> : undefined}>
             {shown.length === 0 ? (
               tab === "hanterade" ? (
-                <Empty icon="check-circle" title="Inget är hanterat ännu">Accepterade, avböjda och hanterade mejl hamnar här.</Empty>
+                <Empty icon="check-circle" title="Inget är hanterat ännu" />
               ) : (
-                <Empty icon="check-circle" title="Inget att hantera">Alla avrop är besvarade.</Empty>
+                <Empty icon="check-circle" title="Inget att hantera" />
               )
             ) : (
               <nav aria-label="Mejl i inkorgen" className="flex flex-col">
@@ -212,9 +209,7 @@ function Inbox({ data, emailId, caseId, latest, visa }: { data: InboxList; email
             <Detail key={item.id} id={item.id} onPick={pick} next={nextAfter(item)} onToList={backToList} />
           ) : (
             <Card>
-              <Empty icon="inbox" title={pending.length ? "Välj ett mejl" : "Inget väntar på svar"}>
-                {pending.length ? "Klicka på ett mejl i listan för att se originalet och det tolkade formuläret." : "Alla avrop är besvarade. Under Hanterade ser du vad som gjorts och när."}
-              </Empty>
+              <Empty icon="inbox" title={pending.length ? "Välj ett mejl" : "Inget väntar på svar"} />
             </Card>
           )}
         </div>
@@ -223,44 +218,28 @@ function Inbox({ data, emailId, caseId, latest, visa }: { data: InboxList; email
   );
 }
 
-/** Sammanfattning: första rutan visar samma tal som fliken "Att hantera" och menyräknaren. Övriga delar upp talet. */
-function Summary({ pending, selId, onPick }: { pending: InboxRow[]; selId: string | null; onPick: Pick_ }) {
-  const urgent = pending.find((x) => x.sla && !x.sla.metAt);
+/**
+ * Sammanfattning: första rutan visar samma tal som fliken "Att hantera" och menyräknaren. Övriga delar upp talet. Det mest
+ * brådskande står inte här – det är listans första rad (samma SLA en gång, Karims designregel 2026-11-27).
+ */
+function Summary({ pending }: { pending: InboxRow[] }) {
   const n = (cls: InboxRow["cls"]) => pending.filter((x) => x.cls === cls).length;
   const parts: [string, number][] = [["Avrop att besvara", n("order")], ["Kompletteringar", n("supplement")], ["Övrigt", n("other")]];
-  const cell = "flex min-w-0 flex-col gap-0.5 border-r border-ljusgra px-[18px] py-3 max-[620px]:flex-[1_1_45%] max-[620px]:border-r-0 max-[620px]:border-b";
+  const cell = "flex min-w-0 flex-[1_1_0] flex-col gap-0.5 border-r border-ljusgra px-[18px] py-3 last:border-r-0 max-[620px]:flex-[1_1_45%] max-[620px]:border-r-0 max-[620px]:border-b";
   const num = "text-[1.5rem] leading-[1.1] font-extrabold tabular-nums";
   return (
     // Bara på bred skärm: på smal skärm visar fliken Att hantera samma antal och listan står först (S9).
     <div role="group" aria-label="Sammanfattning av inkorgen" className="flex flex-wrap items-stretch rounded-card border border-ljusgra bg-vit max-[1099px]:hidden" data-inkorg-summary="">
       <div className={cell}>
-        <Caps>Att hantera</Caps>
+        <Label>Att hantera</Label>
         <span className={num} data-summary-total="">{pending.length}</span>
-        <span className="text-small text-text-muted">mejl och beställningar</span>
       </div>
       {parts.map(([label, k]) => (
         <div key={label} className={cell}>
-          <Caps>{label}</Caps>
+          <Label>{label}</Label>
           <span className={num} data-summary-part="">{k}</span>
         </div>
       ))}
-      <div className="flex min-w-0 flex-[1_1_260px] flex-col justify-center gap-0.5 px-[18px] py-3 max-[620px]:basis-full">
-        <Caps>Mest brådskande</Caps>
-        {urgent?.sla ? (
-          <span className="flex flex-wrap items-center gap-1.5">
-            <SlaBadge sla={urgent.sla.sla} dueAt={urgent.sla.dueAt} />
-            <span className="font-bold">{urgent.caseNumber ?? urgent.subject}</span>
-            <span className="text-small text-text-muted">{urgent.from}</span>
-            {urgent.id === selId ? (
-              <span className="text-small text-text-muted">Visas nu</span>
-            ) : (
-              <Button kind="ghost" iconRight="arrow-right" onClick={() => onPick(urgent.id)}>Öppna</Button>
-            )}
-          </span>
-        ) : (
-          <span className="text-text-muted">Inget väntar på svar.</span>
-        )}
-      </div>
     </div>
   );
 }
@@ -287,16 +266,16 @@ function Row({ it, active, onPick }: { it: InboxRow; active: boolean; onPick: Pi
       <span className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="flex min-w-0 items-baseline justify-between gap-2">
           <span className="min-w-0 truncate font-bold">{it.from}</span>
-          <span className="text-small whitespace-nowrap text-text-muted">{it.receivedWhen}</span>
+          <span className="text-body whitespace-nowrap text-text-muted">{it.receivedWhen}</span>
         </span>
         <span data-inkorg-subject="" className="[overflow-wrap:anywhere]">{it.subject}</span>
         <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
           {it.pending && it.sla ? <SlaBadge sla={it.sla.sla} dueAt={it.sla.dueAt} /> : <Badge tone={stTone} icon={stIcon}>{stLabel}</Badge>}
-          {/* Metod och ärendenummer är metadata (14 px, ikon + text) – bara status/SLA är märke. */}
+          {/* Metod och ärendenummer är metadata (16 px, ikon + text) – bara status/SLA är märke. Metoden bara när tolkningen är osäker (U22). */}
           {it.cls === "order"
-            ? <MetaText icon={m.icon}>{m.label}</MetaText>
+            ? methodUncertain(it) && <MetaText icon={m.icon}>{m.label}</MetaText>
             : <MetaText icon={CLASS_ICON[it.cls] ?? "mail"}>{it.cancellation ? CANCELLATION_LABEL : CLASSIFICATION[it.cls]}</MetaText>}
-          {it.caseNumber && <span className="text-small font-bold tabular-nums tracking-[0.01em]">{it.caseNumber}</span>}
+          {it.caseNumber && <span className="text-body font-bold tabular-nums tracking-[0.01em]">{it.caseNumber}</span>}
         </span>
       </span>
     </button>
@@ -383,23 +362,22 @@ function DetailHead({
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 flex-[1_1_260px] flex-col gap-1">
-            <Caps>{it.body.kind === "other" && it.body.cancellation ? CANCELLATION_LABEL : CLASSIFICATION[it.cls] ?? "Mejl"}{c ? ` · ${c.number}` : ""}</Caps>
+            <Label>{it.body.kind === "other" && it.body.cancellation ? CANCELLATION_LABEL : CLASSIFICATION[it.cls] ?? "Mejl"}</Label>
             <h2 className="text-h2 font-extrabold [overflow-wrap:anywhere]">{it.subject}</h2>
-            <div className="text-small text-text-muted">Från {it.from}{it.fromAddress ? ` (${it.fromAddress})` : ""} · mottaget {it.receivedWhen}</div>
+            <div className="text-body text-text-muted">Från {it.from}{it.fromAddress ? ` (${it.fromAddress})` : ""} · mottaget {it.receivedWhen}</div>
           </div>
           {s && (
             <div className="flex flex-col items-start gap-1">
-              <span className="text-small text-text-muted">{s.text}</span>
+              <span className="text-body text-text-muted">{s.text}</span>
               <SlaBadge sla={s.sla} dueAt={s.dueAt} />
             </div>
           )}
-          {!s && it.cls === "other" && <Badge tone="outline" icon="message">Inget avtals-SLA – svara samma dag</Badge>}
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <Badge tone={stTone} icon={stIcon}>{stLabel}</Badge>
-          <MetaText icon={m.icon}>{m.label}</MetaText>
-          {c && <span className="inline-flex flex-wrap items-center gap-1.5 text-small">Ärende <CaseLink caseId={c.id} caseNumber={c.number} /></span>}
-          {it.handledText && <span className="text-small text-text-muted">{it.handledText}</span>}
+          {it.cls === "order" && (it.method === "ai" || it.method === "manual") && <MetaText icon={m.icon}>{m.label}</MetaText>}
+          {c && <span className="inline-flex flex-wrap items-center gap-1.5 text-body">Ärende <CaseLink caseId={c.id} caseNumber={c.number} /></span>}
+          {it.handledText && <span className="text-body text-text-muted">{it.handledText}</span>}
         </div>
         {it.steps && <Stepper steps={it.steps} current={it.current} />}
         {it.decision && (
@@ -408,14 +386,13 @@ function DetailHead({
             {pendingSup && (
               <div className="flex flex-wrap items-center gap-3">
                 <Button kind="primary" iconRight="arrow-right" onClick={() => onOpenSup(pendingSup.id)}>Öppna kompletteringen</Button>
-                <span className="text-small text-text-muted">{pendingSup.fromName} svarade {pendingSup.when} med uppgifter som saknas – för in dem först.</span>
               </div>
             )}
             <div className="flex flex-wrap items-center gap-3">
               <Button kind={pendingSup ? "secondary" : "primary"} icon="check" onClick={onAccept}>Acceptera</Button>
               {onCorrect && <Button kind="ghost" icon="edit" onClick={onCorrect}>Rätta uppgifter</Button>}
-              {/* Den riskabla åtgärden sist. */}
-              <Button kind="danger" icon="x-circle" onClick={onDecline}>Avböj</Button>
+              {/* Den riskabla åtgärden sist – röd först i dialogen (ett rött ämne per sida: SLA-klockan). */}
+              <Button kind="ghost" icon="x-circle" onClick={onDecline}>Avböj</Button>
             </div>
           </div>
         )}
@@ -431,19 +408,13 @@ function OrderBody({ it, b, onPick }: { it: InboxItemDetail; b: OrderBodyView; o
       {b.decided && c && <ConfirmationCard caseId={c.id} />}
       {b.declined && <DeclinedCard d={b.declined} />}
       {b.pendingSups.map((s) => (
-        <Notice key={s.id} tone="info" icon="link" title="En komplettering har kommit">
-          <div className="flex flex-col gap-2">
-            {s.fromName} svarade {s.when}. Svaret kopplades automatiskt via ärendenumret i ämnesraden. För in uppgifterna först – sedan kan avropet accepteras.
-            {!it.decision && <div><Button kind="secondary" iconRight="arrow-right" onClick={() => onPick(s.id)}>Öppna kompletteringen</Button></div>}
-          </div>
+        <Notice key={s.id} tone="info" icon="link" title={`Komplettering från ${s.fromName} ${s.when}`}>
+          {!it.decision && <div><Button kind="secondary" iconRight="arrow-right" onClick={() => onPick(s.id)}>Öppna kompletteringen</Button></div>}
         </Notice>
       ))}
       {b.register && (
         <Notice tone="warn" icon="edit" title="Beställningen behöver registreras för hand">
-          <div className="flex flex-col gap-2">
-            {b.register.reason}
-            <div><Button kind="primary" icon="plus" to={`/inkorg/registrera?mejl=${encodeURIComponent(b.register.emailId)}`}>Registrera beställningen</Button></div>
-          </div>
+          <div><Button kind="primary" icon="plus" to={`/inkorg/registrera?mejl=${encodeURIComponent(b.register.emailId)}`}>Registrera beställningen</Button></div>
         </Notice>
       )}
       {b.missing && <Notice tone={b.missing.critical ? "critical" : "warn"} title={b.missing.title}>{b.missing.text}</Notice>}
@@ -478,7 +449,8 @@ function SupplementBody({ b, onPick, onAccept }: { b: SupplementBodyView; onPick
       key: "new", label: "I kompletteringen", render: (r) => (
         <div className="flex flex-col items-start gap-0.5">
           <span className="font-bold">{r.next}</span>
-          {r.low ? <Badge tone="grey" icon="alert-circle">Osäker {r.pct}</Badge> : <CellSub>Säkerhet {r.pct}</CellSub>}
+          {/* Säkerheten bara när den är låg (S13, U22). */}
+          {r.low && <Badge tone="grey" icon="alert-circle">Osäker {r.pct}</Badge>}
         </div>
       ),
     },
@@ -494,7 +466,6 @@ function SupplementBody({ b, onPick, onAccept }: { b: SupplementBodyView; onPick
   const cc = b.caseCard;
   return (
     <>
-      <Notice tone="info" icon="link" title={`Kopplad automatiskt till ${b.caseNumber}`} />
       <Card
         title={b.applied ? "Uppgifterna är införda" : "Uppgifter att föra in"}
         icon={b.applied ? "check-circle" : "file-plus"}
@@ -558,17 +529,6 @@ function OtherBody({ it, b }: { it: InboxItemDetail; b: OtherBodyView }) {
   };
   return (
     <>
-      {b.cancellation ? (
-        <Notice tone="info" title="Avbrott av en insats – inte en beställning">
-          {b.caseNumber
-            ? `Mejlet ser ut att gälla ett avbrott. Det kopplades till ${b.caseNumber} via ärendenumret.`
-            : "Mejlet ser ut att gälla ett avbrott, men inget ärendenummer hittades. Ta reda på vilket ärende det gäller och svara handläggaren."}
-        </Notice>
-      ) : (
-        <Notice tone="info" title="Klassat som Övrigt – inte en beställning">
-          Mejl som inte är beställningar lämnas till en människa.{b.caseNumber ? ` Det kopplades till ${b.caseNumber} via ärendenumret i texten.` : " Inget ärendenummer hittades."}
-        </Notice>
-      )}
       <Pair>
         <OriginalCard o={b.original} />
         {c ? (
@@ -585,10 +545,10 @@ function OtherBody({ it, b }: { it: InboxItemDetail; b: OtherBodyView }) {
               />
               {b.custMsgs.length > 0 && (
                 <div className="flex flex-col gap-2">
-                  <Caps>Senaste säkra meddelanden från kommunen</Caps>
+                  <Label>Senaste säkra meddelanden från kommunen</Label>
                   {b.custMsgs.map((m) => (
                     <div key={m.id} className="flex flex-col gap-0.5">
-                      <span className="text-small text-text-muted">{m.sender} · {m.when}{m.unread ? " · oläst" : ""}</span>
+                      <span className="text-body text-text-muted">{m.sender} · {m.when}{m.unread ? " · oläst" : ""}</span>
                       <Quote>{m.body}</Quote>
                     </div>
                   ))}
@@ -608,7 +568,7 @@ function OtherBody({ it, b }: { it: InboxItemDetail; b: OtherBodyView }) {
                 : <Badge tone="bluetone" icon="check">{b.handledText}</Badge>
             }
           >
-            <p>Mejlet gäller inget ärende. Svara handläggaren till exempel per telefon. Skriv aldrig personuppgifter i vanlig e-post. Markera sedan mejlet som hanterat.</p>
+            <p>Mejlet gäller inget ärende.</p>
           </Card>
         )}
       </Pair>
@@ -633,10 +593,7 @@ function OtherBody({ it, b }: { it: InboxItemDetail; b: OtherBodyView }) {
               {b.replyMail && <IconLine icon="mail"><b>Kommunen fick ett mejl utan innehåll:</b> {b.replyMail}</IconLine>}
             </div>
           ) : (
-            <Field
-              id="ink-reply" label="Svar till kommunen" required error={err}
-              help="Skriv inga personnummer. Ändra texten fritt."
-            >
+            <Field id="ink-reply" label="Vad vill du svara kommunen?" required error={err}>
               <TextArea value={draft} onValueChange={(x) => { setDraft(x); setErr(null); }} rows={8} maxLength={2000} />
             </Field>
           )}

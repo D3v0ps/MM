@@ -67,7 +67,9 @@ async function acceptEm101(page: Page) {
 /** em-103: för in kompletteringen och acceptera avropet BOT-27-0049 med Leila. */
 async function supplementAndAccept(page: Page) {
   const m = main(page);
-  await expect(m.getByText(/Kopplad automatiskt till BOT-27-0049/)).toBeVisible();
+  // Kopplad till ärendet: rutan Ärendet visar ärendenumret (ingen egen ruta "Kopplad automatiskt" – samma uppgift en gång).
+  await expect(m.locator("[data-inkorg-detail]").getByRole("heading", { name: "Ärendet" })).toBeVisible();
+  await expect(m.locator("[data-inkorg-detail]").getByText("BOT-27-0049").first()).toBeVisible();
   await m.getByRole("button", { name: "För in uppgifterna" }).click();
   await expect(toastWith(page, "Uppgifterna är införda i BOT-27-0049. Nu kan avropet accepteras.")).toBeVisible();
   await expect(m.getByText("Uppgifterna är införda")).toBeVisible();
@@ -82,7 +84,8 @@ async function supplementAndAccept(page: Page) {
 /** em-104 (Övrigt sedan 2026-10-07 – skyddade personuppgifter är borttagna ur appen): markera som hanterat. */
 async function handleEm104(page: Page) {
   const m = main(page);
-  await expect(m.getByText("Klassat som Övrigt – inte en beställning")).toBeVisible();
+  // Huvudet säger att mejlet är Övrigt – ingen förklarande ruta (Karims designregel 2026-11-27).
+  await expect(m.locator("[data-inkorg-detail]").getByText("Övrigt", { exact: true }).first()).toBeVisible();
   await m.getByRole("button", { name: "Markera som hanterad" }).click();
   await expect(m.getByText(/^Hanterad av Sara Lindqvist i dag kl\. \d\d\.\d\d$/)).toBeVisible();
 }
@@ -90,7 +93,7 @@ async function handleEm104(page: Page) {
 /** em-105 (Övrigt): svara med säkert meddelande och markera som hanterat. */
 async function answerOther(page: Page) {
   const m = main(page);
-  await expect(m.getByText("Klassat som Övrigt – inte en beställning")).toBeVisible();
+  await expect(m.locator("[data-inkorg-detail]").getByText("Övrigt", { exact: true }).first()).toBeVisible();
   await m.getByRole("button", { name: "Svara med säkert meddelande" }).click();
   await expect(m.getByText(/Svar skickat .* som säkert meddelande/)).toBeVisible();
   await m.getByRole("button", { name: "Markera som hanterad" }).click();
@@ -101,8 +104,9 @@ async function answerOther(page: Page) {
 async function declineEm106(page: Page, total = 231) {
   const m = main(page);
   await m.getByRole("button", { name: "Avböj", exact: true }).click();
-  await expect(dialog(page).getByText("Avböj bara om vi verkligen inte kan ta uppdraget")).toBeVisible();
-  await expect(dialog(page).getByText(`Hittills i avtalet: 0 av ${total} avrop avböjda.`, { exact: false })).toBeVisible();
+  // Antalet avböjda är en rad med data – ingen varningsruta.
+  await expect(dialog(page).getByText(`Avböjda hittills i avtalet: 0 av ${total}.`)).toBeVisible();
+  await expect(dialog(page).getByLabel("Vilken orsak ska kommunen se?")).toBeVisible();
   await dialog(page).getByRole("button", { name: "Avböj avropet" }).click();
   await expect(dialog(page).getByText("Välj en orsak.")).toBeVisible();
   await page.selectOption("#ink-decline-reason", "Annat skäl");
@@ -126,8 +130,9 @@ test("förfaller: Mitt ansvar först, Alla, grupper, filter per typ och sammansl
   await expect(m.getByRole("heading", { name: "Denna vecka (0)" })).toBeVisible();
   await m.getByRole("button", { name: "Alla (96)" }).click();
   for (const t of ["Försenat (1)", "I dag (5)", "Denna vecka (90)"]) await expect(m.getByRole("heading", { name: t })).toBeVisible();
-  // Regler som inte är fastställda: en fotnot (ingen egen ruta).
-  await expect(m.getByText(/^Ej fastställd med Botkyrka \(86 förfallotider\)/)).toBeVisible();
+  // Regler som inte är fastställda: märkta per rad – ingen fotnot och ingen egen ruta.
+  await expect(m.getByText("Ej fastställd med Botkyrka").first()).toBeVisible();
+  await expect(m.getByText(/förfallotiden bygger på ett förslag/)).toHaveCount(0);
   await expect(m.getByText("Ej fastställda", { exact: true })).toHaveCount(0);
   await expect(m.getByText("81 ärenden").first()).toBeVisible();
   await expect(m.getByText("Leila Nouri 20 · Erik Sjöberg 17 · Sofia Grahn 16 · Mats Holm 14 · Amira Haddad 14").first()).toBeVisible();
@@ -402,12 +407,12 @@ test("em-104: Omars mejl är en vanlig fråga (Övrigt) – ingen säker rutin o
   const errors = await open(page, info, "/inkorg/em-104", SARA);
   const m = main(page);
   await expect(m.getByRole("heading", { name: "Fråga om startdatum" })).toBeVisible();
-  await expect(m.getByText("Klassat som Övrigt – inte en beställning")).toBeVisible();
+  await expect(m.locator("[data-inkorg-detail]").getByText("Övrigt", { exact: true }).first()).toBeVisible();
   await expect(m.getByRole("button", { name: "Registrera efter telefonsamtal" })).toHaveCount(0);
   await expect(m).not.toContainText(/skyddade personuppgifter|säkra rutinen|Generisk mottagningsbekräftelse/i);
   // Samma för avtalsansvarig.
   await goAs(page, info, JOHAN, "/inkorg/em-104");
-  await expect(m.getByText("Klassat som Övrigt – inte en beställning")).toBeVisible();
+  await expect(m.locator("[data-inkorg-detail]").getByText("Övrigt", { exact: true }).first()).toBeVisible();
   await expect(m.getByRole("button", { name: "Registrera efter telefonsamtal" })).toHaveCount(0);
   // Samordnaren markerar frågan som hanterad.
   await goAs(page, info, SARA, "/inkorg/em-104");
@@ -449,14 +454,14 @@ test("portalbeställning från kommunen syns i inkorgen och kan accepteras", asy
   await expect(m.getByRole("heading", { name: "Beställning i portalen" })).toBeVisible(); // ?senaste=1 väljer den senast mottagna (scenario 3 steg 4)
   await expect(m.locator("[data-inkorg-detail]").getByText("BOT-27-0051").first()).toBeVisible();
   await expect(m.getByText("Ordererkännande", { exact: true })).toBeVisible();
-  await expect(m.getByText("Handläggaren fyllde i beställningen själv.", { exact: false })).toBeVisible();
+  // Beställningen kom via portalen (märket på kortet – ingen förklarande mening).
+  await expect(m.locator("[data-inkorg-detail]").getByText("Portalen", { exact: true })).toBeVisible();
   // Yrkesområdet från kommunens beställning (beslut 2026-10-09) står under Deltagare.
   await expect(m.locator("[data-inkorg-detail]")).toContainText(/Yrkesområde\s*F Lokalvård/);
   await m.getByRole("button", { name: "Acceptera", exact: true }).click();
   await page.check("#ink-coach-u-mats");
   // Avtalsområdet är förifyllt med yrkesområdet ur beställningen och kan ändras. Yrkesspåret väljer Miljonbemanning senare.
   await expect(page.locator("#ink-area")).toHaveValue("F");
-  await expect(dialog(page).getByText("Förifyllt från beställningen.")).toBeVisible();
   // Ett tomt avtalsområde går inte att acceptera.
   await page.selectOption("#ink-area", "");
   await dialog(page).getByRole("button", { name: "Acceptera avropet" }).click();
@@ -550,7 +555,7 @@ test("registrera beställning per telefon: ärendenummer, ordererkännande och v
   await expect(m.getByText(/Registrerad av Sara Lindqvist i dag kl\. \d\d\.\d\d/)).toBeVisible();
   await expect(m.getByText("Skickat när beställningen registrerades")).toBeVisible();
   await expect(m.getByText("Anna Ny", { exact: true }).first()).toBeVisible();
-  await expect(m.getByText("Registrerad av Miljonbemanning efter ett telefonsamtal", { exact: false })).toBeVisible();
+  await expect(m.locator("[data-inkorg-detail]").getByText("Telefon", { exact: true }).first()).toBeVisible();
   await expect(m).not.toContainText("19930303");
   await expect(m.getByRole("button", { name: "Acceptera", exact: true })).toBeVisible();
   // Bilagan ligger i ärendet (acceptdialogens underlag) och yrkesområdet från registreringen är förvalt.
