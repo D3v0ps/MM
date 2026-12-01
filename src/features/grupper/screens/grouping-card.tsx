@@ -84,7 +84,24 @@ export function CaseGroupingRow({ caseId, className, areaAction }: { caseId: str
   return (
     <div className={className} data-grouping-row="">
       <span className="sr-only">Nivå och yrkesområde:</span>
-      <GroupingSummary g={v.current} area={v.area} />
+      {/* Text och ikon i huvudets statusrad – inga piller (Karims designregel 2026-11-27). */}
+      <span className="inline-flex items-center gap-1.5">
+        <Icon name="layers" />
+        {v.current.level ? v.current.level.name : "Ingen nivå än"}
+      </span>
+      {v.area && (
+        <span className="inline-flex items-center gap-1.5">
+          <Icon name="users" />
+          <span className="sr-only">Yrkesområde: </span>
+          {v.area}
+        </span>
+      )}
+      {v.current.tags.map((x) => (
+        <span key={x.id} className="inline-flex items-center gap-1.5">
+          <Icon name="hash" />
+          {x.category}: {x.name}
+        </span>
+      ))}
       {v.canEdit && v.current.level && v.nextLevel && (
         <Button kind="ghost" icon="trending-up" pending={raise.pending} onClick={() => void doRaise()}>
           Höj nivå<span className="sr-only"> till {v.nextLevel.name}</span>
@@ -198,20 +215,15 @@ function Editor({
       : status.kind === "saved" && status.at
         ? `Sparat ${fmtTime(status.at)}${status.text ? `. ${status.text}` : ""}`
         : status.kind === "failed" ? (status.text ?? "") : "";
-  const levelHelp = hasLevel
-    ? "Hur nära arbete deltagaren är just nu. Byt nivå genom att välja en annan. Inte samma sak som fas eller progressionsnivå 0–3 i månadsbedömningen."
-    : "Hur nära arbete deltagaren är just nu. Inte samma sak som fas eller progressionsnivå 0–3 i månadsbedömningen.";
+  // Inga hjälptexter vid valen (Karims designregel 2026-11-27) – statusraden under säger när valet är sparat.
   const body = (
     <Stack>
-      <p className="text-small text-text-muted">
-        Sätts av den som kartlägger. Valen sparas direkt. Kommunen ser dem aldrig, och de kommer aldrig med i rapporter.
-      </p>
       {requiredForApproval && !hasLevel && (
         <Notice tone="info" icon="layers" title="Välj nivå innan du godkänner kartläggningen">
           Deltagaren bjuds sedan in automatiskt till nivåns aktiviteter.
         </Notice>
       )}
-      <Field label="Nivå" id={`gr-niva-${v.caseId}`} required={requiredForApproval} help={levelHelp} error={!hasLevel && levelError ? levelError : undefined}>
+      <Field label="Nivå" id={`gr-niva-${v.caseId}`} required={requiredForApproval} error={!hasLevel && levelError ? levelError : undefined}>
         <Seg
           id={`gr-niva-${v.caseId}`}
           ariaLabel="Nivå"
@@ -232,15 +244,10 @@ function Editor({
       <div className="flex flex-col gap-1">
         <span className="text-ui font-bold">Yrkesområde (gruppen)</span>
         <span className="text-body">{v.area ?? "Yrkesområde saknas"}</span>
-        <span className="text-small text-text-muted">
-          {areaAction
-            ? "Gruppen följer deltagarens yrkesområde. Byter du yrkesområde bjuds deltagaren in till det nya yrkesområdets träffar direkt."
-            : "Gruppen följer deltagarens yrkesområde och väljs inte här. Deltagaren bjuds in till yrkesområdets träffar."}
-        </span>
         {areaAction && <div>{areaAction}</div>}
       </div>
       {v.options.tags.map((t, i) => (
-        <Field key={t.category} label={t.category} id={`gr-tagg-${v.caseId}-${i}`} help={t.category === "Vill arbeta" ? "Deltagarens eget svar." : undefined}>
+        <Field key={t.category} label={t.category} id={`gr-tagg-${v.caseId}-${i}`}>
           <Seg
             id={`gr-tagg-${v.caseId}-${i}`}
             ariaLabel={t.category}

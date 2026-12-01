@@ -15,7 +15,7 @@ import { plural } from "@/core/format";
 import { START_MOTIVATION_MAX, START_MOTIVATION_MIN } from "@/core/start-date";
 import { dayOf, fmtDate, fmtDateShort, holidayName, isWorkingDay, monthName, type LocalDate, type MonthKey } from "@/core/time";
 import { useCommand, useQuery } from "@/shell/backend";
-import { Button, cn, DateInput, Field, Kv, Modal, ModalCancelButton, Notice, Stack, TextArea, toast } from "@/ui";
+import { Button, cn, DateInput, Field, Kv, Modal, ModalCancelButton, Notice, Stack, TextArea, toast, type ButtonKind } from "@/ui";
 import { caseChangeStart, caseStartView, type CaseCard } from "../api";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -27,9 +27,11 @@ type StartDialogData = { caseId: string; startDate: LocalDate | null; earliest: 
  * Knappen Ändra startdatum med dialogen – bland åtgärderna i kortets huvud (CaseActions). Bara för den som får ändra, i en pågående
  * eller pausad insats (card.startChange.canChange).
  */
-export function CaseStartChange({ card, className }: {
+export function CaseStartChange({ card, className, kind }: {
   card: Pick<CaseCard, "caseId" | "startDate" | "firstMeetingAt" | "endDate" | "plannedEnd" | "startChange">;
   className?: string;
+  /** Knappens utseende – vit knapp i huvudets rad, textknapp under Fler åtgärder. */
+  kind?: ButtonKind;
 }) {
   const [open, setOpen] = useState(false);
   if (!card.startChange.canChange) return null;
@@ -38,7 +40,7 @@ export function CaseStartChange({ card, className }: {
   };
   return (
     <>
-      <Button icon="calendar" className={className} onClick={() => setOpen(true)}>
+      <Button kind={kind} icon="calendar" className={className} onClick={() => setOpen(true)}>
         Ändra startdatum
       </Button>
       {open && <StartDateModal v={v} onClose={() => setOpen(false)} />}
@@ -177,15 +179,9 @@ function StartDateModal({ v, onClose }: { v: StartDialogData; onClose: () => voi
           />
         </Field>
         {DATE_RE.test(date) && date !== current && !isWorkingDay(date) && (
-          <Notice tone="warn" title="Inte en arbetsdag">{holidayName(date) ?? "Dagen"} är ingen arbetsdag. Startdatumet kan ändå vara den dagen.</Notice>
+          <Notice tone="warn" title={holidayName(date) ? `Inte en arbetsdag: ${holidayName(date)}` : "Inte en arbetsdag"} />
         )}
-        <Field
-          id="arn-startdatum-varfor"
-          label="Motivering"
-          required
-          error={motErr}
-          help={`Kort varför, till exempel att deltagaren började en annan dag än den som registrerades. Skriv ${START_MOTIVATION_MIN}–${START_MOTIVATION_MAX} tecken. Skriv inga personnummer. Kommunen ser aldrig motiveringen.`}
-        >
+        <Field id="arn-startdatum-varfor" label="Varför ändras startdatumet?" required error={motErr}>
           <TextArea
             rows={3}
             value={motivation}
@@ -201,26 +197,6 @@ function StartDateModal({ v, onClose }: { v: StartDialogData; onClose: () => voi
             {len} av {START_MOTIVATION_MAX} tecken
           </div>
         </Field>
-        <Notice tone="info" title="Det här händer">
-          <ul className="m-0 flex list-disc flex-col gap-1 pl-5">
-            <li>
-              Flyttas starten senare tas tillfällena före det nya datumet bort, om de saknar registrerad närvaro eller bara har automatisk närvaro. Den
-              automatiska närvaron tas bort med dem.
-            </li>
-            <li>Inga tillfällen skapas bakåt – lägg till dem som hände och registrera närvaron. Planerat slut ändras inte.</li>
-            <li>
-              Får en månad för få dagar för en månadsrapport tas utkasten till månadsrapport och månadsbedömning bort. Har coachen sparat månadsbedömningen går det
-              inte – det coachen skrivit tas aldrig bort.
-            </li>
-            <li>Är rapporter redan lämnade till kommunen får samordnaren en uppgift att rätta dem.</li>
-            <li>
-              Läggs deltagaren till i eller tas bort ur en kommande gruppaktivitet får deltagaren aktivitetens vanliga meddelande med tid och plats. Kommunen
-              får inget meddelande men ser det nya startdatumet i portalen.
-            </li>
-            <li>Motiveringen sparas som en anteckning i deltagarkortet och kan inte ändras efteråt.</li>
-            <li>Är en månad som ändringen rör redan fakturerad eller godkänd går det inte att ändra – kontakta ekonomen.</li>
-          </ul>
-        </Notice>
       </Stack>
     </Modal>
   );
