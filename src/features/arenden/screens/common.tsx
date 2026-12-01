@@ -28,12 +28,12 @@ const KIND: Record<string, [IconName, string]> = {
 };
 export const actLabel = (kind: string) => (KIND[kind] ?? KIND.annat)[1];
 export const actIcon = (kind: string): IconName => (KIND[kind] ?? KIND.annat)[0];
-/** De fyra rätten för en praktikplats. */
-export const FOUR: [key: "uppgift" | "handledning" | "timing" | "uppfoljning", label: string, help: string][] = [
-  ["uppgift", "Arbetsuppgifter", "Kopplade till yrkesspåret."],
-  ["handledning", "Handledning", "Handledare hos arbetsgivaren med mål och ansvar."],
-  ["timing", "Tidpunkt", "Rätt tidpunkt: coachen bedömer att deltagaren är redo för krav, tempo och rutiner."],
-  ["uppfoljning", "Uppföljning", "Planerade datum. Återkopplingen dokumenteras och leder till nästa steg."],
+/** De fyra rätten för en praktikplats – etiketterna utan förklaringar (Karims designregel 2026-11-27). */
+export const FOUR: [key: "uppgift" | "handledning" | "timing" | "uppfoljning", label: string][] = [
+  ["uppgift", "Arbetsuppgifter"],
+  ["handledning", "Handledning"],
+  ["timing", "Tidpunkt"],
+  ["uppfoljning", "Uppföljning"],
 ];
 
 // ---------------------------------------------------------------- Vilka sidor rollen får öppna (rutternas roller)

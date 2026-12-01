@@ -78,7 +78,8 @@ describe("ladda upp", () => {
     expect(cv.files.map((f) => f.id)).toEqual([id, "att-seed-nadia-cv"]);
     expect(cv.files[0]).toMatchObject({ fileName: FILE_NAME, categoryLabel: "CV", uploadedByName: "Amira Haddad", sizeText: "1 kB", canRemove: true });
     expect(after).toMatchObject({ count: before.count + 1, maxFiles: PARTICIPANT_FILE_MAX_FILES, uploadBlocked: null });
-    expect(after.help).toBe("PDF, Word eller bild, högst 10 MB. Filerna syns bara för Miljonbemanning – aldrig för kommunen.");
+    // Ingen hjälptext i vyn (Karims designregel 2026-11-27): felet vid filfältet säger filtyp och storlek.
+    expect(after).not.toHaveProperty("help");
     const logs = rt.raw().all("audit_log").filter((l) => l.entityId === id);
     expect(logs.map((l) => [l.action, l.details])).toEqual([
       ["attachment.upload_started", { caseId: NADIA, fileKind: "participant", mimeType: "application/pdf", bytes: PDF.byteLength }],

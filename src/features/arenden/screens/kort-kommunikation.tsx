@@ -10,7 +10,7 @@ import {
 } from "@/ui";
 import { useDraft, useUnsavedGuard } from "@/shell/guard";
 import { caseHistory, caseMessages, caseReports, messageSend, type CaseReportRow } from "../api";
-import { canOpen, fd, Label, LiMain, NavTable, PNR_ERROR, PNR_RE, TabQuery } from "./common";
+import { canOpen, fd, LiMain, NavTable, PNR_ERROR, PNR_RE, TabQuery } from "./common";
 import { CustSwitch, type TabProps } from "./kort";
 
 // ---------------------------------------------------------------- Rapporter
@@ -38,7 +38,7 @@ export function TabRapporter({ card }: TabProps) {
     r.dueAt && r.sla ? (
       <>
         <SlaBadge sla={r.sla} dueAt={r.dueAt} />
-        {r.provisionalDue && <div className="text-small text-text-muted">Preliminär – ej fastställd i avtalet</div>}
+        {r.provisionalDue && <div className="text-text-muted">Preliminär</div>}
       </>
     ) : (
       <>–</>
@@ -147,11 +147,12 @@ export function TabMeddelanden({ card }: TabProps) {
   return (
     <TabQuery q={q}>
       {({ messages }) => (
-        <Split wide>
+        // En kolumn: tråden och skrivfältet. Ingen ruta som förklarar mejlet (Karims designregel 2026-11-27).
+        <Stack>
           <Card title="Säker tråd med kommunen" icon="lock">
             <Stack>
               {messages.length === 0 ? (
-                <Empty icon="message" title="Inga meddelanden ännu">Här skriver ni med kommunens handläggare om ärendet. Det ersätter mejl med personuppgifter.</Empty>
+                <Empty icon="message" title="Inga meddelanden ännu" />
               ) : (
                 <div className="flex flex-col gap-3" aria-label="Meddelanden">
                   {messages.map((m) => (
@@ -180,12 +181,7 @@ export function TabMeddelanden({ card }: TabProps) {
               )}
               {card.edit ? (
                 <form className="flex flex-col gap-2" onSubmit={(e) => void submit(e)} noValidate>
-                  <Field
-                    label="Nytt meddelande"
-                    id="arn-msg-body"
-                    error={err}
-                    help="Skriv sakligt. Använd ärendenumret, inte personnummer."
-                  >
+                  <Field label="Nytt meddelande" id="arn-msg-body" error={err}>
                     <TextArea
                       value={body}
                       onValueChange={(v) => {
@@ -201,29 +197,16 @@ export function TabMeddelanden({ card }: TabProps) {
                   </div>
                 </form>
               ) : (
-                <p className="text-text-muted">{card.readOnly ? "Läsläge – du kan läsa tråden men inte skriva." : "Huvudcoach, samordnare och avtalsansvarig skriver i tråden."}</p>
+                card.readOnly && <p className="text-text-muted">Läsläge – du kan läsa tråden men inte skriva.</p>
               )}
             </Stack>
           </Card>
-          <Stack>
-            <Card title="Så fungerar det" icon="shield" tone="sub">
-              <Stack gap="sm" className="text-small">
-                <p>Meddelandena finns bara i portalen. Löpande information till kommunen är ett avtalskrav – bristfällig information kan ge vite.</p>
-                <Label className="mt-1 mb-0">Mejlet som skickas</Label>
-                <div className="flex items-start gap-2.5 rounded-mb border-[1.5px] border-dashed border-line-strong bg-vit px-3 py-2.5 text-small">
-                  <Icon name="mail" className="mt-px" />
-                  <div>Du har ett nytt meddelande om ärende {card.caseNumber} – logga in för att läsa.</div>
-                </div>
-                <p className="text-text-muted">Inget innehåll och inga personuppgifter i mejlet.</p>
-              </Stack>
-            </Card>
-            <DemoOnly>
-              <div>
-                <CustSwitch card={card} tab="meddelanden" label={(who) => `Se tråden som ${who}`} />
-              </div>
-            </DemoOnly>
-          </Stack>
-        </Split>
+          <DemoOnly>
+            <div>
+              <CustSwitch card={card} tab="meddelanden" label={(who) => `Se tråden som ${who}`} />
+            </div>
+          </DemoOnly>
+        </Stack>
       )}
     </TabQuery>
   );
@@ -274,14 +257,6 @@ export function TabHistorik({ card }: TabProps) {
               )
             }
           >
-            {h.ownOnly && (
-              <div className="px-[18px] pt-4">
-                <p className="text-text-muted">
-                  Här ser du det du själv har gjort i ärendet: godkända mötesrapporter och bedömningar, meddelanden, närvaro och ändringar. Statusändringar och coachbyten finns i kortet
-                  Status och coachbyten.
-                </p>
-              </div>
-            )}
             <Table
               caption={h.ownOnly ? "Dina åtgärder" : "Revisionslogg"}
               empty={h.ownOnly ? "Du har inte gjort några loggade ändringar i ärendet ännu." : "Inga loggade händelser ännu."}

@@ -51,7 +51,7 @@ export function TabAnteckningar({ card }: TabProps) {
         {(d) =>
           d.rows.length === 0 ? (
             <Card>
-              <Empty icon="edit" title="Inga anteckningar än">{EMPTY_TEXT}</Empty>
+              <Empty icon="edit" title={EMPTY_TEXT} />
             </Card>
           ) : (
             <Card flush>
