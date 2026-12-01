@@ -13,7 +13,9 @@ import { withoutFirstMeetingDemo } from "@/data/seed/decisions-2026-11-09";
 import { withoutAbsenceDeviationDemo } from "@/data/seed/decisions-2026-11-25";
 import { ACTIVITY_TYPES } from "@/data/seed/constants";
 import { emptyDb, type Db, type Report } from "@/data/schema";
-import { canonicalJson, driftedSinceDelivery, frozenModel, reportModel, summaryFromNumbers, type OrderModel, type ReportEnv, type SummaryModel } from "./model";
+import {
+  canonicalJson, customerMonthlyModel, driftedSinceDelivery, frozenModel, reportModel, summaryFromNumbers, type MonthlyModel, type OrderModel, type ReportEnv, type SummaryModel,
+} from "./model";
 import { parseDocText } from "./facts";
 import { customerSummaryContent, effStatus, goalSentence, periodText, reportTitle, statusLabel } from "./report-helpers";
 
@@ -344,5 +346,30 @@ describe("beställarrapporten: avvikelserna per typ (Karims beslut 2026-11-25)",
     const changed = { ...db, deviations: db.deviations.map((x) => (x.id === decDev.id ? { ...x, kind: "absence" as const } : x)) };
     expect(driftedSinceDelivery(changed, snapOff, env)).toBe(true);
     expect(driftedSinceDelivery(changed, snapOn, envOff)).toBe(true);
+  });
+});
+
+describe("testdatats avvikelser vid ogiltig frånvaro i dokumenten (Karims beslut 2026-11-25)", () => {
+  // Hela testdatat – utan withoutAbsenceDeviationDemo (som jämförelsen med facit ovan använder).
+  const full = withoutFirstMeetingDemo(withoutAreaChanges({ ...emptyDb(), ...(createSeed() as unknown as Partial<Db>) } as Db));
+  const fullRep = (id: string) => full.reports.find((r) => r.id === id)!;
+
+  it("beställarrapporten: december (lämnad) räknar BOT-26-0107, januari (utkast) BOT-26-0148 och BOT-26-0159", () => {
+    const dec = reportModel(full, fullRep("rep-16698"), env) as SummaryModel;
+    const jan = reportModel(full, fullRep("rep-16699"), env) as SummaryModel;
+    expect(dec.deviationsByKind).toMatchObject({ absence: 1, absencePercentAbove: 20 });
+    expect(jan.deviationsByKind).toMatchObject({ absence: 2, absencePercentAbove: 20 });
+    expect(customerSummaryContent(dec).deviations[0]).toEqual(["Ogiltig frånvaro över 20 %", "1"]);
+    expect(customerSummaryContent(jan).deviations[0]).toEqual(["Ogiltig frånvaro över 20 %", "2"]);
+  });
+
+  it("BOT-26-0107:s lämnade månadsrapport för december: avvikelsen i avsnitt 6, likadant för kommunen, utan antal", () => {
+    const r = fullRep("rep-15819");
+    expect([r.caseId, r.kind, r.month, !!r.deliveredAt]).toEqual(["case-260107", "monthly", "2026-12", true]);
+    const m = reportModel(full, r, env) as MonthlyModel;
+    const item = m.deviations.items.find((x) => x.id === "dev-franvaro-case-260107-2026-12");
+    expect(item).toMatchObject({ description: "Ogiltig frånvaro över 20 % i december 2026.", status: "Avslutad" });
+    expect(customerMonthlyModel(m).deviations).toEqual(m.deviations);
+    expect(canonicalJson(m.deviations)).not.toMatch(/\d+ av \d+/);
   });
 });
