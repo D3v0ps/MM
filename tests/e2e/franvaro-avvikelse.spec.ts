@@ -5,6 +5,8 @@
 //      visar märket Automatiskt och antalen; Fyll i åtgärd → flaggan försvinner.
 //   2. Amira (coach) sparar en Övrig avvikelse i Nadias månadsbedömning för januari. Den står i avsnitt 6 i januaris
 //      månadsrapport. December (godkänd bedömning) har ingen kryssruta.
+//   3. Mötesrapportens avvikelse vid Röd samlad status: ett personnummer i texten ger felet vid fältet (samma text som servern),
+//      ingen Stopp-ruta om något som saknas, och inget sparas förrän det är borta.
 // Bara påhittade uppgifter.
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { isDemo, open } from "./helpers";
@@ -16,6 +18,8 @@ const CASE_NO = "BOT-26-0120";
 const NADIA = "case-260143";
 const NADIA_JAN_REPORT = "rep-16011";
 const TEXT = "Ogiltig frånvaro över 20 % i januari 2027.";
+/** Samma text som DEVIATION_PNR_TEXT i src/core/deviations.ts. */
+const PNR_TEXT = "Det ser ut som ett personnummer i texten. Ta bort det – ärendenumret räcker.";
 
 const main = (page: Page) => page.locator("#main");
 const btn = (scope: Page | Locator, name: string | RegExp) => scope.getByRole("button", { name, exact: typeof name === "string" }).first();
@@ -66,10 +70,10 @@ test("ogiltig frånvaro över 20 %: avvikelsen skapas direkt, flaggan på Min ve
   await expect(card).toContainText("Samtal om frånvaron och en ny veckoplan.");
   await expect(btn(card, "Ändra")).toBeVisible();
 
-  // Åtgärden är ifylld: flaggan är borta.
+  // Åtgärden är ifylld: flaggan är borta (testdatats öppna avvikelse i ett annat ärende, BOT-26-0159, står kvar).
   await go(page, info, "/min-vecka");
   await expect(followUp(page)).toBeVisible();
-  await expect(followUp(page)).not.toContainText(TEXT);
+  await expect(followUp(page)).not.toContainText(`${CASE_NO}: ${TEXT}`);
   expect(errors).toEqual([]);
 });
 
@@ -100,5 +104,30 @@ test("Övrig avvikelse i månadsbedömningen: sparas i januari och står i måna
   await go(page, info, `/manadsbedomning/${NADIA}?manad=2026-12`);
   await expect(main(page)).toContainText(/Godkänd|Bedömningen är godkänd/);
   await expect(page.locator("#cm-ovrig")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("mötesrapportens avvikelse vid Röd status: ett personnummer i texten ger felet vid fältet – inget sparas förrän det är borta", async ({ page }, info) => {
+  const errors = await open(page, info, "/avstamning/case-260148", AMIRA);
+  const group = (name: string) => page.getByRole("group", { name, exact: true });
+  await group("Samlad status").getByRole("button", { name: /Röd/ }).click();
+  await page.locator("#dev-desc").fill("Upprepad ogiltig frånvaro två onsdagar i rad");
+  await page.locator("#dev-action").fill("Ring arbetsgivaren 0701234567 och boka ett möte.");
+  await page.selectOption("#dev-owner", "u-amira");
+  await page.getByRole("button", { name: /^Om en vecka/ }).click();
+  await btn(group("Behöver beslut från kommunen"), "Nej").click();
+  await btn(page, "Spara utkast").click();
+  // Felet står vid fältet och i felsammanfattningen – ingen Stopp-ruta om något som saknas.
+  await expect(page.locator("#dev-action-error")).toHaveText(PNR_TEXT);
+  await expect(page.locator("#dev-desc-error")).toHaveCount(0);
+  await expect(page.getByRole("alert").filter({ hasText: "Rätta det här innan du sparar" }).getByRole("link", { name: PNR_TEXT })).toBeVisible();
+  await expect(page.getByText("Stopp: röd status kräver en avvikelse")).toHaveCount(0);
+  await expect(page.locator("#dev-action")).toBeFocused();
+  await expect(toasts(page).filter({ hasText: "Utkastet är sparat." })).toHaveCount(0);
+  // Utan personnumret sparas utkastet.
+  await page.locator("#dev-action").fill("Ring arbetsgivaren och boka ett möte.");
+  await expect(page.locator("#dev-action-error")).toHaveCount(0);
+  await btn(page, "Spara utkast").click();
+  await expect(toasts(page).filter({ hasText: "Utkastet är sparat." })).toBeVisible();
   expect(errors).toEqual([]);
 });
