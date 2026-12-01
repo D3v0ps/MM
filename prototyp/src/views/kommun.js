@@ -979,8 +979,6 @@
         ${sorted.length === 0 ? html`<${ui.Empty} icon="file" title="Inga rapporter än">Rapporterna visas här när Miljonbemanning har levererat dem. ${chef ? 'Handläggaren' : 'Du'} får ett mejl utan personuppgifter när en ny rapport finns.<//>`
           : html`<div class="list">${sorted.map((r) => html`<${ReportRow} key=${r.id} r=${r} pid=${pid} showSub=${false} />`)}</div>`}
       <//>
-      ${sorted.some(correctionPending) && html`<p class="muted">En rapport som rättas finns kvar här tills Miljonbemanning har levererat den nya versionen.</p>`}
-      <p class="muted">Rapporterna byggs bara av uppgifter som coachen har godkänt. ${chef ? 'Veckorapporterna om närvaro går till handläggaren och samlar alla handläggarens deltagare.' : 'Veckorapporterna om närvaro samlar alla dina deltagare och finns under Rapporter och meddelanden.'}</p>
       ${!chef && html`<span><${ui.Btn} kind="secondary" iconRight="arrow-right" onClick=${() => MM.nav('kom.rapporter', {})}>Till alla rapporter<//></span>`}
     </div>`;
   };

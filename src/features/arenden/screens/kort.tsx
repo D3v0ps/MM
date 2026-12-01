@@ -592,15 +592,6 @@ function CaseFacts({ card: c, onRegister, onEditContact }: { card: CaseCard; onR
           <ConsentButtons card={c} onRegister={onRegister} />
         </div>
       )}
-      {!team && (
-        <div className="flex items-start gap-2.5 rounded-mb border-[1.5px] border-dashed border-line-strong bg-vit px-3 py-2.5 text-small text-text-muted">
-          <Icon name="building" className="mt-px" />
-          <div>
-            <b className="font-bold text-antracit">Det här ser kommunen:</b> status, fas, huvudcoach, närvaro, levererade rapporter och meddelanden.
-            {!c.customerSeesCoachNotes ? " Inte coachens anteckningar." : ""}
-          </div>
-        </div>
-      )}
     </Stack>
   );
 }

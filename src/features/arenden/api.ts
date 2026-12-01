@@ -819,7 +819,6 @@ export type CaseCard = {
   /** Första mötet: senaste tid enligt avtalet och text om tidsgränsen. */
   firstMeeting: { dueAt: string | null; sla: { label: string; tone: SlaTone } | null; withinText: string };
   keyPersonnelChangeRequiresApproval: boolean;
-  customerSeesCoachNotes: boolean;
   /** Kommunens roll som har åtkomst till ärendet (bara för perspektivbytet i prototypen). */
   customerRole: "kommun_handlaggare" | null;
   /**

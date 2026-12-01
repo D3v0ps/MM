@@ -1245,7 +1245,6 @@ handleQuery(caseCard, { roles: CASE_ROLES }, async (ctx, p): Promise<CaseCardRes
     },
     firstMeeting: { dueAt: due, sla: due ? pickSla(slaStatus(due, null, env)) : null, withinText: firstMeetingText(cfg) },
     keyPersonnelChangeRequiresApproval: !!cfg.keyPersonnelChangeRequiresApproval,
-    customerSeesCoachNotes: cfg.customerVisibility.seesCoachNotes !== false,
     customerRole,
     // Bakgrunden från beställningen och bilagorna: bara med full åtkomst (bilagorna läses via behörigheten – chef och admin ser inga).
     background: access === "full" ? await caseBackground(ctx, c) : null,

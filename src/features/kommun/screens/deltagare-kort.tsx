@@ -320,11 +320,6 @@ function Reports({ d }: { d: KomCaseDetail }) {
         )}
       </Card>
       {d.bonus.length > 0 && <BonusList d={d} />}
-      {d.reports.some((r) => r.correcting) && <Muted>En rapport som rättas finns kvar här tills Miljonbemanning har levererat den nya versionen.</Muted>}
-      <Muted>
-        Rapporterna byggs bara av uppgifter som coachen har godkänt.{" "}
-        Veckorapporterna om närvaro samlar alla dina deltagare och finns under Rapporter och meddelanden.
-      </Muted>
       <span>
         <Button iconRight="arrow-right" to="/portal/rapporter">
           Till alla rapporter
