@@ -104,7 +104,8 @@ export function ActivityFields({
       <Field id={`${idPrefix}-namn`} label="Namn" required error={errs.name} full>
         <Input value={value.name} onValueChange={set("name")} maxLength={120} />
       </Field>
-      <Field id={`${idPrefix}-typ`} label="Typ" required>
+      {/* Typen lämnar Miljonbemanning (veckorapporten till kommunen) – det står i etiketten, som för Plats. */}
+      <Field id={`${idPrefix}-typ`} label="Typ (syns för kommunen i veckorapporten)" required>
         <Select value={value.kind} onValueChange={(v) => set("kind")(v as GroupActivityKind)} options={form.kinds} />
       </Field>
       <Field id={`${idPrefix}-ansvarig`} label="Ansvarig coach (valfritt)">
