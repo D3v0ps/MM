@@ -463,7 +463,8 @@ function CoachTab() {
     <QueryView query={q}>
       {(d) => {
         const t = d.targets;
-        const markers = goalMarkers(t);
+        // I tabellen är statusmärket radens röda signal – målstrecken är svarta (Karims designregel 2026-11-27: ett rött per rad).
+        const markers = goalMarkers(t).map((m) => ({ ...m, tone: "dark" as const }));
         // Begränsade testare: inget internt mål (docGoalMinutes saknas) – då ingen Bevaka-flagga.
         const docGoal = d.docGoalMinutes;
         const docOver = docGoal != null && d.allDoc != null && d.allDoc > docGoal;

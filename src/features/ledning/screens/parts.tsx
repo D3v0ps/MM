@@ -465,7 +465,7 @@ export function Ladder({ ladder, current = null, counts = null, vertical }: { la
             aria-current={cur ? "step" : undefined}
             style={vertical ? undefined : { marginTop: `${(ladder.length - 1 - s.step) * 18}px` }}
             className={cn(
-              "flex min-w-0 flex-col gap-1 rounded-mb border-[1.5px] border-line-strong bg-vit px-2.5 pt-2.5 pb-3 text-small max-[760px]:!mt-0",
+              "flex min-w-0 flex-col gap-1 rounded-mb border-[1.5px] border-line-strong bg-vit px-2.5 pt-2.5 pb-3 text-body max-[760px]:!mt-0",
               cur && "border-antracit bg-antracit text-vit",
               // Röd ram bara när en avvikelse faktiskt ligger på hävningssteget – annars samma grå ram som övriga steg.
               cur && end && "border-2 border-rod",
@@ -473,10 +473,10 @@ export function Ladder({ ladder, current = null, counts = null, vertical }: { la
             )}
           >
             <span className="text-label font-extrabold tracking-[0.08em] uppercase">Steg {s.step}</span>
-            <span className="text-ui font-extrabold">{cap(s.level)}</span>
-            {(!vertical || cur) && <span className={cn("text-small", cur ? "text-vit/85" : "text-text-muted")}>{shortStepText(s.text)}</span>}
-            {counts && <span className="mt-auto text-small font-bold">{n > 0 ? `${n} ${n === 1 ? "öppen" : "öppna"}` : "Inga öppna"}</span>}
-            {cur && !counts && <span className="mt-auto text-small font-bold">Här ligger avvikelsen</span>}
+            <span className="font-extrabold">{cap(s.level)}</span>
+            {(!vertical || cur) && <span className={cn("text-body", cur ? "text-vit/85" : "text-text-muted")}>{shortStepText(s.text)}</span>}
+            {counts && <span className="mt-auto font-bold">{n > 0 ? `${n} ${n === 1 ? "öppen" : "öppna"}` : "Inga öppna"}</span>}
+            {cur && !counts && <span className="mt-auto font-bold">Här ligger avvikelsen</span>}
           </li>
         );
       })}

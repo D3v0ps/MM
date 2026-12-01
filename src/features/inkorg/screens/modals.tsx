@@ -439,7 +439,16 @@ export function CorrectModal({ f, onClose }: { f: CorrectForm; onClose: () => vo
   const [v, setV] = useState<Record<OrderFieldKey, string>>(f.init);
   const [tried, setTried] = useState(false);
   const set = (k: OrderFieldKey) => (val: string) => setV({ ...v, [k]: val });
-  const low = (k: OrderFieldKey) => (f.lowNotes[k] ?? "").trim();
+  /**
+   * Där AI var osäker står det som status i etiketten – ingen hjälptext under fältet: "Omfattning (osäker tolkning, 62 %)".
+   * Procenten läses ur serverns text (lowNotes); texten och API:t är oförändrade.
+   */
+  const lab = (base: string, k: OrderFieldKey) => {
+    const note = f.lowNotes[k];
+    if (!note) return base;
+    const p = /\((\d+[\s\u00a0]?%)\)/.exec(note);
+    return `${base} (osäker tolkning${p ? `, ${p[1]}` : ""})`;
+  };
   const other = v.orderPeriod === OTHER;
   const errs = {
     buyerReference: v.buyerReference ? refErrorMB(v.buyerReference, f.refPattern, f.refLen) : null,
@@ -478,24 +487,23 @@ export function CorrectModal({ f, onClose }: { f: CorrectForm; onClose: () => vo
       }
     >
       <FormGrid>
-        {/* Där AI var osäker står det som status vid fältet (ingen hjälptext): "AI var osäker (62 %) – kontrollera mot originalet." */}
-        <Field id="ink-c-start" label="Önskat startdatum" help={low("desiredStart") || undefined}>
+        <Field id="ink-c-start" label={lab("Önskat startdatum", "desiredStart")}>
           <DateInput value={v.desiredStart} onValueChange={set("desiredStart")} />
         </Field>
-        <Field id="ink-c-period" label="Omfattning" help={low("orderPeriod") || undefined} full>
+        <Field id="ink-c-period" label={lab("Omfattning", "orderPeriod")} full>
           <Seg id="ink-c-period" ariaLabel="Omfattning" value={v.orderPeriod} onValueChange={set("orderPeriod")} options={periodOptions(f.periods)} />
         </Field>
         {other && (
           <>
-            <Field id="ink-c-end" label="Slutdatum" help={low("plannedEnd") || undefined} error={tried ? errs.plannedEnd : null}>
+            <Field id="ink-c-end" label={lab("Slutdatum", "plannedEnd")} error={tried ? errs.plannedEnd : null}>
               <DateInput value={v.plannedEnd} onValueChange={set("plannedEnd")} />
             </Field>
-            <Field id="ink-c-reason" label="Varför behöver insatsen en annan längd?" help={low("orderPeriodReason") || undefined} error={tried ? errs.orderPeriodReason : null} full>
+            <Field id="ink-c-reason" label={lab("Varför behöver insatsen en annan längd?", "orderPeriodReason")} error={tried ? errs.orderPeriodReason : null} full>
               <TextArea value={v.orderPeriodReason} onValueChange={set("orderPeriodReason")} rows={2} maxLength={ORDER_REASON_MAX} />
             </Field>
           </>
         )}
-        <Field id="ink-c-ref" label="Beställarreferens (valfritt)" help={low("buyerReference") || undefined} error={tried ? errs.buyerReference : null}>
+        <Field id="ink-c-ref" label={lab("Beställarreferens (valfritt)", "buyerReference")} error={tried ? errs.buyerReference : null}>
           <Input value={v.buyerReference} inputMode="numeric" maxLength={12} onValueChange={set("buyerReference")} />
         </Field>
       </FormGrid>
