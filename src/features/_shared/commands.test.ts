@@ -203,7 +203,7 @@ describe("arenden.caseAccept (case.accept)", () => {
 
 describe("arenden.caseCreate (case.create)", () => {
   // Portalens beställning (beslut 2026-10-09): yrkesområde, ingen bostadsort, ingen kontaktväg och kartläggning ja eller nej.
-  const order = { firstName: "Testa", lastName: "Testsson", pnr: "19900101-1234", phone: "070-000 00 00", primaryArea: "G",
+  const order = { firstName: "Testa", lastName: "Testsson", pnr: "19900101-1234", phone: "070-000 00 00", primaryArea: "G", homeDistrict: "alby",
     referrerUnit: "Arbetsmarknadsenheten Alby", desiredStart: "2027-02-08", orderPeriodMonths: 6, priorAssessment: "no" as const, source: "portal" as const };
 
   it("via portalen ger nästa ärendenummer i serien och ordererkännande utan personuppgifter", async () => {
