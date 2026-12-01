@@ -39,7 +39,7 @@ export function bonusRuleText(m: BonusModel, step: number): string {
     case 1:
       return `Dokumenterad progression: närvaro minst ${m.attendanceMinPercent} procent, genomförd individuell plan, förbättrade ansökningshandlingar, genomförd branschintroduktion och aktivt deltagande i arbetsgivarnära aktivitet. Underlag: närvaron, progressionsbedömningen före och efter, coachens bedömning och aktivitetsloggen.`;
     case 2:
-      return `Stark progression: ${itemsInText(2)}. Underlag: praktikintyg, arbetsgivarens återkoppling, valideringsunderlag, kallelse till intervju eller utbildningsunderlag.`;
+      return `Stark progression: ${itemsInText(2)}. Underlag: praktikintyg, arbetsgivarens återkoppling, valideringsunderlag, kallelse till intervju, utbildningsunderlag, kursintyg eller coachens dokumentation av teknisk kompetensutveckling.`;
     case 3:
       return `Resultat arbete eller studier: deltagaren påbörjar arbete, reguljär utbildning eller yrkesutbildning under insatsen eller högst ${m.resultWindowMonthsAfterEnd} månader efter att den slutat. Underlag: anställningsintyg, arbetsgivarintyg, antagningsbesked eller studieintyg.`;
     case 4:
