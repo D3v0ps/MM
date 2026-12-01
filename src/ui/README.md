@@ -376,6 +376,9 @@ Logotyp överst, informationsblocket högerställt, rubriker i versaler. Vanliga
   "Inspelningen är pausad · 03:12". Lägena (startad, pausad, fortsätter, stoppad) läses upp i en egen `aria-live`-region.
   Fokus flyttas till Pausa/Fortsätt. Varnar innan sidan lämnas mitt i en inspelning. Mikrofonen stängs när komponenten tas bort.
 - Fel på svenska (eller deltagarens språk via `texts`): webbläsaren saknar inspelning, mikrofonen nekad, ingen mikrofon, annat fel.
+- Längsta tiden: som standard raden "Högst 5 minuter." bredvid knappen (`maxInfo`). Utan förklarande rad (Karims designregel
+  2026-11-27, kommunportalens Tala in): `texts={{ maxInfo: "", timerMax: "av {max}" }}` – tiden står då i tidtagningen,
+  "Spelar in 00:12 av 05:00" och "Inspelningen är pausad · 00:12 av 05:00".
 - `upload` – filväljare för m4a, mp3, wav och webm (högst `maxBytes`, standard 25 MB), med etikett och hjälptext.
 - **Prototypen:** `DemoNote` med "Simulera en inspelning" (tid utan ljud, `simulated: true`, `blob: null`) – artefakten saknar ofta
   mikrofon. `allowSimulate={false}` stänger av den. Visas aldrig i appen.

@@ -105,8 +105,10 @@ export type UploadingFile = {
 };
 
 /** Kontrollen i webbläsaren före uppladdningen (servern kontrollerar igen, och filsignaturen efter uppladdningen). Null = går bra. */
-export function fileProblem(file: File): string | null {
-  if (!attachmentMime(file.name, file.type)) return "Filtypen tas inte emot. Bifoga en PDF, ett Word-dokument eller en bild.";
+/** typesText = filtyperna som tas emot ("PDF, Word eller bild (JPG, PNG eller HEIC)") – står då i felet för fel filtyp. */
+export function fileProblem(file: File, typesText?: string): string | null {
+  if (!attachmentMime(file.name, file.type))
+    return typesText ? `Filtypen tas inte emot. Bifoga ${typesText}.` : "Filtypen tas inte emot. Bifoga en PDF, ett Word-dokument eller en bild.";
   if (file.size > ATTACHMENT_MAX_BYTES) return `Filen är större än 10 MB (${fileSizeText(file.size)}).`;
   if (file.size === 0) return "Filen är tom.";
   return null;
@@ -133,13 +135,13 @@ export async function sendFile(uploadUrl: string | null, file: File): Promise<{ 
 
 /**
  * Ladda upp filer. Kontrollerar typ och storlek i webbläsaren först (servern kontrollerar igen, och filsignaturen efter
- * uppladdningen). Returnerar de uppladdade raderna och felen per fil.
+ * uppladdningen). Returnerar de uppladdade raderna och felen per fil. typesText: se fileProblem.
  */
-export function useAttachmentUpload(caseId: string | null) {
+export function useAttachmentUpload(caseId: string | null, typesText?: string) {
   const start = useCommand(attachmentStart);
   const done = useCommand(attachmentDone);
   return async (file: File): Promise<{ ok: true; row: AttachmentRow } | { ok: false; message: string }> => {
-    const problem = fileProblem(file);
+    const problem = fileProblem(file, typesText);
     if (problem) return { ok: false, message: problem };
     try {
       const s = await start.run({
@@ -179,7 +181,11 @@ export function useAttachmentUpload(caseId: string | null) {
   };
 }
 
-/** Filväljaren med listan över valda filer (beställningen och deltagarens sida). */
+/**
+ * Filväljaren med listan över valda filer (beställningen och avropsinkorgens registrering). Ingen rad om filtyper och gränser
+ * under knappen (Karims designregel 2026-11-27): gränserna står i felet för den fil som inte tas emot – fel filtyp (typesText),
+ * större än 10 MB, eller fler än maxFiles filer.
+ */
 export function AttachmentPicker({
   id,
   caseId,
@@ -199,7 +205,7 @@ export function AttachmentPicker({
   typesText: string;
   onBusy?: (busy: boolean) => void;
 }) {
-  const upload = useAttachmentUpload(caseId);
+  const upload = useAttachmentUpload(caseId, typesText);
   const [pending, setPending] = useState<UploadingFile[]>([]);
   const left = maxFiles - rows.length;
   const pick = async (files: FileList | null) => {
@@ -269,9 +275,6 @@ export function AttachmentPicker({
       ) : (
         <p className="text-text-muted">Du har bifogat {maxFiles} filer, vilket är det högsta antalet.</p>
       )}
-      <p className="text-text-muted">
-        {typesText}. Högst 10 MB per fil och högst {maxFiles} filer.
-      </p>
     </div>
   );
 }

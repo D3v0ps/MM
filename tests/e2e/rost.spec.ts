@@ -201,8 +201,11 @@ test("kommunen talar in ett meddelande och beställningens bakgrund – inget lj
   // Rutan säger bara att inget ljud sparas (CLAUDE.md punkt 7) – ingen förklaring av knappen (Karims designregel 2026-11-27).
   await expect(tala).toContainText("Inget ljud sparas.");
   await expect(tala).not.toContainText("Tala in i stället för att skriva");
+  // Längsta tiden står i tidtagningen ("Spelar in 00:01 av 05:00"), inte som en rad bredvid knappen.
+  await expect(tala).not.toContainText("högst");
   await startRecording(tala, info, "Börja tala in");
   await expect(tala.getByRole("timer")).toBeVisible();
+  await expect(tala.getByRole("timer")).toContainText(/^Spelar in \d\d:\d\d av \d\d:00$/);
   await page.waitForTimeout(isDemo(info) ? 1000 : 4000);
   await btn(tala, "Klar").click();
   await expect(page.locator("#kom-msg")).toHaveValue(DICTATION, { timeout: 20_000 });

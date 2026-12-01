@@ -90,4 +90,18 @@ describe("Recorder", () => {
     expect(got[0]).toMatchObject({ blob: null, simulated: true, source: "recording", durationSec: 60 });
     expect(screen.getByRole("status").textContent).toContain("Inspelningen stoppades efter 1 minut.");
   });
+
+  it("längsta tiden i tidtagningen (timerMax) i stället för en rad bredvid knappen (maxInfo tom)", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "setTimeout", "Date"] });
+    render(wrap(<Recorder maxSeconds={300} texts={{ maxInfo: "", timerMax: "av {max}" }} onRecorded={() => undefined} />, "demo"));
+    expect(screen.queryByText(/Högst/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Simulera en inspelning" }));
+    await act(async () => {
+      vi.advanceTimersByTime(12_100);
+    });
+    expect(screen.getByRole("timer").textContent).toBe("Spelar in 00:12 av 05:00");
+    expect(screen.queryByText(/Högst/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Pausa" }));
+    expect(screen.getByText("Inspelningen är pausad · 00:12 av 05:00")).toBeTruthy();
+  });
 });

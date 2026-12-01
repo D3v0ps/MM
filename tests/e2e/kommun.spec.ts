@@ -343,8 +343,11 @@ test("3. beställning i tre steg och en granskning: omfattning i månader, yrkes
   await expect(page.locator("#kom-o-files"), "inte vid Nej").toHaveCount(0);
   await prior.getByRole("button", { name: "Ja" }).click();
   // Bifoga fil: en påhittad PDF. En fil av fel typ tas inte emot.
+  // Ingen rad om filtyper och gränser under knappen (Karims designregel 2026-11-27) – filtyperna står i felet.
+  await expect(main(page)).not.toContainText("Högst 10 MB per fil");
   await page.locator("#kom-o-files").setInputFiles({ name: "skript.exe", mimeType: "application/x-msdownload", buffer: Buffer.from("MZ påhittad") });
   await expect(main(page)).toContainText(/skript\.exe/);
+  await expect(main(page).getByRole("alert").filter({ hasText: "skript.exe" })).toContainText("Filtypen tas inte emot. Bifoga PDF, Word eller bild (JPG, PNG eller HEIC).");
   await page.locator("#kom-o-files").setInputFiles({ name: "kartlaggning-test.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7\n% påhittad kartläggning\n") });
   const files = main(page).getByRole("list", { name: "Bilagor" });
   await expect(files).toContainText("kartlaggning-test.pdf", { timeout: 15_000 });
