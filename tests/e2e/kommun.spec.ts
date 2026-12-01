@@ -169,7 +169,9 @@ test("1. inloggning med e-post och engångskod (neutralt svar, kod, självregist
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Välkommen till Miljonmatch/i);
   if (isDemo(info)) await expectCustomerPerspective(page);
   await expect(page.locator("#kom-p-name")).toHaveValue("Kim Testsson");
-  await expect(main(page)).toContainText("Här beställer du insatser, följer dina deltagare och läser rapporter från Miljonbemanning.");
+  // Karims designregel (2026-11-27): ingen ingress och ingen ruta om hur portalen fungerar – etiketterna är frågor.
+  expect(await mainText(page)).not.toMatch(/Så fungerar portalen|Här beställer du insatser|Ditt konto är klart/);
+  await expect(page.getByLabel("Vilken enhet arbetar du på?")).toHaveCount(1);
   await btn(page, "Spara").click();
   await expect(main(page), "telefon och enhet krävs").toContainText("Skriv vilken enhet du arbetar på.");
   await page.fill("#kom-p-phone", "08-000 12 34");
@@ -178,7 +180,8 @@ test("1. inloggning med e-post och engångskod (neutralt svar, kod, självregist
   await expect.poll(() => currentPath(page, info), { timeout: 15_000 }).toBe("/portal");
   await settle(page);
   await expect(main(page)).toContainText(/Välkommen, Kim/i);
-  await expect(main(page)).toContainText("Arbetsmarknadsenheten Tumba");
+  // Enheten står i portalens huvud (namn och enhet) – startsidan har ingen överrubrik (Karims designregel 2026-11-27).
+  await expect(page.locator('[data-shell="portal"] header')).toContainText("Arbetsmarknadsenheten Tumba");
   // Det nya kontot har inga deltagare än (bara egna beställningar syns).
   await linkOrBtn(page, /Mina deltagare/).first().click();
   await settle(page);
@@ -211,7 +214,10 @@ test("2. startsidan för handläggaren: tre stora knappar utan siffror, sedan ol
   expect(t, "inga händelser på startsidan").not.toMatch(/Händelser i dina ärenden/i);
   expect(t).not.toMatch(/pågår · \d+ väntar på start|\d+ olästa\b/);
   expect(t, "olästa (4)").toMatch(/Olästa rapporter och meddelanden \(4\)/i);
-  expect(t).toMatch(/Tre korta steg och en granskning/);
+  // Karims designregel (2026-11-27, U24): ingen överrubrik, ingress eller text under knapparna.
+  expect(texts[0].trim()).toBe("Beställ ny insats");
+  expect(t).not.toMatch(/Tre korta steg|Vad vill du göra i dag/);
+  expect(t).not.toMatch(/Arbetsmarknadsenheten Alby · Botkyrka/);
   expect(t, "listan visar tre – resten bakom Visa alla olästa").toMatch(/Visa alla olästa \(4\)/);
   if (isDemo(info)) await expect(btn(page, "Se startsidan hos Miljonbemanning")).toHaveCount(1);
   // Fler olästa än listan rymmer: coachen skriver i tre av Marias ärenden
@@ -220,6 +226,9 @@ test("2. startsidan för handläggaren: tre stora knappar utan siffror, sedan ol
   t = await mainText(page);
   expect(t).toMatch(/Olästa rapporter och meddelanden \(7\)/i);
   expect(t).toMatch(/Nytt meddelande om BOT-26-0143/);
+  // U25: listan heter Olästa – raderna har inget eget märke "Ny".
+  const unreadList = main(page).locator("section").filter({ hasText: /Olästa rapporter och meddelanden/ }).first();
+  await expect(unreadList.getByText("Ny", { exact: true }), "inget märke Ny i listan Olästa").toHaveCount(0);
   await linkOrBtn(page, "Visa alla olästa (7)").click();
   await expect.poll(() => currentPath(page, info)).toBe("/portal/rapporter?filter=olasta");
   await settle(page);
@@ -256,10 +265,12 @@ test("3. beställning i tre steg och en granskning: omfattning i månader, yrkes
   await expect(page.locator("#kom-o-email")).toHaveValue("maria.ekdahl@botkyrka.se");
   await expect(page.locator("#kom-o-unit"), "enheten är fritext och förifylld").toHaveValue("Arbetsmarknadsenheten Alby");
   let t = await mainText(page);
-  expect(t).toMatch(/Steg 1 av 3/i);
-  expect(t).toMatch(/tre korta steg och granska innan du skickar/);
+  // U26: steget sägs en gång – stegvisaren och stegets rubrik. Ingen ingress och ingen överrubrik "Steg 1 av 3".
+  expect(t).not.toMatch(/Steg \d av 3|tre korta steg/i);
+  await expect(main(page).getByRole("heading", { level: 2, name: "Beställning och kontakt" })).toHaveCount(1);
   const stepper = main(page).getByRole("list", { name: "Steg i beställningen" });
   await expect(stepper.getByRole("listitem")).toHaveCount(4);
+  await expect(stepper.getByRole("listitem").first()).toHaveAttribute("aria-current", "step");
   await expect(stepper.getByRole("listitem").last().locator("svg"), "granskningen visas utan stegnummer").toHaveCount(1);
   // Borttaget 2026-10-07: beställarreferens, planerat slutdatum, skyddade personuppgifter, anpassning, yrkesspår och värde.
   for (const id of ["#kom-o-ref", "#kom-o-end", "#kom-o-track", "#kom-o-needs"]) await expect(page.locator(id), id).toHaveCount(0);
@@ -282,7 +293,9 @@ test("3. beställning i tre steg och en granskning: omfattning i månader, yrkes
   await expect(main(page)).toContainText(/Planerat slut: 14 augusti 2027/);
   await btn(page, /^Nästa/).click();
   await expect(main(page).getByRole("heading", { level: 2, name: "Deltagare", exact: true })).toHaveCount(1);
-  await expect(main(page), "mallens text om dataminimering").toContainText("Lämna bara de uppgifter som behövs");
+  // Karims beslut B1: rutan om dataminimering är borttagen.
+  await expect(main(page), "ingen ruta om dataminimering").not.toContainText("Lämna bara de uppgifter som behövs");
+  expect(await mainText(page)).not.toMatch(/diagnoser/);
   await page.fill("#kom-o-fn", "Test");
   await page.fill("#kom-o-ln", "Dubblett");
   await page.fill("#kom-o-pnr", nadiaPnr);
@@ -354,8 +367,9 @@ test("3. beställning i tre steg och en granskning: omfattning i månader, yrkes
   await btn(page, /^Nästa/).click();
   await expect(main(page).getByRole("heading", { level: 2, name: "Granska och skicka" })).toHaveCount(1);
   t = await mainText(page);
-  expect(t, "granskningen räknas inte som ett fjärde steg").toMatch(/Granska innan du skickar/i);
-  expect(t).not.toMatch(/Steg 4 av/i);
+  expect(t, "granskningen räknas inte som ett fjärde steg").not.toMatch(/Steg 4 av/i);
+  // Det som händer sedan står i kvittot efter Skicka – ingen ruta "När du skickar" (Karims designregel).
+  expect(t).not.toMatch(/När du skickar/);
   expect(t, "personnumret maskerat i granskningen").toMatch(/•+-?3456/);
   expect(t).not.toMatch(/19880412-3456/);
   expect(t).toMatch(/Omfattning\s+6 månader/);
@@ -458,7 +472,9 @@ test("4. mina deltagare: lista, sök, deltagarens sida, meddelanden och mötesf�
   const errors = await open(page, info, "/portal/deltagare", MARIA);
   await settle(page);
   let t = await mainText(page);
-  expect(t, "listan använder begreppet deltagare").toMatch(/De deltagare som du har beställt en insats för/);
+  // Karims designregel (2026-11-27): ingen ingress – sökfältets etikett säger vad man söker på.
+  expect(t).not.toMatch(/De deltagare som du har beställt en insats för/);
+  await expect(page.getByLabel("Sök på namn eller ärendenummer")).toHaveCount(1);
   expect(t).toMatch(/29 deltagare/i);
   // Beslut 2026-10-09: två urval, Pågår och Alla, och inget yrkesområde i raden.
   await expect(page.getByRole("group", { name: "Visa deltagare" }).getByRole("button")).toHaveText([/^Pågår \(29\)$/, /^Alla \(71\)$/]);
@@ -492,8 +508,12 @@ test("4. mina deltagare: lista, sök, deltagarens sida, meddelanden och mötesf�
   expect(t).not.toMatch(/Fas \d+ av \d+|fas \d+ av/);
   await expect(main(page).getByRole("progressbar")).toHaveCount(0);
   expect(t).not.toMatch(/Team:|Visa ordererkännandet|Kontaktväg|Bostadsort|Yrkesspår|Bakgrundsinformation från beställningen/);
-  // Kvar: ärendets status, orderbekräftelsen och avbrott via mejl.
-  expect(t).toMatch(/Insatsen pågår\./);
+  // Kvar: ärendets status, orderbekräftelsen och avbrott via mejl. U30: statusen står en gång i huvudet (märket med
+  // ärendenumret) och i tidslinjen – ingen mening "Insatsen pågår." och ingen överrubrik.
+  const head = main(page).locator("header").first();
+  await expect(head).toContainText("Pågår");
+  await expect(head).toContainText("Ärendenummer BOT-26-0143");
+  expect(t).not.toMatch(/Insatsen pågår\./);
   await expect(linkOrBtn(page, "Öppna orderbekräftelsen")).toHaveCount(1);
   expect(t).toMatch(/Vill du avbryta insatsen\? Mejla avrop@miljonbemanning\.se/);
   expect(t.replace("Coachens egna anteckningar visas inte för beställaren", ""), "inga coachanteckningar").not.toMatch(/anteckning/i);
@@ -597,7 +617,7 @@ test("5. rapporter och meddelanden: olästa först, filtren Olästa och Alla, tr
   // går att öppna från deltagarens flik Rapporter.
   await go(page, info, `/portal/deltagare/${SC.closed}`, MARIA);
   const closed = await mainText(page);
-  expect(closed).toMatch(/Insatsen avslutades 18 december 2026/);
+  expect(closed).toMatch(/Avslutad\s+18 december 2026/);
   expect(closed, "ingen närvaro för en avslutad insats").not.toMatch(/Närvarograd|närvaro|inte registrerad än/i);
   await page.getByRole("tab", { name: /Rapporter/ }).click();
   await main(page).getByRole("link", { name: /Slutrapport/ }).click();

@@ -198,8 +198,9 @@ test("kommunen talar in ett meddelande och beställningens bakgrund – inget lj
   const errors = await open(page, info, `/portal/deltagare/${SC.nadia}?flik=meddelanden`, MARIA);
   await btn(page, "Tala in").click();
   const tala = page.getByRole("region", { name: "Tala in" });
-  await expect(tala).toContainText("Tala in i stället för att skriva. Du kan ändra texten innan du skickar.");
+  // Rutan säger bara att inget ljud sparas (CLAUDE.md punkt 7) – ingen förklaring av knappen (Karims designregel 2026-11-27).
   await expect(tala).toContainText("Inget ljud sparas.");
+  await expect(tala).not.toContainText("Tala in i stället för att skriva");
   await startRecording(tala, info, "Börja tala in");
   await expect(tala.getByRole("timer")).toBeVisible();
   await page.waitForTimeout(isDemo(info) ? 1000 : 4000);

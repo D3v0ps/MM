@@ -67,8 +67,14 @@ test("bonussteg 3: coachen skickar, kommunen godkänner i portalen och ekonomen 
   await expect(main(page)).toContainText("Att göra (2)");
   await expect(main(page)).toContainText(`Progression och resultat att besluta om – ${CASE_NO}`);
   await main(page).getByRole("link", { name: new RegExp(`^Läs och besluta\\s+om steg 3 för ${CASE_NO}`) }).click();
-  await expect(main(page)).toContainText("Miljonbemanning redovisar progression och resultat enligt incitamentsmodellen.");
-  await expect(main(page)).toContainText("Intyg och andra dokument finns inte i portalen.");
+  // Karims designregel (2026-11-27): ingen ingress och ingen förklarande text – underlaget själv, i portalens 18 px (U31).
+  await expect(main(page)).not.toContainText("Miljonbemanning redovisar progression och resultat enligt incitamentsmodellen.");
+  await expect(main(page)).not.toContainText("Intyg och andra dokument finns inte i portalen.");
+  const paper = main(page).locator('[data-print="paper"]');
+  await expect(paper).toContainText(CASE_NO);
+  for (const el of [paper.locator("td").first(), paper.locator("p").first()]) {
+    expect(await el.evaluate((x) => getComputedStyle(x).fontSize), "underlaget i 18 px i portalen").toBe("18px");
+  }
   await expect(main(page)).not.toContainText(AMOUNT);
   await btn(main(page), "Gå vidare till beslut").click();
   await btn(page.getByRole("group", { name: "Godkänner du underlaget om progression och resultat?" }), "Godkänn").click();

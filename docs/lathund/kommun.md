@@ -7,11 +7,11 @@ Den här lathunden visar hur du skapar ett konto, loggar in och beställer insat
 Du skapar ditt konto själv. Det fungerar om du har en e-postadress i en kommun som har avtal med Miljonbemanning, till exempel en adress som slutar på @botkyrka.se.
 
 1. Gå till **www.miljonmatch.se/portal**.
-2. Skriv din e-postadress på jobbet under **Din e-postadress**.
+2. Skriv din e-postadress på jobbet under **Din e-postadress på jobbet**.
 3. Tryck på **Skicka kod**.
 4. Öppna mejlet från Miljonbemanning. Där står en kod med sex siffror. Titta i skräpposten om mejlet inte har kommit.
-5. Skriv koden i fältet **Kod** och tryck på **Logga in**.
-6. Första gången du loggar in skapas ditt konto. Du kommer till sidan **Välkommen till Miljonmatch**. Fyll i **Ditt namn**, **Ditt telefonnummer** och **Enhet** och tryck på **Spara**.
+5. Skriv koden i fältet **Koden från mejlet** och tryck på **Logga in**.
+6. Första gången du loggar in skapas ditt konto. Du kommer till sidan **Välkommen till Miljonmatch**. Svara på frågorna om ditt namn, ditt telefonnummer och din enhet och tryck på **Spara**.
 
 Klart. Nu kan du beställa insatser.
 
