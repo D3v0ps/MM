@@ -167,6 +167,9 @@ test("2. körningen januari: regler, beställarreferensen på fakturan och inkö
   expect(t).toMatch(/december 2026/);
   expect(t).toContain("En faktura per månad med en rad per ärende");
   expect(t).toContain("(8–10 siffror)");
+  // Avtalets regel för debiterbar vecka står som rader (flyttad från fotnoten, inte borttagen).
+  expect(t).toContain("Varje vecka deltagaren är inskriven, utom pausade");
+  expect(t).toContain("Exakt en gång");
   // Ingen ingress, ingen förklarande fotnot och ingen prototyptext (Karims designregel).
   expect(t).not.toContain("prislistans spann");
   expect(t).not.toContain("Idempotensnyckel");

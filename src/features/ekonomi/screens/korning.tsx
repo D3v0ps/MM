@@ -492,6 +492,8 @@ function MonthRulesCard({ v }: { v: RunView & { month: string } }) {
       <Kv
         items={[
           ["Veckorna i månaden", v.rules.weeks.map((k) => `${fmtWeekKey(k)} (${fmtWeekRange(k)})`).join(", ") || "–"],
+          ["Debiterbar vecka", "Varje vecka deltagaren är inskriven, utom pausade"],
+          ["Varje vecka faktureras", "Exakt en gång"],
           ["Veckan hör till", "Månaden där torsdagen infaller"],
           v.rules.notes.length
             ? [
