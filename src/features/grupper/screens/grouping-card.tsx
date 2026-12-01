@@ -278,7 +278,7 @@ function Editor({
           />
         </Field>
       ))}
-      <div role="status" aria-live="polite" data-grouping-status={status.kind} className="flex min-h-6 items-center gap-1.5 text-small text-text-muted">
+      <div role="status" aria-live="polite" data-grouping-status={status.kind} className="flex min-h-6 items-center gap-1.5 text-body text-text-muted">
         {status.kind !== "idle" && <Icon name={status.kind === "failed" ? "alert" : status.kind === "saving" ? "clock" : "check"} className={status.kind === "failed" ? "text-rod" : undefined} />}
         <span className={status.kind === "failed" ? "font-bold text-antracit" : undefined}>{statusText}</span>
       </div>
@@ -294,7 +294,7 @@ function Editor({
 
 /** Nivå, yrkesområde och taggar som text + ikon (deltagarkortets huvud och läsläget). */
 export function GroupingSummary({ g, area, empty = "Ingen nivå eller tagg ännu." }: { g: CaseGroupings; area?: string | null; empty?: string }) {
-  if (!g.level && !g.tags.length && !area) return <span className="text-small text-text-muted">{empty}</span>;
+  if (!g.level && !g.tags.length && !area) return <span className="text-body text-text-muted">{empty}</span>;
   return (
     <span className="flex flex-wrap items-center gap-1.5">
       {g.level ? (

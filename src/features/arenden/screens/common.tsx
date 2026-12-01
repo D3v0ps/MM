@@ -97,7 +97,7 @@ export function Facts({ items }: { items: readonly ([string, ReactNode] | null |
         .filter((x): x is [string, ReactNode] => !!x)
         .map(([k, v]) => (
           <div key={k} className="min-w-0">
-            <dt className="text-meta leading-[1.3] font-semibold text-text-muted">{k}</dt>
+            <dt className="text-body leading-[1.3] font-semibold text-text-muted [overflow-wrap:anywhere] hyphens-auto">{k}</dt>
             <dd className="m-0 mt-[3px] min-w-0 leading-[1.4] [overflow-wrap:anywhere] hyphens-auto">{v == null || v === "" ? "–" : v}</dd>
           </div>
         ))}

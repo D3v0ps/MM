@@ -238,7 +238,7 @@ function List({ model, query }: { model: CaseListModel; query: URLSearchParams }
         actions={
           rows.length > 1 && (
             <div className="flex max-w-full items-center gap-2">
-              <label className="text-small font-bold" htmlFor="arn-sort">
+              <label className="text-body font-bold" htmlFor="arn-sort">
                 Sortera
               </label>
               <Select id="arn-sort" value={sort} onValueChange={setSort} options={SORTS} className="min-h-11 w-auto max-w-full px-2.5 py-1.5 text-ui" />
