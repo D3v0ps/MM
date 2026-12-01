@@ -15,7 +15,7 @@ import { POLICIES } from "@/data/policy";
 import { emptyDb, type AppRepo, type Case, type Contract, type Person, type Tables } from "@/data/schema";
 import { TEST_PNR_CRYPTO } from "@/data/seed/pnr";
 import { EMAIL_NOT_ALLOWED_REASON } from "@/features/_shared/messaging-port";
-import { campaignMailBody, campaignMessageId, runPulseCampaigns } from "@/features/puls/campaign";
+import { campaignMailBody, campaignMessageId, reminderDueAt, runPulseCampaigns } from "@/features/puls/campaign";
 import { pulseTokenHash } from "@/features/puls/token";
 import { recipientGate } from "../notify/decision";
 import { campaignMailer } from "../notify/queue";
@@ -303,9 +303,66 @@ describe("påminnelsen", () => {
     const reminder = t.resend.calls.find((c) => c.headers["Idempotency-Key"] === msg("c1", "reminder"))!;
     const link = (s: string) => s.match(/https:\/\/app\.example\/puls\/[A-Za-z0-9_-]+/)?.[0];
     expect(link(reminder.body.text)).toBe(link(first.body.text));
-    // En ny körning påminner inte igen – och inte heller x1, vars första mejl gick först när påminnelsen redan hade gått.
+    // En ny körning påminner inte igen. x1:s första mejl gick först nu (misslyckat, i kön igen samma dag): ingen påminnelse direkt
+    // efter, utan en vecka senare.
     expect(t.out(msg("x1"))).toMatchObject({ status: "sent", sentAt: "2026-12-21T09:00" });
     expect(await t.campaign("2026-12-21T09:10")).toMatchObject({ reminders: 0 });
+    expect(await t.campaign("2026-12-28T08:59")).toMatchObject({ reminders: 0 });
+    expect(await t.campaign("2026-12-28T09:00")).toMatchObject({ reminders: 1 });
+    expect(t.rows("outbound_messages").filter((m) => m.template === "puls_paminnelse").map((m) => m.id).sort()).toEqual([msg("c1", "reminder"), msg("x1", "reminder")].sort());
+    expect(await t.campaign("2026-12-28T09:10")).toMatchObject({ reminders: 0 });
+  });
+
+  it("påminnelsens tid: lika många dagar efter det första mejlet som mellan sendOn och remindOn, tidigast remindOn", () => {
+    const c = { key: "2026-12", sendOn: "2026-12-14", sendAt: "09:00", remindOn: "2026-12-21", validThrough: "2027-01-03" };
+    expect(reminderDueAt(c, "2026-12-14T09:01")).toBe("2026-12-21T09:00");
+    expect(reminderDueAt(c, "2026-12-15T08:00")).toBe("2026-12-22T09:00");
+    expect(reminderDueAt(c, "2026-12-21T10:01")).toBe("2026-12-28T09:00");
+    expect(reminderDueAt({ ...c, sendAt: "10:30" }, "2026-12-14T10:31")).toBe("2026-12-21T10:30");
+    expect(reminderDueAt({ ...c, remindOn: undefined }, "2026-12-14T09:01")).toBeNull();
+  });
+
+  it("spärrlistan tas bort först efter påminnelsens tid (21 december 10.00): påminnelsen går en vecka efter det första mejlet", async () => {
+    const t = setup({ allowlist: [EMAIL("c1")] });
+    await t.campaign(MON_0900);
+    await t.deliver(MON_0900);
+    // 21 december 09.00: bara c1 hade fått sitt första mejl – de andra stoppas fortfarande av spärrlistan (och läggs i kön igen).
+    expect(await t.campaign("2026-12-21T09:00")).toMatchObject({ reminders: 1, requeued: 3 });
+    await t.deliver("2026-12-21T09:01");
+    expect(["c2", "c6", "x1"].map((c) => t.out(msg(c))?.status)).toEqual(["suppressed", "suppressed", "suppressed"]);
+    t.setAllowlist([]);
+    expect(await t.campaign("2026-12-21T10:00")).toMatchObject({ requeued: 3, reminders: 0 });
+    await t.deliver("2026-12-21T10:01");
+    expect(["c2", "c6", "x1"].map((c) => t.out(msg(c)))).toMatchObject([{ status: "sent", sentAt: "2026-12-21T10:01" }, { status: "sent" }, { status: "sent" }]);
+    // Ingen påminnelse direkt efter det första mejlet – den går 28 december 09.00.
+    expect(await t.campaign("2026-12-21T10:10")).toMatchObject({ reminders: 0 });
+    expect(await t.campaign("2026-12-23T19:59")).toMatchObject({ reminders: 0 });
+    expect(await t.campaign("2026-12-28T09:00")).toMatchObject({ reminders: 3 });
+    expect(await t.campaign("2026-12-28T09:10")).toMatchObject({ reminders: 0 });
+  });
+
+  it("ett första mejl 23 december får en påminnelse 30 december – ett första mejl 28 december får ingen (länken gäller till 3 januari)", async () => {
+    const t = setup({ extra: { cases: [mkCase({ id: "c9", startDate: "2026-10-05" })], persons: [mkPerson({ id: "p-c9", firstName: "Namnc9", email: "", phone: "070-000 00 00" })] } });
+    await t.campaign(MON_0900);
+    await t.deliver(MON_0900);
+    expect(await t.campaign("2026-12-21T09:00")).toMatchObject({ reminders: 4 });
+    await t.deliver("2026-12-21T09:00");
+    // c3 och c9 har ingen e-postadress vid utskicket; c3 får en 23 december, c9 28 december.
+    t.store.updateRow("persons", "p-c3", { email: "ny.c3@exempel.se" });
+    expect(await t.campaign("2026-12-23T10:00")).toMatchObject({ mails: 1 });
+    await t.deliver("2026-12-23T10:00");
+    t.store.updateRow("persons", "p-c9", { email: "ny.c9@exempel.se" });
+    expect(await t.campaign("2026-12-28T10:00")).toMatchObject({ mails: 1 });
+    await t.deliver("2026-12-28T10:00");
+    expect([t.out(msg("c3"))?.status, t.out(msg("c9"))?.status]).toEqual(["sent", "sent"]);
+    expect(await t.campaign("2026-12-30T08:59")).toMatchObject({ reminders: 0 });
+    expect(await t.campaign("2026-12-30T09:00")).toMatchObject({ reminders: 1 });
+    expect(t.out(msg("c3", "reminder"))).toBeDefined();
+    // 31 december och 1 januari är helgdagar, 2–3 januari helg, 4 januari är länken ute: c9 får ingen påminnelse.
+    for (const at of ["2026-12-30T19:59", "2026-12-31T10:00", "2027-01-01T10:00", "2027-01-02T10:00", "2027-01-04T09:00"] as const) {
+      expect([at, (await t.campaign(at)).reminders]).toEqual([at, 0]);
+    }
+    expect(t.out(msg("c9", "reminder"))).toBeUndefined();
   });
 });
 

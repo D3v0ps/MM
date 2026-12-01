@@ -12,8 +12,10 @@
 // varje försök, bara SHA-256 sparas, och länken gäller till och med sista dagen 23:59 med ett svar per länk.
 // Mejlen har bestämda id:n ("out-<länkens id>-invite" och "-reminder"): finns id:t (23505) ligger mejlet redan i kön. Ett mejl
 // räknas som skickat bara när utskicket har status sent. Mejl som spärrlistan stoppade (MM_EMAIL_ALLOWLIST) eller som misslyckades
-// läggs i kön igen medan utskicket pågår – en spärrlista som tas bort 09.05 når ändå alla. Påminnelsen (remindOn) går bara till
-// länkar vars första mejl är skickat (före påminnelsens tid), som inte är besvarade och vars ärende inte har avslutats sedan.
+// läggs i kön igen medan utskicket pågår – en spärrlista som tas bort 09.05 når ändå alla. Påminnelsen går bara till länkar vars
+// första mejl är skickat, som inte är besvarade och vars ärende inte har avslutats sedan – tidigast remindOn och lika många dagar
+// efter det första mejlet som mellan sendOn och remindOn (reminderDueAt), så ett första mejl som gick sent får ändå en påminnelse
+// medan länken gäller.
 // Högst PULSE_CAMPAIGN_BATCH mejl per körning; resten tas av ett fortsättningsjobb. Varje avtal för sig: länkarna filtreras på
 // avtalets ärenden, så två avtal med samma nyckel påverkar aldrig varandra.
 // Texten i mejlet: frågan, länken, sista dagen och Miljonbemannings telefonnummer – inga personuppgifter och inget ärendenummer.
@@ -22,7 +24,7 @@ import type { Ctx } from "@/api/server";
 import { campaignAt, pulseCampaigns, type ContractConfig, type PulseCampaign } from "@/core/config";
 import { hasEmail } from "@/core/contact";
 import { isSystemSendTime } from "@/core/group-series";
-import { dayOf, diffMinutes, fmtDateFull, weekday, WEEKDAYS, type LocalDateTime } from "@/core/time";
+import { addDays, dayOf, diffDays, diffMinutes, fmtDateFull, weekday, WEEKDAYS, type LocalDateTime } from "@/core/time";
 import { uniq } from "@/core/util";
 import type { Case, PulseInvite } from "@/data/schema";
 import { CONTACT_PHONE } from "@/features/_shared/contact";
@@ -55,6 +57,18 @@ export function campaignPhase(c: PulseCampaign, now: LocalDateTime, floor: Local
   const start = campaignAt(c, c.sendOn);
   if ((floor && start < floor) || now < start || now > campaignEnd(c)) return { invite: false, reminder: false };
   return { invite: true, reminder: !!c.remindOn && now >= campaignAt(c, c.remindOn) };
+}
+
+/**
+ * När påminnelsen för en länk tidigast går: lika många dagar efter det första mejlet som mellan sendOn och remindOn (Botkyrka en
+ * vecka), på utskickets klockslag och aldrig före remindOn. Ett första mejl som gick sent (spärrlistan togs bort efter
+ * påminnelsens tid, ett misslyckat mejl som gick dagen efter, en adress som kom till) får sin påminnelse en vecka efter – inte
+ * direkt efter och inte aldrig. null = utskicket har ingen påminnelse. Efter sista dagen skickas ingenting (campaignPhase).
+ */
+export function reminderDueAt(c: Pick<PulseCampaign, "sendOn" | "remindOn" | "sendAt">, firstSentAt: LocalDateTime): LocalDateTime | null {
+  if (!c.remindOn) return null;
+  const day = addDays(dayOf(firstSentAt), diffDays(c.sendOn, c.remindOn));
+  return campaignAt(c, day > c.remindOn ? day : c.remindOn);
 }
 
 /** Planerad, pågår eller avslutad. */
@@ -215,9 +229,9 @@ export async function runPulseCampaigns(ctx: Ctx, o: CampaignRunOpts): Promise<C
         if (await mail(inv, "invite")) run.mails++;
       }
 
-      // Påminnelsen: bara länkar vars första mejl är skickat före påminnelsens tid, som inte är besvarade och vars ärende är öppet.
+      // Påminnelsen: bara länkar vars första mejl är skickat (och har hunnit vara ute lika länge som mellan sendOn och remindOn –
+      // reminderDueAt), som inte är besvarade och vars ärende är öppet.
       if (phase.reminder && c.remindOn && !run.more) {
-        const remindAt = campaignAt(c, c.remindOn);
         for (const inv of [...invites.values()].sort((a, b) => (a.id < b.id ? -1 : 1))) {
           if (run.mails >= limit) {
             run.more = true;
@@ -228,7 +242,9 @@ export async function runPulseCampaigns(ctx: Ctx, o: CampaignRunOpts): Promise<C
           const person = cs ? persons.get(cs.personId) : null;
           if (!cs || cs.status === "closed" || !person || person.protectedIdentity) continue;
           const first = out.get(campaignMessageId(inv.id, "invite"));
-          if (!first || first.status !== "sent" || !first.sentAt || first.sentAt >= remindAt) continue;
+          if (!first || first.status !== "sent" || !first.sentAt) continue;
+          const due = reminderDueAt(c, first.sentAt);
+          if (!due || now < due) continue;
           if (await mail(inv, "reminder")) {
             run.mails++;
             run.reminders++;
