@@ -8,9 +8,9 @@ import { CASE_NUMBER_RE } from "@/core/cases";
 import { invoiceStatusLabel } from "@/core/labels";
 import { monthName } from "@/core/time";
 import { poNumberError } from "@/core/validation";
-import { Badge, Button, cn, DemoNote, Dot, Field, focusFirstError, focusSectionOf, Icon, Input, Kpi, Modal, Notice, toast, type BadgeTone, type IconName } from "@/ui";
+import { Badge, Button, cn, Dot, Field, focusFirstError, focusSectionOf, Icon, Input, Kpi, Modal, Notice, toast, type BadgeTone, type IconName } from "@/ui";
 import { invoiceSetBuyerRef, invoiceSetPo, type InvoiceCheckView, type LineRow, type RefSuggestion } from "../api";
-import { pl, plural, poText, qtyKr, refError, refInfo, refLenText, weekText, type InvoiceSummary, type RefInfo, type RefRules } from "../model";
+import { pl, plural, qtyKr, refError, refInfo, weekText, type InvoiceSummary, type RefInfo, type RefRules } from "../model";
 
 /** Knapptexter får brytas i ekonomins vyer och dialoger (prototypens .eko .btn { white-space: normal }). */
 export const WRAP = "[&_button:not([role=tab])]:whitespace-normal";
@@ -35,20 +35,19 @@ export function EkoKpi(props: Parameters<typeof Kpi>[0]) {
 
 // ---------------------------------------------------------------- Fakturastatus
 /**
- * Stopp och retur: konturmärke med röd ikon (Min veckas stil, beslut 2026-10-06) – inte röd ram, så att det enda röda på
- * sidan är det som brådskar (preskriptionsrisken). Status visas fortfarande med text + ikon.
+ * Stopp och retur: grått märke med ikon (Karims designregel, fynd U33) – inget rött, så att det enda röda på sidan är det som
+ * brådskar (en försenad tid). Status visas alltid med text + ikon.
  */
-const RED_ICON = "[&_svg]:text-rod";
-const STATUS: Record<string, { tone: BadgeTone; icon: IconName; red?: boolean }> = {
+const STATUS: Record<string, { tone: BadgeTone; icon: IconName }> = {
   draft: { tone: "grey", icon: "file" },
   approved: { tone: "outline", icon: "check" },
   fortnox_created: { tone: "bluetone", icon: "upload" },
   booked: { tone: "bluetone", icon: "book" },
   sent: { tone: "bluetone", icon: "send" },
   paid: { tone: "blue", icon: "check-circle" },
-  returned: { tone: "outline", icon: "reply", red: true },
+  returned: { tone: "grey", icon: "reply" },
   manual: { tone: "dark", icon: "edit" },
-  blocked: { tone: "outline", icon: "x-circle", red: true },
+  blocked: { tone: "grey", icon: "x-circle" },
 };
 export const STATUS_ONE: Record<string, string> = {
   draft: "underlag", approved: "godkänd", fortnox_created: "skapad i Fortnox", booked: "bokförd", sent: "skickad", paid: "betald", returned: "returnerad",
@@ -61,7 +60,7 @@ export const STATUS_PLURAL: Record<string, string> = {
 export function InvStatus({ status }: { status: string }) {
   const m = STATUS[status] ?? STATUS.draft;
   return (
-    <Badge tone={m.tone} icon={m.icon} className={m.red ? RED_ICON : undefined}>
+    <Badge tone={m.tone} icon={m.icon}>
       {invoiceStatusLabel(status)}
     </Badge>
   );
@@ -69,7 +68,7 @@ export function InvStatus({ status }: { status: string }) {
 
 // ---------------------------------------------------------------- Kontroller
 export const CHECK: Record<string, { tone: BadgeTone; icon: IconName; word: string; className?: string }> = {
-  blocking: { tone: "outline", icon: "x-circle", word: "Stoppar fakturan", className: RED_ICON },
+  blocking: { tone: "grey", icon: "x-circle", word: "Stoppar fakturan" },
   needs_approval: { tone: "grey", icon: "clock", word: "Kräver godkännande" },
   approved: { tone: "bluetone", icon: "check", word: "Godkänd" },
   warning: { tone: "outline", icon: "alert-circle", word: "Kontrollera" },
@@ -120,7 +119,7 @@ export function RefCell({ value, info: r }: { value: string | null; info: RefInf
     <div className="flex flex-col gap-0.5">
       <span className="font-bold whitespace-nowrap tabular-nums tracking-[0.01em]">{value || "–"}</span>
       <span className="inline-flex items-center gap-1.5 text-small whitespace-nowrap">
-        <Icon name={r.ok ? "check" : "x-circle"} className={r.ok ? undefined : "text-rod"} />
+        <Icon name={r.ok ? "check" : "x-circle"} />
         {r.label}
       </span>
     </div>
@@ -128,7 +127,7 @@ export function RefCell({ value, info: r }: { value: string | null; info: RefInf
 }
 export function RefBadge({ value, info: r }: { value: string | null; info: RefInfo }) {
   return (
-    <Badge tone={r.ok ? "bluetone" : "outline"} icon={r.ok ? "check" : "x-circle"} className={r.ok ? undefined : RED_ICON}>
+    <Badge tone={r.ok ? "bluetone" : "grey"} icon={r.ok ? "check" : "x-circle"}>
       {value ? `${value} · ${r.label}` : r.label}
     </Badge>
   );
@@ -159,15 +158,13 @@ export function Pager({ page, total, onPage, one = "rad", many = "rader" }: { pa
   );
 }
 
-// ---------------------------------------------------------------- Rollförklaring
+// ---------------------------------------------------------------- Läsläge
+/**
+ * Läsläge (status) för den som inte får ändra. Informationsrutan "Ärendenumret står på varje rad i fakturan" på varje
+ * ekonomisida är borttagen (Karims designregel, fynd U34) – ekonomen ser ingen ruta.
+ */
 export function RoleNotice({ canAct }: { canAct: boolean }) {
-  return canAct ? (
-    <Notice tone="info" title="Ärendenumret står på varje rad i fakturan" />
-  ) : (
-    <Notice tone="warn" title="Läsläge">
-      Du ser fakturaunderlaget i läsläge. Ekonomen godkänner, skapar fakturor och rättar referenser.
-    </Notice>
-  );
+  return canAct ? null : <Notice tone="warn" title="Läsläge" />;
 }
 
 /** Rubrik inuti en dialog eller ett kort (prototypens section-title). */
@@ -206,7 +203,6 @@ export function InvoiceRefForm({ inv, rules, canAct, idSuffix, onDone }: { inv: 
   const err = refError(val, inv.buyerReference, rules);
   const info = !err && val ? refInfo(val, rules) : null;
   if (!canAct) return null;
-  const len = refLenText(rules.billing);
   const save = async () => {
     setTried(true);
     setServerError(null);
@@ -231,13 +227,19 @@ export function InvoiceRefForm({ inv, rules, canAct, idSuffix, onDone }: { inv: 
     <FixBox>
       <Field
         id={id}
-        label={inv.buyerReference ? "Ny beställarreferens" : "Beställarreferens"}
+        label={inv.buyerReference ? "Ny beställarreferens från kommunen" : "Beställarreferens från kommunen"}
         required
         error={(tried ? err : null) ?? serverError ?? undefined}
-        help={info?.unit ? `${len} siffror. Referensen tillhör ${info.unit}.` : `${len} siffror, bara siffror. Använd referensen som kommunen har lämnat – hitta aldrig på en egen.`}
       >
         <Input value={val} onValueChange={setVal} inputMode="numeric" maxLength={10} invalid={(tried && !!err) || !!serverError} />
       </Field>
+      {/* Enheten som referensen tillhör (data ur kommunens referenslista) – syns när en giltig referens är inskriven. */}
+      {info?.unit && (
+        <p className="inline-flex items-center gap-1.5">
+          <Icon name="check" className="flex-none" />
+          Tillhör {info.unit}
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-1.5">
         {inv.refSuggestions.filter((x) => x.reference !== val).map((x) => (
           <Button key={x.reference} kind="secondary" icon="copy" onClick={() => setVal(x.reference)}>
@@ -255,11 +257,11 @@ export function InvoiceRefForm({ inv, rules, canAct, idSuffix, onDone }: { inv: 
 export function InvoiceRefModal({ inv, rules, canAct, onClose }: { inv: RefInvoice; rules: RefRules; canAct: boolean; onClose: () => void }) {
   return (
     <Modal title="Beställarreferens på fakturan" onClose={onClose} className={WRAP}>
+      {/* Läget: fakturans referens och varför den inte duger (spärrad, fel format) – "saknas" sägs inte två gånger. */}
       <p>
-        {inv.title} har {inv.buyerReference ? <>referensen <b className="tabular-nums">{inv.buyerReference}</b>.</> : "ingen referens."} {inv.ref.text}
+        {inv.title} har {inv.buyerReference ? <>referensen <b className="tabular-nums">{inv.buyerReference}</b>. {inv.ref.text}</> : "ingen referens."}
       </p>
       <InvoiceRefForm inv={inv} rules={rules} canAct={canAct} idSuffix={`modal-${inv.id}`} onDone={onClose} />
-      <DemoNote>Ändringen loggas i revisionsloggen med gammal och ny referens. Kommunen får ingen notis.</DemoNote>
     </Modal>
   );
 }
@@ -291,9 +293,8 @@ export function InvoicePoForm({ inv, rules, idSuffix }: { inv: { id: string; mon
       <div className="min-w-[min(100%,260px)] flex-1">
         <Field
           id={id}
-          label="Inköpsordernummer (valfritt)"
+          label="Kommunens inköpsordernummer (valfritt)"
           error={(tried ? err : null) ?? serverError ?? undefined}
-          help={`Bara kommunens eget ordernummer, ${poText(rules.billing)}, om kommunen har beställt via sin e-handel. Lämna tomt annars.`}
         >
           <Input value={val} onValueChange={setVal} inputMode="numeric" maxLength={20} invalid={(tried && !!err) || !!serverError} />
         </Field>
@@ -328,17 +329,17 @@ export function SummaryList({ inv, sm }: { inv: Pick<LineRow, "weeks">; sm: Invo
   const months = (t: InvoiceSummary["returned"]) => t.months.map((r) => monthName(r.mk)).join(", ");
   return (
     <div className="flex w-full flex-col">
-      <LedgerRow label="Tidigare fakturerat" sub="Skapat i Fortnox eller manuellt fakturerat" value={qtyKr(sm.billed)} />
+      <LedgerRow label="Tidigare fakturerat" value={qtyKr(sm.billed)} />
       {sm.returned.qty > 0 && (
         <LedgerRow
           strong
           label="Faktureras om"
-          sub={`${pl(sm.returned.months.length, "Returnerad faktura", "Returnerade fakturor")} för ${months(sm.returned)}. Krediteras och faktureras på nytt.`}
+          sub={`${pl(sm.returned.months.length, "Returnerad faktura", "Returnerade fakturor")} för ${months(sm.returned)}`}
           value={qtyKr(sm.returned)}
         />
       )}
       {sm.pending.qty > 0 && (
-        <LedgerRow label="Ännu inte fakturerat" sub={`Från ${months(sm.pending)} – faktureras på fakturan för den månaden`} value={qtyKr(sm.pending)} />
+        <LedgerRow label="Ännu inte fakturerat" sub={`Från ${months(sm.pending)}`} value={qtyKr(sm.pending)} />
       )}
       <LedgerRow label="Denna faktura" sub={weekText(inv.weeks)} value={qtyKr(sm.current)} />
       <LedgerRow sum label="Upparbetat inklusive denna faktura" value={qtyKr(sm.accrued)} />

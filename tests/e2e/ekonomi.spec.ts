@@ -100,20 +100,33 @@ async function go(page: Page, info: TestInfo, to: string) {
   await loaded(page);
 }
 
-test("1. startsidan som ekonom: en faktura per månad, belopp och referenser per faktura", async ({ page }, info) => {
+/** Listan Att åtgärda på Fakturering (en rad per faktura, fynd U32) och en rad i den. */
+const todoList = (page: Page) => page.getByRole("list", { name: "Att åtgärda" });
+/** Raden med exakt den rubriken ("Faktura januari 2027" ska inte träffa "Bonusfaktura januari 2027"). */
+const todoRow = (page: Page, name: string) => todoList(page).locator(":scope > li").filter({ has: page.getByText(name, { exact: true }) });
+const DEC = "Tilläggsfaktura 2 · december 2026";
+const TASK = "Uppgift från Johan Berg";
+
+test("1. startsidan som ekonom: Att åtgärda med en rad per faktura och körningarna per månad", async ({ page }, info) => {
   const errors = await openEko(page, info, "/ekonomi", EKONOM, "512 744 kr");
   const t = await mainText(page);
   expect(t).toMatch(/512 744 kr/);
-  expect(t).toContain("1 faktura · 125 rader · 357 veckor");
-  expect(t.toLowerCase()).toContain("ofakturerade veckor äldre än 45 dagar");
-  expect(t).toContain("Risk för preskription");
-  expect(t.toLowerCase()).toContain("returnerade fakturor");
-  expect(t).toContain("Tilläggsfaktura 2 · december 2026");
-  expect(t).toContain("10 veckor faktureras om på en ny faktura");
-  expect(t.toLowerCase()).toContain("fakturor som saknar beställarreferens");
-  expect(t).toContain("Miljonbemanning fyller i kommunens referens – en per faktura.");
-  expect(t.toLowerCase()).toContain("uppgifter till dig");
-  expect(t).toContain("55102938");
+  // En rad per faktura: januarifakturan, den returnerade tilläggsfakturan, januaris bonusfaktura och uppgiften.
+  await expect(todoList(page).locator(":scope > li")).toHaveCount(4);
+  await expect(todoRow(page, JAN)).toContainText("125 rader · 357 veckor · 512 744 kr exkl. moms");
+  await expect(todoRow(page, JAN).getByRole("button", { name: /^Fyll i referensen/ })).toBeVisible();
+  await expect(todoRow(page, DEC)).toContainText("Preskriptionsrisk BOT-26-0121");
+  await expect(todoRow(page, DEC)).toContainText("10 veckor faktureras om på en ny faktura");
+  await expect(todoRow(page, TASK)).toContainText("55102938");
+  // Den stoppade referensen står en gång (förut på fyra ställen: ruta, körningskortet, uppgiften och ett eget kort).
+  expect(t.match(/Beställarreferens saknas/g) ?? []).toHaveLength(1);
+  for (const gone of ["Fakturor som saknar beställarreferens", "Uppgifter till dig", "Risk för preskription", "Ärendenumret står på varje rad", "Fortnox-synk", "Fortnox godkänner kopplingen"]) {
+    expect(t.toLowerCase()).not.toContain(gone.toLowerCase());
+  }
+  // Fakturakörningarna per månad: månaden är en riktig länk med 44 px klickyta.
+  const run = page.getByRole("table", { name: "Fakturakörningar per månad" }).getByRole("link", { name: "Januari 2027" });
+  await expect(run).toHaveAttribute("href", /\/ekonomi\/2027-01$/);
+  expect((await run.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   // Utvecklingsfasen visas bara i prototypen. I appen märks det som verkligen är avstängt (Fortnox) med "Kommer senare".
   if (isDemo(info)) expect(t).toContain("Byggs i fas 2");
   else {
@@ -121,19 +134,23 @@ test("1. startsidan som ekonom: en faktura per månad, belopp och referenser per
     expect(t).not.toContain("Byggs i fas");
     expect(t).not.toMatch(/prototyp/i);
   }
-  expect(t.toLowerCase()).toContain("fortnox-synk");
   expect(t).not.toMatch(/authorization code flow/i);
-  expect(t).toContain("Fortnox godkänner kopplingen");
-  // KPI-rutor med röd ram har statustext (inte bara färg)
-  expect(t).toContain("Fyll i referensen");
-  expect(t).toContain("Fakturera nu");
   expect(t).not.toMatch(/\b1 (veckor|fakturor|öppna|stoppade|returnerade|godkända)\b/);
   expect(t).not.toContain("Saknas · Saknas");
-  expect(await kpiOverflow(page)).toBe(0);
   await page.setViewportSize({ width: 400, height: 900 });
   await page.waitForTimeout(120);
-  expect(await kpiOverflow(page)).toBe(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(400);
+  expect(errors).toEqual([]);
+});
+
+test("1b. Fortnox tekniska uppgifter står under Admin → Underbiträden och integrationer (fynd U35)", async ({ page }, info) => {
+  const errors = await open(page, info, "/admin/integrationer", ADMIN);
+  const fortnox = card(page, "Fortnox").last();
+  await expect(fortnox).toContainText("Fortnox godkänner kopplingen");
+  await expect(fortnox).toContainText("25 anrop per 5 sekunder");
+  await expect(fortnox).toContainText("En omkörning skapar inga dubbletter");
+  await expect(fortnox).toContainText("Skapad → bokförd → skickad → betald");
+  expect(await fortnox.innerText()).not.toMatch(AMOUNT);
   expect(errors).toEqual([]);
 });
 
@@ -145,9 +162,9 @@ test("2. körningen januari: regler, beställarreferensen på fakturan och inkö
   expect(t).toMatch(/december 2026/);
   expect(t).toContain("En faktura per månad med en rad per ärende");
   expect(t).toContain("(8–10 siffror)");
-  // Prototypens förklaring (DemoNote) att priserna är exempel – visas inte i appen.
-  if (isDemo(info)) expect(t).toContain("prislistans spann (1 323–1 668 kr per vecka)");
-  else expect(t).not.toContain("prislistans spann");
+  // Ingen ingress, ingen förklarande fotnot och ingen prototyptext (Karims designregel).
+  expect(t).not.toContain("prislistans spann");
+  expect(t).not.toContain("Idempotensnyckel");
   expect(await kpiOverflow(page)).toBe(0);
   // Radtabellen (16 px) får plats utan sidledsrullning vid 1280 px.
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -397,7 +414,7 @@ test("7b. returnerad tilläggsfaktura för december: veckorna räknas och benäm
   expect(ftext).toContain("faktureras om på en ny faktura");
   expect(ftext).toContain("Upparbetat inklusive denna faktura: 9 veckor"); // 5 i december + 4 i januari
   expect(ftext).not.toContain("Fakturerat inklusive");
-  expect(t).toContain("Faktureras om");
+  expect(t.toLowerCase()).toContain("faktureras om");
   expect(t.toLowerCase()).toContain("upparbetat och återstående");
 
   await go(page, info, `/ekonomi/arende/${REFFEL2}`);
@@ -411,11 +428,10 @@ test("7b. returnerad tilläggsfaktura för december: veckorna räknas och benäm
   expect(errors).toEqual([]);
 });
 
-test("9. startsidan: uppgiften, referensen på båda fakturorna, kreditera den returnerade och skapa ny", async ({ page }, info) => {
-  const errors = await openEko(page, info, "/ekonomi", EKONOM, "Uppgifter till dig");
-  const tasks = card(page, "Uppgifter till dig");
-  // Uppgiften: fyll i referensen på januarifakturan.
-  await tasks.getByRole("button", { name: "Fyll i referensen" }).click();
+test("9. Att åtgärda: referensen på båda fakturorna, kreditera den returnerade och skapa ny, uppgiften klar", async ({ page }, info) => {
+  const errors = await openEko(page, info, "/ekonomi", EKONOM, "Att åtgärda");
+  // Januarifakturans rad: fyll i referensen (förslaget kommer från avtalsansvarigs uppgift).
+  await todoRow(page, JAN).getByRole("button", { name: /^Fyll i referensen/ }).click();
   let d = dialog(page);
   await expect(d.getByRole("heading", { name: "Beställarreferens på fakturan" })).toBeVisible();
   expect(await d.locator("p").first().innerText()).toContain(`${JAN} har ingen referens.`);
@@ -423,32 +439,32 @@ test("9. startsidan: uppgiften, referensen på båda fakturorna, kreditera den r
   await d.getByRole("button", { name: "Spara referensen" }).click();
   await expect(toasts(page)).toContainText("Beställarreferensen på faktura januari 2027 är nu 55102938.");
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(todoRow(page, JAN)).not.toContainText("Beställarreferens saknas");
 
-  // Den returnerade tilläggsfakturan: rätt referens först, sedan kreditera och skapa ny.
-  const returned = card(page, "Returnerade fakturor");
-  const unbilled = card(page, /Ofakturerade veckor äldre än 45 dagar/);
-  await expect(unbilled).toContainText("BOT-26-0121");
-  await expect(returned.getByRole("button", { name: "Kreditera och skapa ny" })).toHaveCount(0);
-  await returned.getByRole("button", { name: "Fyll i rätt referens" }).click();
+  // Den returnerade tilläggsfakturan: rätt referens först, sedan kreditera och skapa ny – samma rad.
+  const dec = todoRow(page, DEC);
+  await expect(dec).toContainText("Preskriptionsrisk BOT-26-0121");
+  await expect(dec.getByRole("button", { name: /^Kreditera och skapa ny/ })).toHaveCount(0);
+  await dec.getByRole("button", { name: /^Fyll i referensen/ }).click();
   d = dialog(page);
-  expect(await d.locator("p").first().innerText()).toContain("Tilläggsfaktura 2 · december 2026 har referensen 55102983.");
+  expect(await d.locator("p").first().innerText()).toContain(`${DEC} har referensen 55102983.`);
   await d.getByRole("button", { name: /Använd 55102938/ }).click();
   await d.getByRole("button", { name: "Spara referensen" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(card(page, "Fakturor som saknar beställarreferens")).toContainText("Alla fakturor har giltig referens");
+  await expect(main(page)).not.toContainText("Beställarreferens saknas");
 
-  await returned.getByRole("button", { name: "Kreditera och skapa ny" }).click();
-  await expect(toasts(page)).toContainText(
-    isDemo(info) ? "Tilläggsfaktura 2 · december 2026 är krediterad och en ny är skapad (simulerat)." : "Tilläggsfaktura 2 · december 2026 är krediterad och en ny är skapad.",
-  );
   // Knappen fungerar – i appen står ingen "Kommer senare" bredvid den (bara prototypen visar utvecklingsfasen).
-  if (!isDemo(info)) await expect(returned).not.toContainText("Kommer senare");
-  await expect(returned.getByRole("button", { name: "Kreditera och skapa ny" })).toHaveCount(0);
-  await expect(returned).toContainText("räknas nu som fakturerade");
-  await expect(unbilled).toContainText("Inga gamla ofakturerade veckor"); // preskriptionsvarningen försvann
-  await tasks.getByRole("button", { name: "Markera som klar" }).click();
+  if (!isDemo(info)) await expect(dec).not.toContainText("Kommer senare");
+  await dec.getByRole("button", { name: /^Kreditera och skapa ny/ }).click();
+  await expect(toasts(page)).toContainText(
+    isDemo(info) ? `${DEC} är krediterad och en ny är skapad (simulerat).` : `${DEC} är krediterad och en ny är skapad.`,
+  );
+  // Krediterad och gjord om: raden och preskriptionsrisken är borta.
+  await expect(dec).toHaveCount(0);
+  await expect(main(page)).not.toContainText("Preskriptionsrisk");
+  await todoRow(page, TASK).getByRole("button", { name: /^Markera som klar/ }).click();
   await expect(toasts(page)).toContainText("Uppgiften är markerad som klar.");
-  await expect(tasks).toContainText("Klar 1 feb");
+  await expect(todoRow(page, TASK)).toHaveCount(0);
 
   // 9b. Efter omfakturering räknas decemberveckorna som fakturerade
   await go(page, info, `/ekonomi/2027-01/faktura/${REFFEL2}`);
@@ -460,8 +476,10 @@ test("9. startsidan: uppgiften, referensen på båda fakturorna, kreditera den r
   // 11. Tillståndet spelas upp igen efter omladdning
   await go(page, info, "/ekonomi");
   await page.reload();
-  await expect(card(page, "Uppgifter till dig")).toContainText("Klar 1 feb");
-  await expect(card(page, "Returnerade fakturor")).toContainText("räknas nu som fakturerade");
+  await expect(todoList(page)).toBeVisible();
+  await expect(todoRow(page, JAN)).toBeVisible();
+  await expect(todoRow(page, TASK)).toHaveCount(0);
+  await expect(todoRow(page, DEC)).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

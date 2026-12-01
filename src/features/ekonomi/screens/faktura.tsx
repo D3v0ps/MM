@@ -4,13 +4,15 @@
 // inga namn eller personnummer. Beslut 2026-10-07 (synpunkt #13): en faktura per avtal och månad med en rad per ärende.
 // Adressen: /ekonomi/:month/faktura (månadens faktura), ?faktura=<id> (en viss faktura, t.ex. en tilläggsfaktura) eller
 // /ekonomi/:month/faktura/:caseId (fakturan som har ärendets rad – raden markeras).
+// Karims designregel (2026-11-11, 2026-11-27): ingen överrubrik, ingress eller förklarande kort ("Så tar kommunen emot
+// fakturan"). Kontrollen före skarp drift (testfaktura till kommunens e-handel) står under Admin → Underbiträden och integrationer.
 import { useState } from "react";
 import { useQuery } from "@/shell/backend";
 import { useNav } from "@/shell/nav";
 import type { ScreenProps } from "@/shell/routes";
 import { fmtDate, monthName } from "@/core/time";
 import { krExact } from "@/core/format";
-import { Badge, Button, Card, cn, DemoNote, Empty, ErrorNotice, Icon, Kv, Loading, Notice, Page, Paper, PaperFixedText, Stepper, Table } from "@/ui";
+import { Badge, Button, Card, cn, Empty, ErrorNotice, Icon, Kv, Loading, Notice, Page, Paper, PaperFixedText, Stepper, Table } from "@/ui";
 import { ekoPreview, type InvoicePreviewView } from "../api";
 import { IN_FORTNOX, monthLabel, plural } from "../model";
 import { CHECK, InvStatus, WRAP } from "./parts";
@@ -70,16 +72,14 @@ function Faktura({ v, crumbs }: { v: InvoicePreviewView & { month: string }; cru
     { id: "m4", f: "Radtext", p: "InvoiceLine Name (BT-153)", v: first?.lineText ?? "–", note: "Ärendenummer och veckor på varje rad. Inga namn." },
     { id: "m5", f: "Radens anmärkning", p: "InvoiceLine Note (BT-127)", v: "Upparbetat och återstående", note: "Per rad: beställningen i veckor, denna rad, tidigare fakturerat, faktureras om, upparbetat och återstående." },
     { id: "m6", f: "Fakturatext", p: "Note (BT-22)", v: p.invoiceText, note: "Avtalet, månaden och antal ärenden och veckor." },
-    { id: "m7", f: "Faktureringsobjekt", p: "InvoiceLine ObjectIdentifier (BT-128)", v: first?.caseNumber ?? "–", note: "Ärendenumret på varje rad. Hur fältet fylls från Fortnox ska bekräftas." },
+    { id: "m7", f: "Faktureringsobjekt", p: "InvoiceLine ObjectIdentifier (BT-128)", v: first?.caseNumber ?? "–", note: "Ärendenumret på varje rad." },
     { id: "m8", f: "Betalningsvillkor", p: "PaymentTerms (BT-20)", v: `${p.paymentTermsDays} dagar`, note: "Enligt avtalet." },
     { id: "m9", f: "Bankgiro", p: "PaymentMeans (BG-16)", v: "Hämtas från Fortnox", note: "Anges inte i Miljonmatch." },
   ];
   return (
     <Page className={WRAP}
       title={inv.title}
-      eyebrow={`Förhandsvisning · Peppol BIS Billing 3 via Fortnox · ${monthName(mk)}`}
       crumbs={crumbs}
-      lead={`Så här blir fakturan när den skapas i Fortnox och skickas till ${p.customer.name}: en rad per ärende. Fakturan innehåller inga namn eller personnummer.`}
       actions={
         <>
           <Button kind="secondary" icon="arrow-left" onClick={() => nav.push(`/ekonomi/${mk}${v.caseId ? `?arende=${encodeURIComponent(v.caseId)}` : ""}`)}>
@@ -95,7 +95,7 @@ function Faktura({ v, crumbs }: { v: InvoicePreviewView & { month: string }; cru
     >
       {v.invoices.length > 1 && (
         <nav aria-label="Månadens fakturor" className="flex flex-wrap items-center gap-1.5">
-          <span className="text-small font-bold">Månadens fakturor:</span>
+          <span className="font-bold">Månadens fakturor:</span>
           {v.invoices.map((x) => (
             <Button
               key={x.id}
@@ -112,18 +112,18 @@ function Faktura({ v, crumbs }: { v: InvoicePreviewView & { month: string }; cru
         <div className="flex flex-wrap items-center gap-1.5">
           <InvStatus status={inv.status} />
           {inv.fortnoxNo && (
-            <span className="text-small">
+            <span>
               Fakturanummer i Fortnox: <b className="tabular-nums">{inv.fortnoxNo}</b>
             </span>
           )}
           {inv.manualInvoiceNo && (
-            <span className="text-small">
+            <span>
               Manuellt fakturanummer: <b className="tabular-nums">{inv.manualInvoiceNo}</b>
             </span>
           )}
-          <span className="ml-2 text-small font-bold">Kontroller:</span>
+          <span className="ml-2 font-bold">Kontroller:</span>
           {inv.checks.length === 0 && remarks === 0 ? (
-            <span className="inline-flex items-center gap-1.5 text-small">
+            <span className="inline-flex items-center gap-1.5">
               <Icon name="check-circle" />
               Inga anmärkningar
             </span>
@@ -134,7 +134,7 @@ function Faktura({ v, crumbs }: { v: InvoicePreviewView & { month: string }; cru
                   {ch.label}
                 </Badge>
               ))}
-              {remarks > 0 && <Badge tone="outline" icon="alert-circle">{plural(remarks, "rad med anmärkning", "rader med anmärkning")}</Badge>}
+              {remarks > 0 && <Badge tone="grey" icon="alert-circle">{plural(remarks, "rad med anmärkning", "rader med anmärkning")}</Badge>}
             </>
           )}
         </div>
@@ -145,12 +145,7 @@ function Faktura({ v, crumbs }: { v: InvoicePreviewView & { month: string }; cru
           {inv.checks.map((c) => c.text).join(" ")} Fyll i det i fakturakörningen.
         </Notice>
       )}
-      {inv.status === "returned" && (
-        <Notice tone="warn" title="Returnerad av kommunen">
-          Fakturan returnerades. Kreditera den och skapa en ny med rätt beställarreferens – raderna räknas på nytt från dagens underlag.
-        </Notice>
-      )}
-      <div className="grid grid-cols-2 items-start gap-5 max-[980px]:grid-cols-1 [&>*]:min-w-0">
+      <div className="max-w-[720px]">
         <Card title="Peppol-fält" icon="layers">
           <Kv
             items={[
@@ -171,9 +166,7 @@ function Faktura({ v, crumbs }: { v: InvoicePreviewView & { month: string }; cru
                 inv.purchaseOrderNumber ? (
                   <span className="tabular-nums">{inv.purchaseOrderNumber}</span>
                 ) : (
-                  <span>
-                    Tomt <span className="text-small text-text-muted">– kommunen beställer utanför e-handeln</span>
-                  </span>
+                  "Tomt"
                 ),
               ],
               ["Faktureringsobjekt", "Ärendenumret på varje rad"],
@@ -181,15 +174,6 @@ function Faktura({ v, crumbs }: { v: InvoicePreviewView & { month: string }; cru
               ["Format", "Peppol BIS Billing 3 via Fortnox e-faktura"],
             ]}
           />
-        </Card>
-        <Card title="Så tar kommunen emot fakturan" icon="building">
-          <div className="flex flex-col gap-2">
-            <p>
-              Fakturan kommer som Peppol-faktura till kommunens e-fakturasystem. Kommunen använder beställarreferensen{" "}
-              {inv.buyerReference ? <b className="tabular-nums">{inv.buyerReference}</b> : ""} för att skicka den till rätt enhet{inv.ref.unit ? ` (${inv.ref.unit})` : ""}.
-            </p>
-            <p>Varje rad har ärendenumret, så kommunen kan stämma av raden mot beställningen. Handläggaren ser samma ärendenummer i portalen – men ingen faktura där.</p>
-          </div>
         </Card>
       </div>
       <Paper
@@ -266,7 +250,7 @@ function Faktura({ v, crumbs }: { v: InvoicePreviewView & { month: string }; cru
         </div>
         <div className="flex flex-wrap items-center gap-1.5" data-print="hide">
           <Button kind="ghost" icon={allNotes ? "chevron-up" : "chevron-down"} ariaPressed={allNotes} onClick={() => setAllNotes(!allNotes)}>
-            {allNotes ? "Dölj radernas anmärkning" : "Visa radernas anmärkning (upparbetat och återstående)"}
+            {allNotes ? "Dölj radernas anmärkning" : "Visa radernas anmärkning"}
           </Button>
         </div>
         <div className="ml-auto flex w-[min(100%,340px)] flex-col">
@@ -288,13 +272,7 @@ function Faktura({ v, crumbs }: { v: InvoicePreviewView & { month: string }; cru
       </Paper>
       {marked && p.notes[marked.caseId] && (
         <Card title={`Upparbetat och återstående – ${marked.caseNumber}`} icon="layers">
-          <div className="flex flex-col gap-2">
-            <p>{p.notes[marked.caseId]}</p>
-            <p className="text-small text-text-muted">
-              <b>Upparbetat</b> är alla debiterbara veckor till och med {monthName(mk)} (pausade veckor räknas inte). <b>Tidigare fakturerat</b> är veckor på fakturor som är skapade i
-              Fortnox eller manuellt fakturerade. <b>Faktureras om</b> är veckor på en faktura som kommunen har returnerat – de räknas inte som fakturerade förrän en ny faktura är skapad.
-            </p>
-          </div>
+          <p>{p.notes[marked.caseId]}</p>
         </Card>
       )}
       <Card title="Fältmappning Fortnox → Peppol" icon="link" flush>
@@ -305,17 +283,10 @@ function Faktura({ v, crumbs }: { v: InvoicePreviewView & { month: string }; cru
             { key: "f", label: "Fält i Fortnox", render: (r) => <span className="font-bold">{r.f}</span> },
             { key: "p", label: "Peppol BIS Billing 3", nowrap: true },
             { key: "v", label: "Värde på den här fakturan", render: (r) => <span className="tabular-nums">{r.v}</span> },
-            { key: "note", label: "Regel", render: (r) => <span className="text-small">{r.note}</span> },
+            { key: "note", label: "Regel", render: (r) => r.note },
           ]}
         />
-        <div className="px-[18px] py-3.5">
-          <Notice tone="warn" title="Bekräftas innan skarp drift">
-            Skicka en testfaktura och kontrollera med {p.customer.eInvoiceContact} att ”Er referens” hamnar i BuyerReference, att ”Ert ordernummer” ger ett tomt OrderReference och
-            att ärendenumret står på varje rad.
-          </Notice>
-        </div>
       </Card>
-      <DemoNote>Förhandsvisningen är byggd av fakturaunderlaget i prototypen. Fakturanummer, bankgiro och adresser sätts av Fortnox i den riktiga tjänsten. Priserna är exempel.</DemoNote>
     </Page>
   );
 }

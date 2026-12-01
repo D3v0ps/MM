@@ -144,8 +144,18 @@ function integrationCards(o: { inbox: InboxView; latestMail: string | null; aiRu
   return [
     inboxCard(o.inbox, o.latestMail, o.vendor),
     { id: "entra", name: "Microsoft Entra ID", sub: "Inloggning för Miljonbemanning", icon: "key", status: "active", phase: null, items: [["Inloggning i dag", "E-post och engångskod"], ["Entra ID", "Kan kopplas senare"]] },
+    // Fortnox tekniska uppgifter (fynd U35, Karims designregel 2026-11-27): flyttade hit från ekonomens Fakturering
+    // (kortet Fortnox-synk) och fakturans förhandsvisning (Bekräftas innan skarp drift). Bara text – reglerna är oförändrade.
     { id: "fortnox", name: "Fortnox", sub: "Fakturor som Peppol BIS Billing 3", icon: "card", status: "off", phase: 2,
-      items: [["Reserv i dag", "Export till Excel och PDF, eller Botkyrkas fakturaportal"], ["Öppen fråga", "Ingår Fortnox Integration och e-faktura i Miljonbemannings paket?"], ["Krav", "Omkörning får inte skapa dubbletter. Status synkas tillbaka."]] },
+      items: [
+        ["Reserv i dag", "Export till Excel och PDF, eller Botkyrkas fakturaportal"],
+        ["Inloggning", "Fortnox godkänner kopplingen. Nycklarna sparas krypterade."],
+        ["Hastighetsgräns", "25 anrop per 5 sekunder. Körningen köar anropen."],
+        ["Dubbletter", "Varje faktura känns igen på avtal, månad och faktura. En omkörning skapar inga dubbletter."],
+        ["Status tillbaka", "Skapad → bokförd → skickad → betald"],
+        ["Öppen fråga", "Ingår Fortnox Integration och e-faktura i Miljonbemannings paket?"],
+        ["Att kontrollera", "Kommunens Peppol-id. Före skarp drift en testfaktura till kommunens e-handel: Er referens i BuyerReference, tomt OrderReference och ärendenumret på varje rad."],
+      ] },
     ...phoneCards(o.messaging, o.vendor),
     // SPEC §11 och docs/DRIFT.md avsnitt 4: Resend skickar notiser och inloggningskoder från notis@miljonmatch.se.
     { id: "email", name: "E-postleverantör", sub: "Notiser och inloggningskoder", icon: "mail", status: "chosen", phase: null,
