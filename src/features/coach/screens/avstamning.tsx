@@ -909,13 +909,14 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
                       )}
                     </Field>
                   </FormGrid>
-                  <Field label="Behöver beslut från kommunen" id="dev-cust" required error={shown.devCust}>
+                  {/* Följden för kommunen står i valet (granskningen 2026-12-01) – inte som hjälptext. */}
+                  <Field label="Behöver kommunen fatta ett beslut?" id="dev-cust" required error={shown.devCust}>
                     <Seg<"yes" | "no">
                       id="dev-cust"
-                      ariaLabel="Behöver beslut från kommunen"
+                      ariaLabel="Behöver kommunen fatta ett beslut?"
                       value={dev.needsCustomerDecision}
                       onValueChange={(x) => setDev({ ...dev, needsCustomerDecision: x })}
-                      options={[{ value: "yes", label: "Ja" }, { value: "no", label: "Nej" }]}
+                      options={[{ value: "yes", label: "Ja – handläggaren får en uppgift" }, { value: "no", label: "Nej" }]}
                     />
                   </Field>
                 </Stack>

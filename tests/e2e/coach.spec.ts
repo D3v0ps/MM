@@ -358,7 +358,8 @@ test("Veckoavstämning manuellt: röd status kräver avvikelse (Yusuf)", async (
   await page.selectOption("#dev-owner", "u-amira");
   await page.getByRole("button", { name: /^Om en vecka/ }).click();
   await expect(page.locator("#dev-follow")).toHaveValue("2027-02-08");
-  await btn(group(page, "Behöver beslut från kommunen"), "Ja").click();
+  // Följden för kommunen står i valet – inte som hjälptext (granskningen 2026-12-01).
+  await btn(group(page, "Behöver kommunen fatta ett beslut?"), "Ja – handläggaren får en uppgift").click();
   await expect(page.getByText("Stopp: röd status kräver en avvikelse")).toHaveCount(0);
   await btn(page, "Godkänn mötesrapporten").click();
 
@@ -654,6 +655,8 @@ test("Månadsbedömning januari: 'Lägg till i sammanfattningen' lägger in ante
   await expect(page.getByRole("heading", { level: 1, name: "Månadsbedömning januari 2027" })).toBeVisible();
   await expect(card(page, "Anteckningar från januari")).toBeVisible();
   await expect(main(page)).not.toContainText("De kommer inte med i rapporten av sig själva.");
+  // Etiketten säger vem som läser sammanfattningen (granskningen 2026-12-01) – anteckningarna når inte kommunen av sig själva.
+  await expect(page.getByLabel("Sammanfattning i månadsrapporten till kommunen")).toHaveAttribute("id", "cm-summary");
   const note = "Handläggaren ringde och frågade om det planerade slutdatumet.";
   await expect(main(page)).toContainText(note);
   // Sammanfattningen är ifylld automatiskt (Karims beslut 2026-10-22) – anteckningen (hela texten, som börjar med note) läggs

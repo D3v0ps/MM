@@ -741,7 +741,8 @@ function ManadForm({ v }: { v: Ok }) {
                 </div>
               )}
             </Field>
-            <Field label="Kort sammanfattning" id="cm-summary" error={summaryTooLong ? SUMMARY_TOO_LONG : undefined}>
+            {/* Etiketten säger vem som läser texten (granskningen 2026-12-01): sammanfattningen går till kommunen – anteckningarna gör det inte. */}
+            <Field label="Sammanfattning i månadsrapporten till kommunen" id="cm-summary" error={summaryTooLong ? SUMMARY_TOO_LONG : undefined}>
               <TextArea rows={4} value={summary} onValueChange={setSummary} aria-describedby="cm-summary-count" />
               {marks.summary && summary === start.summary && (
                 <div>
