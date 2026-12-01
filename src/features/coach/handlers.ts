@@ -379,7 +379,9 @@ handleCommand(deviationSave, { roles: CASE_EDITORS }, async (ctx, p) => {
     action: "deviation.saved", entity: "deviation", entityId: dv.id, contractId: c.contractId,
     details: { caseId: c.id, status: dv.status, kind: dv.kind, ...(p.month ? { month: p.month } : {}) },
   });
-  if (dv.needsCustomerDecision) await customerDecisionTask(ctx, c, dv);
+  // Uppgiften och mejlet till kommunen: bara när avvikelsen är ny eller Kräver beslut av kommunen just kryssats i. Varje Ändra eller
+  // Fyll i åtgärd skickar annars mejlet igen i ett ärende utan handläggarkonto (då finns ingen uppgift som stoppar en andra).
+  if (dv.needsCustomerDecision && existing?.needsCustomerDecision !== true) await customerDecisionTask(ctx, c, dv);
   return ok({ deviationId: dv.id });
 });
 

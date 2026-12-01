@@ -145,6 +145,39 @@ describe("coach.deviationSave från deltagarkortet", () => {
     }
     expect(rows("deviations")).toHaveLength(n);
   });
+
+  it("Kräver beslut av kommunen: mejlet går en gång – inte vid varje Ändra eller Fyll i åtgärd, också utan handläggarkonto", async () => {
+    // Beställt med mejl av en handläggare utan konto (CLAUDE.md punkt 10): ingen uppgift som stoppar ett andra mejl.
+    rt.store.updateRow("cases", NADIA, { referrerId: null, referrerEmail: "handlaggare@botkyrka.se" });
+    const mails = () => rows("outbound_messages").filter((m) => m.template === "beslut_behovs" && m.caseId === NADIA).length;
+    const data = { description: "Praktiska hinder.", action: "", ownerId: "u-amira", followUpOn: "2027-02-08", needsCustomerDecision: true };
+    const res = await run(deviationSave, { caseId: NADIA, data }, amira());
+    expect(res).toMatchObject({ ok: true });
+    if (!res.ok) return;
+    expect(mails()).toBe(1);
+    // Ändra och Fyll i åtgärd skickar alltid med kryssrutan.
+    expect(await run(deviationSave, { caseId: NADIA, id: res.deviationId, data: { ...data, action: "Ny plan." } }, amira())).toMatchObject({ ok: true });
+    expect(await run(deviationSave, { caseId: NADIA, id: res.deviationId, data: { ...data, action: "Ny plan med fasta tider." } }, amira())).toMatchObject({ ok: true });
+    expect(mails()).toBe(1);
+    expect(rows("tasks").filter((t) => t.deviationId === res.deviationId)).toEqual([]);
+    // Kryssas den i igen efter att ha varit ur är det en ny begäran.
+    expect(await run(deviationSave, { caseId: NADIA, id: res.deviationId, data: { ...data, needsCustomerDecision: false } }, amira())).toMatchObject({ ok: true });
+    expect(mails()).toBe(1);
+    expect(await run(deviationSave, { caseId: NADIA, id: res.deviationId, data }, amira())).toMatchObject({ ok: true });
+    expect(mails()).toBe(2);
+  });
+
+  it("Kräver beslut av kommunen med handläggarkonto: en uppgift och ett mejl – en senare ändring kryssad i från början skickar inget", async () => {
+    const mails = () => rows("outbound_messages").filter((m) => m.template === "beslut_behovs" && m.caseId === NADIA).length;
+    const data = { description: "Praktiska hinder.", action: "", ownerId: "u-amira", followUpOn: "2027-02-08", needsCustomerDecision: false };
+    const res = await run(deviationSave, { caseId: NADIA, data }, amira());
+    if (!res.ok) throw new Error("sparades inte");
+    expect(mails()).toBe(0);
+    expect(await run(deviationSave, { caseId: NADIA, id: res.deviationId, data: { ...data, needsCustomerDecision: true } }, amira())).toMatchObject({ ok: true });
+    expect(await run(deviationSave, { caseId: NADIA, id: res.deviationId, data: { ...data, needsCustomerDecision: true, action: "Ny plan." } }, amira())).toMatchObject({ ok: true });
+    expect(mails()).toBe(1);
+    expect(rows("tasks").filter((t) => t.deviationId === res.deviationId)).toHaveLength(1);
+  });
 });
 
 describe("coach.checkinSave: Röd samlad status", () => {
