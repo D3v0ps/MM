@@ -129,7 +129,7 @@ function Fields({ v, form, setForm, dirty }: { v: BonusReviewView; form: Form; s
           </FormGrid>
         ) : null}
         {v.step <= 3 && (
-          <Field label={v.step === 3 ? "Vilken dag började arbetet eller studierna?" : "Datum när steget nåddes"} id="bonus-reached">
+          <Field label={v.step === 3 ? "Resultatdatum" : "Datum när steget nåddes"} id="bonus-reached">
             <DateInput value={form.reachedOn ?? ""} onValueChange={(d) => set({ reachedOn: d || null })} />
           </Field>
         )}
