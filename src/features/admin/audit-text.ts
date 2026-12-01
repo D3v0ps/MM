@@ -166,6 +166,8 @@ const DETAIL_KEY: Record<string, string> = {
   progressGoalIds: "Delmål", direction: "Riktning", order: "Ny ordning",
   // Jobb som lagts i kön för hand (supabase/manual/2026-11-fodelsear.sql, Karims beslut 2026-11-25): jobbens id.
   queued: "Lagda i kön", requeued: "Lagda tillbaka i kön",
+  // Avtalets kommundelar och åldersgrupper (supabase/manual/2026-11-kommundelar-botkyrka.sql): bara antal.
+  regions: "Områden", items: "Poster", ageGroups: "Åldersgrupper",
 };
 /** Kodvärden i loggen som läsbar svenska. Nyckelberoende först, sedan generella ord. */
 const FIELD_WORD: Record<string, string> = {
