@@ -171,7 +171,7 @@ function Week({ v }: { v: StartView }) {
               <span className="font-bold">Boka nytt första möte –</span> <CaseLink caseId={c.caseId} caseNumber={c.caseNumber} className="-ml-1.5" />
             </>
           ),
-          notes: [`${c.noShow.text} Coach ${c.coachName}. Kommer deltagaren aldrig avslutar coachen insatsen.`],
+          notes: [`${c.noShow.text} Coach ${c.coachName}.`],
           action: (
             <Button kind="secondary" icon="calendar" onClick={() => setDialog({ kind: "book", c: c.rebook, rebook: true })}>
               Boka nytt första möte <span className="sr-only">för {c.caseNumber}</span>
@@ -182,7 +182,8 @@ function Week({ v }: { v: StartView }) {
       }
       parts.push({
         key: `starta:${c.caseId}`, group: c.caseId, dueAt: c.firstMeetingAt, weight: W.starta, icon: "play", title: caseTitle(c.caseId, c.caseNumber, "Insats att starta"),
-        notes: [`${c.sub}. Första mötet har hållits – coachen kan också starta insatsen.`],
+        // Före mötets tid (samma dag) har mötet inte hållits än.
+        notes: [c.noShowBeforeMeeting ? `${c.sub}.` : `${c.sub}. Första mötet har hållits.`],
         action: (
           <Button kind="secondary" icon="play" to={`/arenden/${encodeURIComponent(c.caseId)}?starta=1`}>
             Starta insatsen <span className="sr-only">{c.caseNumber}</span>

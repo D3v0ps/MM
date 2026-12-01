@@ -418,7 +418,7 @@ export type StartView = {
    * till första mötet (Karims beslut 2026-11-09): noShow = registreringen för ärendets nuvarande första möte – raden blir "Boka nytt
    * första möte" (rebook = underlaget för bokningen); canRegisterNoShow = mötets tid har varit och inget är registrerat (raden får
    * "Deltagaren kom inte"). Giltig frånvaro går när som helst efter bokningen (Karims beslut 2026-11-27): canRegisterNoShow gäller
-   * också före mötets tid, och noShowBeforeMeeting = mötets tid har inte kommit (raden får "Deltagaren kan inte komma").
+   * också före mötets tid, och noShowBeforeMeeting = mötets tid har inte kommit (raden får "Deltagaren kan inte komma" och säger inte att mötet har hållits).
    */
   toStart: {
     caseId: string; caseNumber: string; firstMeetingAt: string; coachName: string; sub: string;

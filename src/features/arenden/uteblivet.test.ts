@@ -402,6 +402,26 @@ describe("Min vecka", () => {
     expect(await toStart()).toMatchObject({ noShow: { text: "Kom inte till första mötet 29 jan kl. 14.00 – uteblev utan att meddela." }, canRegisterNoShow: false });
   });
 
+  it("före mötets tid (mötesdagen): coachens och samordnarens rad erbjuder Deltagaren kan inte komma – giltig frånvaro", async () => {
+    start(demoClock("2027-01-29T09:00"));
+    type Row = { caseId: string; noShow: { text: string } | null; canRegisterNoShow: boolean; noShowBeforeMeeting: boolean };
+    const coachRow = async () => (await query<{ toStart: Row[] }>("coach.minVecka", {}, erik())).toStart.find((x) => x.caseId === CASE);
+    const coordRow = async () => (await query<{ toStart: Row[] }>("inkorg.start", {}, sara())).toStart.find((x) => x.caseId === CASE);
+    expect(await coachRow()).toMatchObject({ noShow: null, canRegisterNoShow: true, noShowBeforeMeeting: true });
+    expect(await coordRow()).toMatchObject({ noShow: null, canRegisterNoShow: true, noShowBeforeMeeting: true });
+    // Kortet erbjuder bara giltig frånvaro – registreringen gör raden till Boka nytt första möte.
+    expect((await card(erik())).noShow).toMatchObject({ canRegister: true, kinds: ["giltig"] });
+    expect(await register(erik(), { kind: "giltig", reason: "Ringde och kan inte komma." })).toMatchObject({ ok: true });
+    expect(await coachRow()).toMatchObject({ noShow: { text: "Kan inte komma till första mötet 29 jan kl. 14.00 – giltig frånvaro." }, canRegisterNoShow: false });
+    expect(await coordRow()).toMatchObject({ noShow: { text: "Kan inte komma till första mötet 29 jan kl. 14.00 – giltig frånvaro." }, canRegisterNoShow: false });
+  });
+
+  it("efter mötets tid: raden säger Deltagaren kom inte (noShowBeforeMeeting false)", async () => {
+    type Row = { caseId: string; noShowBeforeMeeting: boolean };
+    expect((await query<{ toStart: Row[] }>("coach.minVecka", {}, erik())).toStart.find((x) => x.caseId === CASE)).toMatchObject({ noShowBeforeMeeting: false });
+    expect((await query<{ toStart: Row[] }>("inkorg.start", {}, sara())).toStart.find((x) => x.caseId === CASE)).toMatchObject({ noShowBeforeMeeting: false });
+  });
+
   it("samordnaren: samma rad med underlaget för bokningen", async () => {
     type Row = { caseId: string; noShow: { text: string } | null; canRegisterNoShow: boolean; rebook: { caseId: string; caseNumber: string } };
     const toStart = async () => (await query<{ toStart: Row[] }>("inkorg.start", {}, sara())).toStart.find((x) => x.caseId === CASE);
