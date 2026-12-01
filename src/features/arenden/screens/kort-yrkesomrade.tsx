@@ -86,13 +86,14 @@ function AreaModal({ v, onClose }: { v: CaseAreaView; onClose: () => void }) {
   const submit = async () => {
     setTried(true);
     if (!toArea || len < AREA_MOTIVATION_MIN || len > AREA_MOTIVATION_MAX) return;
-    // Följden för fakturan (och att det nuvarande yrkesspåret försvinner) som bekräftelse – inte som förklaring i dialogen
-    // (Karims designregel 2026-11-27).
+    // Följderna som bekräftelse – inte som förklaring i dialogen (Karims designregel 2026-11-27): fakturan, det nuvarande
+    // yrkesspåret, vad kommunen ser och att motiveringen inte kan ändras.
     const ok = await confirm({
       title: "Byt yrkesområde?",
       body: [
         `Fakturan räknas på det nya yrkesområdet från och med ${month}.`,
         v.track && !track ? `Yrkesspåret ${v.track} tas bort.` : "",
+        "Kommunen ser det nya yrkesområdet i portalen. Motiveringen kan inte ändras efteråt.",
       ].filter(Boolean).join(" "),
       confirmLabel: "Byt yrkesområde",
     });

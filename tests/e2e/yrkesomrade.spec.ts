@@ -79,9 +79,10 @@ test("byt yrkesområde: motivering krävs, inbjudningarna följer direkt och kom
   await dialog.getByLabel("Yrkesspår i det nya yrkesområdet").selectOption("Lokalvårdare med certifiering");
   await dialog.getByLabel("Varför byts yrkesområdet?").fill(WHY);
   await btn(dialog, "Byt yrkesområde").click();
-  // Följden för fakturan är bekräftelsen.
+  // Följderna står i bekräftelsen: fakturan, vad kommunen ser och att motiveringen inte kan ändras.
   const confirm = page.getByRole("dialog", { name: "Byt yrkesområde?", exact: true });
   await expect(confirm).toContainText("Fakturan räknas på det nya yrkesområdet från och med mars 2027.");
+  await expect(confirm).toContainText("Kommunen ser det nya yrkesområdet i portalen. Motiveringen kan inte ändras efteråt.");
   await btn(confirm, "Byt yrkesområde").click();
   await expect(toasts(page)).toContainText("Yrkesområdet är bytt. Fakturan räknas på det nya yrkesområdet från och med mars 2027.");
   await expect(toasts(page)).toContainText("Deltagaren är inbjuden till 1 kommande aktivitet för det nya yrkesområdet.");
