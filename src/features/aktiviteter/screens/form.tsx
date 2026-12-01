@@ -212,6 +212,9 @@ export function NotifyCheck({ id, checked, onChange, label, upcoming }: { id: st
   );
 }
 
+/** Kryssrutan när en målgrupp bjuds in: valet gäller också dem som tillkommer senare (servern sparar det på aktiviteten). */
+export const NOTIFY_AUDIENCE_LABEL = "Skicka inbjudan till deltagarna, också till nya i målgruppen";
+
 /** Hur meddelandet gick, som en mening efter toasten ("" när inget skickades). */
 export const notifiedText = (n: NotifyOutcome | undefined): string => (n ? ` ${n.summary}` : "");
 

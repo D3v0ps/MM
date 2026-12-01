@@ -33,7 +33,8 @@ import {
 import { EMPTY_CHOICE, InviteParticipants, resolveChoice, type InviteChoice } from "./bjud-in";
 import { SeriesEditModal, useEndSeries } from "./serie";
 import {
-  ActivityFields, formErrors, formOf, isUpcoming, notifiedText, NotifyCheck, payloadOf, ProblemList, replacedText, skippedText, useActivityConfirm, useActivityFormData,
+  ActivityFields, formErrors, formOf, isUpcoming, NOTIFY_AUDIENCE_LABEL, notifiedText, NotifyCheck, payloadOf, ProblemList, replacedText, skippedText, useActivityConfirm,
+  useActivityFormData,
   type ActivityFormState,
 } from "./form";
 
@@ -349,6 +350,8 @@ function Aktivitet({ v }: { v: Ok }) {
             ["Gruppmål", a.goal ?? "Inget gruppmål"],
             ["Tränar delmål", a.goalLabels.length ? a.goalLabels.join(", ") : "Inga delmål"],
             ["Målgrupp", a.audience ? a.audience.label : "Inbjudna en och en"],
+            // Målgruppen bjuder in nya deltagare fram till aktiviteten (audience-sync) – en rad data, inte en förklaring.
+            a.audience && !a.cancelledAt && upcoming ? ["Nya i målgruppen", "Bjuds in automatiskt fram till aktiviteten"] : null,
             ["Skapad av", a.createdByName],
           ]}
         />
@@ -517,6 +520,7 @@ function EditModal({ v, onClose }: { v: Ok; onClose: () => void }) {
   const { data, error, retry } = useActivityFormData();
   const update = useCommand(groupActivityUpdate);
   const withConfirm = useActivityConfirm();
+  const confirm = useConfirm();
   const [initial] = useState<ActivityFormState>(() => formOf(v.activity));
   const [value, setValue] = useState<ActivityFormState>(initial);
   const [tried, setTried] = useState(false);
@@ -532,6 +536,31 @@ function EditModal({ v, onClose }: { v: Ok; onClose: () => void }) {
     setTried(true);
     setProblems([]);
     if (Object.keys(formErrors(value)).length) return;
+    // Ny dag, tid eller längd med målgrupp: servern tar bort den som bjöds in automatiskt och inte kan vara med vid den nya tiden
+    // (groupActivityUpdate, utan förfrågan först). Fråga innan – vilka som faktiskt faller bort vet bara servern, så dialogen räknar
+    // upp dem som kan tas bort. En gång, före withConfirm (som skickar igen vid helgdag och överlapp).
+    const scheduleChanged = value.date !== initial.date || value.time !== initial.time || value.durationMin !== initial.durationMin;
+    const autoInvited = v.activity.audience ? v.participants.filter((p) => p.audienceMember || p.inviteSource === "audience") : [];
+    if (scheduleChanged && autoInvited.length) {
+      const ok = await confirm({
+        title: "Ändra tiden för målgruppen?",
+        body: (
+          <Stack gap="sm">
+            <p className="m-0">Den som bjöds in automatiskt och inte kan vara med vid den nya tiden tas bort ur aktiviteten. Inbjudna automatiskt:</p>
+            <ul className="m-0 flex list-disc flex-col gap-0.5 pl-5">
+              {autoInvited.map((p) => (
+                <li key={p.caseId}>
+                  {p.name} ({p.caseNumber})
+                </li>
+              ))}
+            </ul>
+          </Stack>
+        ),
+        confirmLabel: "Ändra tiden",
+        cancelLabel: "Avbryt",
+      });
+      if (!ok) return;
+    }
     const send = timeOrPlace && upcoming && notify && v.participants.length > 0;
     const res = await withConfirm((c) => update.run({ id: v.activity.id, ...payloadOf(value), notify: send, ...c }).catch(() => null));
     if (!res) return;
@@ -643,7 +672,7 @@ function InviteModal({ v, onClose }: { v: Ok; onClose: () => void }) {
         error ? <ErrorNotice error={error as Error} onRetry={retry} /> : <Loading />
       ) : (
         <Stack>
-          {v.activity.audience && <Notice tone="info" icon="users" title={`Målgrupp: ${v.activity.audience.label}`} />}
+          {v.activity.audience && <Notice tone="info" icon="users" title={`Målgrupp: ${v.activity.audience.label} – nya deltagare bjuds in automatiskt`} />}
           <InviteParticipants
             form={data}
             day={dayOf(v.activity.startsAt)}
@@ -654,7 +683,13 @@ function InviteModal({ v, onClose }: { v: Ok; onClose: () => void }) {
             modes={audienceOpen ? undefined : ["enskilda"]}
           />
           {(caseIds.length > 0 || !!resolved?.audience) && (
-            <NotifyCheck id="akt-bjud-meddela" checked={notify} onChange={setNotify} label="Skicka inbjudan till deltagarna" upcoming={upcoming} />
+            <NotifyCheck
+              id="akt-bjud-meddela"
+              checked={notify}
+              onChange={setNotify}
+              label={resolved?.audience ? NOTIFY_AUDIENCE_LABEL : "Skicka inbjudan till deltagarna"}
+              upcoming={upcoming}
+            />
           )}
           {problems.length > 0 && (
             <Notice tone="critical" title="Några deltagare kan inte bjudas in">

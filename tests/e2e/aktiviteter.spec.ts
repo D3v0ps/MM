@@ -248,9 +248,9 @@ test("Bjud in en nivå: antalet och vilka visas, servern hoppar över den som ha
   await page.locator("#ny-akt-datum").fill("2027-02-03");
   await page.locator("#ny-akt-tid").fill("13:00");
 
-  // Nivå: Nivå 3 har 17 aktiva deltagare – namnen visas innan man skapar.
+  // Nivå: Nivå 3 har 17 aktiva deltagare – namnen visas innan man skapar. Att nya deltagare bjuds in automatiskt står i etiketten.
   await page.getByRole("tab", { name: "Nivå" }).click();
-  await page.getByRole("combobox", { name: "Nivå", exact: true }).selectOption("grp-c-bot-niva-3");
+  await page.getByRole("combobox", { name: "Nivå (nya deltagare bjuds in automatiskt)", exact: true }).selectOption("grp-c-bot-niva-3");
   await expect(main(page).getByRole("status").filter({ hasText: "just nu" })).toHaveText("17 deltagare just nu.");
   await expect(page.getByTestId("bjud-in-lista")).toContainText("BOT-26-0130");
   await expect(page.getByTestId("bjud-in-lista")).toContainText("BOT-26-0142");
@@ -258,6 +258,7 @@ test("Bjud in en nivå: antalet och vilka visas, servern hoppar över den som ha
   // Kryssrutan för inbjudan är förvald – etiketten säger vad som skickas, ingen hjälptext under (Karims designregel 2026-11-27).
   const notify = page.locator("#ny-meddela");
   await expect(notify).toBeChecked();
+  await expect(notify).toHaveAccessibleName("Skicka inbjudan till deltagarna, också till nya i målgruppen");
   await expect(main(page)).not.toContainText("De som tillkommer senare får också inbjudan.");
   await btn(page, "Skapa aktiviteten med 17 deltagare").click();
   // BOT-27-0019 har ett eget tillfälle vid samma tid i testdatat – servern hoppar över och säger det.
@@ -266,6 +267,19 @@ test("Bjud in en nivå: antalet och vilka visas, servern hoppar över den som ha
   await expect(page.getByTestId("aktivitet-deltagare")).toHaveCount(16);
   await expect(main(page)).toContainText("Nivå 3 – På väg");
   await expect(page.getByTestId("aktivitet-deltagare").filter({ hasText: "Inbjuden automatiskt" }).first()).toBeVisible();
+  await expect(main(page)).toContainText(/Nya i målgruppen\s*Bjuds in automatiskt fram till aktiviteten/);
+
+  // Ny tid med målgrupp: sidan frågar först – den som bjöds in automatiskt och inte kan vara med tas bort (servern frågar inte).
+  await btn(page, "Ändra").click();
+  const edit = page.getByRole("dialog", { name: "Ändra aktiviteten" });
+  await edit.locator("#andra-akt-tid").fill("14:00");
+  await btn(edit, "Spara").click();
+  const ask = page.getByRole("dialog", { name: "Ändra tiden för målgruppen?" });
+  await expect(ask).toContainText("BOT-26-0130");
+  await btn(ask, "Avbryt").click();
+  await expect(ask).toHaveCount(0);
+  await btn(edit, "Avbryt").click();
+  await expect(edit).toHaveCount(0);
 
   // Aktiviteten har en målgrupp: fler bjuds in en och en (fliken Enskilda).
   await btn(page, "Bjud in deltagare").click();
@@ -299,7 +313,7 @@ test("Upprepa varje vecka: en nivåaktivitet tisdag och torsdag – tillfällena
   // En återkommande aktivitet har alltid en målgrupp: Yrkesområde eller Nivå – inte Enskilda.
   await expect(page.getByRole("tab", { name: "Enskilda" })).toHaveCount(0);
   await page.getByRole("tab", { name: "Nivå" }).click();
-  await page.getByRole("combobox", { name: "Nivå", exact: true }).selectOption("grp-c-bot-niva-3");
+  await page.getByRole("combobox", { name: "Nivå (nya deltagare bjuds in automatiskt)", exact: true }).selectOption("grp-c-bot-niva-3");
   await expect(page.locator("#ny-meddela-serie")).not.toBeChecked();
   await expect(main(page)).not.toContainText("Deltagarna får tiderna av sin coach.");
   await btn(page, "Skapa den återkommande aktiviteten").click();

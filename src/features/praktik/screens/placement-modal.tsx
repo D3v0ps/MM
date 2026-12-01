@@ -7,12 +7,15 @@ import { addDays, dayOf, fmtDate, WEEKDAYS } from "@/core/time";
 import { emailValid } from "@/core/validation";
 import { useCommand, useQuery } from "@/shell/backend";
 import { Button, DateInput, Field, FormGrid, Input, Kv, Loading, Modal, Notice, Seg, Select, Stack, TextArea, TimeInput, toast } from "@/ui";
-// Inga hjälptexter vid fälten eller "Det här händer"-rutor (Karims designregel 2026-11-27): planerat slut står i slutdagens etikett (data).
+// Inga hjälptexter vid fälten eller "Det här händer"-rutor (Karims designregel 2026-11-27): planerat slut står i slutdagens etikett (data),
+// och att praktikdagarna ersätter kommande yrkesmoment samma dagar (placementCreate) står i dagarnas etikett – före åtgärden.
 import { placementCreate, placementEnd, praktikList } from "../api";
 
 const NEW = "__ny__";
 const HOURS = [4, 5, 6, 7, 8].map((h) => ({ value: String(h * 60), label: `${h} timmar` }));
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/** Kommande yrkesmoment utan närvaro samma dagar tas bort när praktiken sparas (placementCreate) – det står i etiketten. */
+const DAYS_LABEL = "Praktikdagar i veckan (ersätter kommande yrkesmoment samma dagar)";
 
 export type PlacementCaseOption = { caseId: string; caseNumber: string; name: string; plannedEnd: string | null };
 
@@ -130,8 +133,8 @@ export function PlacementModal({
             <Field id="pl-end" label={chosen?.plannedEnd ? `Slutdag (valfri – annars ${fmtDate(chosen.plannedEnd)})` : "Slutdag (valfri – annars insatsens slut)"} error={tried ? errs.endsOn : null}>
               <DateInput value={f.endsOn} onValueChange={set("endsOn")} />
             </Field>
-            <Field id="pl-days" label="Praktikdagar i veckan" required error={tried ? errs.weekdays : null} full>
-              <Seg multi ariaLabel="Praktikdagar i veckan" value={weekdays} onValueChange={setWeekdays} options={[0, 1, 2, 3, 4].map((d) => ({ value: String(d), label: cap(WEEKDAYS[d]) }))} />
+            <Field id="pl-days" label={DAYS_LABEL} required error={tried ? errs.weekdays : null} full>
+              <Seg multi ariaLabel={DAYS_LABEL} value={weekdays} onValueChange={setWeekdays} options={[0, 1, 2, 3, 4].map((d) => ({ value: String(d), label: cap(WEEKDAYS[d]) }))} />
             </Field>
             <Field id="pl-time" label="Börjar klockan" required>
               <TimeInput value={time} onValueChange={setTime} />
@@ -181,7 +184,8 @@ export function EndPlacementModal({ placementId, employerName, startsOn, now, on
         <Field id="pl-endson" label="Slutdag" required error={err}>
           <DateInput value={endsOn} onValueChange={(v) => { setEndsOn(v); setErr(null); }} />
         </Field>
-        {endsOn && endsOn > addDays(dayOf(now), 0) && <Notice tone="warn" title="Slutdagen ligger framåt i tiden" />}
+        {/* Följden i rubriken: placementEnd avslutar praktiken direkt (status avslutad), också när slutdagen ligger framåt. */}
+        {endsOn && endsOn > addDays(dayOf(now), 0) && <Notice tone="warn" title="Praktiken markeras som avslutad redan i dag" />}
       </Stack>
     </Modal>
   );

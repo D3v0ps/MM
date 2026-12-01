@@ -123,7 +123,8 @@ function AudiencePicker({
   }
   return (
     <Stack gap="sm">
-      <Field label={word.label} id={`${prefix}-${mode}`}>
+      {/* Målgruppen håller listan aktuell: nya deltagare bjuds in automatiskt fram till aktiviteten – det står i etiketten. */}
+      <Field label={`${word.label} (nya deltagare bjuds in automatiskt)`} id={`${prefix}-${mode}`}>
         <Select
           value={chosen?.id ?? ""}
           placeholder={word.pick}

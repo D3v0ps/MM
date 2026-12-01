@@ -20,7 +20,7 @@ import { Button, Card, Check, DateInput, ErrorNotice, Field, Loading, Notice, Pa
 import { groupActivityCreate, groupActivitySeriesCreate, type InviteProblem } from "../api";
 import { EMPTY_CHOICE, InviteParticipants, resolveChoice, type InviteChoice } from "./bjud-in";
 import {
-  ActivityFields, blankForm, formErrors, isUpcoming, notifiedText, NotifyCheck, payloadOf, ProblemList, replacedText, skippedText, useActivityConfirm,
+  ActivityFields, blankForm, formErrors, isUpcoming, NOTIFY_AUDIENCE_LABEL, notifiedText, NotifyCheck, payloadOf, ProblemList, replacedText, skippedText, useActivityConfirm,
   useActivityFormData, type ActivityFormState,
 } from "./form";
 
@@ -170,7 +170,8 @@ function NyAktivitet({ form, query }: { form: NonNullable<ReturnType<typeof useA
           {repeat && (
             <>
               <fieldset className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0">
-                <legend className="mb-1 text-ui font-bold">Vilka dagar i veckan?</legend>
+                {/* Följden före åtgärden står i legenden: seriens dag, tid och längd ändras aldrig efteråt (avsluta och skapa en ny). */}
+                <legend className="mb-1 text-ui font-bold">Veckodagar (dag, tid och längd går inte att ändra efteråt)</legend>
                 <div className="flex flex-wrap gap-x-4">
                   {SERIES_WEEKDAYS.map((d) => (
                     <Check key={d} id={`ny-dag-${d}`} checked={weekdays.includes(d)} onCheckedChange={(on) => toggleDay(d, on)}>
@@ -197,7 +198,8 @@ function NyAktivitet({ form, query }: { form: NonNullable<ReturnType<typeof useA
                 id="ny-meddela"
                 checked={notify}
                 onChange={setNotify}
-                label="Skicka inbjudan till deltagarna"
+                // Med målgrupp gäller valet också dem som tillkommer senare (groupActivityCreate) – det står i etiketten.
+                label={resolved.audience ? NOTIFY_AUDIENCE_LABEL : "Skicka inbjudan till deltagarna"}
                 upcoming={upcoming}
               />
             )

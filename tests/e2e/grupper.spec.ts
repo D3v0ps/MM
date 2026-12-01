@@ -145,8 +145,8 @@ test("Grupper och nivåer: de utan nivå överst, yrkesområdena med månadens t
   await e.getByRole("link", { name: /^Planera/ }).first().click();
   await expect(page.getByRole("heading", { level: 1, name: "Ny aktivitet" })).toBeVisible();
   await expect(page.getByRole("tab", { name: "Yrkesområde" })).toHaveAttribute("aria-selected", "true");
-  // Fliken och valet heter båda Yrkesområde (flikpanelen är märkt med fliken) – valet är rullistan.
-  await expect(page.getByRole("combobox", { name: "Yrkesområde", exact: true })).toHaveValue("E");
+  // Fliken heter Yrkesområde (flikpanelen är märkt med fliken) – valet är rullistan, och dess etikett säger att nya bjuds in.
+  await expect(page.getByRole("combobox", { name: "Yrkesområde (nya deltagare bjuds in automatiskt)", exact: true })).toHaveValue("E");
   // Namnet och typen som månadens träffar har (paket 1, C12).
   await expect(page.locator("#ny-akt-namn")).toHaveValue("Yrkesområdesträff: transport och åkeri");
   await expect(page.locator("#ny-akt-typ")).toHaveValue("annat");
