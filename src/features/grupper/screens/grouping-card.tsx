@@ -1,6 +1,7 @@
 "use client";
 // Kortet "Nivå och yrkesområde" (coachmötet 2026-10-09, Karims beslut 3; Karims beslut 2026-10-22): längst ned i kartläggningen
-// och i deltagarkortets "Ändra". Den som kartlägger (Adam) eller coachen väljer nivå (1–5 med namn) och taggen "Vill arbeta".
+// och i deltagarkortets "Ändra nivå och yrkesområde" (Fler åtgärder). Den som kartlägger (Adam) eller coachen väljer nivå (1–5
+// med namn) och taggen "Vill arbeta".
 // Gruppen är deltagarens yrkesområde – den visas, men väljs inte här (den följer ärendets yrkesområde). Nivån krävs innan
 // kartläggningen godkänns och tas sedan aldrig bort – den höjs (Höj nivå) eller byts. Valen sparas direkt (som kartläggningens
 // fält sparas automatiskt) – ett anrop i taget, alltid det senaste läget. Misslyckas en sparning visas det senast sparade läget.
@@ -12,7 +13,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { plural } from "@/core/format";
 import { fmtDateShort, fmtTime } from "@/core/time";
 import { useCommand, useQuery } from "@/shell/backend";
-import { Badge, Button, Card, ErrorNotice, Field, Icon, Loading, Modal, Notice, Seg, Stack, toast, useModalClose, type SegOption } from "@/ui";
+import { Badge, Button, Card, ErrorNotice, Field, Icon, Loading, Modal, Notice, Seg, Stack, toast, useModalClose, type ButtonKind, type SegOption } from "@/ui";
 import { caseGroupingsSave, caseGroupingsView, caseLevelRaise, type CaseGroupings, type CaseGroupingsView, type GroupingOption, type LevelChange } from "../api";
 
 type State = { levelId: string | null; tags: Record<string, string | null> };
@@ -61,26 +62,15 @@ export function GroupingCard({
 }
 
 /**
- * Raden i deltagarkortets huvud: nivå, yrkesområde och taggar (text + ikon), "Höj nivå" (ett klick till nästa nivå – inte på
- * nivå 5) och "Ändra", som öppnar samma val som i kartläggningen (Byt nivå, taggar, historiken). areaAction: deltagarkortet lägger
- * Byt yrkesområde i dialogen, vid yrkesområdet (src/features/arenden/screens/kort-yrkesomrade.tsx). Raden ryms på en rad (etiketten
- * bara för skärmläsare), så att flikraden syns utan att skrolla. Visas inte för den som inte får se medlemskapen (frågan svarar null).
+ * Raden i deltagarkortets huvud: nivå, yrkesområde och taggar som text och ikon – inga knappar (U9, Karims designregel
+ * 2026-11-27). Höj nivå och Ändra nivå och yrkesområde står under Fler åtgärder (LevelRaiseButton, GroupingEditButton i
+ * CaseActions). Raden ryms på en rad (etiketten bara för skärmläsare), så att flikraden syns utan att skrolla. Visas inte för den
+ * som inte får se medlemskapen (frågan svarar null).
  */
-export function CaseGroupingRow({ caseId, className, areaAction }: { caseId: string; className?: string; areaAction?: ReactNode }) {
+export function CaseGroupingRow({ caseId, className }: { caseId: string; className?: string }) {
   const q = useQuery(caseGroupingsView, { caseId });
-  const raise = useCommand(caseLevelRaise);
-  const [open, setOpen] = useState(false);
   if (!q.data) return null;
   const v = q.data;
-  const doRaise = async () => {
-    if (!v.current.level || raise.pending) return;
-    const res = await raise.run({ caseId, fromLevelId: v.current.level.id }).catch(() => null);
-    if (!res || !res.ok) {
-      toast(res && !res.ok && res.message ? res.message : "Nivån kunde inte höjas.", "error");
-      return;
-    }
-    toast(`Nivån är höjd till ${res.levelName}. ${levelChangeText(res)}`.trim());
-  };
   return (
     <div className={className} data-grouping-row="">
       <span className="sr-only">Nivå och yrkesområde:</span>
@@ -102,22 +92,51 @@ export function CaseGroupingRow({ caseId, className, areaAction }: { caseId: str
           {x.category}: {x.name}
         </span>
       ))}
-      {v.canEdit && v.current.level && v.nextLevel && (
-        <Button kind="ghost" icon="trending-up" pending={raise.pending} onClick={() => void doRaise()}>
-          Höj nivå<span className="sr-only"> till {v.nextLevel.name}</span>
-        </Button>
-      )}
-      {v.canEdit && (
-        <Button kind="ghost" icon="edit" onClick={() => setOpen(true)}>
-          Ändra<span className="sr-only"> nivå, taggar och yrkesområde</span>
-        </Button>
-      )}
+    </div>
+  );
+}
+
+/**
+ * Höj nivå (ett klick till nästa nivå) under Fler åtgärder i deltagarkortets huvud. v = caseGroupingsView – CaseActions lägger
+ * bara in knappen när den får ändra och det finns en nästa nivå (inte på nivå 5).
+ */
+export function LevelRaiseButton({ v, kind, className }: { v: CaseGroupingsView; kind?: ButtonKind; className?: string }) {
+  const raise = useCommand(caseLevelRaise);
+  if (!v.canEdit || !v.current.level || !v.nextLevel) return null;
+  const level = v.current.level;
+  const doRaise = async () => {
+    if (raise.pending) return;
+    const res = await raise.run({ caseId: v.caseId, fromLevelId: level.id }).catch(() => null);
+    if (!res || !res.ok) {
+      toast(res && !res.ok && res.message ? res.message : "Nivån kunde inte höjas.", "error");
+      return;
+    }
+    toast(`Nivån är höjd till ${res.levelName}. ${levelChangeText(res)}`.trim());
+  };
+  return (
+    <Button kind={kind} icon="trending-up" className={className} pending={raise.pending} onClick={() => void doRaise()}>
+      Höj nivå<span className="sr-only"> till {v.nextLevel.name}</span>
+    </Button>
+  );
+}
+
+/**
+ * Ändra nivå och yrkesområde under Fler åtgärder: samma val som i kartläggningen (Byt nivå, taggar, historiken) i en dialog.
+ * areaAction: deltagarkortet lägger Byt yrkesområde i dialogen, vid yrkesområdet (src/features/arenden/screens/kort-yrkesomrade.tsx).
+ */
+export function GroupingEditButton({ caseId, areaAction, kind, className }: { caseId: string; areaAction?: ReactNode; kind?: ButtonKind; className?: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button kind={kind} icon="edit" className={className} onClick={() => setOpen(true)}>
+        Ändra nivå och yrkesområde<span className="sr-only"> och taggar</span>
+      </Button>
       {open && (
         <Modal title="Nivå och yrkesområde" onClose={() => setOpen(false)} footer={<DoneButton />}>
           <GroupingCard caseId={caseId} bare areaAction={areaAction} />
         </Modal>
       )}
-    </div>
+    </>
   );
 }
 

@@ -59,8 +59,10 @@ test("byt yrkesområde: motivering krävs, inbjudningarna följer direkt och kom
   const row = page.locator("[data-grouping-row]");
   await expect(row).toContainText("G – Lager och logistik");
   await expect(page.getByRole("list", { name: "Byten av yrkesområde" })).toHaveCount(0);
-  // Byt yrkesområde finns i dialogen Nivå och yrkesområde (Ändra), vid yrkesområdet.
-  await btn(row, /^Ändra/).click();
+  // Byt yrkesområde finns i dialogen Nivå och yrkesområde (Ändra nivå och yrkesområde under Fler åtgärder), vid yrkesområdet.
+  const actions = page.getByRole("group", { name: "Åtgärder" });
+  await btn(actions, "Fler åtgärder").click();
+  await btn(actions, /^Ändra nivå och yrkesområde/).click();
   const outer = page.getByRole("dialog", { name: "Nivå och yrkesområde" });
   // Inga hjälptexter i dialogerna (Karims designregel 2026-11-27).
   await expect(outer).not.toContainText("Gruppen följer deltagarens yrkesområde");

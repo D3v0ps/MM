@@ -3,7 +3,7 @@
 // som förut bara nuvarande yrkesområde; kommunens rapporter visar yrkesområdet som gällde rapportens månad. Huvudcoachen (och
 // samordnare, avtalsansvarig) byter med en kort motivering – den sparas som en anteckning i deltagarkortet. Grupp och
 // inbjudningar ändras direkt; fakturan räknas på det nya yrkesområdet från och med månaden efter bytet. Knappen står i dialogen
-// Nivå och yrkesområde (Ändra i kortets huvud – yrkesområdet är deltagarens grupp) och bytena listas under huvudets rad med
+// Nivå och yrkesområde (Fler åtgärder i kortets huvud – yrkesområdet är deltagarens grupp) och bytena listas under huvudets rad med
 // yrkesområdenas namn och motiveringen. Yrkesspåret hör till yrkesområdet: dialogen erbjuder det nya yrkesområdets spår, annars
 // väljs det i kartläggningen (valet där förs över till ärendet).
 import { useState } from "react";
@@ -15,8 +15,9 @@ import { Button, cn, Field, Kv, Modal, Select, Stack, TextArea, toast, useConfir
 import { caseAreaView, caseChangeArea, type CaseAreaView } from "../api";
 
 /**
- * Knappen Byt yrkesområde med dialogen – i dialogen Nivå och yrkesområde (Ändra i kortets huvud, CaseGroupingRow areaAction), vid
- * yrkesområdet. Bara för den som får byta (coach, samordnare, avtalsansvarig med full åtkomst) i ett ärende som kan byta.
+ * Knappen Byt yrkesområde med dialogen – i dialogen Nivå och yrkesområde (Fler åtgärder i kortets huvud, GroupingEditButton
+ * areaAction), vid yrkesområdet. Bara för den som får byta (coach, samordnare, avtalsansvarig med full åtkomst) i ett ärende som
+ * kan byta.
  */
 export function CaseAreaChange({ caseId }: { caseId: string }) {
   const q = useQuery(caseAreaView, { caseId });

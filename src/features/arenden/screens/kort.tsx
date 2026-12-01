@@ -37,7 +37,8 @@ import { ActivityModal, StartModal, TeamModal } from "./kort-start";
 import { TabHistorik, TabMeddelanden, TabRapporter } from "./kort-kommunikation";
 import { AcceptModal } from "@/features/inkorg/screens/modals";
 import { VoiceNotesRow } from "@/features/rost/screens/coach-parts";
-import { CaseGroupingRow } from "@/features/grupper/screens/grouping-card";
+import { caseGroupingsView } from "@/features/grupper/api";
+import { CaseGroupingRow, GroupingEditButton, LevelRaiseButton } from "@/features/grupper/screens/grouping-card";
 import { CaseStartChange, CaseStartHistory } from "./kort-startdatum";
 import { NoShowModal, noShowAction } from "./kort-uteblev";
 import { CaseAreaChange, CaseAreaHistory } from "./kort-yrkesomrade";
@@ -356,8 +357,9 @@ function CaseView({ card, crumbs, flik, manad, mal, visa, starta, uteblev, boka,
 // ---------------------------------------------------------------- Huvud (kompakt)
 // Det viktigaste på några rader så att flikarna syns utan att skrolla (Karims designregel 2026-11-27, Min veckas lugna stil):
 // en textrad med ärendenummer, status, fas, nivå och yrkesområde (text och ikon – inga piller), huvudcoach, start, slut och
-// handläggare, varningar, två åtgärder och Fler åtgärder, och samtyckets läge. Samtyckets uppgifter (datum, vem som informerade,
-// textversion) och allt annat ligger under "Visa alla uppgifter". Röstmeddelandena ligger under fliken Meddelanden.
+// handläggare, varningar, två åtgärder och Fler åtgärder, och samtyckets läge (U9: bara text utom åtgärdsraden). Samtyckets
+// knappar och uppgifter (datum, vem som informerade, textversion) och allt annat ligger under "Visa alla uppgifter".
+// Röstmeddelandena ligger under fliken Meddelanden.
 const STATUS_ICON: Record<string, IconName> = {
   received: "inbox", acknowledged: "mail", confirmed: "check", active: "activity", paused: "pause", closed: "check-square", declined: "x-circle",
 };
@@ -410,9 +412,9 @@ function CaseSummary({ card: c, openModal }: { card: CaseCard; openModal: (m: Mo
             {c.stuck.acked ? ` · kvitterad av ${c.stuck.acked.byName} ${fmtDateShort(c.stuck.acked.at)}` : ""}
           </span>
         )}
-        {/* Nivå, yrkesområde (deltagarens grupp) och taggar – internt, coachmötet 2026-10-09 och Karims beslut 2026-10-22 – med Höj nivå
-            och Ändra (dialogen har Byt yrkesområde). */}
-        <CaseGroupingRow caseId={c.caseId} className="contents" areaAction={<CaseAreaChange caseId={c.caseId} />} />
+        {/* Nivå, yrkesområde (deltagarens grupp) och taggar – internt, coachmötet 2026-10-09 och Karims beslut 2026-10-22 – bara som
+            text. Höj nivå och Ändra nivå och yrkesområde står under Fler åtgärder (U9). */}
+        <CaseGroupingRow caseId={c.caseId} className="contents" />
       </div>
       {/* Rad B: de viktigaste uppgifterna. Ändra startdatum (Karims beslut 2026-10-29) står bland åtgärderna – raden här ska
           rymmas på en rad (det kompakta huvudet, tests/e2e/navigering.spec.ts) – och ändringarna under raden. */}
@@ -441,8 +443,8 @@ function CaseSummary({ card: c, openModal }: { card: CaseCard; openModal: (m: Mo
       )}
       {/* Rad C: åtgärder – två knappar och Fler åtgärder */}
       <CaseActions card={c} openModal={openModal} />
-      {/* Rad D: samtycke (inte för teamet) – läget och knapparna; uppgifterna under Visa alla uppgifter */}
-      {!team && <ConsentRow card={c} onRegister={() => openModal("consent")} className={row} />}
+      {/* Rad D: samtycke (inte för teamet) – bara läget; knapparna och uppgifterna under Visa alla uppgifter (U9) */}
+      {!team && <ConsentRow card={c} className={row} />}
       {/* Rad F: alla uppgifter */}
       <div className={row}>
         <Button kind="ghost" icon={all ? "chevron-up" : "chevron-down"} aria-expanded={all} aria-controls="arende-uppgifter" onClick={toggle}>
@@ -585,8 +587,8 @@ function CaseFacts({ card: c, onRegister, onEditContact, onEditDistrict }: { car
           <Facts items={kommun} />
         </div>
       </div>
-      {/* Smal skärm: samtyckets knappar ligger här (huvudet visar bara läget) så att flikarna syns utan att skrolla. */}
-      {!team && c.consent && <ConsentButtons card={c} onRegister={onRegister} className="min-[621px]:hidden" />}
+      {/* Samtyckets knappar ligger här på alla skärmar – huvudet visar bara läget (U9: två knappar och Fler åtgärder i huvudet). */}
+      {!team && c.consent && <ConsentButtons card={c} onRegister={onRegister} />}
     </Stack>
   );
 }
@@ -600,10 +602,10 @@ const CONSENT_STATE = {
 } as const;
 
 /**
- * Samtycket på en rad: läget som text och ikon och knapparna (på smal skärm ligger knapparna under "Visa alla uppgifter").
- * Datum, vem som informerade och textversionen står under "Visa alla uppgifter" (ConsentDetail).
+ * Samtycket på en rad: läget som text och ikon. Knapparna (ConsentButtons) och datum, vem som informerade och textversionen
+ * (ConsentDetail) står under "Visa alla uppgifter".
  */
-function ConsentRow({ card, onRegister, className }: { card: CaseCard; onRegister: () => void; className?: string }) {
+function ConsentRow({ card, className }: { card: CaseCard; className?: string }) {
   const cons = card.consent;
   if (!cons) return null;
   const state = CONSENT_STATE[cons.value] ?? CONSENT_STATE.not_asked;
@@ -617,7 +619,6 @@ function ConsentRow({ card, onRegister, className }: { card: CaseCard; onRegiste
         <Icon name={state[1]} className={cons.value === "revoked" ? "text-rod" : undefined} />
         {state[2]}
       </span>
-      <ConsentButtons card={card} onRegister={onRegister} className="max-[620px]:hidden" />
     </div>
   );
 }
@@ -751,6 +752,8 @@ function ConsentModal({ card, onClose }: { card: CaseCard; onClose: () => void }
  */
 function CaseActions({ card: c, openModal }: { card: CaseCard; openModal: (m: ModalKind) => void }) {
   const role = useSession().actor.role;
+  // Nivå och yrkesområde (internt): samma fråga som raden i huvudet (CaseGroupingRow) – null för den som inte ser medlemskapen.
+  const g = useQuery(caseGroupingsView, { caseId: c.caseId }).data;
   // Läsläge (chef, systemadministratör): rutan överst säger det – ingen tom åtgärdsrad.
   if (c.readOnly) return null;
   const team = c.access === "team";
@@ -794,11 +797,21 @@ function CaseActions({ card: c, openModal }: { card: CaseCard; openModal: (m: Mo
   if (c.weekPlan) add("plan", (kind, cls) => <Button key="plan" kind={kind} icon="calendar" className={cls} onClick={() => openModal("plan")}>Ändra veckoplan</Button>);
   if (c.manage && active && c.leadCoach) add("coach", (kind, cls) => <Button key="coach" kind={kind} icon="users" className={cls} onClick={() => openModal("coach")}>Byt huvudcoach</Button>);
   if (c.manage && active && c.teamOptions) add("team", (kind, cls) => <Button key="team" kind={kind} icon="users" className={cls} onClick={() => openModal("team")}>Ändra team</Button>);
-  if (acts.length === 0) return null;
+  // Höj nivå och Ändra nivå och yrkesområde (dialogen har Byt yrkesområde) står alltid under Fler åtgärder – aldrig bland de två
+  // första – så att statusraden är bara text (U9, Karims designregel 2026-11-27).
+  const grouping: typeof acts = [];
+  if (g?.canEdit && g.current.level && g.nextLevel) grouping.push({ key: "raise", b: (kind, cls) => <LevelRaiseButton key="raise" v={g} kind={kind} className={cls} /> });
+  if (g?.canEdit) {
+    grouping.push({
+      key: "grouping",
+      b: (kind, cls) => <GroupingEditButton key="grouping" caseId={c.caseId} areaAction={<CaseAreaChange caseId={c.caseId} />} kind={kind} className={cls} />,
+    });
+  }
+  if (acts.length === 0 && grouping.length === 0) return null;
   // Smal skärm: de två knapparna staplas lika breda.
   const btn = "whitespace-normal max-[560px]:w-full";
   const shown = acts.length > 2 ? acts.slice(0, 2) : acts;
-  const more = acts.slice(shown.length);
+  const more = [...acts.slice(shown.length), ...grouping];
   return (
     <div role="group" aria-label="Åtgärder" className="flex flex-wrap items-center gap-2">
       {shown.map((a, i) => a.b(i === 0 && a.main ? "primary" : "secondary", btn))}

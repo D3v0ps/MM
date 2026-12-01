@@ -286,23 +286,27 @@ test("6. chefen ser kortet i läsläge och eskaleringen, men kan inte ändra", a
 // ------------------------------------------------------------ 7. Samtycke (coach, Elif – inte tillfrågad)
 test("7. samtycke kräver bekräftelse och kan återkallas", async ({ page }, info) => {
   const errors = await open(page, info, `/arenden/${SC.elif}`, AMIRA);
-  await expect(main(page)).toContainText("Inte tillfrågad ännu");
-  await btn(page, "Registrera samtycke").click();
+  // Huvudet visar bara läget – samtyckets knappar och uppgifter står under Visa alla uppgifter på alla skärmar (U9).
+  const consentRow = page.getByRole("group", { name: "Samtycke till inspelning och AI" });
+  await expect(consentRow).toContainText("Inte tillfrågad ännu");
+  await expect(consentRow.getByRole("button")).toHaveCount(0);
+  const facts = main(page).locator("#arende-uppgifter");
+  await expect(facts).toBeHidden();
+  await btn(page, "Visa alla uppgifter").click();
+  await expect(btn(facts, "Deltagaren avböjer")).toBeVisible();
+  await btn(facts, "Registrera samtycke").click();
   await btn(dialog(page), "Registrera samtycke").click();
   await expect(dialog(page)).toContainText("Bekräfta att deltagaren");
   await page.check("#arn-cons-ok");
   await btn(dialog(page), "Registrera samtycke").click();
   await expect(dialog(page)).toHaveCount(0);
-  await expect(main(page)).toContainText("Samtycke registrerat");
-  // Samtyckets uppgifter står under Visa alla uppgifter – huvudet visar bara läget (Karims designregel 2026-11-27).
-  const consentRow = page.getByRole("group", { name: "Samtycke till inspelning och AI" });
+  await expect(consentRow).toContainText("Samtycke registrerat");
   await expect(consentRow).not.toContainText("informerad av");
-  await btn(page, "Visa alla uppgifter").click();
-  await expect(main(page).locator("#arende-uppgifter")).toContainText("informerad av Amira Haddad · informationstext version 1.0 på lättläst svenska");
-  await btn(page, "Återkalla samtycke").click();
+  await expect(facts).toContainText("informerad av Amira Haddad · informationstext version 1.0 på lättläst svenska");
+  await btn(facts, "Återkalla samtycke").click();
   await btn(dialog(page), "Återkalla samtycket").click();
   await expect(main(page)).toContainText("Samtycket är återkallat");
-  await expect(btn(page, "Registrera nytt samtycke")).toBeVisible();
+  await expect(btn(facts, "Registrera nytt samtycke")).toBeVisible();
   expect(errors).toEqual([]);
 });
 

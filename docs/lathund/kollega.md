@@ -292,13 +292,13 @@ Den som kartlägger väljer deltagarens nivå och taggar i kortet **Nivå och yr
 3. Valen sparas direkt. Deltagaren bjuds in automatiskt till nivåns aktiviteter.
 4. Vill du skriva något till coacherna? Tryck på **Skriv anteckning** på deltagarkortets **Översikt**. **Samtal med deltagaren** och dagens datum är förvalda. Anteckningen hamnar under fliken **Anteckningar** och i **Tidslinje** under **Mer**.
 
-Går deltagaren framåt? I deltagarkortets huvud står nivån, yrkesområdet och taggarna. Tryck på **Höj nivå** för att flytta deltagaren till nästa nivå. Tryck på **Ändra** för att byta till en annan nivå. Där ser du också nivåhistoriken. Deltagaren tas bort ur den förra nivåns kommande aktiviteter och bjuds in till den nya nivåns.
+Går deltagaren framåt? I deltagarkortets huvud står nivån, yrkesområdet och taggarna. Tryck på **Fler åtgärder** och sedan på **Höj nivå** för att flytta deltagaren till nästa nivå. Tryck på **Ändra nivå och yrkesområde** under **Fler åtgärder** för att byta till en annan nivå. Där ser du också nivåhistoriken. Deltagaren tas bort ur den förra nivåns kommande aktiviteter och bjuds in till den nya nivåns.
 
 ### Byt yrkesområde
 
 Ska deltagaren arbeta mot ett annat yrkesområde? Huvudcoachen, samordnaren och avtalsansvarig kan byta det i deltagarkortet.
 
-1. Tryck på **Ändra** vid nivån och yrkesområdet i deltagarkortets huvud och sedan på **Byt yrkesområde**. Tidigare byten står under raden i huvudet, med motiveringen.
+1. Tryck på **Fler åtgärder** i deltagarkortets huvud, sedan på **Ändra nivå och yrkesområde** och **Byt yrkesområde**. Tidigare byten står under raden i huvudet, med motiveringen.
 2. Välj **Nytt yrkesområde**.
 3. Välj **Yrkesspår i det nya yrkesområdet** om ni redan vet det. Annars väljer coachen det i kartläggningen, och valet förs över till deltagarkortet. Det gamla yrkesspåret följer inte med.
 4. Svara kort på **Varför byts yrkesområdet?**, 10–300 tecken. Skriv inga personnummer. Motiveringen sparas som en anteckning i deltagarkortet och kan inte ändras eller tas bort efteråt.
