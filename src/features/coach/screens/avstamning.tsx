@@ -1334,7 +1334,7 @@ function AiSourceSummary({
           {src.label}
           {heldAt ? ` · ${fmtDateTimeLong(heldAt)}` : ""}
         </span>
-        {info.data && info.data.provider !== "simulated" && <span className="text-small text-text-muted">{PROVIDER_TEXT}</span>}
+        {info.data && info.data.provider !== "simulated" && <span className="text-body text-text-muted">{PROVIDER_TEXT}</span>}
       </Row>
       {/* Testmiljön: den simulerade AI-leverantören ger påhittad text (beslut 2026-10-07, synpunkt #8). */}
       {info.data?.provider === "simulated" && <SimulatedAiNotice who="you" />}

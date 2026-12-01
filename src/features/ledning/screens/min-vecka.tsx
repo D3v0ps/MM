@@ -257,7 +257,7 @@ function Week({ o, dl, reports }: { o: LedningOverview; dl: DeadlinesView; repor
                       <SlaBadge sla={x.sla} dueAt={x.dueAt} prefix="Åtgärdsplan" />
                     </span>
                   ) : (
-                    <span className="text-small text-text-muted">{x.actionPlanDue ? `Åtgärdsplan klar senast ${fmtDate(x.actionPlanDue)}` : "Datum saknas"}</span>
+                    <span className="text-body text-text-muted">{x.actionPlanDue ? `Åtgärdsplan klar senast ${fmtDate(x.actionPlanDue)}` : "Datum saknas"}</span>
                   )}
                 </ListItem>
               ))}

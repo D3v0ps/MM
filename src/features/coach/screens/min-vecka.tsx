@@ -394,7 +394,7 @@ function MinVecka({ v }: { v: MinVeckaView }) {
       },
       item: {
         icon: "award", title: <CaseName big caseId={b.caseId} name={b.name} caseNumber={b.caseNumber} />,
-        notes: [`Progression att granska · steg ${b.step} (${b.label})`, ...(b.sustain ? ["Hållbart resultat – ny verifiering krävs"] : [])],
+        notes: [`Progression att granska · steg ${b.step} (${b.label})`, ...(b.sustain ? ["Ny verifiering krävs"] : [])],
         action: (
           <Button kind="secondary" iconRight="arrow-right" to={to}>
             Öppna förslaget <span className="sr-only">steg {b.step} för {b.name} {b.caseNumber}</span>

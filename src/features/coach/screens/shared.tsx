@@ -84,13 +84,13 @@ export function CaseHeadView({ head }: { head: CaseHead }) {
         <Row gap="sm">
           <CaseLink caseId={head.caseId} caseNumber={head.caseNumber} className="-ml-1.5 gap-2">
             <span>{head.name}</span>
-            <span className="text-small font-semibold whitespace-nowrap text-text-muted tabular-nums tracking-[0.01em]">{head.caseNumber}</span>
+            <span className="text-body font-semibold whitespace-nowrap text-text-muted tabular-nums tracking-[0.01em]">{head.caseNumber}</span>
           </CaseLink>
         </Row>
         <Row gap="sm">
           <PhaseTag phase={head.phase} name={head.phaseName} />
           <CaseStatusBadge status={head.status} />
-          <span className="text-small text-text-muted">
+          <span className="text-body text-text-muted">
             {head.areaName} · {head.track}
           </span>
         </Row>
