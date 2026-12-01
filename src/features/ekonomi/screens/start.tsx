@@ -3,13 +3,15 @@
 // samma rader som ekonomens Min vecka (invoiceTodos, ./start-cards.tsx) – och fakturakörningarna per månad. Bara ekonomen
 // (beslut 5). Ekonomens startsida är Min vecka (beslut 2026-10-06); sidan här ligger under fliken Ekonomi.
 // Karims designregel (2026-11-11, 2026-11-27; fynd U32–U36): ingen överrubrik, ingress eller informationsruta, varje uppgift
-// på ett ställe, ett rött ämne (radens försenade tid). Fortnox tekniska uppgifter (inloggning, hastighetsgräns, dubbletter)
-// står under Admin → Underbiträden och integrationer; här står bara Fortnox senaste körning och statushämtning.
+// på ett ställe, ett rött ämne (preskriptionsrisken, eller en försenad tid). Fortnox tekniska uppgifter (inloggning,
+// hastighetsgräns, dubbletter) står under Admin → Underbiträden och integrationer; här står bara Fortnox senaste körning och
+// statushämtning.
 import { sessionPing } from "@/features/session/api";
 import { useQuery } from "@/shell/backend";
+import { slaStatus } from "@/core/sla";
 import { fmtDateShort, fmtDateTime, fmtTime, monthName } from "@/core/time";
 import { kr, num } from "@/core/format";
-import { BuildPhase, Button, Card, ErrorNotice, IconText, Kv, Loading, Page, Table } from "@/ui";
+import { BuildPhase, Button, Card, cn, ErrorNotice, Icon, IconText, Kv, Loading, Page, Table } from "@/ui";
 import { ekoStart, type BillingStartView, type RunRow } from "../api";
 import { monthLabel, plural } from "../model";
 import { InvStatus, STATUS_ONE, STATUS_PLURAL, WRAP } from "./parts";
@@ -34,6 +36,26 @@ export function StartScreen() {
   );
 }
 
+/**
+ * Sista dag i Fortnox när bara skapandet återstår: tiden och – när den är nära eller passerad – statusen med text och ikon,
+ * samma som i Att åtgärda (försenad: röd varning, brådskar: röd klocka, snart: klocka).
+ */
+function FortnoxDue({ due, now }: { due: string; now: string }) {
+  const s = slaStatus(due, null, { now });
+  const red = s.tone === "over" || s.tone === "urgent";
+  return (
+    <span className="flex flex-col items-start gap-0.5">
+      <IconText icon="clock">{`Skapa i Fortnox senast ${fmtDateShort(due)} kl. ${fmtTime(due)}`}</IconText>
+      {(red || s.tone === "soon") && (
+        <span className={cn("inline-flex items-center gap-1.5", red && "font-bold")}>
+          <Icon name={s.tone === "over" ? "alert" : "clock"} className={cn("flex-none", red && "text-rod")} />
+          {s.label}
+        </span>
+      )}
+    </span>
+  );
+}
+
 function Start({ v, now }: { v: BillingStartView; now: string }) {
   const a = useBillingActions(v);
   return (
@@ -52,16 +74,15 @@ function Start({ v, now }: { v: BillingStartView; now: string }) {
               key: "run",
               label: "Körning",
               // Alla fakturor är godkända och bara Skapa i Fortnox återstår (steg 3, stepNow 2): då har Att åtgärda ingen rad,
-              // så körningens sista dag i Fortnox (internt mål) står här – annars står tiden på fakturans rad (en gång).
-              render: (r) => (
-                <IconText icon={r.status === "draft" ? "clock" : "check"}>
-                  {r.status !== "draft"
-                    ? "Stängd"
-                    : v.current?.month === r.month && v.current.status === "draft" && v.current.stepNow === 2
-                      ? `Skapa i Fortnox senast ${fmtDateShort(v.current.due)} kl. ${fmtTime(v.current.due)}`
-                      : "Pågår"}
-                </IconText>
-              ),
+              // så körningens sista dag i Fortnox (internt mål) och dess status står här – annars står tiden på fakturans rad (en gång).
+              render: (r) =>
+                r.status !== "draft" ? (
+                  <IconText icon="check">Stängd</IconText>
+                ) : v.current?.month === r.month && v.current.status === "draft" && v.current.stepNow === 2 ? (
+                  <FortnoxDue due={v.current.due} now={now} />
+                ) : (
+                  <IconText icon="clock">Pågår</IconText>
+                ),
             },
             { key: "invoices", label: "Fakturor", num: true, render: (r) => num(r.invoices) },
             { key: "count", label: "Rader", num: true, render: (r) => num(r.count) },

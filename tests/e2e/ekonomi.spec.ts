@@ -118,6 +118,11 @@ test("1. startsidan som ekonom: Att åtgärda med en rad per faktura och körnin
   await expect(todoRow(page, DEC)).toContainText("Preskriptionsrisk BOT-26-0121");
   await expect(todoRow(page, DEC)).toContainText("10 veckor faktureras om på en ny faktura");
   await expect(todoRow(page, TASK)).toContainText("55102938");
+  // Tiden står en gång per rad (i vänsterkolumnen) och preskriptionsrisken är sidans röda ämne – text och ikon.
+  expect((await todoRow(page, JAN).innerText()).split("3 feb").length - 1).toBe(1);
+  expect((await todoRow(page, DEC).innerText()).split("6 feb").length - 1).toBe(1);
+  await expect(todoRow(page, DEC).locator(".text-rod")).toHaveCount(1);
+  await expect(todoRow(page, DEC)).toContainText(/Senast lör 6 feb\s*Preskriptionsrisk/);
   // Den stoppade referensen står en gång (förut på fyra ställen: ruta, körningskortet, uppgiften och ett eget kort).
   expect(t.match(/Beställarreferens saknas/g) ?? []).toHaveLength(1);
   for (const gone of ["Fakturor som saknar beställarreferens", "Uppgifter till dig", "Risk för preskription", "Ärendenumret står på varje rad", "Fortnox-synk", "Fortnox godkänner kopplingen"]) {

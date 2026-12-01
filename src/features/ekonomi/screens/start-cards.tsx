@@ -9,11 +9,12 @@ import { useCommand } from "@/shell/backend";
 import { useNav } from "@/shell/nav";
 import { useRuntime } from "@/shell/runtime";
 import { slaStatus } from "@/core/sla";
+import { fmtDate } from "@/core/time";
 import { todoSummary, whenText } from "@/core/todo";
 import { BuildPhase, Button, TodoList, useConfirm, toast, type TodoItem, type TodoStatus } from "@/ui";
-import { ekoReissue, ekoTaskDone, type BillingStartView, type ReturnedRow, type TaskView } from "../api";
+import { ekoReissue, ekoTaskDone, type BillingStartView, type ReturnedRow, type TaskView, type UnbilledRow } from "../api";
 import { plural, refInfo } from "../model";
-import { invoiceTodos, type InvoiceTodoAction } from "../todo";
+import { invoiceTodos, type InvoiceTodo, type InvoiceTodoAction } from "../todo";
 import { InvoiceRefModal, type RefInvoice } from "./parts";
 
 /** Åtgärderna i listan: fyll i fakturans referens (dialogen), kreditera och skapa ny, markera uppgift som klar, öppna körningen. */
@@ -84,20 +85,58 @@ const statusOf = (dueAt: string | null, now: string): TodoStatus | null => {
   return s.tone === "over" ? { text: s.label, tone: "late" } : s.tone === "urgent" ? { text: s.label, tone: "urgent" } : s.tone === "soon" ? { text: s.label, tone: "soon" } : null;
 };
 
+/** En rad i Att åtgärda utan knappen: rubriken, tiden (en gång), statusen och anmärkningarna. */
+export type AttAtgardaRow = { todo: InvoiceTodo; when: string | null; status: TodoStatus | null; notes: string[] };
+
 /**
- * Att åtgärda: en rad per faktura med alla anmärkningar och en knapp (invoiceTodos). Tom lista = en rad "Inget att åtgärda".
+ * Raderna i Att åtgärda (Fakturering). Samma rader som ekonomens Min vecka (invoiceTodos), med två skillnader för sidan:
+ *   - Preskriptionsrisken är sidans röda ämne: raden som har ofakturerade veckor äldre än gränsen får statusen
+ *     "Preskriptionsrisk" (röd klocka, text och ikon) – en försenad tid går före.
+ *   - Tiden står en gång, i vänsterkolumnen: anmärkningens "skapas i Fortnox senast …" och "preskriberas …" tas bort när det
+ *     är radens tid. En annan tid (t.ex. ett andra ärende som preskriberas senare) står kvar i sin anmärkning.
+ * Raden för en faktura har nyckeln "grupp:<faktura>" och ett ärende utan faktura "grupp:arende:<ärende>" (todoRows, invoiceTodos).
+ */
+export function attAtgardaRows(v: BillingStartView, now: string): AttAtgardaRow[] {
+  const prescBy = new Map<string, UnbilledRow[]>();
+  for (const u of v.unbilled.rows) {
+    const key = `grupp:${u.invoiceId ?? `arende:${u.caseId}`}`;
+    prescBy.set(key, [...(prescBy.get(key) ?? []), u]);
+  }
+  const cur = v.current;
+  return invoiceTodos(v, now).map((r) => {
+    const presc = prescBy.get(r.key) ?? [];
+    const sla = statusOf(r.dueAt, now);
+    const status: TodoStatus | null =
+      sla?.tone === "late" ? sla : presc.length ? { text: "Preskriptionsrisk", tone: presc.some((u) => u.left < 0) ? "late" : "urgent" } : sla;
+    // Delarna av anmärkningarna som upprepar radens tid (samma ordalydelse som invoiceTodos).
+    const repeat: string[] = [];
+    if (r.dueAt && cur?.status === "draft" && cur.due === r.dueAt) repeat.push(` – skapas i Fortnox senast ${whenText(cur.due, now)}`);
+    for (const u of presc) {
+      if (u.presc === r.dueAt) repeat.push(` · preskriberas ${fmtDate(u.presc)} (${u.left >= 0 ? `om ${plural(u.left, "dag", "dagar")}` : "passerat"})`);
+    }
+    return {
+      todo: r,
+      when: r.dueAt ? `Senast ${whenText(r.dueAt, now)}` : null,
+      status,
+      notes: r.notes.map((n) => repeat.reduce((s, x) => s.replace(x, ""), n)),
+    };
+  });
+}
+
+/**
+ * Att åtgärda: en rad per faktura med alla anmärkningar och en knapp (attAtgardaRows). Tom lista = en rad "Inget att åtgärda".
  * now = serverns klocka (session.ping – demoklockan i prototypen).
  */
 export function AttAtgarda({ v, a, now }: { v: BillingStartView; a: BillingActions; now: string }) {
-  const rows = invoiceTodos(v, now);
-  const sum = todoSummary(rows, now);
-  const items: TodoItem[] = rows.map((r) => ({
+  const rows = attAtgardaRows(v, now);
+  const sum = todoSummary(rows.map((x) => x.todo), now);
+  const items: TodoItem[] = rows.map(({ todo: r, when, status, notes }) => ({
     key: r.key,
     icon: r.action?.kind === "task" ? "inbox" : "file",
-    when: r.dueAt ? `Senast ${whenText(r.dueAt, now)}` : undefined,
-    status: statusOf(r.dueAt, now),
+    when: when ?? undefined,
+    status,
     title: r.title,
-    notes: r.notes,
+    notes,
     action: r.action ? <InvoiceTodoButton act={r.action} title={r.title} a={a} /> : null,
     testId: r.invoiceId ? `atgarda-${r.invoiceId}` : r.key,
   }));
