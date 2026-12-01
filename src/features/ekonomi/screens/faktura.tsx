@@ -12,7 +12,7 @@ import { useNav } from "@/shell/nav";
 import type { ScreenProps } from "@/shell/routes";
 import { fmtDate, monthName } from "@/core/time";
 import { krExact } from "@/core/format";
-import { Badge, Button, Card, cn, Empty, ErrorNotice, Icon, Kv, Loading, Notice, Page, Paper, PaperFixedText, Stepper, Table } from "@/ui";
+import { Badge, Button, Card, cn, Empty, ErrorNotice, Icon, Kv, Loading, Page, Paper, PaperFixedText, Stepper, Table } from "@/ui";
 import { ekoPreview, type InvoicePreviewView } from "../api";
 import { IN_FORTNOX, monthLabel, plural } from "../model";
 import { CHECK, InvStatus, WRAP } from "./parts";
@@ -140,10 +140,13 @@ function Faktura({ v, crumbs }: { v: InvoicePreviewView & { month: string }; cru
         </div>
         {stepIdx >= 0 && <Stepper steps={STEP_LABEL} current={inv.status === "paid" ? STEPS.length : stepIdx} />}
       </div>
+      {/* Stoppad: statusen står en gång (märket och kontrollen ovan, BuyerReference nedan) – här bara vägen dit det rättas. */}
       {inv.blocked && (
-        <Notice tone="critical" title="Fakturan kan inte skapas">
-          {inv.checks.map((c) => c.text).join(" ")} Fyll i det i fakturakörningen.
-        </Notice>
+        <div>
+          <Button kind="primary" icon="edit" to={`/ekonomi/${mk}`}>
+            {inv.checks.some((c) => c.kind === "buyer_ref") ? "Fyll i referensen i fakturakörningen" : "Rätta fakturan i fakturakörningen"}
+          </Button>
+        </div>
       )}
       <div className="max-w-[720px]">
         <Card title="Peppol-fält" icon="layers">

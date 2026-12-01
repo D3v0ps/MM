@@ -414,6 +414,10 @@ test("7. fakturans förhandsvisning (Peppol): hela månadens faktura med raden m
   expect(t).toContain("9 siffror som börjar med 99");
   expect(t).toContain("8–10 siffror");
   expect(t).not.toContain("Saknas (saknas)");
+  // Stoppad: statusen står en gång (märket, kontrollen och BuyerReference) – ingen röd ruta, bara knappen dit det rättas.
+  expect(t).not.toContain("Fakturan kan inte skapas");
+  expect(t).not.toContain("Fyll i det i fakturakörningen");
+  await expect(main(page).getByRole("link", { name: "Fyll i referensen i fakturakörningen" })).toHaveAttribute("href", /\/ekonomi\/2027-01$/);
   expect(t).not.toContain("Nikola");
   expect(t).not.toContain("Ahmadi");
   expect(t).not.toContain("Sjukhusvistelse"); // pausorsaken (hälsouppgift) visas inte
