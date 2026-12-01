@@ -22,7 +22,7 @@ import { alertAck } from "@/features/ledning/api";
 import { notifRead } from "@/features/notiser/api";
 import { pendingNotes } from "@/features/rost/api";
 import { minVecka, type CalendarActivity, type MinVeckaView } from "../api";
-import { ATT, attendanceDueText, cap, kindOf, lc, PageState, Persp } from "./shared";
+import { ATT, attendanceDueText, breakable, cap, kindOf, lc, PageState, Persp } from "./shared";
 import { SmsAttSkicka } from "./sms-att-skicka";
 
 export function MinVeckaScreen() {
@@ -725,11 +725,11 @@ function WeekCalendar({ mon, acts, now }: { mon: string; acts: CalendarActivity[
                 <span className="text-label font-extrabold tracking-[0.08em] uppercase">
                   {WEEKDAYS[i]} {fmtDateShort(day)}
                 </span>
-                {isToday ? <Badge tone="dark">I dag</Badge> : <span className="text-small text-text-muted">{plural(list.length, "tillfälle", "tillfällen")}</span>}
+                {isToday ? <Badge tone="dark">I dag</Badge> : <span className="text-body text-text-muted">{plural(list.length, "tillfälle", "tillfällen")}</span>}
               </div>
               <div className="flex flex-col gap-1.5 p-2 max-[1100px]:flex-row max-[1100px]:flex-wrap">
-                {hol && <span className="text-small text-text-muted">{hol}</span>}
-                {list.length === 0 && !hol && <span className="text-small text-text-muted">Inga aktiviteter</span>}
+                {hol && <span className="text-body text-text-muted">{hol}</span>}
+                {list.length === 0 && !hol && <span className="text-body text-text-muted">Inga aktiviteter</span>}
                 {groupSlots(list).map((grp) => {
                   const a = grp[0];
                   const k = kindOf(a.kind);
@@ -741,16 +741,19 @@ function WeekCalendar({ mon, acts, now }: { mon: string; acts: CalendarActivity[
                   const target = single && a.kind === "möte" ? `/avstamning/${encodeURIComponent(a.caseId)}` : `/narvaro?vecka=denna${single ? `&arende=${encodeURIComponent(a.caseId)}` : ""}`;
                   const icon: IconName | null = single ? (a.attendance ? ATT[a.attendance].icon : past ? "circle" : null) : past ? (open ? "circle" : "check-circle") : null;
                   const label = `${fmtTime(a.startsAt)} ${k.label} med ${names.join(", ")}${past ? (open ? `, ${open} ej registrerade` : ", närvaro registrerad") : ""}`;
+                  // Tid, typ och namn är brödtext – minst 16 px (regel C, granskningen 2026-12-01).
                   const tile = cn(
-                    "flex min-h-11 w-full min-w-0 flex-col gap-px rounded-[4px] border border-l-4 border-ljusgra bg-vit text-left text-meta leading-[1.35] text-antracit [font-family:inherit]",
+                    "flex min-h-11 w-full min-w-0 flex-col gap-px rounded-[4px] border border-l-4 border-ljusgra bg-vit text-left text-body leading-[1.35] text-antracit [font-family:inherit]",
                     "max-[1100px]:w-auto max-[1100px]:flex-[1_1_170px]",
                     EV_BORDER[k.cls],
                   );
+                  // 16 px i fem kolumner vid 1100 px: texten flödar fritt (ikonen först på raden, inte en egen kolumn) och långa
+                  // sammansatta ord avstavas (breakable, "Yrkes-moment").
                   const when = (
-                    <span className="flex items-center gap-1 font-bold">
-                      {fmtTime(a.startsAt)} · {k.label}
+                    <span className="block font-bold">
+                      {icon && <Icon name={icon} className="mr-1 size-4 align-[-3px]" />}
+                      {fmtTime(a.startsAt)} · {breakable(k.label)}
                       {!single ? ` (${grp.length})` : ""}
-                      {icon && <Icon name={icon} className="ml-auto size-3.5" />}
                     </span>
                   );
                   if (single) {

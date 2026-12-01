@@ -149,6 +149,30 @@ test("Min vecka: Att göra i dag sorterad på tid, månadsbedömningar, Följ up
   await expect(page.getByTestId("kalender-dag")).toHaveCount(0);
   await page.getByRole("button", { name: /Visa hela veckan/ }).click();
   await expect(page.getByTestId("kalender-dag")).toHaveCount(5);
+  // Tid, typ, namn och dagens rader i kalendern är brödtext – minst 16 px (regel C, granskningen 2026-12-01). Undantag: dagens
+  // versala etikett och märket "I dag" (B2). Fem kolumner får plats vid 1280 och 1100 px: ingen ruta där texten går utanför och
+  // ingen sidledsskroll.
+  for (const w of [1280, 1100]) {
+    await page.setViewportSize({ width: w, height: 900 });
+    const small = await page.getByTestId("kalender-dag").evaluateAll((days) =>
+      days
+        .flatMap((d) => [...d.querySelectorAll<HTMLElement>("*")])
+        .filter((e) => [...e.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && (n.textContent ?? "").trim()))
+        .filter((e) => !e.classList.contains("sr-only") && !e.closest(".uppercase, .rounded-full"))
+        .filter((e) => parseFloat(getComputedStyle(e).fontSize) < 16)
+        .map((e) => (e.textContent ?? "").trim()),
+    );
+    expect(small, `${w} px`).toEqual([]);
+    const over = await page.getByTestId("kalender-dag").evaluateAll((days) =>
+      days
+        .flatMap((d) => [...d.querySelectorAll<HTMLElement>("a, button, a > span, button > span")])
+        .filter((e) => !e.classList.contains("sr-only") && e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1)
+        .map((e) => e.textContent),
+    );
+    expect(over, `${w} px: text utanför rutan`).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `${w} px`).toBeLessThanOrEqual(1);
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
   await first.getByRole("link", { name: "Registrera närvaro för vecka 4" }).click();
   await expect.poll(() => currentPath(page, info)).toBe("/narvaro?vecka=forra");
   await expect(page.getByRole("heading", { level: 1, name: "Närvaro" })).toBeVisible();
