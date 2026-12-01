@@ -180,12 +180,14 @@ test("1. inloggning med e-post och engångskod (neutralt svar, kod, självregist
   await expect.poll(() => currentPath(page, info), { timeout: 15_000 }).toBe("/portal");
   await settle(page);
   await expect(main(page)).toContainText(/Välkommen, Kim/i);
-  // Enheten står i portalens huvud (namn och enhet) – startsidan har ingen överrubrik (Karims designregel 2026-11-27).
-  await expect(page.locator('[data-shell="portal"] header')).toContainText("Arbetsmarknadsenheten Tumba");
   // Det nya kontot har inga deltagare än (bara egna beställningar syns).
   await linkOrBtn(page, /Mina deltagare/).first().click();
   await settle(page);
   await expect(main(page)).not.toContainText("Nadia Warsame");
+  // Enheten är sparad (startsidan har ingen överrubrik med enheten längre – Karims designregel 2026-11-27).
+  await page.getByRole("navigation", { name: "Portalmeny" }).getByRole("link", { name: "Mina uppgifter" }).click();
+  await settle(page);
+  await expect(page.locator("#kom-p-unit")).toHaveValue("Arbetsmarknadsenheten Tumba");
 
   // En annan domän: samma neutrala svar, och koden godtas inte – inget konto, ingen inloggning
   await go(page, info, "/portal/logga-in", MARIA);
