@@ -148,7 +148,7 @@ Bra att veta:
 
 ### Ändra veckoplan
 
-Ska deltagaren ha andra dagar eller tider varje vecka efter starten? Tryck på **Ändra veckoplan** överst på deltagarkortet. Knappen finns också i **Närvaro** när listan visar en deltagare.
+Ska deltagaren ha andra dagar eller tider varje vecka efter starten? Tryck på **Ändra veckoplan** bland knapparna överst på deltagarkortet – under **Fler åtgärder** om den inte står framme. Knappen finns också i **Närvaro** när listan visar en deltagare.
 
 1. Planen är ifylld med deltagarens egna tillfällen den här veckan – också dagarna som har varit. Gruppaktiviteter, nivåaktiviteter, tillfällen du lagt till med **Lägg till tillfälle** och praktikdagar står inte i planen.
 2. Ändra dag, typ, tid, längd eller plats och spara.
@@ -204,9 +204,9 @@ Hela vägen för en deltagare, från beställning till avslut, står i **Rutin f
 
 Började deltagaren en annan dag än den som registrerades? Huvudcoachen, de andra coacherna, samordnaren och avtalsansvarig kan ändra startdatumet i en pågående eller pausad insats.
 
-1. Tryck på **Ändra startdatum** bland knapparna i deltagarkortets huvud.
+1. Tryck på **Ändra startdatum** bland knapparna i deltagarkortets huvud – under **Fler åtgärder** om den inte står framme.
 2. Välj **Nytt startdatum**. Det kan vara tidigast första mötets dag och senast planerat slut.
-3. Skriv en kort **Motivering**, 10–300 tecken. Räknaren under fältet visar hur många tecken du har skrivit. Skriv inga personnummer. Motiveringen sparas som en anteckning i deltagarkortet och kan inte ändras eller tas bort efteråt. Kommunen ser den aldrig.
+3. Svara kort på **Varför ändras startdatumet?**, 10–300 tecken. Räknaren under fältet visar hur många tecken du har skrivit. Skriv inga personnummer. Motiveringen sparas som en anteckning i deltagarkortet och kan inte ändras eller tas bort efteråt. Kommunen ser den aldrig.
 4. Tryck på **Ändra startdatum**.
 
 Det här händer:
@@ -256,7 +256,7 @@ Står det till exempel **Mer: Kartläggning** är du på fliken Kartläggning. E
 Spara deltagarens CV, personliga brev, betyg och intyg i kortet **Filer** på deltagarkortets **Översikt**. Filerna syns bara för Miljonbemanning. Kommunen ser dem aldrig.
 
 1. Tryck på **Ladda upp fil** i kortet **Filer**.
-2. Välj **Typ av fil**: **CV**, **Personligt brev**, **Betyg och intyg** eller **Övrigt**.
+2. Svara på **Vilken typ av fil är det?**: **CV**, **Personligt brev**, **Betyg och intyg** eller **Övrigt**.
 3. Välj filen. Den ska vara en PDF, ett Word-dokument eller en bild och högst 10 MB.
 4. Tryck på **Ladda upp**. Filen hamnar under sin typ, med den senaste filen först.
 
@@ -301,8 +301,8 @@ Ska deltagaren arbeta mot ett annat yrkesområde? Huvudcoachen, samordnaren och 
 1. Tryck på **Ändra** vid nivån och yrkesområdet i deltagarkortets huvud och sedan på **Byt yrkesområde**. Tidigare byten står under raden i huvudet, med motiveringen.
 2. Välj **Nytt yrkesområde**.
 3. Välj **Yrkesspår i det nya yrkesområdet** om ni redan vet det. Annars väljer coachen det i kartläggningen, och valet förs över till deltagarkortet. Det gamla yrkesspåret följer inte med.
-4. Skriv en kort **Motivering**, 10–300 tecken. Skriv inga personnummer. Motiveringen sparas som en anteckning i deltagarkortet och kan inte ändras eller tas bort efteråt.
-5. Tryck på **Byt yrkesområde**.
+4. Svara kort på **Varför byts yrkesområdet?**, 10–300 tecken. Skriv inga personnummer. Motiveringen sparas som en anteckning i deltagarkortet och kan inte ändras eller tas bort efteråt.
+5. Tryck på **Byt yrkesområde**. Bekräfta bytet – bekräftelsen säger från vilken månad fakturan räknas på det nya yrkesområdet.
 
 Deltagaren bjuds direkt in till det nya yrkesområdets kommande träffar och tas bort ur det gamlas. Den som du har bjudit in själv och den som har närvaro registrerad ligger kvar. Fakturan räknas på det nya yrkesområdet från och med månaden efter bytet. Kommunen ser det nya yrkesområdet i portalen. Rapporterna och fakturan för månaderna före det visar det gamla yrkesområdet och yrkesspåret.
 

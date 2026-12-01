@@ -271,8 +271,11 @@ export function TabAvstamningar({ card }: TabProps) {
           { key: "st", label: "Status", render: (x) => <StatusCell x={x} /> },
         ];
         const open = can ? (x: CaseCheckInRow) => path(`/avstamning/${encodeURIComponent(card.caseId)}`, { avstamning: x.id }) : null;
+        const drafts = list.filter((x) => !x.approved).length;
         return (
           <Stack>
+            {/* Läget som en statusrad – ingen förklaring (Karims designregel 2026-11-27). */}
+            {drafts > 0 && <Notice tone="info" title={`${plural(drafts, "utkast", "utkast")} väntar på granskning`} />}
             <Card
               flush
               title={`Möten (${list.length})`}

@@ -90,8 +90,12 @@ test("acceptera → Insatser att starta → Starta insatsen → tillfällen i N�
   const upcoming = main(page).locator("section").filter({ has: page.locator("h2", { hasText: "Kommande tillfällen" }) });
   await expect(upcoming).toContainText(/tisdag 2 feb 2027 kl\. 09\.00/i);
   await expect(upcoming).toContainText("Yrkesmoment");
-  // Ändra veckoplan står också bland åtgärderna i kortets huvud (Karims beslut 2026-11-11) – två knappar.
+  // Ändra veckoplan står också bland åtgärderna i kortets huvud (Karims beslut 2026-11-11) – under Fler åtgärder (två knappar
+  // framme, Karims designregel 2026-11-27).
+  await expect(main(page).getByRole("button", { name: "Ändra veckoplan" })).toHaveCount(1);
+  await main(page).getByRole("group", { name: "Åtgärder" }).getByRole("button", { name: "Fler åtgärder" }).click();
   await expect(main(page).getByRole("button", { name: "Ändra veckoplan" })).toHaveCount(2);
+  await page.keyboard.press("Escape");
   await expect(main(page).getByRole("button", { name: "Lägg till tillfälle" })).toBeVisible();
 
   // 5. Närvaro: dagens coachträff registreras som närvarande.
@@ -147,9 +151,12 @@ test("acceptera → Insatser att starta → Starta insatsen → tillfällen i N�
 
 test("Ändra team: arbetsgivarmatcharen läggs till och ser sin teamroll direkt – teamvalet Handledare finns inte (beslut 2026-10-09)", async ({ page }, info) => {
   const errors = await open(page, info, `/arenden/${TEAM_CASE}`, SARA);
+  // Ändra team står under Fler åtgärder (två knappar framme, Karims designregel 2026-11-27).
+  await main(page).getByRole("group", { name: "Åtgärder" }).getByRole("button", { name: "Fler åtgärder" }).click();
   await main(page).getByRole("button", { name: "Ändra team" }).click();
   const td = dialog(page, "Ändra team");
-  await expect(td).toContainText("byts med Byt huvudcoach");
+  await expect(td).not.toContainText("byts med Byt huvudcoach");
+  await expect(td).not.toContainText("Det här händer");
   await expect(td).not.toContainText(/handledare/i);
   await expect(td.locator("#arn-team-u-petra")).toHaveCount(0);
   await td.locator("#arn-team-matcher").selectOption("u-petra");
@@ -166,6 +173,7 @@ test("Ändra team: arbetsgivarmatcharen läggs till och ser sin teamroll direkt 
 
   // Tas Petra bort har hon ingen teamroll längre – men ärendet nås fortfarande (alla ser alla i avtalet, beslut 2026-10-09).
   await switchTo(page, info, `/arenden/${TEAM_CASE}`, SARA);
+  await main(page).getByRole("group", { name: "Åtgärder" }).getByRole("button", { name: "Fler åtgärder" }).click();
   await main(page).getByRole("button", { name: "Ändra team" }).click();
   await dialog(page, "Ändra team").locator("#arn-team-matcher").selectOption("");
   await dialog(page, "Ändra team").getByRole("button", { name: "Spara teamet" }).click();
