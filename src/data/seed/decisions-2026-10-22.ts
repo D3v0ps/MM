@@ -3,7 +3,8 @@
 //
 //   Byt yrkesområde   Linnea Olssons ärende (BOT-26-0163, huvudcoach Amira) bytte yrkesområde från G Lager och logistik till
 //                     D Kök, restaurang och måltidsservice den 27 januari, med en motivering i deltagarkortet. Fakturan och
-//                     rapporterna räknas på G till och med januari och på D från februari (case_area_changes, 0036). Det
+//                     rapporterna räknas på G till och med december och på D från bytesmånaden januari (case_area_changes, 0036;
+//                     Karims beslut 2026-12-02, billing.areaChangeFrom "change_month", 0049). Det
 //                     alternativa yrkesområdet (D) blev det nya och togs bort som alternativ, och yrkesspåret blev
 //                     Restaurangbiträde (i ärendet och i kartläggningen – det gamla spåret sparas på bytet). Paritetstestet mot
 //                     den gamla prototypen jämför testdatat utan bytet (withoutAreaChanges nedan).
@@ -50,7 +51,7 @@ const currentWording = (text: string): string => {
 /** Bytet av yrkesområde i testdatat. */
 export const SEED_AREA_CHANGES: readonly CaseAreaChange[] = [
   {
-    id: "cac-seed-linnea", contractId: "c-bot", caseId: "case-260163", fromArea: "G", toArea: "D", effectiveMonth: "2027-02", changedBy: "u-amira",
+    id: "cac-seed-linnea", contractId: "c-bot", caseId: "case-260163", fromArea: "G", toArea: "D", effectiveMonth: "2027-01", changedBy: "u-amira",
     changedAt: "2027-01-27T14:10", noteId: "note-byte-linnea", seq: 1, fromTrack: "Lagerarbetare – plock och pack", toTrack: "Restaurangbiträde",
     fromSecondaryArea: "D",
   },

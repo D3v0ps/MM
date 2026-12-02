@@ -146,6 +146,8 @@ Bra att veta:
 2. Fråga deltagaren vid första mötet hur hen vill bli kontaktad. Ändra kontaktvägen i deltagarkortet, se nedan. Kommunen anger inte kontaktvägen i beställningen.
 3. När första mötet har hållits: tryck på **Starta insatsen** i deltagarkortet.
 
+När insatsen startar står delmålen för individuell plan, CV och personligt brev som **Uppnått (automatiskt)** under fliken **Delmål**. Stämmer det inte? Tryck på **Ångra** vid delmålet.
+
 ### Ändra veckoplan
 
 Ska deltagaren ha andra dagar eller tider varje vecka efter starten? Tryck på **Ändra veckoplan** bland knapparna överst på deltagarkortet – under **Fler åtgärder** om den inte står framme. Knappen finns också i **Närvaro** när listan visar en deltagare.
@@ -240,7 +242,7 @@ Samordnaren, avtalsansvarig, coachen och systemadministratören kan ändra konta
 3. Välj kommundel i listan.
 4. Tryck på **Spara kommundelen**.
 
-Samordnaren, avtalsansvarig och coachen kan ändra kommundelen. Kommunen ser den på deltagarens sida. Kommundelen räknas i statistiken i beställarrapporten och i den interna månadsrapporten. Fyll i den för deltagare som beställdes utan kommundel.
+Samordnaren, avtalsansvarig och coachen kan ändra kommundelen. Kommunen ser den på deltagarens sida. Kommundelen räknas i statistiken i den interna månadsrapporten. Den står inte i beställarrapporten. Fyll i den för deltagare som beställdes utan kommundel.
 
 ### Flikarna på deltagarkortet
 
@@ -304,7 +306,7 @@ Ska deltagaren arbeta mot ett annat yrkesområde? Huvudcoachen, samordnaren och 
 4. Svara kort på **Varför byts yrkesområdet?**, 10–300 tecken. Skriv inga personnummer. Motiveringen sparas som en anteckning i deltagarkortet och kan inte ändras eller tas bort efteråt.
 5. Tryck på **Byt yrkesområde**. Bekräfta bytet – bekräftelsen säger från vilken månad fakturan räknas på det nya yrkesområdet.
 
-Deltagaren bjuds direkt in till det nya yrkesområdets kommande träffar och tas bort ur det gamlas. Den som du har bjudit in själv och den som har närvaro registrerad ligger kvar. Fakturan räknas på det nya yrkesområdet från och med månaden efter bytet. Kommunen ser det nya yrkesområdet i portalen. Rapporterna och fakturan för månaderna före det visar det gamla yrkesområdet och yrkesspåret.
+Deltagaren bjuds direkt in till det nya yrkesområdets kommande träffar och tas bort ur det gamlas. Den som du har bjudit in själv och den som har närvaro registrerad ligger kvar. Fakturan och kommunens rapporter räknas på det nya yrkesområdet från och med månaden då du byter. Kommunen ser det nya yrkesområdet i portalen. Rapporterna och fakturan för månaderna före visar det gamla yrkesområdet och yrkesspåret.
 
 ### Grupper och nivåer
 
@@ -412,14 +414,15 @@ Delmålen är konkreta steg i varje progressionsområde, till exempel ”Har ett
 
 - **Inte påbörjat** – inget har hänt ännu.
 - **Tränar (automatiskt)** – deltagaren har varit närvarande eller kommit sent på ett tillfälle som tränar delmålet. Appen sätter det själv. Frånvaro räknas inte.
-- **Uppnått** med datum – det sätter du. Appen och AI sätter aldrig Uppnått.
+- **Uppnått (automatiskt)** med datum – individuell plan och ansökningshandlingarna, det ni går igenom på första mötet. Appen sätter dem när du startar insatsen, med startdatumet. Ändras startdatumet följer datumet med.
+- **Uppnått** med datum – det sätter du. AI sätter aldrig Uppnått.
 
 1. Tryck på **Markera uppnått** vid delmålet.
 2. **Datum** är i dag. Ändra om deltagaren klarade det tidigare.
 3. Välj **Underlag** om du vill: ett tillfälle, en mötesrapport eller en anteckning i ärendet.
 4. Tryck på **Markera uppnått**.
 
-Blev det fel? Tryck på **Ångra** och välj **Tränar** eller **Inte påbörjat**.
+Blev det fel? Tryck på **Ångra** och välj **Tränar** eller **Inte påbörjat**. Det gäller också det som appen satte när insatsen startade.
 
 Delmål som fyller en punkt i steg 1 eller 2 kan du också kryssa i direkt i kortet **Progression och resultat**. Se nedan.
 
@@ -526,7 +529,7 @@ Deltagarna får ett mejl med sex korta frågor: hur nöjda de är med insatsen o
 
 ## Avtalsansvarig
 
-Fliken **Avtalet** har **Avropsinkorg**, **Förfaller**, **Avtalsavvikelser**, **Kommunanvändare**, **Delmål** och **Bygg rapport**. Min vecka börjar med det som är ditt: beställarrapporten att godkänna, åtgärdsplanerna, varningarna och målen. Inkorgen är samordnarens och står som en rad. Flaggorna står under dina egna saker. Avtalsansvarig godkänner sammanfattningen i rapporter till kommunen (**Sammanfattning – avtalsansvarig godkänner**) och bjuder in kommunens handläggare under **Bjud in kommunens handläggare**.
+Fliken **Avtalet** har **Avropsinkorg**, **Förfaller**, **Avtalsavvikelser**, **Kommunanvändare**, **Delmål** och **Bygg rapport**. Min vecka börjar med det som är ditt: beställarrapporten att godkänna, åtgärdsplanerna, varningarna och målen. Inkorgen är samordnarens och står som en rad. Flaggorna står under dina egna saker. Avtalsansvarig godkänner sammanfattningen i rapporter till kommunen (**Sammanfattning – avtalsansvarig godkänner**). Fältet är ifyllt med förslaget ur rapportens siffror, och utkastet visar förslaget märkt **Automatiskt förslag** tills du har godkänt sammanfattningen. Avtalsansvarig bjuder också in kommunens handläggare under **Bjud in kommunens handläggare**.
 
 ### Delmål i avtalet
 

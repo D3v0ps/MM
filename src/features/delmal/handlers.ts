@@ -5,7 +5,9 @@
 // avtalsansvarig och systemadministratören; läget per ärende med full- eller teamåtkomst, skrivs av den som arbetar i ärendet i
 // eget namn med källan manual). ctx.system bara för systemsteg: om delmålet står någonstans (katalogens "används"), förslaget om
 // Progression och resultat (ensureBonusClaims) och revisionsloggen. Loggen får id:n, datum och läget – aldrig delmålets namn.
-// Uppnått sätts bara här, av en människa – AI sätter aldrig något (CLAUDE.md punkt 5). Ett uppnått delmål är ingen nivå.
+// Uppnått sätts här, av en människa – AI sätter aldrig något (CLAUDE.md punkt 5). Ett uppnått delmål är ingen nivå. Undantaget är
+// avtalets delmål vid start (Karims beslut 2026-12-02): systemet sätter dem när insatsen startar (syncStartGoals i
+// src/features/_shared/progress-goals.ts, källan auto). Ångra och Markera uppnått fungerar på dem som på alla andra.
 import { fail, ok } from "@/api/contract";
 import { handleCommand, handleQuery, type Ctx } from "@/api/server";
 import { hidesCommercial } from "@/api/tester-access";
@@ -328,7 +330,8 @@ handleCommand(goalUndo, { roles: GOAL_SETTERS }, async (ctx, p) => {
   }
   await ctx.audit({
     action: "case_progress_goal.undone", entity: "case_progress_goal", entityId: row.id, contractId: c.contractId,
-    details: { caseId: c.id, goalId: g.id, from: "achieved", to: p.to, achievedOn: row.achievedOn },
+    // wasAuto: coachen ändrade ett delmål som sattes automatiskt när insatsen startade (Karims beslut 2026-12-02).
+    details: { caseId: c.id, goalId: g.id, from: "achieved", to: p.to, achievedOn: row.achievedOn, ...(row.source === "auto" ? { wasAuto: true } : {}) },
   });
   return ok({});
 });

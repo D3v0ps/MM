@@ -2106,7 +2106,8 @@ export type GroupingMember = {
  * Huvudcoachen (och samordnare, avtalsansvarig) byter deltagarens yrkesområde (avtalsområde A–L) med en kort motivering.
  * Motiveringen är en vanlig anteckning i deltagarkortet (case_notes, noteId) – raden här har bara koder, id:n, tider och
  * yrkesspåren (ingen fritext), så att ekonomen kan läsa den för faktureringen. Grupp och inbjudningar ändras direkt; fakturan
- * räknas på det nya yrkesområdet från och med månaden efter bytet (effectiveMonth, areaForMonth i src/core/area-changes.ts).
+ * och kommunens rapporter räknas på det nya yrkesområdet från och med effectiveMonth (areaForMonth i src/core/area-changes.ts) –
+ * bytesmånaden eller månaden efter enligt avtalets billing.areaChangeFrom (Karims beslut 2026-12-02: bytesmånaden, 0049).
  * En ny rad ändrar ärendet i samma steg (yrkesområdet, yrkesspåret och alternativet – triggern case_area_changes_apply, 0036;
  * policy.ts afterInsert): bytet och ärendet skrivs alltid tillsammans. Ändras och raderas aldrig av användare. Kommunen läser
  * den aldrig.
@@ -2117,7 +2118,7 @@ export type CaseAreaChange = {
   caseId: string;
   fromArea: AreaCode;
   toArea: AreaCode;
-  /** 'YYYY-MM': månaden efter bytet – från den månaden faktureras det nya yrkesområdet. */
+  /** 'YYYY-MM': från den månaden faktureras det nya yrkesområdet – avtalets regel (billing.areaChangeFrom; bytesmånaden). */
   effectiveMonth: MonthKey;
   changedBy: UserId;
   changedAt: LocalDateTime;

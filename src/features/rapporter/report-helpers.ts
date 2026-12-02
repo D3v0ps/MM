@@ -43,6 +43,11 @@ export const ATTENDANCE_RATE_RULE = "Närvarograd = tillfällen med närvaro (oc
 export const monthRangeText = (mk: MonthKey): string => `1–${Number(monthEnd(mk).slice(8, 10))} ${monthName(mk)}`;
 /** Orderbekräftelsen utan beställarreferens: Miljonbemanning fyller i den (beslut 2026-10-07, beslut 3 – en referens per faktura). */
 export const BUYER_REFERENCE_LATER = "Fylls i av Miljonbemanning före faktureringen";
+/**
+ * Märket på beställarrapportens sammanfattning i ett utkast där avtalsansvarig inte har sparat någon text: förslaget ur rapportens
+ * siffror (SummaryModel.autoSummary). Samma märke i pappret och PDF:en; kommunen ser aldrig utkast.
+ */
+export const AUTO_SUMMARY_MARK = "Automatiskt förslag";
 /** Fast text i månads- och slutrapporten (mall 02). */
 export const PRINCIPLE =
   'Rapporteringsprincip: Rapporten beskriver vad deltagaren har gjort och vad coachen har observerat under perioden. Den bygger bara på godkända uppgifter – registrerad närvaro, godkända veckoavstämningar och coachens godkända månadsbedömning. Bedömningarna är coachens egna. Rapporten innehåller inga diagnoser, inga spekulationer och inga omdömen om personlighet. Det som inte är känt skrivs "Framgår inte". Personnummer skrivs inte ut – ärendenumret identifierar deltagaren.';

@@ -52,6 +52,8 @@ handleCommand(reportApprove, { roles: REPORT_ROLES }, async (ctx, p) => {
   const { r, c } = found;
   if (!mayApprove(ctx.actor, r, c)) return fail("forbidden", "Din roll godkänner inte den här rapporten.");
   if ((r.status !== "draft" && r.status !== "reviewed") || r.superseded) return fail("wrong_status", "Rapporten kan inte godkännas i det här läget.");
+  // Beställarrapporten godkänns bara med avtalsansvarigs sparade sammanfattning – förslaget i utkastet (autoSummary) räcker inte.
+  if (r.kind === "customer_summary" && !r.summary?.trim()) return fail("summary", "Skriv en sammanfattning eller använd förslaget. Den behövs innan rapporten kan godkännas.");
   await ctx.repo.table("reports").update(r.id, { status: "approved", approvedBy: ctx.actor.userId, approvedAt: ctx.now() });
   await ctx.audit({ action: "report.approved", entity: "report", entityId: r.id, contractId: r.contractId, details: { kind: r.kind } });
   return ok({});

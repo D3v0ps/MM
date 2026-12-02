@@ -31,7 +31,7 @@ describe("Att åtgärda på Fakturering", () => {
     const jan = attAtgardaRows(v, DEMO_START).find((r) => r.todo.title === "Faktura januari 2027")!;
     expect(jan.when).toBe("Senast ons 3 feb kl. 16.00");
     expect(count(text(jan), "3 feb")).toBe(1);
-    expect(jan.notes.find((n) => n.startsWith("125 rader"))).toMatch(/^125 rader · 357 veckor · 512[  ]744[  ]kr exkl\. moms · stoppad\.$/);
+    expect(jan.notes.find((n) => n.startsWith("125 rader"))).toMatch(/^125 rader · 357 veckor · 512[  ]932[  ]kr exkl\. moms · stoppad\.$/);
     // Fem dagar kvar – ingen status under tiden.
     expect(jan.status).toBeNull();
   });

@@ -626,7 +626,7 @@ function ManadForm({ v }: { v: Ok }) {
                             {src.achievedGoals.map((g, i) => (
                               <li key={`${g.achievedOn}-${i}`} className="flex items-start gap-1.5">
                                 <Icon name="check-circle" size="sm" className="mt-0.5" />
-                                <span>{`Uppnått ${fmtDateShort(g.achievedOn)}: ${g.label}`}</span>
+                                <span>{`Uppnått ${fmtDateShort(g.achievedOn)}${g.auto ? " (automatiskt)" : ""}: ${g.label}`}</span>
                               </li>
                             ))}
                           </ul>

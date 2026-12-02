@@ -184,8 +184,8 @@ describe("Excel-filen med fakturaunderlaget", () => {
     expect(valueOf(g, "Betalningsvillkor")).toBe("30 dagar");
     expect(valueOf(g, "Antal rader")).toBe(125);
     expect(valueOf(g, "Veckor")).toBe(357);
-    expect(valueOf(g, "Summa exkl. moms")).toBe(512744);
-    expect(run.totalOre).toBe(51274400);
+    expect(valueOf(g, "Summa exkl. moms")).toBe(512932);
+    expect(run.totalOre).toBe(51293200);
     expect(valueOf(g, "Moms 25 %")).toBe(inv.vat[0].vatOre / 100);
     const preview = (await qry(ekoPreview, { month: "2027-01", invoiceId: JAN })).preview!;
     expect(valueOf(g, "Öresavrundning")).toBe(preview.roundingOre / 100);
