@@ -596,7 +596,8 @@ function ManadForm({ v }: { v: Ok }) {
                 const obsMissing = !a.observation.trim() || isAutoObservation(a.observation);
                 const aiObs = src.aiObservationDraft;
                 const noEv = !!aiObs?.noEvidence;
-                const aiLvl = !noEv ? src.aiLevelSuggestion : null;
+                // Servern skickar förslaget bara med citat: utan belägg i utkastet, eller för en nivå som kommer från AI.
+                const aiLvl = src.aiLevelEvidence ? src.aiLevelSuggestion : null;
                 const ev = src.aiLevelEvidence;
                 // Står AI-utkastets text i observationen visas dess källor (internt) i stället för utkastet en gång till.
                 const obsIsAi = !!aiObs && !noEv && a.observation.trim() === aiObs.text.trim();
@@ -682,7 +683,7 @@ function ManadForm({ v }: { v: Ok }) {
                             </span>
                           </div>
                         )}
-                        {noEv && (
+                        {noEv && aiLvl == null && (
                           <div className="block text-body leading-normal">
                             <span className="mr-1.5 align-[1px]">
                               <AiTag>AI</AiTag>

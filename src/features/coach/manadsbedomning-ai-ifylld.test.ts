@@ -225,6 +225,65 @@ describe("AI-utkastet skrivs in automatiskt (Karims beslut 2026-12-02 a)", () =>
   });
 });
 
+describe("granskningen av grenen: coachens text, AI-nivåer som står kvar och äldre utkast", () => {
+  it("coachens egen text bredvid en automatisk nivå: jobbet fyller aldrig i nivån – förslaget står kvar att godta", async () => {
+    resetToAuto();
+    await draftJob();
+    const withLevel = Object.entries(maOf(MEHMET).areas).filter(([, a]) => a.levelSource === "ai").map(([k]) => k);
+    expect(withLevel.length).toBeGreaterThan(0);
+    resetToAuto();
+    const typed = Object.fromEntries(withLevel.map((k) => [k, { observation: "Ingen förändring – deltagaren har varit sjuk hela månaden." }]));
+    expect(await run(assessmentSave, { caseId: MEHMET, month: JAN, expectedVersion: maOf(MEHMET).version, areas: typed }, amira())).toMatchObject({ ok: true });
+    await draftJob();
+    const ma = maOf(MEHMET);
+    for (const k of withLevel) {
+      expect(ma.areas[k], k).toMatchObject({ level: 0, levelSource: "auto", observation: "Ingen förändring – deltagaren har varit sjuk hela månaden." });
+      expect(ma.areas[k].aiLevelSuggestion, k).not.toBeNull();
+      expect(ma.prefill.areas?.[k], k).toBeUndefined();
+    }
+    const applied = log("assessment.ai_applied").at(-1)?.details as { levels: string[] } | undefined;
+    for (const k of withLevel) expect(applied?.levels ?? []).not.toContain(k);
+  });
+
+  it("en ifylld nivå där coachen skrev om observationen behåller sitt citat vid en ny körning; sidan visar citatet bakom nivån", async () => {
+    resetToAuto();
+    await draftJob();
+    const k = Object.entries(maOf(MEHMET).areas).find(([, a]) => a.levelSource === "ai")![0];
+    const lvl = maOf(MEHMET).areas[k].level;
+    const ev = maOf(MEHMET).areas[k].aiLevelEvidence;
+    expect(await run(assessmentSave, { caseId: MEHMET, month: JAN, expectedVersion: maOf(MEHMET).version, areas: { [k]: { observation: "Coachens omskrivna text." } } }, amira())).toMatchObject({ ok: true });
+    expect(maOf(MEHMET).prefill.areas?.[k]).toEqual({ level: "ai" });
+    // Nästa utkast saknar belägg i området (underlaget ändrat): nivån och citatet står kvar.
+    const ma = maOf(MEHMET);
+    rt.store.updateRow("monthly_assessments", ma.id, { areas: { ...ma.areas, [k]: { ...ma.areas[k], aiObservationDraft: { text: "Framgår inte.", sources: [], noEvidence: true } } } });
+    const v = await q(assessmentPage, { caseId: MEHMET, month: JAN }, amira());
+    if (v.kind !== "ok") throw new Error("gate");
+    const row = v.areas.find((a) => a.key === k)!;
+    expect(row).toMatchObject({ level: lvl, levelSource: "ai", aiLevelSuggestion: lvl, aiLevelEvidence: ev });
+    for (const [key, a] of Object.entries(maOf(MEHMET).areas)) {
+      if (a.levelSource === "ai") expect([key, a.aiLevelSuggestion, !!a.aiLevelEvidence]).toEqual([key, a.level, true]);
+    }
+  });
+
+  it("äldre utkast med källhänvisningar: sidan visar texten städad, och coachen som tar den får källorna sparade", async () => {
+    const ma = maOf(MEHMET);
+    const k = BOTKYRKA_CONFIG.progression.areas[0];
+    const OLD = "Har arbetat med sitt CV (9 nov). Kontakt har tagits med två arbetsgivare, enligt avstämning den 24 november.";
+    rt.store.updateRow("monthly_assessments", ma.id, {
+      areas: { ...ma.areas, [k]: { ...ma.areas[k], level: 0, levelSource: "auto", observation: AUTO_OBSERVATION, aiObservationDraft: { text: OLD, sources: ["Mötesrapport 24 nov"], noEvidence: false }, observationSources: null } },
+      aiSummaryDraft: "Under månaden har deltagaren fått stöd (9 nov, 11 nov).",
+    });
+    const v = await q(assessmentPage, { caseId: MEHMET, month: JAN }, amira());
+    if (v.kind !== "ok") throw new Error("gate");
+    const row = v.areas.find((a) => a.key === k)!;
+    expect(row.aiObservationDraft?.text).toBe("Har arbetat med sitt CV. Kontakt har tagits med två arbetsgivare.");
+    expect(v.assessment?.aiSummaryDraft).toBe("Under månaden har deltagaren fått stöd.");
+    // Coachen tar den städade texten (Använd eller Godta): källorna sparas med observationen.
+    expect(await run(assessmentSave, { caseId: MEHMET, month: JAN, expectedVersion: maOf(MEHMET).version, areas: { [k]: { observation: row.aiObservationDraft!.text } } }, amira())).toMatchObject({ ok: true });
+    expect(maOf(MEHMET).areas[k].observationSources).toEqual(["Mötesrapport 24 nov"]);
+  });
+});
+
 describe("AI-utkasten på nytt för en månad (redraft_monthly – samordnarens SQL)", () => {
   const OLD = "Gammalt utkast med hänvisning (9 nov).";
   /** Ett gammalt utkast (före 2026-12-02) som står kvar i observationen i ett område – coachen har inte ändrat det. */

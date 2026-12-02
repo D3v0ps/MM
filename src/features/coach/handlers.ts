@@ -1,6 +1,6 @@
 // Hanterare för området coach (frågor och kommandon). Registreras via src/api/handlers.ts – importeras aldrig av skärmar.
 import { fail, ok } from "@/api/contract";
-import { AI_OFF_TEXT, aiOff, internalNoteIds } from "@/features/_shared/ai-port";
+import { AI_OFF_TEXT, aiOff, internalNoteIds, servedDraftCompare } from "@/features/_shared/ai-port";
 import type { Role } from "@/api/roles";
 import { handleCommand, type Ctx } from "@/api/server";
 import { aiAllowed } from "@/core/cases";
@@ -464,7 +464,8 @@ handleCommand(assessmentSave, { roles: ["coach"] }, async (ctx, p) => {
     const next: AreaAssessment = { ...cur, ...defined(rest), ...(source ? { levelSource: source } : {}) };
     // Källorna för observationen (Karims beslut 2026-12-02 d, internt): AI-utkastets när texten är utkastets, annars inga. Servern
     // sätter dem – skärmen skickar dem aldrig.
-    if ((next.observation ?? "").trim() !== (cur.observation ?? "").trim()) next.observationSources = observationSourcesFor(next);
+    // Sidan visar utkastet städat (servedDraftText) – coachen kan ha tagit den städade texten.
+    if ((next.observation ?? "").trim() !== (cur.observation ?? "").trim()) next.observationSources = observationSourcesFor(next, servedDraftCompare);
     areas[k] = next;
   }
   ma.areas = areas;

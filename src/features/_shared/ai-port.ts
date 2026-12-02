@@ -453,6 +453,16 @@ export function stripSourceRefs(text: string): string {
   return out.join(" ").trim();
 }
 
+/**
+ * Ett lagrat AI-utkast som sidan visar (granskningen av Karims beslut 2026-12-02 d): utkast som skrevs före städningen kan ha
+ * källhänvisningar kvar. Sidan visar dem städade (stripSourceRefs utan underlag), så att Godta, Använd och kopieringen aldrig tar in
+ * "(9 nov)" i kommunens månadsrapport. Samma funktion när servern jämför coachens text med utkastet (observationSourcesFor,
+ * applyAiDraft served). null när ingen text är kvar.
+ */
+export const servedDraftText = (text: string | null | undefined): string | null => (text?.trim() ? stripSourceRefs(text) || null : null);
+/** servedDraftText som (text) => text för jämförelserna (tom sträng när ingen text är kvar). */
+export const servedDraftCompare = (text: string): string => servedDraftText(text) ?? "";
+
 /** Hänvisar texten till underlaget (datum för anteckningar eller mötesrapporter, "enligt anteckningen", citat)? */
 export const hasSourceRefs = (text: string): boolean => stripSourceRefs(text) !== text.trim().replace(/\s{2,}/g, " ");
 

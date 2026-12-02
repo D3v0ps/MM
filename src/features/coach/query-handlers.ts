@@ -31,7 +31,7 @@ import type { Case, CheckIn, Contract, MonthlyPrefill, Person, Report } from "@/
 import { ACTIVITY_TYPES, GOALS, OBSTACLES, TRACKS } from "@/data/seed/constants";
 import { orgSettingsFor } from "../_shared/context";
 import { ordersToReceive } from "../_shared/intake";
-import { aiOff, internalNoteIds, RECORDING_BLOCK_TEXT, recordingBlock } from "../_shared/ai-port";
+import { aiOff, DRAFT_NOT_FOUND_TEXT, internalNoteIds, RECORDING_BLOCK_TEXT, recordingBlock, servedDraftText } from "../_shared/ai-port";
 import { recordingOffered } from "../_shared/ai-types";
 import { aiRunError, type MonthlyDraftOutput } from "../_shared/voice-jobs";
 import { loadPrefill } from "../_shared/monthly-prefill";
@@ -700,9 +700,18 @@ handleQuery(assessmentPage, { roles: ["coach"] }, async (ctx, p) => {
     progressionRule: { clearFromLevel: prog.clearFromLevel, anyFromLevel: prog.anyFromLevel, ...progressionRuleText(env.cfg) },
     areas: prog.areas.map((key) => {
       const a = areaRows[key];
-      const obs = aiOk && a?.aiObservationDraft ? { text: a.aiObservationDraft.text, sources: [...(a.aiObservationDraft.sources ?? [])], noEvidence: !!a.aiObservationDraft.noEvidence } : null;
-      // AI:s nivåförslag visas bara med belägg (citat, källa, dag) – ett förslag utan belägg (äldre utkast) visas inte.
-      const ev = aiOk && !obs?.noEvidence && a?.aiLevelSuggestion != null && a.aiLevelEvidence ? a.aiLevelEvidence : null;
+      // Utkastets text städad från källhänvisningar (servedDraftText – utkast från före städningen); blir ingen text kvar är utkastet
+      // "Framgår inte".
+      const obsText = a?.aiObservationDraft ? (a.aiObservationDraft.noEvidence ? a.aiObservationDraft.text : servedDraftText(a.aiObservationDraft.text)) : null;
+      const obs = aiOk && a?.aiObservationDraft
+        ? obsText
+          ? { text: obsText, sources: [...(a.aiObservationDraft.sources ?? [])], noEvidence: !!a.aiObservationDraft.noEvidence }
+          : { text: DRAFT_NOT_FOUND_TEXT, sources: [], noEvidence: true }
+        : null;
+      // AI:s nivåförslag visas bara med belägg (citat, källa, dag) – ett förslag utan belägg (äldre utkast) visas inte. En nivå som
+      // kommer från AI (ifylld eller godtagen) visar sitt citat också när det senaste utkastet till observationen saknar belägg.
+      const levelIsAi = levelSourceOf(a) === "ai" && a?.level != null && a.level === a.aiLevelSuggestion;
+      const ev = aiOk && (!obs?.noEvidence || levelIsAi) && a?.aiLevelSuggestion != null && a.aiLevelEvidence ? a.aiLevelEvidence : null;
       return {
         key, label: prog.areaLabels[key] ?? key, level: (a?.level ?? null) as ProgressLevel | null, observation: a?.observation ?? "", nextStep: a?.nextStep ?? "",
         levelSource: levelSourceOf(a),
@@ -716,7 +725,7 @@ handleQuery(assessmentPage, { roles: ["coach"] }, async (ctx, p) => {
     }),
     assessment: ma
       ? {
-          status: ma.status, decidedAt: ma.decidedAt, summary: ma.summary ?? "", aiSummaryDraft: aiOk ? ma.aiSummaryDraft : null, overallStatus: ma.overallStatus, version: ma.version,
+          status: ma.status, decidedAt: ma.decidedAt, summary: ma.summary ?? "", aiSummaryDraft: aiOk ? servedDraftText(ma.aiSummaryDraft) : null, overallStatus: ma.overallStatus, version: ma.version,
           saved: true, prefill: marks, overallFrom: marks.overallStatus?.heldAt ?? null,
         }
       : pre
@@ -774,7 +783,12 @@ async function latestMonthlyDraft(ctx: Ctx, caseId: string, month: MonthKey, las
   const run = runs.sort(by("createdAt")).pop();
   if (!run) return null;
   const out = run.status === "succeeded" ? (run.output as MonthlyDraftOutput | null) : null;
-  const draft = (d: MonthlyDraftOutput["plan"] | undefined) => (d ? { text: d.text, sources: [...d.sources], noEvidence: d.noEvidence } : null);
+  // Texten städad som utkasten i bedömningen (servedDraftText) – Använd kopierar den till planen.
+  const draft = (d: MonthlyDraftOutput["plan"] | undefined) => {
+    if (!d) return null;
+    const text = d.noEvidence ? d.text : servedDraftText(d.text);
+    return text ? { text, sources: [...d.sources], noEvidence: d.noEvidence } : { text: DRAFT_NOT_FOUND_TEXT, sources: [], noEvidence: true };
+  };
   return {
     aiRunId: run.id, status: run.status, error: aiRunError(run)?.text ?? null, createdAt: run.createdAt, plan: draft(out?.plan), summary: draft(out?.summary),
     newerCheckIn: run.status === "succeeded" && !!lastApprovedAt && lastApprovedAt > run.createdAt,
