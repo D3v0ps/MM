@@ -17,7 +17,7 @@ import { MemoryStore } from "../memory";
 import { TEST_PNR_CRYPTO } from "../seed/pnr";
 import type { Tables } from "../schema";
 import { appRepo, userRepo } from "./index";
-import { asUser, createMigratedDatabase, loadSeed, postgrestClient, type Tx } from "./pglite";
+import { asUser, attempt, createMigratedDatabase, loadSeed, postgrestClient, type Tx } from "./pglite";
 import type { PgClient, PgFilter, PgResult } from "./repo";
 
 let db: PGlite;
@@ -76,6 +76,11 @@ const ctxAs = (userId: string) =>
   liveCtx({ actor: actorOf(userId), now: NOW, repo: userRepo(clientAs(authUserIdFor(userId))), system, enqueue: async () => undefined, crypto: TEST_PNR_CRYPTO, newId: (p) => `${p}-test` });
 
 const NADIA = "case-260143";
+const referrerOf = (caseId: string | null) => data.cases.find((c) => c.id === caseId)?.referrerId;
+/** En levererad månadsrapport till Maria, en levererad veckorapport till Ahmed och ett skickat bonusanspråk i Marias beställning. */
+const MARIA_REPORT = data.reports.find((r) => r.deliveredTo.includes("k-maria") && r.deliveredAt && r.kind === "monthly" && r.caseId)!.id;
+const AHMED_WEEKLY = data.reports.find((r) => r.deliveredTo.includes("k-ahmed") && r.deliveredAt && r.kind === "weekly_attendance")!.id;
+const MARIA_CLAIM = data.bonus_claims.find((b) => b.status !== "suggested" && referrerOf(b.caseId) === "k-maria")!.id;
 const QUERIES: [string, string, unknown][] = [
   ["k-maria", "kommun.start", {}],
   ["k-maria", "kommun.deltagareLista", {}],
@@ -86,6 +91,13 @@ const QUERIES: [string, string, unknown][] = [
   ["k-sanna", "kommun.deltagareLista", { handlaggare: "k-linda" }],
   ["k-sanna", "kommun.deltagare", { caseId: NADIA }],
   ["k-sanna", "kommun.rapporter", { handlaggare: "k-maria" }],
+  // Rapportens dokument (kommunens projektion – veckorapporten bara med närvarograden) och bonusanspråket utan belopp
+  // (bonus_claims_public) – också en annan handläggares rapport för enhetschefen.
+  ["k-maria", "rapporter.dokument", { reportId: MARIA_REPORT }],
+  ["k-sanna", "rapporter.dokument", { reportId: MARIA_REPORT }],
+  ["k-sanna", "rapporter.dokument", { reportId: AHMED_WEEKLY }],
+  ["k-maria", "bonus.portal", { claimId: MARIA_CLAIM }],
+  ["k-sanna", "bonus.portal", { claimId: MARIA_CLAIM }],
 ];
 
 describe("kommunens vy mot databasen: läsarens RLS genom kommunanvändarens regler = kommunanvändarens egen RLS", () => {
@@ -101,6 +113,9 @@ describe("kommunens vy mot databasen: läsarens RLS genom kommunanvändarens reg
       const sanna = (await executeViewAs("query", "kommun.deltagareLista", {}, ctxAs(reader), "k-sanna", execute)) as { rows: { referrerName: string | null }[] };
       expect(maria.rows.length).toBe(data.cases.filter((c) => c.referrerId === "k-maria").length);
       expect(sanna.rows.length).toBe(data.cases.filter((c) => c.contractId === "c-bot").length);
+      expect(await executeViewAs("query", "rapporter.dokument", { reportId: AHMED_WEEKLY }, ctxAs(reader), "k-sanna", execute)).toMatchObject({ ok: true, doc: { customer: true } });
+      expect(await executeViewAs("query", "rapporter.dokument", { reportId: MARIA_REPORT }, ctxAs(reader), "k-maria", execute)).toMatchObject({ ok: true });
+      expect(await executeViewAs("query", "bonus.portal", { claimId: MARIA_CLAIM }, ctxAs(reader), "k-sanna", execute)).toMatchObject({ claimId: MARIA_CLAIM });
     }, 120_000);
   }
 
@@ -108,5 +123,32 @@ describe("kommunens vy mot databasen: läsarens RLS genom kommunanvändarens reg
     const e = await executeViewAs("command", "arenden.messageSend", { caseId: NADIA, body: "Hej" }, ctxAs("u-johan"), "k-maria", execute).then(() => null, (x: unknown) => x);
     expect(e).toBeInstanceOf(ApiError);
     expect((e as ApiError).code).toBe(VIEW_AS_CODE);
+  });
+});
+
+describe("rollvalet ger aldrig Kommunens enhetschef (role_choices, 0027)", () => {
+  const MARIA = authUserIdFor("k-maria");
+  const choose = (role: string) =>
+    `insert into public.role_choices (id, user_id, role, chosen_at) values ('k-maria', 'k-maria', '${role}', now())
+       on conflict (id) do update set role = excluded.role, chosen_at = excluded.chosen_at`;
+  const state = async (tx: Tx) => ({
+    role: (await tx.query<{ r: string | null }>("select mm.current_role() as r")).rows[0].r,
+    cases: Number((await tx.query<{ n: number }>("select count(*)::int as n from public.cases")).rows[0].n),
+  });
+  const own = data.cases.filter((c) => c.referrerId === "k-maria").length;
+
+  it("handläggaren kan inte välja rollen själv – raden nekas och rollen och ärendena är oförändrade", async () => {
+    await asUser(db, MARIA, async (tx) => {
+      expect(await state(tx)).toEqual({ role: "kommun_handlaggare", cases: own });
+      expect(await attempt(tx, choose("kommun_enhetschef"))).toMatchObject({ ok: false, code: "42501" });
+      expect(await state(tx)).toEqual({ role: "kommun_handlaggare", cases: own });
+    });
+  });
+
+  it("ett gammalt val av enhetschef (från före Gör till handläggare) ger ingenting – rollen följer medlemskapet", async () => {
+    // Valet skrivs som service role (som om det gjorts medan rollen fanns); medlemskapet är handläggarens.
+    await asUser(db, MARIA, async (tx) => {
+      expect(await state(tx)).toEqual({ role: "kommun_handlaggare", cases: own });
+    }, { before: async (tx) => void (await tx.exec(choose("kommun_enhetschef"))) });
   });
 });

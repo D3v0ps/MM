@@ -173,6 +173,14 @@ describe("användare och roller", () => {
     await forbidden(rt.query(adminUsers, {}, sara()));
   });
 
+  it("avtalsansvarig spärrar och aktiverar också enhetschefens konto – rollen är oförändrad (Karims beslut 2026-12-02)", async () => {
+    expect(await rt.command(adminSetCustomerActive, { userId: "k-sanna", active: false }, johan())).toEqual({ ok: true });
+    expect(rt.rows("profiles").find((p) => p.id === "k-sanna")?.active).toBe(false);
+    expect(await rt.command(adminSetCustomerActive, { userId: "k-sanna", active: true }, johan())).toEqual({ ok: true });
+    expect(rt.rows("memberships").filter((m) => m.userId === "k-sanna").map((m) => m.role)).toEqual(["kommun_enhetschef"]);
+    expect(rt.rows("audit_log").filter((l) => l.entityId === "k-sanna").map((l) => l.action)).toEqual(["customer_user.blocked", "customer_user.reactivated"]);
+  });
+
   it("inbjudan: bara tillåten domän, unik adress och enhet – alltid handläggare, mejlet utan personuppgifter", async () => {
     const base = { name: "Kim Andersson", email: "kim.andersson@gmail.com", unit: "Arbetsmarknadsenheten Tumba" };
     expect(await rt.command(adminInviteCustomer, base, johan())).toMatchObject({ ok: false, error: "domain" });

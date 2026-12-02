@@ -2,7 +2,7 @@
 // Registreras via handlers.ts – importeras aldrig av skärmar. Datainläsning och behörighet: load.ts (med kommentarer
 // om när ctx.system används).
 import { fail, ok } from "@/api/contract";
-import { CUSTOMER_ROLES, isCustomerRole, type Role } from "@/api/roles";
+import { CUSTOMER_ROLES, isCustomerRole, isUnitManager, type Role } from "@/api/roles";
 import { handleCommand, handleQuery, type Ctx } from "@/api/server";
 import { hidesCommercial } from "@/api/tester-access";
 import { isOperational, reportDeliveryEmail, type OperationalConfig } from "@/core/config";
@@ -249,7 +249,8 @@ handleQuery(reportDocument, { roles: VIEW_ROLES }, async (ctx, p): Promise<Repor
       recipientName: personName(db.profiles, r.deliveredTo[0] || recipientOf(r, c)),
       correcting: !!pend, emailOnDelivery: reportDeliveryEmail(info.cfg, r.kind), superseded: r.superseded,
       newerId: r.superseded ? chain.filter((v) => v.version > r.version && isDelivered(v)).pop()?.id ?? null : null,
-      canMessage: !!c && access === "customer", leadCoachId: c?.leadCoachId ?? null,
+      // Enhetschefen (Karims beslut 2026-12-02) skriver bara i sina egna beställningar – ingen "Skriv till coachen" i andras.
+      canMessage: !!c && access === "customer" && (!isUnitManager(ctx.actor.role) || c.referrerId === ctx.actor.userId), leadCoachId: c?.leadCoachId ?? null,
     };
   }
   return { ok: true, doc, portal, needsSnapshot: isDelivered(r) && !hasSnapshot(r) && hasDocument(r.kind) };

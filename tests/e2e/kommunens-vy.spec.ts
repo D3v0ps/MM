@@ -59,6 +59,19 @@ test("1. systemadministratören ser portalen som en handläggare – bara läsni
   await bar(page).getByRole("button", { name: "Avsluta" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Kommunens vy" })).toBeVisible();
   await expect(bar(page)).toHaveCount(0);
+
+  // En omladdning avslutar vyen (vem som visas finns bara i minnet): systemadministratören är sig själv igen och portalen är
+  // stängd för hen – sidan om behörighet med länken till startsidan, inget fel.
+  await page.getByRole("button", { name: "Öppna kommunens vy som Maria Ekdahl" }).click();
+  await expect(bar(page)).toContainText("Kommunens vy: Maria Ekdahl");
+  await page.reload();
+  await settle(page);
+  await expect(bar(page)).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1, name: /Välkommen, Maria/i })).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1, name: "Du har inte behörighet till den här sidan" })).toBeVisible();
+  await main(page).getByRole("link", { name: "Till startsidan" }).click();
+  await settle(page);
+  await expect(page.getByRole("link", { name: "Kommunens vy" })).toHaveCount(1);
   expect(errors).toEqual([]);
 });
 

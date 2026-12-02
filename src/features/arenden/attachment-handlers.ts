@@ -69,7 +69,7 @@ handleCommand(attachmentStart, { roles: [...CUSTOMER_ROLES, ...MB_EDITORS] }, as
 });
 
 // ---------------------------------------------------------------- arenden.bilagaKlar
-handleCommand(attachmentDone, { roles: ["kommun_handlaggare", ...MB_EDITORS] }, async (ctx, p) => {
+handleCommand(attachmentDone, { roles: [...CUSTOMER_ROLES, ...MB_EDITORS] }, async (ctx, p) => {
   const a = await ctx.repo.table("case_attachments").get(p.attachmentId);
   if (!a || a.kind !== "order" || a.uploadedBy !== ctx.actor.userId) return fail("not_found", NOT_FOUND);
   let content: Uint8Array | null = null;
