@@ -606,6 +606,15 @@ describe("lagrad AI-text i kommunens rapport: bara den lätta städningen – fr
     expect(J(reportModel(raw, dec, env))).toEqual(J(frozenModel(raw, dec, env)));
   });
 
+  it("en rapport som frystes städad vid leveransen ser inte ändrad ut mot samma underlag (driftedSinceDelivery med samma lätta städning)", () => {
+    const atDelivery = J(frozenModel(raw, dec, env, { atDelivery: true }) as MonthlyModel);
+    expect(obs(atDelivery, kAi)).not.toMatch(/\(9 nov\)/);
+    const snap: Report = { ...dec, snapshot: { reportId: dec.id, takenAt: dec.deliveredAt!, deliveredAt: dec.deliveredAt, model: atDelivery } };
+    expect(driftedSinceDelivery(raw, snap, env)).toBe(false);
+    const edited: Db = { ...raw, monthly_assessments: raw.monthly_assessments.map((m) => (m.id !== maRow.id ? m : { ...m, areas: { ...m.areas, [kCoach]: { ...m.areas[kCoach], observation: "Ny text." } } })) };
+    expect(driftedSinceDelivery(edited, snap, env)).toBe(true);
+  });
+
   it("granskningens prov på rep-16008: en godkänd nivå 2 från Godta med AI:s text når kommunen som den godkändes – aldrig \"Ingen förändring noterad\"", () => {
     const TEXT = "Det framgår av mötesrapporten att deltagaren har ringt tre arbetsgivare och fått en intervju.";
     const ev = { quote: "Har ringt tre arbetsgivare och fått en intervju.", source: "Mötesrapport 24 nov", date: "2026-11-24" };

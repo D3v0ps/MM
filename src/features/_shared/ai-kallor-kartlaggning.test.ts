@@ -201,12 +201,25 @@ describe("(d) inga källhänvisningar i texten till månadsrapporten (stripSourc
     ["I anteckningen från förra veckan står att deltagaren sökt jobb.", "Deltagaren har sökt jobb."],
     ["Coachen noterade att deltagaren inte sökt jobb.", "Deltagaren har inte sökt jobb."],
     ["Coachen noterade att deltagaren fortfarande behöver stöd med CV:t.", "Deltagaren behöver fortfarande stöd med CV:t."],
+    ["Coachen noterade att deltagaren fortsatt behöver stöd.", "Deltagaren behöver fortsatt stöd."],
+    ["Coachen noterade att deltagaren inte trivs på praktiken.", "Deltagaren trivs inte på praktiken."],
+    ["Coachen noterade att deltagaren inte måste ta körkort.", "Deltagaren måste inte ta körkort."],
     ["Coachen noterade att CV:t inte var klart.", "CV:t var inte klart."],
     ["Coachen noterade att hennes nya CV är klart.", "Hennes nya CV är klart."],
     ["Det framgår av mötesrapporten att deltagaren har ringt tre arbetsgivare och fått en intervju.", "Deltagaren har ringt tre arbetsgivare och fått en intervju."],
   ];
   // Ordföljden går inte att rätta säkert: meningen tas bort i stället för att lämnas trasig.
   const SUBORDINATE_DROP: string[] = ["Coachen noterade att mötet med arbetsgivaren inte blev av."];
+  // "Enligt <källa>" före verbet och ett känt subjekt: alla verb byter plats med subjektet – också de som inte känns igen som verb
+  // ("trivs", "måste", "hoppas", "skulle"). Samma i den hela och den lätta städningen.
+  const V2: [string, string][] = [
+    ["Enligt avstämningen trivs deltagaren på praktiken.", "Deltagaren trivs på praktiken."],
+    ["Enligt anteckningen måste deltagaren visa sitt CV.", "Deltagaren måste visa sitt CV."],
+    ["Enligt mötesrapporten hoppas deltagaren på en anställning.", "Deltagaren hoppas på en anställning."],
+    ["Enligt anteckningen skulle deltagaren söka fem jobb.", "Deltagaren skulle söka fem jobb."],
+    ["Enligt anteckningen bor deltagaren nära lagret.", "Deltagaren bor nära lagret."],
+    ["Enligt anteckningen, deltagaren har sökt tre jobb.", "Deltagaren har sökt tre jobb."],
+  ];
   // Fynd 3: hänvisningar som slapp igenom – presens, sammansättningar, "dokumentationen", "Som coachen noterade", ordningstal, mötet
   // med coachen utan datum och passiv efter mötet (verbet och subjektet byter plats).
   const MORE: [string, string][] = [
@@ -245,6 +258,14 @@ describe("(d) inga källhänvisningar i texten till månadsrapporten (stripSourc
       expect(stripSourceRefs(t), t).toBe("");
       expect(stripSourceRefs(`${t} Deltagaren kom i tid.`), t).toBe("Deltagaren kom i tid.");
     }
+    for (const [from, to] of V2) {
+      expect(stripSourceRefs(from), from).toBe(to);
+      expect(stripSourceRefsLight(from), from).toBe(to);
+      expect(stripSourceRefsLight(to), to).toBe(to);
+    }
+    // Den lätta städningen tar bort "Enligt <källa>" bara när ordföljden säkert blir rätt – annars står meningen kvar som den var.
+    expect(stripSourceRefsLight("Enligt anteckningen är CV:t klart.")).toBe("Enligt anteckningen är CV:t klart.");
+    expect(stripSourceRefsLight("Enligt anteckningen fanns inga hinder.")).toBe("Enligt anteckningen fanns inga hinder.");
   });
 
   it("granskningen efter beslutet (fynd 3): fler hänvisningar städas, också i lagrade utkast med dagarna ur utkastets egna källor", () => {
@@ -324,7 +345,7 @@ describe("(d) inga källhänvisningar i texten till månadsrapporten (stripSourc
   it("granskningen: städningen utan underlaget ändrar aldrig det som städats med underlaget (jobbets text känns igen på sidan och i sparningen)", () => {
     const texts = [
       ...CASES.map(([from]) => from), ...REWRITE.map(([from]) => from), ...DROP, ...STAY, ...SUBORDINATE.map(([from]) => from), ...SUBORDINATE_DROP,
-      ...MORE.map(([from]) => from), ...KEEP, "Intervju är bokad den 9 december. Praktiken startade den 24 november.",
+      ...MORE.map(([from]) => from), ...KEEP, ...V2.map(([from]) => from), "Intervju är bokad den 9 december. Praktiken startade den 24 november.",
     ];
     const labels = sourceDatesOf(novLabels);
     for (const t of texts) {

@@ -582,13 +582,18 @@ const capFirst = (t: string) => t.replace(/^(\s*)(\p{Ll})/u, (_, sp: string, c: 
 const lc = (w: string | undefined) => (w ?? "").toLocaleLowerCase("sv").replace(/[.,!?;:…]+$/u, "");
 /** Subjekt efter verbet när en inledande hänvisning tagits bort (svensk ordföljd: "behöver deltagaren" -> "Deltagaren behöver"). */
 const V2_SUBJECT = /^(\p{Ll}+)\s+(deltagaren|hen|han|hon|vi|de|det|man|coachen|personen)(?![\p{L}])/u;
+/** Ett känt subjekt först ("deltagaren har …" efter "Enligt anteckningen, "). */
+const SUBJECT_FIRST = /^(?:deltagaren|hen|han|hon|vi|de|coachen|personen)\s+\p{Ll}/iu;
 /** Ord som aldrig är verbet i en sådan ordföljd (konjunktioner, prepositioner, frågeord). */
 const NOT_VERB = new Set([
   "att", "som", "och", "men", "eller", "när", "om", "då", "så", "i", "på", "med", "för", "till", "av", "från", "under", "efter", "vid", "hos", "mot",
   "inför", "utan", "över", "här", "där", "hur", "vad", "vilka", "vilken", "eftersom",
 ]);
 /** Ett ord som kan vara ett finit verb: preteritum, presens (-ar, -er, -ir, -ör, -är …), passiv eller ett vanligt kort verb. */
-const VERB_RE = new RegExp(`^(?:${PRETERITE}|${PASSIVE}|\\p{Ll}*(?:ar|er|ir|ör|år|är|yr|ns)|kan|ska|skall|vill|bör|får|går|gör|ser|tar|vet|fick)$`, "u");
+const VERB_RE = new RegExp(
+  `^(?:${PRETERITE}|${PASSIVE}|\\p{Ll}*(?:ar|er|ir|ör|år|är|yr|ns)|kan|ska|skall|vill|bör|får|går|gör|ser|tar|vet|fick|måste|skulle|borde|bor|tror|trivs|hoppas|lyckas|behövs|tycks|verkar)$`,
+  "u",
+);
 const verbLike = (w: string): boolean => {
   const x = lc(w);
   return !!x && !NOT_VERB.has(x) && VERB_RE.test(x);
@@ -603,7 +608,7 @@ const isSupine = (w: string): boolean => {
   return /^\p{Ll}+(?:at|it|tt|[bcdfghjklmnpqrsvwxz]t)s?$/u.test(x) && !NOT_SUPINE.has(x);
 };
 /** Satsadverb som i en bisats står före verbet ("att deltagaren inte kom") och i en huvudsats efter ("Deltagaren kom inte"). */
-const ADVERBS = new Set(["inte", "aldrig", "ofta", "alltid", "redan", "också", "även", "fortfarande", "ännu", "bara", "sällan", "gärna", "nog", "ändå", "dock", "snart", "numera", "nu", "tidigare", "ibland", "längre"]);
+const ADVERBS = new Set(["inte", "aldrig", "ofta", "alltid", "redan", "också", "även", "fortfarande", "fortsatt", "ännu", "bara", "sällan", "gärna", "nog", "ändå", "dock", "snart", "numera", "nu", "tidigare", "ibland", "längre"]);
 /** Bestämningsord före ett substantiv i subjektet eller objektet. */
 const DETERMINERS = new Set(["en", "ett", "den", "det", "de", "inga", "inget", "några", "något", "flera", "alla", "två", "tre", "fyra", "fem", "hennes", "hans", "hens", "deras", "deltagarens", "coachens", "sitt", "sin", "sina", "nästa", "första", "andra"]);
 /** Ord där ett subjekt eller objekt tar slut (prepositioner och verbpartiklar). */
@@ -629,7 +634,8 @@ function mainClause(rest: string): string | null {
   const advs = w.slice(i, j);
   const v = w[j];
   if (!v) return null;
-  if (isSupine(v)) return capFirst([...subj, "har", ...advs, ...w.slice(j)].join(" "));
+  // "har" bara före ett supinum som inte följs av ett verb ("deltagaren fortsatt behöver" är inget supinum).
+  if (isSupine(v)) return w[j + 1] && verbLike(w[j + 1]) ? null : capFirst([...subj, "har", ...advs, ...w.slice(j)].join(" "));
   if (!verbLike(v)) {
     // Subjektet är längre ("mötet med arbetsgivaren …"): bara om inget satsadverb står i början står ordföljden redan rätt.
     return advs.length || w.slice(0, 6).some((x) => ADVERBS.has(lc(x))) ? null : capFirst(rest);
@@ -685,8 +691,9 @@ function afterLead(rest0: string, o: LeadInfo): string | null {
   if (o.label || /^\p{Lu}/u.test(rest)) return capFirst(rest);
   // "I anteckningen … beskrivs en intervju": källan är platsen – inget att rädda.
   if (o.doc && SOURCE_VERB_FIRST.test(rest)) return null;
+  // Ett känt subjekt efter första ordet: ordet är verbet (alla verb – "trivs", "måste", "hoppas" – inte bara de som känns igen).
   const v2 = rest.match(V2_SUBJECT);
-  if (v2 && verbLike(v2[1])) return capFirst(`${v2[2]} ${v2[1]}${rest.slice(v2[0].length)}`);
+  if (v2 && !NOT_VERB.has(v2[1])) return capFirst(`${v2[2]} ${v2[1]}${rest.slice(v2[0].length)}`);
   const first = words(rest)[0] ?? "";
   if (verbLike(first)) return swapVerbFirst(rest);
   if (isSupine(first)) return null;
@@ -765,10 +772,14 @@ function lightSentence(sentence: string): string | null {
   const orig = sentence.trim();
   const end = orig.match(/[.!?…]$/)?.[0] ?? "";
   let t = orig.replace(PARENS, parensOut).trim();
+  // En inledande "Enligt <källa>" tas bort bara när ordföljden säkert blir rätt: verbet och ett känt subjekt byter plats, eller resten
+  // börjar med ett känt subjekt. Annars står inledningen kvar – den lätta städningen skriver aldrig om en mening på chans.
   const lead = t.match(LEAD_REF) ?? t.match(LEAD_COACH);
   if (lead) {
-    const rest = afterLead(t.slice(lead[0].length), leadInfo(lead[0], null));
-    if (rest != null) t = rest;
+    const rest = t.slice(lead[0].length);
+    const v2 = rest.match(V2_SUBJECT);
+    if (v2 && !NOT_VERB.has(v2[1])) t = capFirst(`${v2[2]} ${v2[1]}${rest.slice(v2[0].length)}`);
+    else if (SUBJECT_FIRST.test(rest)) t = capFirst(rest);
   }
   t = t.replace(MID_REF_COMMAS, " ").replace(MID_REF_END, "").replace(MID_REF, "");
   t = t.replace(MID_COACH_COMMAS, " ").replace(MID_COACH_END, "").replace(MID_COACH, "");
