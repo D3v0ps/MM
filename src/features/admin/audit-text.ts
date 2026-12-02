@@ -176,6 +176,8 @@ const DETAIL_KEY: Record<string, string> = {
   // Delmålen vid start (Karims beslut 2026-12-02): id:n och datum – aldrig delmålets namn.
   previousOn: "Tidigare datum", keptGoalIds: "Redan uppnådda", skippedGoalIds: "Hoppades över", movedGoalIds: "Delmål flyttade till startdatumet",
   achievedGoalIds: "Delmål uppnådda vid start", goalsDeferred: "Delmålen väntar på startdatumet",
+  // Ifyllt i efterhand med en manuell fil (supabase/manual/2026-12-delmal-vid-start-botkyrka.sql).
+  backfill: "Ifyllt i efterhand",
   // Jobb som lagts i kön för hand (supabase/manual/2026-11-fodelsear.sql, Karims beslut 2026-11-25): jobbens id. Lagda tillbaka
   // i kön heter requeued, samma som i Puls & kvalitetsmätningens utskick ovan ("Lagda i kön igen").
   queued: "Lagda i kön",
