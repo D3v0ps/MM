@@ -107,10 +107,16 @@ function IntakeForm({ v }: { v: Ok }) {
     versionRef.current = version;
     versionDraft.set(version);
   };
-  // Kartläggningens id – också när autosparningen skapade raden (sidan hämtas inte om efter en autosparning). Avbryt → Ta bort
-  // utkastet tar bort just den raden i versionen som skärmen såg.
-  const intakeIdRef = useRef<string | null>(ia?.id ?? null);
-  const forgetDraft = () => [fDraft, baselineDraft, savedAtDraft, versionDraft].forEach((d) => d.clear());
+  // Kartläggningens id – också när autosparningen skapade raden (sidan hämtas inte om efter en autosparning, och id:t ligger i
+  // utkastminnet som versionen så att Avbryt hittar utkastet när sidan visas igen). Avbryt → Ta bort utkastet tar bort just den raden
+  // i versionen som skärmen såg.
+  const intakeIdDraft = useDraft<string | null>(`${draftKey}|id`, ia?.id ?? null);
+  const intakeIdRef = useRef<string | null>(intakeIdDraft.value ?? ia?.id ?? null);
+  const rememberIntakeId = (id: string) => {
+    intakeIdRef.current = id;
+    if (intakeIdDraft.value !== id) intakeIdDraft.set(id);
+  };
+  const forgetDraft = () => [fDraft, baselineDraft, savedAtDraft, versionDraft, intakeIdDraft].forEach((d) => d.clear());
   const [allTracks, setAllTracks] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [savedNow, setSavedNow] = useState<"approved" | "draft" | null>(null);
@@ -153,7 +159,7 @@ function IntakeForm({ v }: { v: Ok }) {
         return { ok: false, reason: "failed" };
       }
       rememberVersion(res.version);
-      intakeIdRef.current = res.intakeId;
+      rememberIntakeId(res.intakeId);
       setBaseline(snapshot);
       savedAtDraft.set(res.savedAt);
       return { ok: true, savedAt: res.savedAt };
@@ -195,7 +201,7 @@ function IntakeForm({ v }: { v: Ok }) {
       return;
     }
     rememberVersion(res.version);
-    intakeIdRef.current = res.intakeId;
+    rememberIntakeId(res.intakeId);
     // Sparat läge först, sedan glöms minnet (sidan hämtas om och visar det sparade).
     setBaseline(JSON.stringify(f));
     autosave.markSaved(res.savedAt);
