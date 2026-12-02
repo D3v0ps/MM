@@ -124,3 +124,42 @@ describe("kommunens enhetschef ser aldrig något internt", () => {
     for (const b of rows("bonus_claims").filter((x) => x.contractId === "c-bot")) leak(`bonus.portal ${b.id}`, await q("bonus.portal", { claimId: b.id }, sanna));
   });
 });
+
+describe("kommunens enhetschef: Att göra är bara det som är hennes att göra (granskningen 2026-12-02)", () => {
+  type Start = { tasks: { id: string; caseId: string | null }[]; bonus: { claimId: string; canDecide: boolean }[] };
+  const start = async (input: unknown) => (await q("kommun.start", input, actor(SANNA))) as Start;
+  const CLAIM = "bonus-case-260027-3-1";
+  const CASE = "case-260027";
+  const task = (id: string, caseId: string): Tables["tasks"] => ({
+    id, toRole: "kommun_enhetschef", toId: SANNA, fromId: "u-amira", createdAt: "2027-02-01T09:00", status: "open", kind: "customer_decision", caseIds: [caseId],
+    text: "Behöver ert beslut", deviationId: null, emailId: null, responseId: null, month: null, doneAt: null, doneBy: null, doneNote: null,
+  });
+
+  it("andra handläggares anspråk som väntar på beslut står aldrig under Att göra – inte med Alla handläggare och inte med en handläggare vald", async () => {
+    // Testdatats bonussteg 3 i BOT-26-0027 är Marias och väntar på beslut.
+    expect(rows("cases").find((c) => c.id === CASE)?.referrerId).toBe("k-maria");
+    expect(rows("bonus_claims").find((k) => k.id === CLAIM)?.status).toBe("submitted");
+    const maria = (await q("kommun.start", {}, actor("k-maria"))) as Start;
+    expect(maria.bonus.map((b) => b.claimId)).toContain(CLAIM);
+    for (const input of [{}, { handlaggare: "k-maria" }]) {
+      const d = await start(input);
+      expect([input, d.bonus, d.tasks]).toEqual([input, [], []]);
+    }
+    // Anspråket syns för henne på deltagarens sida – men utan beslut.
+    const detail = (await q("kommun.deltagare", { caseId: CASE }, actor(SANNA))) as { bonus: { claimId: string; canDecide: boolean }[] };
+    expect(detail.bonus.find((b) => b.claimId === CLAIM)).toMatchObject({ canDecide: false });
+  });
+
+  it("hennes egna anspråk och uppgifter står under Att göra med Alla handläggare och med sig själv vald – aldrig med en annan handläggare vald", async () => {
+    // Beställningen blir Sannas egen, och Miljonbemanning ger henne en uppgift om den.
+    rt.store.updateRow("cases", CASE, { referrerId: SANNA });
+    rt.store.insertRow("tasks", task("task-t-sanna", CASE));
+    for (const input of [{}, { handlaggare: SANNA }]) {
+      const d = await start(input);
+      expect([input, d.bonus.map((b) => [b.claimId, b.canDecide])]).toEqual([input, [[CLAIM, true]]]);
+      expect([input, d.tasks.map((t) => t.id)]).toEqual([input, ["task-t-sanna"]]);
+    }
+    const other = await start({ handlaggare: "k-maria" });
+    expect([other.bonus, other.tasks]).toEqual([[], []]);
+  });
+});

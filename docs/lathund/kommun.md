@@ -100,7 +100,7 @@ Har du rollen **Kommunens enhetschef** ser du alla handläggares beställningar.
 2. I en annan handläggares beställning kan du läsa. Du kan inte skriva meddelanden, besluta eller kvittera där.
 3. I dina egna beställningar gör du allt som en handläggare gör.
 
-Mejl och uppgifter får du bara om dina egna beställningar.
+Mejl och uppgifter får du bara om dina egna beställningar. Under **Att göra** står bara det som du själv ska göra.
 
 ## Avbryta en insats
 

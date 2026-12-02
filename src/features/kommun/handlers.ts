@@ -115,10 +115,11 @@ handleQuery(kommunStart, { roles: HANDL }, async (ctx, p) => {
   const unreadAll = reports.filter((r) => !r.openedAt).sort(by((r: Report) => r.deliveredAt ?? "", -1));
   const unreadReports = await Promise.all(unreadAll.map((r) => reportRow(ctx, r, k, caseOf)));
 
-  // Bonusanspråk att besluta om nu – RLS och policy.ts lämnar bara ut skickade och beslutade anspråk. Bara de som handläggaren
-  // kan besluta om: hen beställde insatsen, och steg 4 och 5 först när bonussteg 3 är godkänt. Enhetschefen ser de som väntar på
-  // beslut i urvalets beställningar – besluta kan hon bara i sina egna (canDecide).
-  const bonus = (await bonusRows(ctx, ids, byCase)).filter((b) => (v.chef ? b.awaiting : b.canDecide));
+  // Bonusanspråk att besluta om nu – RLS och policy.ts lämnar bara ut skickade och beslutade anspråk. Bara de som den inloggade
+  // kan besluta om: hen beställde insatsen, och steg 4 och 5 först när bonussteg 3 är godkänt (canDecide). Att göra är bara det
+  // som är ens eget att göra – också för enhetschefen (granskningen 2026-12-02): andra handläggares anspråk ser hon på
+  // deltagarens sida, aldrig här, och med en annan handläggare vald är Att göra tom.
+  const bonus = (await bonusRows(ctx, ids, byCase)).filter((b) => b.canDecide);
 
   return {
     firstName: (k.me?.fullName ?? "").split(" ")[0], unit: k.me?.customerUnit ?? null, profileIncomplete: profileIncomplete(k.me), customerName: k.customerName,
