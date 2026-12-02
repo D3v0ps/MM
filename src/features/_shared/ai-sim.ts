@@ -15,7 +15,7 @@ import {
 } from "@/data/seed/voice-texts";
 import type { CheckIn, EmployerContacts, GoalStatus, TranscriptLine } from "@/data/schema";
 import {
-  assertApprovedInput, ATTENDANCE_SOURCE_LABEL, cleanDraftText, draftInputFor, requireMonthSource, INTAKE_SOURCE_LABEL, LEVEL_QUOTE_MIN, LEVEL_QUOTE_MIN_WORDS, mmss, noteSourceLabel,
+  assertApprovedInput, ATTENDANCE_SOURCE_LABEL, cleanDraftText, draftInputFor, requireMonthSource, INTAKE_SOURCE_LABEL, LEVEL_QUOTE_MIN, LEVEL_QUOTE_MIN_WORDS, mmss, noteSourceLabel, verifyLevelSuggestion,
   type AiPort, type AiResult, type AiRunMeta, type ApprovedCheckIn, type AudioInput, type DraftInput, type DraftLevelSuggestion, type DraftOptions,
   type DraftTemplateKey, type DraftText, type ExtractSchemaKey, type ExtractSchemas, type Transcript, type TranscriptSegment, type Translation,
 } from "./ai-port";
@@ -331,7 +331,8 @@ function levelFrom(level: 1 | 2 | 3, used: readonly ApprovedCheckIn[], area: str
  */
 export function simulatedDraft(input: DraftInput, templateKey: DraftTemplateKey): DraftText {
   // Samma städning som den riktiga leverantören (en anteckning kan själv innehålla "enligt avstämningen den 3 dec").
-  return requireMonthSource(cleanDraftText(simulatedDraftText(input, templateKey), input), templateKey);
+  // Ett kontrollerat nivåförslag behåller sin text (cleanDraftText keepLevel – nivåns belägg försvinner aldrig tyst).
+  return requireMonthSource(cleanDraftText(simulatedDraftText(input, templateKey), input, (s) => !!verifyLevelSuggestion(s, input)), templateKey);
 }
 
 function simulatedDraftText(input: DraftInput, templateKey: DraftTemplateKey): DraftText {

@@ -15,7 +15,7 @@
 // Inga personuppgifter i loggar eller fel: bara HTTP-status och fältnamn.
 import "server-only";
 import {
-  assertApprovedInput, ATTENDANCE_SOURCE_LABEL, draftInputFor, DraftTextSchema, requireMonthSource, EXTRACT_SCHEMAS, INTAKE_SOURCE_LABEL, noteSourceLabel, stripSourceRefs, TranscriptSchema, TranslationSchema, verifyLevelSuggestion,
+  assertApprovedInput, ATTENDANCE_SOURCE_LABEL, draftInputFor, DraftTextSchema, requireMonthSource, EXTRACT_SCHEMAS, INTAKE_SOURCE_LABEL, noteSourceLabel, stripSourceRefs, stripSourceRefsLight, TranscriptSchema, TranslationSchema, verifyLevelSuggestion,
   type AiPort, type AiResult, type AiRunMeta, type AudioInput, type DraftInput, type DraftOptions, type DraftTemplateKey, type DraftText, type ExtractSchemaKey,
   type ExtractSchemas, type Transcript, type Translation,
 } from "@/features/_shared/ai-port";
@@ -445,13 +445,15 @@ export function validateDraft(json: unknown, input: DraftInput, templateKey: Dra
   if (usedIntake && !input.intake) throw invalid(["usedIntake"]);
   const raw0 = (j.text as string).trim();
   if (!raw0) throw invalid(["text"]);
-  const text = stripSourceRefs(raw0, input);
+  const raw = j.levelSuggestion as { level?: unknown; quote?: unknown; sourceId?: unknown } | null | undefined;
+  const verified = templateKey.startsWith("monthly_area:") && raw ? verifyLevelSuggestion(raw, input) : null;
+  // Texten utan källhänvisningar. Blir ingen text kvar men nivåförslaget är kontrollerat står texten kvar med den lätta städningen –
+  // nivåns belägg försvinner aldrig tyst (granskningen efter Karims beslut 2026-12-02, fynd 4; samma regel som cleanDraftText).
+  const text = stripSourceRefs(raw0, input) || (verified ? stripSourceRefsLight(raw0).trim() : "");
   if (!text) return { ...NOT_FOUND };
   // Källorna i tidsordning, som i den simulerade leverantören: närvaron, avstämningarna, anteckningarna.
   const used = input.checkIns.filter((c) => ids.includes(c.id));
   const usedNotes = input.notes.filter((n) => ids.includes(n.id));
-  const raw = j.levelSuggestion as { level?: unknown; quote?: unknown; sourceId?: unknown } | null | undefined;
-  const verified = templateKey.startsWith("monthly_area:") && raw ? verifyLevelSuggestion(raw, input) : null;
   const out = DraftTextSchema.safeParse({
     text,
     sources: [

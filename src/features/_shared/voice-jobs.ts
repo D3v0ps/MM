@@ -629,8 +629,9 @@ async function draftMonthly(ctx: Ctx, p: VoiceJobPayloads["draft_monthly"]): Pro
       const r = await ai.draft(draftInputFor(input, key), key, opts);
       spent.push(r.run);
       // Texten utan hänvisningar till underlaget (Karims beslut 2026-12-02 d) – oavsett leverantör.
-      // Observationen per område bygger på månaden – bara kartläggningen är ingen iakttagelse (requireMonthSource).
-      return requireMonthSource(cleanDraftText(r.value, input), key);
+      // Observationen per område bygger på månaden – bara kartläggningen är ingen iakttagelse (requireMonthSource). Ett kontrollerat
+      // nivåförslag behåller sin text (keepLevel – nivåns belägg försvinner aldrig tyst; ett okontrollerat förslag slängs nedan).
+      return requireMonthSource(cleanDraftText(r.value, input, (s) => !!verifyLevelSuggestion(s, input)), key);
     } catch (e) {
       const run = runOf(e);
       if (run && typeof run === "object") spent.push(run as AiRunMeta);
