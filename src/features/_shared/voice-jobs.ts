@@ -39,7 +39,7 @@ import type { AiRun, AiRunKind, AiRunStatus, AudioUpload, Case, CheckIn, CheckIn
 import { UniqueError } from "@/data/repo";
 import {
   AI_OFF_TEXT,
-  aiRunRow, approvedCheckIns, cleanDraftText, draftInputFor, draftIntake, draftNotes, internalNoteIds, EXTRACT_SCHEMAS, servedDraftCompare, stripSourceRefs, recordingBlock, requireAi, sumRuns, transcriptLines, TranscriptSchema, verifyLevelSuggestion,
+  aiRunRow, approvedCheckIns, cleanDraftText, draftInputFor, draftIntake, requireMonthSource, draftNotes, internalNoteIds, EXTRACT_SCHEMAS, servedDraftCompare, stripSourceRefs, recordingBlock, requireAi, sumRuns, transcriptLines, TranscriptSchema, verifyLevelSuggestion,
   type AiRunMeta, type CheckInSuggestions, type DraftInput, type DraftOptions, type DraftTemplateKey, type DraftText, type RecordingBlock, type Transcript,
 } from "./ai-port";
 import { SIMULATED_PROVIDER } from "./ai-sim";
@@ -629,7 +629,8 @@ async function draftMonthly(ctx: Ctx, p: VoiceJobPayloads["draft_monthly"]): Pro
       const r = await ai.draft(draftInputFor(input, key), key, opts);
       spent.push(r.run);
       // Texten utan hänvisningar till underlaget (Karims beslut 2026-12-02 d) – oavsett leverantör.
-      return cleanDraftText(r.value, input);
+      // Observationen per område bygger på månaden – bara kartläggningen är ingen iakttagelse (requireMonthSource).
+      return requireMonthSource(cleanDraftText(r.value, input), key);
     } catch (e) {
       const run = runOf(e);
       if (run && typeof run === "object") spent.push(run as AiRunMeta);

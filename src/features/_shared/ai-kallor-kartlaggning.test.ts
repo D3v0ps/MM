@@ -10,7 +10,7 @@ import type { CheckIn, IntakeAssessment } from "@/data/schema";
 import { CASE_NOTE_MAX } from "@/data/schema";
 import { DRAFT_RESPONSE_SCHEMA, draftInputForPrompt, draftInstructions } from "@/server/ai/prompts";
 import {
-  approvedCheckIns, assertApprovedInput, cleanDraftText, DRAFT_INPUT_KEYS, draftInputFor, draftIntake, DraftTextSchema, hasSourceRefs, INTAKE_DRAFT_FIELDS, INTAKE_SOURCE_ID,
+  approvedCheckIns, assertApprovedInput, ATTENDANCE_SOURCE_LABEL, cleanDraftText, DRAFT_INPUT_KEYS, draftInputFor, draftIntake, requireMonthSource, DraftTextSchema, hasSourceRefs, INTAKE_DRAFT_FIELDS, INTAKE_SOURCE_ID,
   INTAKE_SOURCE_LABEL, stripSourceRefs, verifyLevelSuggestion, type DraftInput, type DraftIntake,
 } from "./ai-port";
 import { simulatedDraft } from "./ai-sim";
@@ -215,12 +215,33 @@ describe("(e) kartläggningen som underlag – bara textfälten, bara godkänd, 
     expect(d.sources).toEqual(["Mötesrapport 15 jan", INTAKE_SOURCE_LABEL]);
     expect(() => validateDraft({ text: "Text.", sourceIds: [], usedAttendance: false, usedIntake: true, noEvidence: false, levelSuggestion: null }, { ...input, intake: null }))
       .toThrow();
+    // Samordnarens beslut efter granskningen: en observation per område som bara bygger på kartläggningen är ingen iakttagelse i
+    // månaden – "Framgår inte" (noEvidence), så att den inte fylls i och upprepas i kommunens rapport varje månad. Med en källa i
+    // månaden (mötesrapport, anteckning eller närvaro) får kartläggningen vara bakgrund.
     const area = validateDraft({
       text: "Har lång erfarenhet av lagerarbete.", sourceIds: [], usedAttendance: false, usedIntake: true, noEvidence: false,
       levelSuggestion: { level: 3, quote: "Har arbetat på lager i fem år med plock och pack.", sourceId: INTAKE_SOURCE_ID },
     }, input, "monthly_area:yrkesfardigheter");
-    expect(area).toMatchObject({ text: "Har lång erfarenhet av lagerarbete.", sources: [INTAKE_SOURCE_LABEL], noEvidence: false });
+    expect(area).toMatchObject({ noEvidence: true, sources: [], sourceIds: [] });
     expect(area.levelSuggestion ?? null).toBeNull();
+    const withMonth = validateDraft({
+      text: "Arbetar vidare med lagermomenten.", sourceIds: ["ci-1"], usedAttendance: false, usedIntake: true, noEvidence: false, levelSuggestion: null,
+    }, input, "monthly_area:yrkesfardigheter");
+    expect(withMonth).toMatchObject({ noEvidence: false, sources: ["Mötesrapport 8 jan", INTAKE_SOURCE_LABEL] });
+    const attendanceOnly = validateDraft({ text: "Kom i tid.", sourceIds: [], usedAttendance: true, usedIntake: false, noEvidence: false, levelSuggestion: null }, input, "monthly_area:narvaro_rutiner");
+    expect(attendanceOnly.noEvidence).toBe(false);
+    // Sammanfattningen och planen får bygga på kartläggningen ensam.
+    expect(validateDraft({ text: "Inriktningen är lager.", sourceIds: [], usedAttendance: false, usedIntake: true, noEvidence: false, levelSuggestion: null }, input, "monthly_plan").noEvidence)
+      .toBe(false);
+  });
+
+  it("requireMonthSource: bara områdena, bara utan källa i månaden – samma regel för alla leverantörer", () => {
+    const intakeOnly = { text: "Har lång erfarenhet av lagerarbete.", sources: [INTAKE_SOURCE_LABEL], sourceIds: [], noEvidence: false };
+    expect(requireMonthSource(intakeOnly, "monthly_area:yrkesfardigheter")).toEqual({ text: "Framgår inte", sources: [], sourceIds: [], noEvidence: true });
+    expect(requireMonthSource(intakeOnly, "monthly_summary")).toBe(intakeOnly);
+    expect(requireMonthSource(intakeOnly, "monthly_plan")).toBe(intakeOnly);
+    const att = { ...intakeOnly, sources: [ATTENDANCE_SOURCE_LABEL] };
+    expect(requireMonthSource(att, "monthly_area:narvaro_rutiner")).toBe(att);
   });
 
   it("underlaget till modellen: kartläggningens textfält med svenska nycklar – aldrig id, status, nivå eller namn; instruktionerna säger att den aldrig är belägg", () => {

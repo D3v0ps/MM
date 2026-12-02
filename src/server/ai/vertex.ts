@@ -15,7 +15,7 @@
 // Inga personuppgifter i loggar eller fel: bara HTTP-status och fältnamn.
 import "server-only";
 import {
-  assertApprovedInput, draftInputFor, DraftTextSchema, EXTRACT_SCHEMAS, INTAKE_SOURCE_LABEL, noteSourceLabel, stripSourceRefs, TranscriptSchema, TranslationSchema, verifyLevelSuggestion,
+  assertApprovedInput, ATTENDANCE_SOURCE_LABEL, draftInputFor, DraftTextSchema, requireMonthSource, EXTRACT_SCHEMAS, INTAKE_SOURCE_LABEL, noteSourceLabel, stripSourceRefs, TranscriptSchema, TranslationSchema, verifyLevelSuggestion,
   type AiPort, type AiResult, type AiRunMeta, type AudioInput, type DraftInput, type DraftOptions, type DraftTemplateKey, type DraftText, type ExtractSchemaKey,
   type ExtractSchemas, type Transcript, type Translation,
 } from "@/features/_shared/ai-port";
@@ -455,7 +455,7 @@ export function validateDraft(json: unknown, input: DraftInput, templateKey: Dra
   const out = DraftTextSchema.safeParse({
     text,
     sources: [
-      ...(j.usedAttendance ? ["Närvaroregistrering"] : []), ...used.map((c) => `Mötesrapport ${fmtDateShort(c.heldAt)}`), ...usedNotes.map(noteSourceLabel),
+      ...(j.usedAttendance ? [ATTENDANCE_SOURCE_LABEL] : []), ...used.map((c) => `Mötesrapport ${fmtDateShort(c.heldAt)}`), ...usedNotes.map(noteSourceLabel),
       ...(usedIntake ? [INTAKE_SOURCE_LABEL] : []),
     ],
     sourceIds: [...used.map((c) => c.id), ...usedNotes.map((n) => n.id)],
@@ -464,5 +464,6 @@ export function validateDraft(json: unknown, input: DraftInput, templateKey: Dra
     ...(verified ? { levelSuggestion: { level: verified.level, quote: verified.evidence.quote, sourceId: String(raw?.sourceId) } } : {}),
   });
   if (!out.success) throw invalid(out.error.issues);
-  return out.data;
+  // En observation per område som bara bygger på kartläggningen är ingen iakttagelse i månaden: "Framgår inte".
+  return requireMonthSource(out.data, templateKey);
 }

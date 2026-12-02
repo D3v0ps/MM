@@ -163,6 +163,8 @@ export const INTAKE_DRAFT_FIELDS = [
 export type DraftIntake = Record<(typeof INTAKE_DRAFT_FIELDS)[number], string>;
 /** Källans namn för kartläggningen (DraftText.sources) – samma i den simulerade och den riktiga leverantören. */
 export const INTAKE_SOURCE_LABEL = "Kartläggning";
+/** Källans namn för närvaron (DraftText.sources) – samma i den simulerade och den riktiga leverantören. */
+export const ATTENDANCE_SOURCE_LABEL = "Närvaroregistrering";
 /** Id som kartläggningen aldrig får ha som källa för ett nivåförslag (den har inget id i underlaget – verifyLevelSuggestion). */
 export const INTAKE_SOURCE_ID = "kartlaggning";
 export type DraftInput = {
@@ -564,6 +566,19 @@ export function cleanDraftText(d: DraftText, src?: SourceDates): DraftText {
   if (text === d.text) return d;
   if (!text) return { text: DRAFT_NOT_FOUND_TEXT, sources: [], sourceIds: [], noEvidence: true };
   return { ...d, text };
+}
+
+/**
+ * Observationen per område bygger på månaden (granskningen av Karims beslut 2026-12-02 e): en text som bara bygger på kartläggningen
+ * (inga mötesrapporter, inga anteckningar, ingen närvaro) är bakgrund, inte en iakttagelse i månaden – den skulle annars fyllas i
+ * automatiskt i stället för "Ingen förändring noterad denna månad." och stå i kommunens rapport varje månad. Ett sådant utkast blir
+ * "Framgår inte" (noEvidence, inget nivåförslag). Sammanfattningen och planen får bygga på kartläggningen. Oavsett leverantör:
+ * Vertex (validateDraft), den simulerade AI:n och jobbet anropar den här.
+ */
+export function requireMonthSource(d: DraftText, templateKey: DraftTemplateKey): DraftText {
+  if (d.noEvidence || !templateKey.startsWith("monthly_area:")) return d;
+  if (d.sourceIds.length || d.sources.includes(ATTENDANCE_SOURCE_LABEL)) return d;
+  return { text: DRAFT_NOT_FOUND_TEXT, sources: [], sourceIds: [], noEvidence: true };
 }
 
 // ---------------------------------------------------------------- translate

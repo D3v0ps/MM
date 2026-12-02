@@ -15,7 +15,7 @@ import {
 } from "@/data/seed/voice-texts";
 import type { CheckIn, EmployerContacts, GoalStatus, TranscriptLine } from "@/data/schema";
 import {
-  assertApprovedInput, cleanDraftText, draftInputFor, INTAKE_SOURCE_LABEL, LEVEL_QUOTE_MIN, LEVEL_QUOTE_MIN_WORDS, mmss, noteSourceLabel,
+  assertApprovedInput, ATTENDANCE_SOURCE_LABEL, cleanDraftText, draftInputFor, requireMonthSource, INTAKE_SOURCE_LABEL, LEVEL_QUOTE_MIN, LEVEL_QUOTE_MIN_WORDS, mmss, noteSourceLabel,
   type AiPort, type AiResult, type AiRunMeta, type ApprovedCheckIn, type AudioInput, type DraftInput, type DraftLevelSuggestion, type DraftOptions,
   type DraftTemplateKey, type DraftText, type ExtractSchemaKey, type ExtractSchemas, type Transcript, type TranscriptSegment, type Translation,
 } from "./ai-port";
@@ -331,7 +331,7 @@ function levelFrom(level: 1 | 2 | 3, used: readonly ApprovedCheckIn[], area: str
  */
 export function simulatedDraft(input: DraftInput, templateKey: DraftTemplateKey): DraftText {
   // Samma städning som den riktiga leverantören (en anteckning kan själv innehålla "enligt avstämningen den 3 dec").
-  return cleanDraftText(simulatedDraftText(input, templateKey), input);
+  return requireMonthSource(cleanDraftText(simulatedDraftText(input, templateKey), input), templateKey);
 }
 
 function simulatedDraftText(input: DraftInput, templateKey: DraftTemplateKey): DraftText {
@@ -384,7 +384,7 @@ function simulatedDraftText(input: DraftInput, templateKey: DraftTemplateKey): D
   if (key === "narvaro_rutiner") {
     if (!att.length) return NOT_FOUND;
     const text = `Närvarande vid ${attended} av ${att.length} registrerade tillfällen${late ? `, varav ${late} med sen ankomst` : ""}.${invalid ? ` ${invalid} ogiltig frånvaro.` : " Ingen ogiltig frånvaro."}`;
-    return from(text, cis.slice(-1), ["Närvaroregistrering"]);
+    return from(text, cis.slice(-1), [ATTENDANCE_SOURCE_LABEL]);
   }
   if (key === "arbetsgivarkontakter") {
     if (!contacts.length) return from("Ingen arbetsgivarkontakt framgår av mötesrapporterna.", cis, [], true);
