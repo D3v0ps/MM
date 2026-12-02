@@ -185,8 +185,12 @@ describe("rapporter.dokument läser rätt underlag", () => {
         // Statistiken (Karims beslut 2026-11-25) är ny: deltagarna är de aktiva under månaden och varje tabell går ihop med dem.
         // Avvikelserna per typ (Karims beslut 2026-11-25) är nya – summan står kvar och jämförs med facit.
         // Nöjdhetens intervall (Karims beslut 2026-11-25) är också nytt – testdatats svar är på den äldre enkäten (4–5).
-        const { noProgression, avbrottNoResult, result, summary, statistics, deviationsByKind, pulse: { satisfiedRange, ...pulse }, ...rest } = d.doc.m;
+        // Förslaget i utkastet (autoSummary, Karims fråga 2026-12-02) är nytt – bara när ingen sammanfattning är sparad.
+        // Kommundelen står inte i beställarrapportens statistik (Karims beslut 2026-12-02).
+        const { noProgression, avbrottNoResult, result, summary, statistics, deviationsByKind, autoSummary, pulse: { satisfiedRange, ...pulse }, ...rest } = d.doc.m;
         expect(statistics?.participants).toBe(rest.active);
+        expect(statistics!.tables.map((t) => t.key)).toEqual(["gender", "age", "unit"]);
+        if (autoSummary !== undefined) expect([summary, autoSummary]).toEqual([null, summaryFromNumbers(d.doc.m)]);
         for (const t of statistics!.tables) expect(t.rows.find((r) => r.kind === "total")?.count, t.key).toBe(rest.active);
         expect([noProgression, avbrottNoResult, result.month.avbrott, result.rolling.avbrott, result.sinceStart.avbrott]).toEqual(Array(5).fill(expect.any(Number)));
         expect(deviationsByKind).toEqual({ absence: expect.any(Number), other: expect.any(Number), absencePercentAbove: 20 });
@@ -399,6 +403,8 @@ describe("6. beställarrapport januari", () => {
     const v = await view(CS_JAN, johan());
     expect(v.summary).toMatchObject({ canApprove: true, text: "" });
     expect(v.summary?.suggestion).toMatch(/^Under januari 2027 var 134 deltagare aktiva/);
+    // Utkastet utan sparad text visar förslaget, märkt som automatiskt (Karims fråga 2026-12-02) – summary är null.
+    expect(d.doc.kind === "customer_summary" && [d.doc.m.summary, d.doc.m.autoSummary]).toEqual([null, v.summary!.suggestion]);
     expect(v.slaHidden).toBe(true);
     const t = rt.clock.now();
     expect(await run(reportSaveSummary, { reportId: CS_JAN, summary: "  ", aiUsed: false }, johan())).toMatchObject({ ok: false, error: "summary" });
@@ -406,8 +412,20 @@ describe("6. beställarrapport januari", () => {
     expect(await run(reportSaveSummary, { reportId: CS_JAN, summary: "Vi når 35 procent.", aiUsed: false }, johan())).toMatchObject({ ok: false, error: "internal_target" });
     expect(rt.clock.now()).toBe(t);
     expect(row("reports", CS_JAN)!.status).toBe("draft");
+    // Godkännandet kräver en sparad sammanfattning – förslaget i utkastet räcker inte, också vid ett direkt anrop (granskningen
+    // 2026-12-02). Samordnaren godkänner aldrig beställarrapporten.
+    const audit0 = rows("audit_log").length;
+    expect(await run(reportApprove, { reportId: CS_JAN }, sara())).toMatchObject({ ok: false, error: "forbidden" });
+    expect(await run(reportApprove, { reportId: CS_JAN }, johan())).toMatchObject({ ok: false, error: "summary" });
+    expect(row("reports", CS_JAN)).toMatchObject({ status: "draft", summary: null });
+    expect(row("reports", CS_JAN)!.approvedBy ?? null).toBeNull();
+    expect(rows("audit_log").slice(audit0).filter((l) => l.action === "report.approved")).toEqual([]);
     expect(await run(reportSaveSummary, { reportId: CS_JAN, summary: v.summary!.suggestion, aiUsed: true }, johan())).toMatchObject({ ok: true });
     expect(rows("audit_log").pop()).toMatchObject({ action: "report.summary_saved", details: { aiUsed: true } });
+    // Den sparade texten gäller – förslaget visas inte längre som automatiskt.
+    const saved = await okDoc(CS_JAN, johan());
+    expect(saved.doc.kind === "customer_summary" && saved.doc.m.summary).toBe(v.summary!.suggestion);
+    expect(saved.doc.m).not.toHaveProperty("autoSummary");
     expect(await run(reportApprove, { reportId: CS_JAN }, johan())).toMatchObject({ ok: true });
     expect(row("reports", CS_JAN)).toMatchObject({ status: "approved", approvedBy: "u-johan", summaryAiUsed: true });
     const out0 = rows("outbound_messages").length;
@@ -416,6 +434,14 @@ describe("6. beställarrapport januari", () => {
     expect(row("reports", CS_JAN)).toMatchObject({ status: "delivered", deliveredTo: [], recipientUserId: null });
     expect(rows("outbound_messages").slice(out0)).toEqual([]);
     expect(rows("audit_log").filter((l) => l.action === "report.delivered" && l.entityId === CS_JAN).pop()).toMatchObject({ details: { kind: "customer_summary", channel: "outside_portal" } });
+    // Frysningen vid leveransen: den sparade sammanfattningen, inget förslag och ingen kommundel (Karims beslut 2026-12-02).
+    expect(row("reports", CS_JAN)!.snapshot?.reportId).toBe(CS_JAN);
+    const after = await okDoc(CS_JAN, johan());
+    if (after.doc.kind !== "customer_summary") throw new Error(after.doc.kind);
+    const frozen = after.doc.m;
+    expect(frozen.summary).toBe(v.summary!.suggestion);
+    expect(frozen).not.toHaveProperty("autoSummary");
+    expect(frozen.statistics?.tables.map((x) => x.key)).toEqual(["gender", "age", "unit"]);
     expect(await doc(CS_JAN, maria())).toMatchObject({ ok: false });
     expect(await ask(reportView, { reportId: CS_DEC }, amira())).toMatchObject({ ok: false, reason: "role" });
     await expect(run(reportSaveSummary, { reportId: CS_JAN, summary: "x", aiUsed: false }, sara())).rejects.toBeInstanceOf(ApiError);
