@@ -17,7 +17,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "case.view": "Visade deltagarkort", "pnr.revealed": "Visade personnummer", "report.view": "Visade rapport", "transcript.view": "Visade transkript",
   "voice_note.view": "Visade röstmeddelanden",
   "case.created": "Skapade ärende", "case.accepted": "Accepterade avrop", "case.declined": "Avböjde avrop", "case.updated": "Ändrade ärende",
-  "case.buyer_reference_changed": "Ändrade beställarreferens", "case.first_meeting_booked": "Bokade första möte", "case.coach_changed": "Bytte huvudcoach", "case.area_changed": "Bytte yrkesområde", "case.start_date_changed": "Ändrade startdatum", "case.closed": "Avslutade ärende",
+  "case.buyer_reference_changed": "Ändrade beställarreferens", "case.first_meeting_booked": "Bokade första möte", "case.coach_changed": "Bytte huvudcoach", "case.area_changed": "Bytte yrkesområde", "case.area_change_recomputed": "Räknade om månaden för ett byte av yrkesområde", "case.start_date_changed": "Ändrade startdatum", "case.closed": "Avslutade ärende",
   "case.first_meeting_no_show": "Registrerade att deltagaren inte kom till första mötet",
   "person.contact_changed": "Ändrade kontaktväg",
   "person.birth_year_backfilled": "Fyllde i födelseår ur personnumret",
@@ -100,6 +100,10 @@ export const ACTION_LABEL: Record<string, string> = {
   "progress_goal.reordered": "Ändrade ordningen på delmålen", "progress_goal.deactivated": "Inaktiverade delmål", "progress_goal.activated": "Aktiverade delmål",
   "case_progress_goal.training_auto": "Delmål tränas – registrerat automatiskt vid närvaro", "case_progress_goal.achieved": "Markerade delmål som uppnått",
   "case_progress_goal.undone": "Ångrade uppnått delmål", "activity.goals_changed": "Ändrade delmålen för ett tillfälle",
+  // Delmålen vid start (Karims beslut 2026-12-02): satta, flyttade till ett nytt startdatum, uppskjutna till startdatumet och
+  // markerade att göras (Starta insatsen – jobbet gör klart ett avbrutet steg).
+  "case_progress_goal.moved": "Flyttade uppnått delmål till startdatumet", "case_progress_goal.start_deferred": "Delmålen vid start väntar på startdatumet",
+  "case_progress_goal.start_done": "Satte delmålen vid start automatiskt", "case_progress_goal.start_pending": "Delmålen vid start ska sättas automatiskt",
 };
 /** Okänd åtgärdskod blir läsbar text i stället för kod: "billing.new_thing" → "Billing new thing". */
 export const actionLabel = (code: string | null | undefined): string => ACTION_LABEL[code ?? ""] ?? cap(String(code || "").replace(/[._]/g, " "));
@@ -154,7 +158,7 @@ const DETAIL_KEY: Record<string, string> = {
   startsOn: "Första dag", endsOn: "Sista dag", notify: "Meddelande till deltagarna", occurrences: "Tillfällen", groupActivityIds: "Tillfällen",
   seriesId: "Återkommande aktivitet", cancelled: "Inställda", kept: "Låg kvar",
   // Spår B (Karims beslut 2026-10-22): byt yrkesområde och automatisk månadsbedömning – koder, id:n och antal.
-  fromArea: "Från yrkesområde", toArea: "Till yrkesområde", effectiveMonth: "Fakturan från", changeId: "Byte", noteId: "Anteckning med motivering",
+  fromArea: "Från yrkesområde", toArea: "Till yrkesområde", effectiveMonth: "Fakturan från", previousEffectiveMonth: "Fakturan från tidigare", changeId: "Byte", noteId: "Anteckning med motivering",
   aiQueued: "AI-utkast beställda", reviewed: "Genomgången", autoAreas: "Automatiska områden", coachAreas: "Coachens val", aiAccepted: "Godtagna AI-förslag",
   // Ändra startdatum (Karims beslut 2026-10-29): datum, id:n och antal – aldrig motiveringen.
   seq: "Ändringens nummer", removedActivityIds: "Borttagna tillfällen", removedAutoAttendanceIds: "Borttagen automatisk närvaro",
@@ -169,6 +173,11 @@ const DETAIL_KEY: Record<string, string> = {
   // Delmålen (Karims beslut 2026-11-11): id:n, områdets nyckel, punkterna och datum – aldrig delmålets namn.
   goalId: "Delmål", goalIds: "Delmål", ids: "Rader", achievedOn: "Uppnått", evidenceKind: "Underlag", evidenceId: "Underlagets id", areaKey: "Område", stepItems: "Räknas mot",
   progressGoalIds: "Delmål", direction: "Riktning", order: "Ny ordning",
+  // Delmålen vid start (Karims beslut 2026-12-02): id:n och datum – aldrig delmålets namn.
+  previousOn: "Tidigare datum", keptGoalIds: "Redan uppnådda", skippedGoalIds: "Hoppades över", movedGoalIds: "Delmål flyttade till startdatumet",
+  achievedGoalIds: "Delmål uppnådda vid start", goalsDeferred: "Delmålen väntar på startdatumet",
+  // Ifyllt i efterhand med en manuell fil (supabase/manual/2026-12-delmal-vid-start-botkyrka.sql).
+  backfill: "Ifyllt i efterhand",
   // Jobb som lagts i kön för hand (supabase/manual/2026-11-fodelsear.sql, Karims beslut 2026-11-25): jobbens id. Lagda tillbaka
   // i kön heter requeued, samma som i Puls & kvalitetsmätningens utskick ovan ("Lagda i kön igen").
   queued: "Lagda i kön",
@@ -235,6 +244,8 @@ const VALUE_BY_KEY: Record<string, Record<string, string>> = {
     after_no_show: "nytt första möte efter att deltagaren inte kom – orderbekräftelsen står kvar",
     // Intagsansvarig (Karims beslut 2026-11-09): avtalet står utan intagsansvarig när rollen coach tas bort eller kollegan spärras.
     role_removed: "rollen coach togs bort", blocked: "kollegan spärrades",
+    // Delmålen vid start (Karims beslut 2026-12-02).
+    start: "insatsen startade", start_date: "startdatumet ändrades",
   },
   // "customer" och "kommun" finns bara i loggrader före 2026-10-07 (kommunens chef är borttagen).
   sharingFrom: { private: "Bara ägaren", mb: "Miljonbemanning i avtalet", customer: "Kommunens chef", __new: "Ny rapport" },
@@ -313,7 +324,7 @@ function fmtDetail(k: string, v: unknown, a: AuditEntryLike, l: AuditLookups): s
   if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(s)) return fmtDateTime(s);
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return fmtDate(s);
   if (/^\d{4}-W\d{2}$/.test(s)) return fmtWeekKey(s);
-  if (/^\d{4}-\d{2}$/.test(s) && (k === "month" || k === "effectiveMonth" || k === "droppedMonths" || (a.action.startsWith("export.") && (k === "from" || k === "to")))) return monthName(s);
+  if (/^\d{4}-\d{2}$/.test(s) && (k === "month" || k === "effectiveMonth" || k === "previousEffectiveMonth" || k === "droppedMonths" || (a.action.startsWith("export.") && (k === "from" || k === "to")))) return monthName(s);
   return s;
 }
 
@@ -325,7 +336,8 @@ const COUNTED: Record<string, [string, string]> = {
   addedCaseIds: ["ärende", "ärenden"], removedCaseIds: ["ärende", "ärenden"], groupActivityIds: ["tillfälle", "tillfällen"],
   removedActivityIds: ["tillfälle", "tillfällen"], removedAutoAttendanceIds: ["närvaropost", "närvaroposter"], keptActivityIds: ["tillfälle", "tillfällen"],
   removedReportIds: ["rapport", "rapporter"], removedAssessmentIds: ["bedömning", "bedömningar"], removedPlanIds: ["plan", "planer"], correctionReportIds: ["rapport", "rapporter"],
-  ids: ["rad", "rader"], goalIds: ["delmål", "delmål"], order: ["delmål", "delmål"],
+  ids: ["rad", "rader"], goalIds: ["delmål", "delmål"], order: ["delmål", "delmål"], keptGoalIds: ["delmål", "delmål"], skippedGoalIds: ["delmål", "delmål"],
+  movedGoalIds: ["delmål", "delmål"], achievedGoalIds: ["delmål", "delmål"],
   personIds: ["person", "personer"],
 };
 /** Detaljernas namn för födelseåren (Karims beslut 2026-11-25) – bara för den åtgärden: id:n och antal, aldrig år eller nummer. */
@@ -336,7 +348,7 @@ const AUDIENCE_WORD: Record<string, string> = { level: "nivå", area: "yrkesomr�
 const keyLabel = (k: string, a: AuditEntryLike): string =>
   a.action === "person.birth_year_backfilled" && BIRTH_YEAR_DETAIL[k] ? BIRTH_YEAR_DETAIL[k] :
   k === "audience" && GROUP_ENTITIES.has(a.entity) ? "Målgrupp" : k === "changeId" && a.action === "case.start_date_changed" ? "Ändring" :
-  k === "source" && a.entity === "bonus_claim" ? "Skapat" : DETAIL_KEY[k] ?? cap(FIELD_WORD[k] ?? k);
+  k === "source" && a.entity === "bonus_claim" ? "Skapat" : k === "source" && a.entity === "case_progress_goal" ? "Källa" : DETAIL_KEY[k] ?? cap(FIELD_WORD[k] ?? k);
 
 /**
  * Detaljerna i en loggrad som läsbar text: "Tolkning: Word-mall · Kanal: e-post". full = hela listorna (detaljvyn) i stället

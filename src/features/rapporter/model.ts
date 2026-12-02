@@ -447,7 +447,7 @@ function buildMonthly(src: Src, env: ReportEnv, r: Report): MonthlyModel | null 
     kind: "monthly", caseId: c.id, caseNumber: c.caseNumber, month: mk, approved: ok,
     basics: [
       // Avtalsområdet och yrkesspåret som gällde månaden (samma regel som fakturan, areaForMonth och trackForMonth – ett byte
-      // gäller från månaden efter bytet; före bytet visas spåret som ärendet hade då).
+      // gäller från bytets månad, bytesmånaden enligt Karims beslut 2026-12-02; före den visas spåret som ärendet hade då).
       ["Ärendenummer", c.caseNumber], ["Avtalsområde", areaName(src.db.contract_areas, monthArea)], ["Yrkesspår", trackForMonth(c, src.db.case_area_changes, mk) || "Framgår inte"],
       ["Insatsen startade", dFull(c.startDate)],
       [end ? "Insatsen avslutades" : "Planerat slut", dFull(end || c.plannedEnd)], ["Fas vid månadens slut", phaseText(cfg, phase)], ["Huvudcoach", profileName(src.db, c.leadCoachId)],

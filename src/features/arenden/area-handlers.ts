@@ -26,6 +26,7 @@ import { handleCommand, handleQuery } from "@/api/server";
 import {
   AREA_CHANGE_STATUSES, AREA_CHANGERS, areaChangeNoteBody, areaChangeProblem, effectiveMonthOf, inOrder, motivationOf, nextAreaChangeSeq,
 } from "@/core/area-changes";
+import { areaChangeFrom } from "@/core/config";
 import { areaName, personName } from "@/core/labels";
 import { dayOf, diffMinutes } from "@/core/time";
 import type { Ctx } from "@/api/server";
@@ -45,9 +46,10 @@ handleQuery(caseAreaView, { roles: AREA_VIEWERS }, async (ctx, p): Promise<CaseA
   // Full åtkomst = personen är läsbar via behörigheten (samma som kortets huvud).
   const person = await ctx.repo.table("persons").get(c.personId);
   if (!person) return null;
-  const [areas, changes] = await Promise.all([
+  const [areas, changes, contract] = await Promise.all([
     ctx.repo.table("contract_areas").list({ contractId: c.contractId }),
     ctx.repo.table("case_area_changes").list({ caseId: c.id }),
+    ctx.repo.table("contracts").get(c.contractId),
   ]);
   const [profiles, notes] = changes.length
     ? await Promise.all([
@@ -73,7 +75,8 @@ handleQuery(caseAreaView, { roles: AREA_VIEWERS }, async (ctx, p): Promise<CaseA
       .sort((a, b) => a.code.localeCompare(b.code))
       .map((a) => ({ code: a.code, name: a.name, tracks: [...(TRACKS[a.code as keyof typeof TRACKS] ?? [])] })),
     track: c.vocationalTrack,
-    effectiveMonth: effectiveMonthOf(ctx.now()),
+    // Avtalets regel (billing.areaChangeFrom – Karims beslut 2026-12-02: bytesmånaden), samma som när bytet sparas.
+    effectiveMonth: effectiveMonthOf(ctx.now(), areaChangeFrom(contract?.config)),
     history: inOrder(changes)
       .reverse()
       .map((x) => {
@@ -108,13 +111,15 @@ handleCommand(caseChangeArea, { roles: AREA_CHANGERS }, async (ctx, p) => {
   if (unfinished) return ok({ changeId: unfinished.id, noteId: unfinished.noteId, effectiveMonth: unfinished.effectiveMonth, groups: await finishChange(ctx, c, unfinished) });
   // Dialogen visade ett annat yrkesområde än ärendet har nu: någon annan har bytt under tiden.
   if (p.fromArea && p.fromArea !== c.primaryAreaCode) return fail("conflict", CONFLICT);
-  const areas = await ctx.repo.table("contract_areas").list({ contractId: c.contractId });
+  const [areas, contract] = await Promise.all([ctx.repo.table("contract_areas").list({ contractId: c.contractId }), ctx.repo.table("contracts").get(c.contractId)]);
   const problem = areaChangeProblem(c, areas, toArea, p.motivation, track, TRACKS[toArea as keyof typeof TRACKS] ?? []);
   if (problem) return fail(problem.code, problem.text);
   const fromArea = c.primaryAreaCode as string;
   const now = ctx.now();
   const me = ctx.actor.userId;
-  const effectiveMonth = effectiveMonthOf(now);
+  // Från vilken månad fakturan och kommunens rapporter räknas på det nya yrkesområdet: avtalets regel (billing.areaChangeFrom –
+  // Karims beslut 2026-12-02: bytesmånaden). Databasen kontrollerar samma månad (mm.check_case_area_change, 0049).
+  const effectiveMonth = effectiveMonthOf(now, areaChangeFrom(contract?.config));
   // Bytets nummer i ärendet (seq): nästa efter de byten som finns. Två samtidiga byten får samma nummer och det andra stoppas
   // av den unika nyckeln – triggern och policyn kräver dessutom att bytet utgår från ärendets nuvarande yrkesområde.
   const seq = nextAreaChangeSeq(await ctx.repo.table("case_area_changes").list({ caseId: c.id }));

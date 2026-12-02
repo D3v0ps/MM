@@ -736,9 +736,10 @@ export type AssessmentArea = {
   aiObservationDraft: { text: string; sources: string[]; noEvidence: boolean } | null;
   /**
    * Delmål i området som uppnåddes under månaden (Karims beslut 2026-11-11) – belägg för coachen, bara Miljonbemanning. Ett uppnått
-   * delmål är ingen nivå: coachen väljer nivån själv, och förifyllnaden ändras inte. Skickas aldrig till AI.
+   * delmål är ingen nivå: coachen väljer nivån själv, och förifyllnaden ändras inte. Skickas aldrig till AI. auto = satt
+   * automatiskt när insatsen startade (Karims beslut 2026-12-02) – märkt "(automatiskt)".
    */
-  achievedGoals: { label: string; achievedOn: LocalDate }[];
+  achievedGoals: { label: string; achievedOn: LocalDate; auto: boolean }[];
 };
 export type AssessmentPage = Gated<{
   now: LocalDateTime;

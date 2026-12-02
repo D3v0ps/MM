@@ -1,6 +1,7 @@
 // Den interna månadsrapportens vy-modell (Karims beslut 2026-11-18) – ren funktion, handgjorda testdata (bara påhittade uppgifter).
 import { describe, expect, it } from "vitest";
 import { attendanceStats } from "@/core/attendance";
+import { effectiveMonthOf } from "@/core/area-changes";
 import { BOTKYRKA_CONFIG } from "@/core/config";
 import { resultRate } from "@/core/kpi";
 import { mkActivity, mkAttendance, mkCase, mkEvent } from "@/core/test-data";
@@ -40,9 +41,12 @@ const CASES: Case[] = [
   mkCase({ id: "x", startDate: "2026-10-05", primaryAreaCode: "G", status: "closed", endDate: "2026-12-18", closedAt: "2026-12-18T15:00", endReason: "studier", resultClass: "result", resultVerifiedAt: "2026-12-20T10:00" }),
   mkCase({ id: "y", status: "confirmed", startDate: null, primaryAreaCode: "G", firstMeetingAt: "2027-01-12T10:00" }),
 ];
+// e bytte G → D den 15 januari. CHANGE har månaden efter bytet (avtalets regel next_month); SAME_MONTH bytesmånaden (Karims beslut
+// 2026-12-02 – Botkyrka). Rapporten läser månaden som står på bytet.
 const CHANGE: Pick<CaseAreaChange, "id" | "caseId" | "fromArea" | "toArea" | "effectiveMonth" | "changedAt" | "seq"> = {
-  id: "ch-e", caseId: "e", fromArea: "G", toArea: "D", effectiveMonth: "2027-02", changedAt: "2027-01-15T11:00", seq: 1,
+  id: "ch-e", caseId: "e", fromArea: "G", toArea: "D", effectiveMonth: effectiveMonthOf("2027-01-15T11:00", "next_month"), changedAt: "2027-01-15T11:00", seq: 1,
 };
+const SAME_MONTH = { ...CHANGE, effectiveMonth: effectiveMonthOf(CHANGE.changedAt, "change_month") };
 
 describe("start och slut per yrkesområde", () => {
   it("räknar vid start, startade, avslutade och vid slut per yrkesområde – flödet går ihop", () => {
@@ -59,7 +63,7 @@ describe("start och slut per yrkesområde", () => {
     expect(v.participants.find((p) => p.caseId === "e")?.areaCode).toBe("G");
   });
 
-  it("bytet av yrkesområde gäller från månaden efter: i februari står e i D från månadens start", () => {
+  it("med regeln next_month gäller bytet från månaden efter: i februari står e i D från månadens start", () => {
     const v = buildMonthlyOverview(db({ cases: CASES, case_area_changes: [CHANGE] }), env({ month: "2027-02", now: "2027-02-20T10:00" }));
     expect(v.flow.rows.find((r) => r.code === "D")).toMatchObject({ atStart: 1, started: 0, ended: 0, atEnd: 1 });
     expect(v.flow.rows.find((r) => r.code === "G")).toMatchObject({ atStart: 2, atEnd: 2 });
@@ -195,7 +199,8 @@ describe("progression", () => {
         ],
         case_progress_goals: [
           { id: "r1", caseId: "a", goalId: "g1", status: "achieved", source: "manual", achievedOn: "2027-01-20" },
-          // Uppnått före månaden, Tränar och en rad som inte satts av en människa räknas inte som uppnådda i januari.
+          // Uppnått före månaden, Tränar och en rad som inte satts av en människa räknas inte som uppnådda i januari – också r4,
+          // som är som delmålen vid start (Karims beslut 2026-12-02: Uppnått med källan auto; regeln i §7.11 l är oförändrad).
           { id: "r2", caseId: "b", goalId: "g1", status: "achieved", source: "manual", achievedOn: "2026-12-20" },
           { id: "r3", caseId: "b", goalId: "g2", status: "training", source: "auto", achievedOn: null },
           { id: "r4", caseId: "e", goalId: "g2", status: "achieved", source: "auto", achievedOn: "2027-01-22" },
@@ -308,6 +313,18 @@ describe("per deltagare och filnamn", () => {
     expect(sortParticipants(v.participants, "narvaro").slice(0, 2).map((p) => p.caseId)).toEqual(["a", "b"]);
     expect(sortParticipants(v.participants, "arende").map((p) => p.caseNumber)).toEqual([...v.participants.map((p) => p.caseNumber)].sort());
     expect(v.participants.find((p) => p.caseId === "d")).toMatchObject({ periodText: "18 jan 2027 – 29 jan 2027", periodLines: ["18 jan 2027", "– 29 jan 2027"], startedInMonth: true, endedInMonth: true, name: "" });
+  });
+
+  it("med bytesmånaden (Karims beslut 2026-12-02) står e i D redan i januari – i flödet, filtret och raden", () => {
+    expect([CHANGE.effectiveMonth, SAME_MONTH.effectiveMonth]).toEqual(["2027-02", "2027-01"]);
+    const jan = buildMonthlyOverview(db({ cases: CASES, case_area_changes: [SAME_MONTH] }), env());
+    expect(jan.participants.find((p) => p.caseId === "e")).toMatchObject({ areaCode: "D", areaChanges: ["G till D från januari 2027"] });
+    expect(jan.flow.rows.find((r) => r.code === "D")).toMatchObject({ atStart: 1, atEnd: 1 });
+    expect(buildMonthlyOverview(db({ cases: CASES, case_area_changes: [SAME_MONTH] }), env({ area: "D" })).participants.map((p) => p.caseId)).toEqual(["e"]);
+    expect(buildMonthlyOverview(db({ cases: CASES, case_area_changes: [SAME_MONTH] }), env({ area: "G" })).participants.map((p) => p.caseId).sort()).toEqual(["a", "b", "c"]);
+    // Månaden före bytet: det gamla yrkesområdet.
+    const dec = buildMonthlyOverview(db({ cases: CASES, case_area_changes: [SAME_MONTH] }), env({ month: "2026-12", now: "2027-01-20T10:00" }));
+    expect(dec.participants.find((p) => p.caseId === "e")?.areaCode).toBe("G");
   });
 
   it("bytet av yrkesområde står på raden i månaden det gjordes och månaden det börjar gälla", () => {

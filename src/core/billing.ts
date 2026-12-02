@@ -17,7 +17,8 @@
 //   bara de veckor som fortfarande är debiterbara (reissueLines). Återstår inga veckor krediteras fakturan utan ny faktura
 //   (status credited – täcker inga veckor).
 // Byt yrkesområde (Karims beslut 2026-10-22, 0036): priset och områdeskoden på en rad är yrkesområdet som gäller för månaden
-// (areaForMonth i ./area-changes.ts) – det gamla till och med bytesmånaden, det nya från och med månaden efter.
+// (areaForMonth i ./area-changes.ts) – det nya från och med bytets månad (bytesmånaden enligt Karims beslut 2026-12-02, avtalets
+// billing.areaChangeFrom), det gamla före den.
 import type { Activity, BillingRun, BillingWeekApproval, Case, Contract, Db, InvoiceDisplayStatus, InvoiceDraft, InvoiceLine, InvoiceStatus, PriceItem, UserId } from "@/data/schema";
 import { WEEK_PLAN_KINDS, type OperationalConfig } from "./config";
 import { areaChangesByCase, areaForMonth } from "./area-changes";
@@ -481,7 +482,7 @@ export function billingLines(db: Omit<BillingDb, "invoice_drafts" | "invoice_lin
     const pausedInMonth = all.filter((w) => w.monthKey === month && w.paused);
     if (!weeks.length) continue;
     const first = weeks[0];
-    // Yrkesområdet som gäller för månaden (ett byte gäller från månaden efter bytet).
+    // Yrkesområdet som gäller för månaden (ett byte gäller från bytets månad – bytesmånaden, Karims beslut 2026-12-02).
     const area = areaForMonth(c, changesOf.get(c.id) ?? [], month);
     const price = priceFor(db.price_items, area, first.monday, c.contractId);
     const orderWeeks = c.orderValueWeeks || c.plannedWeeks || 0;
