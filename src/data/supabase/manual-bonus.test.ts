@@ -12,6 +12,7 @@ import { createMigratedDatabase, loadSeed } from "./pglite";
 
 const FILE = `${process.cwd()}/supabase/manual/2026-11-bonus-botkyrka.sql`;
 const DELMAL_FILE = `${process.cwd()}/supabase/manual/2026-11-delmal-botkyrka.sql`;
+const ACTIVITIES_FILE = `${process.cwd()}/supabase/manual/2026-12-aktiviteter-progression-botkyrka.sql`;
 const OLD_BONUS = { enabled: false, model: "ATT_FASTSTÄLLA – Miljonbemannings incitamentsmodell", separateInvoice: true };
 
 let db: PGlite;
@@ -45,9 +46,11 @@ describe("supabase/manual/2026-11-bonus-botkyrka.sql", () => {
   });
 
   it("sätter avsnittet bonus till samma modell som BOTKYRKA_CONFIG", () => {
-    // Trösklarna för punkterna i steg 1–2 (stepItemMin) läggs in av supabase/manual/2026-11-delmal-botkyrka.sql (Karims beslut 2026-11-11).
-    const { stepItemMin: _later, ...bonus } = JSON.parse(JSON.stringify(BOTKYRKA_CONFIG.bonus)) as Record<string, unknown>;
+    // Trösklarna för punkterna i steg 1–2 (stepItemMin) läggs in av supabase/manual/2026-11-delmal-botkyrka.sql (Karims beslut 2026-11-11)
+    // och aktiviteterna per punkt (stepItemActivities) av supabase/manual/2026-12-aktiviteter-progression-botkyrka.sql (2026-12-02).
+    const { stepItemMin: _later, stepItemActivities: _later2, ...bonus } = JSON.parse(JSON.stringify(BOTKYRKA_CONFIG.bonus)) as Record<string, unknown>;
     void _later;
+    void _later2;
     expect(first.bonus).toEqual(bonus);
   });
 
@@ -69,9 +72,12 @@ describe("supabase/manual/2026-11-bonus-botkyrka.sql", () => {
 
   it("bonus → delmål → bonus (Karims beslut 2026-11-11): tröskeln stepItemMin står kvar och en ny körning ändrar ingenting – en verklig ändring loggas med en ny rad", async () => {
     await db.exec(readFileSync(DELMAL_FILE, "utf8"));
+    // Aktiviteterna per punkt (Karims beslut 2026-12-02) står också kvar när bonusfilen körs igen.
+    await db.exec(readFileSync(ACTIVITIES_FILE, "utf8"));
     const withGoals = await snapshot();
     expect(withGoals.bonus).toEqual(JSON.parse(JSON.stringify(BOTKYRKA_CONFIG.bonus)));
     expect((withGoals.bonus as { stepItemMin?: unknown }).stepItemMin).toEqual({ ansokningshandlingar: 2 });
+    expect((withGoals.bonus as { stepItemActivities?: unknown }).stepItemActivities).toEqual(BOTKYRKA_CONFIG.bonus?.stepItemActivities);
     await db.exec(readFileSync(FILE, "utf8"));
     expect(await snapshot()).toEqual(withGoals);
     // Någon har ändrat modellen för hand: bonusfilen återställer den, tröskeln står kvar och ändringen får en egen rad i loggen.

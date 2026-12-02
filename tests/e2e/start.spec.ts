@@ -88,7 +88,8 @@ test("acceptera → Insatser att starta → Starta insatsen → tillfällen i N�
   await expect(main(page).getByRole("button", { name: "Starta insatsen" })).toHaveCount(0);
 
   // 3b. Delmålen vid start (Karims beslut 2026-12-02): avtalets individuell plan, CV och personligt brev står som Uppnått med
-  //     startdatumet, märkta automatiskt – och coachen kan ångra dem. Punkterna i steg 1 som de fyller är uppfyllda.
+  //     startdatumet, märkta automatiskt – och coachen kan ångra dem. Punkterna i steg 1 som de fyller räknas först när aktiviteten
+  //     är ikryssad i en godkänd mötesrapport (Karims beslut 2026-12-02, aktiviteter före progressionsersättning).
   await page.getByRole("tab", { name: /^Delmål/ }).click();
   const goals = main(page).locator("section").filter({ has: page.getByRole("heading", { name: "Delmål", exact: true }) }).first();
   for (const g of ["Följer sin individuella plan", "Har ett uppdaterat CV", "Har ett personligt brev"]) {
@@ -99,8 +100,10 @@ test("acceptera → Insatser att starta → Starta insatsen → tillfällen i N�
   await expect(goals.locator("[data-delmal]").filter({ hasText: "Genomfört branschintroduktion" })).toContainText("Inte påbörjat");
   await page.getByRole("tab", { name: /^Progression och resultat/ }).click();
   const punkter = main(page).getByTestId("steg-punkter").first();
-  await expect(punkter).toContainText("Genomförd individuell plan: Uppfyllt");
-  await expect(punkter).toContainText("Förbättrade ansökningshandlingar: Uppfyllt");
+  await expect(punkter).toContainText("Genomförd individuell plan: Inte uppfyllt – Följer sin individuella plan");
+  await expect(punkter).toContainText("Aktiviteten Kartläggning och individuell planering är inte ikryssad i någon godkänd mötesrapport.");
+  await expect(punkter).toContainText("Förbättrade ansökningshandlingar: Inte uppfyllt – Har ett uppdaterat CV, Har ett personligt brev");
+  await expect(punkter).toContainText("Aktiviteten CV och ansökningar är inte ikryssad i någon godkänd mötesrapport.");
   await expect(punkter).toContainText("Genomförd branschintroduktion: Inte uppfyllt");
   expect(await main(page).innerText()).not.toMatch(/undefined|NaN|\[object Object\]/);
 

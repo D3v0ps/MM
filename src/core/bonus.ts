@@ -28,7 +28,8 @@
 // anspråken i ärendet (taket går inte att räkna).
 import type { BonusClaim, BonusClaimStatus, BonusKind, Case, Db, MonthlyAssessment, OutcomeEvent } from "@/data/schema";
 import { BONUS_ACTIVE_STATUSES, BONUS_CHECKLIST_ITEMS } from "@/data/schema";
-import { step1ItemsMet, step2ReachedOn, stepItemStatuses, type StepItemStatus } from "./progress-goals";
+import { step1ItemsMet, step2ReachedOn, stepItemStatuses } from "./progress-goals";
+import { gateStepItems, missingActivityLines, step2ActivityLine, type ActivityCheckIn, type GatedStepItem } from "./step-activities";
 import { attendanceStats } from "./attendance";
 import { bonusStepLabel, type BonusModel } from "./config";
 import type { DomainEnv } from "./env";
@@ -121,16 +122,27 @@ export const approvedAssessments = (db: Pick<Db, "monthly_assessments">, caseId:
   db.monthly_assessments.filter((a) => a.caseId === caseId && a.status === "approved").sort((a, b) => (a.month < b.month ? -1 : a.month > b.month ? 1 : 0));
 
 // ---------------------------------------------------------------- Förslagen
-export type BonusRuleDb = Pick<Db, "cases" | "activities" | "attendance" | "monthly_assessments" | "outcome_events" | "bonus_claims" | "progress_goals" | "case_progress_goals">;
+export type BonusRuleDb = Pick<Db, "cases" | "activities" | "attendance" | "monthly_assessments" | "outcome_events" | "bonus_claims" | "progress_goals" | "case_progress_goals"> & {
+  /** Mötesrapporterna (bara de godkända räknas) – aktiviteterna före progressionsersättning (Karims beslut 2026-12-02). */
+  check_ins: readonly ActivityCheckIn[];
+};
+/** Det som punkterna i steg 1–2 läses ur: delmålen och mötesrapporternas ikryssade aktiviteter. */
+export type StepItemDb = Pick<Db, "progress_goals" | "case_progress_goals"> & { check_ins: readonly ActivityCheckIn[] };
 /**
  * Punkterna i steg 1 eller 2 för ärendet ur de uppnådda delmålen (Karims beslut 2026-11-11). Bara delmål som uppnåddes under
  * insatsen och senast i dag räknas: flyttas startdatumet fram efter att ett delmål markerats uppnått räknas delmålet inte längre (det
  * står kvar som uppnått på kortet Delmål), och dagen då en punkt blev uppfylld ligger alltid under insatsen.
+ * Aktiviteterna (Karims beslut 2026-12-02, ./step-activities.ts): en punkt med aktiviteter i avtalet räknas bara när en av dem är
+ * ikryssad i en godkänd mötesrapport med mötesdagen senast until – anspråkets datum när steget nåddes, annars i dag.
  */
 export const caseStepItems = (
-  db: Pick<Db, "progress_goals" | "case_progress_goals">, c: Pick<Case, "id" | "startDate" | "endDate">, step: number, m: Pick<BonusModel, "stepItemMin">, today: LocalDate,
-): StepItemStatus[] =>
-  stepItemStatuses(step, db.progress_goals, db.case_progress_goals.filter((r) => r.caseId === c.id), m, (d) => d <= today && duringInsats(c, d, today));
+  db: StepItemDb, c: Pick<Case, "id" | "startDate" | "endDate">, step: number, m: Pick<BonusModel, "stepItemMin" | "stepItemActivities">, today: LocalDate,
+  until: LocalDate | null = null,
+): GatedStepItem[] =>
+  gateStepItems(
+    stepItemStatuses(step, db.progress_goals, db.case_progress_goals.filter((r) => r.caseId === c.id), m, (d) => d <= today && duringInsats(c, d, today)),
+    m, db.check_ins, c.id, until && until < today ? until : today, today,
+  );
 /** Ett förslag som ska bli ett anspråk (status suggested, source auto). follows = steg 3-anspråket (id, eller "new" = förslaget till steg 3 i samma omgång). */
 export type BonusSuggestion = {
   caseId: string;
@@ -246,18 +258,28 @@ export function manualCreateSteps(db: BonusRuleDb, c: Case, m: BonusModel, env: 
 
 // ---------------------------------------------------------------- Innan anspråket skickas
 export type SubmitContext = {
-  claim: Pick<BonusClaim, "step" | "status" | "reachedOn" | "verificationKind" | "verificationOn" | "basis">;
+  claim: Pick<BonusClaim, "step" | "status" | "reachedOn" | "verificationKind" | "verificationOn" | "basis" | "outcomeEventId">;
   case: Pick<Case, "startDate" | "endDate">;
   /** Anspråket för steg 3 (steg 4 och 5). */
   step3: Pick<BonusClaim, "status" | "reachedOn"> | null;
   attendance: Pick<BonusAttendance, "meets" | "percent">;
   approvedAssessments: number;
-  /** Steg 1: punkterna ur de uppnådda delmålen (caseStepItems). */
-  stepItems: readonly Pick<StepItemStatus, "label" | "fulfilled" | "need" | "goals">[];
+  /**
+   * Steg 1–2: punkterna ur de uppnådda delmålen och de ikryssade aktiviteterna (caseStepItems med anspråkets datum – stepItemsUntil).
+   * Steg 2 prövar bara aktiviteterna (step2ActivityLine), oavsett om anspråket bygger på punkterna, en händelse eller Skapa underlag.
+   */
+  stepItems: readonly Pick<GatedStepItem, "label" | "fulfilled" | "need" | "goals" | "goalsMet" | "activity">[];
   today: LocalDate;
 };
 /** Längsta kommentar i underlaget. */
 export const BONUS_COMMENT_MAX = 500;
+/**
+ * Dagen som aktiviteterna prövas till för ett anspråk (Karims beslut 2026-12-02): datumet när steget nåddes, annars i dag – aldrig
+ * efter i dag. Ett anspråk på en händelse (steg 2 från step2EventKinds) prövas till i dag: datumet är händelsens och flyttas inte, och
+ * aktiviteten ska vara ikryssad innan anspråket kan skickas.
+ */
+export const stepItemsUntil = (k: Pick<BonusClaim, "reachedOn" | "outcomeEventId">, today: LocalDate): LocalDate =>
+  !k.outcomeEventId && k.reachedOn && k.reachedOn < today ? k.reachedOn : today;
 /** Längsta text för var underlaget finns (steg 1) och verifieringens typ. */
 export const BONUS_SHORT_MAX = 200;
 
@@ -283,10 +305,19 @@ export function submitProblems(x: SubmitContext, m: BonusModel): string[] {
     if (x.approvedAssessments < 2) out.push("Det behövs minst två godkända månadsbedömningar (före och efter).");
     // Punkterna räknas fram ur de uppnådda delmålen (Karims beslut 2026-11-11) – coachen markerar delmålen på deltagarkortet.
     for (const it of x.stepItems) {
-      if (!it.fulfilled) out.push(`${it.label}: inte uppfyllt (${it.goals.length} av ${it.need} delmål uppnådda).`);
+      if (!it.goalsMet) out.push(`${it.label}: inte uppfyllt (${it.goals.length} av ${it.need} delmål uppnådda).`);
     }
+    // Aktiviteterna (Karims beslut 2026-12-02): en rad per aktivitet som inte är ikryssad i någon godkänd mötesrapport.
+    out.push(...missingActivityLines(x.stepItems));
   }
   if (step === 2 && (!k.reachedOn || !duringInsats(x.case, k.reachedOn, x.today))) out.push("Datumet när steget nåddes ska ligga under insatsen.");
+  // Steg 2 – från punkterna, från en händelse eller skapat med Skapa underlag (Karims beslut 2026-12-02: "aktiviteter måste vara
+  // ikryssat innan det ens är möjligt att begära progressionsersättning"): minst en av aktiviteterna för punkterna i steg 2 är
+  // ikryssad i en godkänd mötesrapport. Bara aktiviteten – delmålen prövas när förslaget skapas, som före beslutet (SPEC §13 fråga 43).
+  if (step === 2) {
+    const line = step2ActivityLine(x.stepItems);
+    if (line) out.push(line);
+  }
   if (step === 3 && (!k.reachedOn || !inResultWindow(x.case, k.reachedOn, m) || k.reachedOn > x.today)) {
     out.push(`Resultatdatum ska ligga under insatsen eller högst ${m.resultWindowMonthsAfterEnd} månader efter slutdatum.`);
   }

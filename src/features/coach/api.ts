@@ -6,8 +6,8 @@ import type { SlaTone } from "@/core/sla";
 import type { ProgressionRuleText } from "@/core/config";
 import type { OtherDeviationLock } from "@/core/deviations";
 import {
-  AI_DECISIONS, AI_RUN_KINDS, ATTENDANCE_STATUSES, CHECK_IN_MODES, DEVIATION_STATUSES, EMPLOYER_CONTACT_COUNTS, GOAL_STATUSES, INPUT_METHODS, LEVEL_SOURCES, OUTCOME_EVENT_KINDS,
-  TRAFFIC_LIGHTS, type LevelSource, type MonthlyPrefill, type ActivityKind, type AiConsentStatus, type AttendanceSource, type AttendanceStatus, type CaseStatus, type CheckInMode, type EmployerContacts, type EndReason,
+  AI_DECISIONS, AI_RUN_KINDS, ATTENDANCE_STATUSES, CHECK_IN_MODES, DEVIATION_STATUSES, EMPLOYER_CONTACT_COUNTS, GOAL_STATUSES, INPUT_METHODS, LEVEL_SOURCES, OTHER_OBSTACLE_MAX,
+  OUTCOME_EVENT_KINDS, TRAFFIC_LIGHTS, type LevelSource, type MonthlyPrefill, type ActivityKind, type AiConsentStatus, type AttendanceSource, type AttendanceStatus, type CaseStatus, type CheckInMode, type EmployerContacts, type EndReason,
   type GoalStatus, type InputMethod, type LocalDate, type LocalDateTime, type MonthKey, type OutcomeEventKind, type ProgressLevel, type ReportStatus,
   type ResultClass, type TrafficLight, type TranscriptLine, type WeekKey,
 } from "@/data/schema";
@@ -98,6 +98,11 @@ export const CheckInDataSchema = z.object({
   /** Coachens bedömning. AI föreslår den aldrig (CLAUDE.md punkt 5). */
   overallStatus: z.enum(TRAFFIC_LIGHTS).nullable().optional(),
   obstacles: z.array(ShortText).max(20).optional(),
+  /**
+   * Annat hinder (Karims beslut 2026-12-02, 0055): coachens text när hindret Annat är valt. Servern trimmar, sparar null för en tom
+   * text och tömmer den när Annat inte är valt. Personnummer stoppas (obstacle_pnr).
+   */
+  otherObstacle: z.string().max(OTHER_OBSTACLE_MAX).nullable().optional(),
   note: LongText.optional(),
   /** Coachens kommentar om veckans närvaro (valfri, prototypens attendanceComment). */
   attendanceComment: z.string().max(300).optional(),
@@ -126,6 +131,11 @@ export const DeviationInputSchema = z.object({
  * coachen skriver) och bara en gång per avvikelse. AI-baserad inmatning kräver samtycke och är aldrig tillåten vid skyddade
  * personuppgifter (ai_not_allowed). Vid godkännande raderas råtranskriptet. En godkänd avstämning ändras inte (approved).
  * aiDecisions: coachens beslut per AI-förslag (accepted/edited/rejected) – loggas.
+ * Annat hinder (Karims beslut 2026-12-02): otherObstacle sparas bara när Annat är valt; personnummer stoppas (obstacle_pnr).
+ * checkInId för ett utkast som har tagits bort (Avbryt → Ta bort utkastet, coach.checkinDiscard) ger gone – ett borttaget utkast
+ * skapas aldrig på nytt av en annan flik eller ett utkastminne.
+ * Godkänns mötesrapporten prövas ärendet direkt för Progression och resultat (ensureBonusClaims – de ikryssade aktiviteterna kan
+ * uppfylla en punkt i steg 1–2, Karims beslut 2026-12-02). Bara ett internt förslag – inget går till kommunen.
  */
 // Omräkning brett med flit: en avstämning kan ändra fas, skapa avvikelse och uppgift till kommunen och påverkar rapporter, flaggor
 // och KPI:er. Inte coach.checkInAttendance, coach.aiRunInfo, rost.* eller ekonomi.* – de rör inte avstämningens innehåll.
@@ -144,7 +154,10 @@ export const checkinSave = command("coach.checkinSave", z.object({
   })).max(20).optional(),
   ...AutosaveFields,
 }), { invalidates: ["coach.minVecka", "coach.smsAttSkicka", "coach.casePicker", "coach.checkInPage", "coach.checkInReceipt", "coach.assessmentPage", "coach.intakePage", CASES, PORTAL, REPORTS, MGMT, ...START, "notiser.", ...CASE_STATS, NAV, GRUPPER, BONUS, ...LOG] }).returns<
-  Result<{ checkInId: string; deviationId: string | null; rawTranscriptDeletedAt: string | null } & SavedInfo, "not_found" | "forbidden" | "deviation_required" | "ai_not_allowed" | "invalid" | "approved" | "conflict" | "pnr">
+  Result<
+    { checkInId: string; deviationId: string | null; deviationLocked: boolean; rawTranscriptDeletedAt: string | null } & SavedInfo,
+    "not_found" | "forbidden" | "deviation_required" | "ai_not_allowed" | "invalid" | "approved" | "conflict" | "pnr" | "obstacle_pnr" | "gone"
+  >
 >();
 
 /**
@@ -264,6 +277,29 @@ export const intakeSave = command("coach.intakeSave", z.object({
   approve: z.boolean().optional(),
   ...AutosaveFields,
 }), { invalidates: [COACH, CASES, "kommun.deltagare", "kommun.deltagareLista", REPORTS, MGMT, GRUPPER, ...LOG] }).returns<Result<{ intakeId: string } & SavedInfo, "not_found" | "forbidden" | "invalid" | "conflict" | "level" | "track">>();
+
+/**
+ * Avbryt → Ta bort utkastet (Karims beslut 2026-12-02: "lägg in avbryt ruta under möten"). Tar bort ett utkast till mötesrapport som
+ * aldrig har godkänts – villkorat på att det fortfarande är ett utkast i versionen som skärmen såg (removeIf, RLS check_ins_delete
+ * från 0055): ett godkännande samtidigt vinner (approved), och en kollegas nyare ändringar tas aldrig bort (conflict – alla coacher
+ * arbetar i alla ärenden, beslut 2026-10-09). Ett utkast med en avvikelse (röd samlad status – kommunen kan redan ha fått en
+ * uppgift) tas bara bort när kommunen inte har fått någon uppgift om avvikelsen – då tas avvikelsen bort med utkastet; annars
+ * deviation. Råtranskriptet i AI-körningen raderas (som vid godkännandet). Revisionsloggen: id:n.
+ */
+// Samma omräkning som coach.checkinSave – samma tabeller (check_ins, ai_runs, revisionsloggen).
+export const checkinDiscard = command("coach.checkinDiscard", z.object({ caseId: IdSchema, checkInId: IdSchema, expectedVersion: z.number().int().min(1) }), {
+  invalidates: ["coach.minVecka", "coach.smsAttSkicka", "coach.casePicker", "coach.checkInPage", "coach.checkInReceipt", "coach.assessmentPage", "coach.intakePage", CASES, PORTAL, REPORTS, MGMT, ...START, "notiser.", ...CASE_STATS, NAV, GRUPPER, BONUS, ...LOG],
+}).returns<Result<{ removed: true }, "not_found" | "forbidden" | "approved" | "deviation" | "conflict">>();
+
+/**
+ * Avbryt → Ta bort utkastet i kartläggningen: tar bort kartläggningen (intakeId) när den är ett utkast som aldrig har godkänts, i
+ * versionen som skärmen såg (removeIf, RLS intake_assessments_delete från 0055) – en kollegas nyare ändringar tas aldrig bort
+ * (conflict). Nivån och yrkesområdet (kortet Nivå och yrkesområde) sparas för sig och rörs inte.
+ */
+// Samma omräkning som coach.intakeSave.
+export const intakeDiscard = command("coach.intakeDiscard", z.object({ caseId: IdSchema, intakeId: IdSchema, expectedVersion: z.number().int().min(1) }), {
+  invalidates: [COACH, CASES, "kommun.deltagare", "kommun.deltagareLista", REPORTS, MGMT, GRUPPER, ...LOG],
+}).returns<Result<{ removed: true }, "not_found" | "forbidden" | "approved" | "conflict">>();
 
 /** Registrera en händelse/ett utfall (prototypens event.add). Arbete påbörjat markeras som möjligt bonusunderlag. */
 export const eventAdd = command("coach.eventAdd", z.object({
@@ -642,6 +678,10 @@ export type CheckInView = {
   employerContacts: EmployerContacts;
   overallStatus: TrafficLight | null;
   obstacles: string[];
+  /** Annat hinder – tom när Annat inte är valt. */
+  otherObstacle: string;
+  /** Avvikelsen i utkastet har gett kommunen en uppgift – utkastet kan inte tas bort (Avbryt visar bara Behåll utkastet). */
+  deviationLocked: boolean;
   note: string;
   attendanceComment: string;
   docMinutes: number | null;
@@ -821,6 +861,8 @@ export type IntakePage = Gated<{
   head: CaseHead;
   referrer: ReferrerView;
   intake: {
+    /** Kartläggningens id – Avbryt → Ta bort utkastet tar bort just den raden. */
+    id: string;
     workExperience: string; education: string; languageNotes: string; digitalSkills: string; drivingLicence: string; workGoals: string;
     chosenTrack: string; adaptations: string; firstWeekGoal: string; status: "draft" | "approved"; approvedAt: LocalDateTime | null;
     /** Radens version – expectedVersion vid nästa sparning. */

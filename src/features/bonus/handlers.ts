@@ -15,9 +15,10 @@ import { handleCommand, handleQuery, type Ctx } from "@/api/server";
 import { loadDb } from "@/api/load";
 import {
   approvedAssessments, bonusAttendance, BONUS_CHECKLIST_LABEL, BONUS_STATUS_TEXT, caseStepItems, FOLLOWS_STEP3, isActiveClaim, manualCreateProblem, manualCreateSteps, speedDeadline,
-  step3For, stepKind, submitProblems, sustainDate, progressStepLabel, SPEED_STEP,
+  step3For, stepItemsUntil, stepKind, submitProblems, sustainDate, progressStepLabel, SPEED_STEP,
 } from "@/core/bonus";
-import { GOAL_STATE_ICON, goalStateText, shownCaseGoals, sortGoals, type StepItemStatus } from "@/core/progress-goals";
+import { GOAL_STATE_ICON, goalStateText, shownCaseGoals, sortGoals } from "@/core/progress-goals";
+import { missingActivityOf, type GatedStepItem } from "@/core/step-activities";
 import { bonusModel, isOperational, progressionAreas, type BonusModel, type OperationalConfig } from "@/core/config";
 import { eventLabel, personName } from "@/core/labels";
 import { dayOf } from "@/core/time";
@@ -61,11 +62,20 @@ async function worksOn(ctx: Ctx, c: Pick<Case, "personId">): Promise<boolean> {
 }
 const nameOf = (p: { firstName: string; lastName: string } | null): string => (p ? `${p.firstName} ${p.lastName}` : "–");
 const statusOf = (s: BonusClaim["status"] | "none") => ({ statusText: BONUS_STATUS_TEXT[s].text, icon: BONUS_STATUS_TEXT[s].icon });
-/** Delmålen i ärendet och avtalets katalog (Karims beslut 2026-11-11) – via behörigheten (bara Miljonbemanning läser dem). */
+/**
+ * Delmålen i ärendet och avtalets katalog (Karims beslut 2026-11-11) och de godkända mötesrapporterna (aktiviteterna före
+ * progressionsersättning, Karims beslut 2026-12-02) – via behörigheten (bara Miljonbemanning läser dem).
+ */
 const goalsDb = (ctx: Ctx, c: Pick<Case, "id" | "contractId">) =>
-  loadDb(ctx.repo, ["progress_goals", "case_progress_goals"], { progress_goals: { contractId: c.contractId }, case_progress_goals: { caseId: c.id } });
-/** Punkterna i steg 1 och 2 för vyn. */
-const itemsView = (items: readonly StepItemStatus[]): StepItemView[] => items.map((x) => ({ label: x.label, fulfilled: x.fulfilled, need: x.need, goals: x.goals.map((g) => g.label) }));
+  loadDb(ctx.repo, ["progress_goals", "case_progress_goals", "check_ins"], {
+    progress_goals: { contractId: c.contractId }, case_progress_goals: { caseId: c.id }, check_ins: { caseId: c.id, status: "approved" },
+  });
+/**
+ * Punkterna i steg 1 och 2 för vyn – med aktiviteten som saknas (Karims beslut 2026-12-02) när det är den som stoppar punkten (delmålen
+ * räcker). En punkt utan delmål visar bara "Inte uppfyllt" – felraderna i granskningen räknar upp allt som saknas.
+ */
+const itemsView = (items: readonly GatedStepItem[]): StepItemView[] =>
+  items.map((x) => ({ label: x.label, fulfilled: x.fulfilled, need: x.need, goals: x.goals.map((g) => g.label), missingActivity: x.goalsMet ? missingActivityOf(x) : null }));
 /**
  * Punkterna i ett anspråk som redan är skickat: det som frystes i redovisningsunderlaget när det skickades (items), eller – för ett
  * anspråk som skickades före delmålen (Karims beslut 2026-11-11) – checklistan som coachen bockade av. null = inget fryst underlag
@@ -89,10 +99,13 @@ async function underlagOf(ctx: Ctx, x: CaseCtx, k: BonusClaim, sentBy: string | 
   const byCase = { caseId: x.c.id };
   const db = await loadDb(
     ctx.repo,
-    ["activities", "attendance", "monthly_assessments", "monthly_plans", "outcome_events", "placements", "bonus_claims", "contract_areas", "profiles", "employers", "progress_goals", "case_progress_goals"],
+    [
+      "activities", "attendance", "monthly_assessments", "monthly_plans", "outcome_events", "placements", "bonus_claims", "contract_areas", "profiles", "employers", "progress_goals",
+      "case_progress_goals", "check_ins",
+    ],
     {
       activities: byCase, attendance: byCase, monthly_assessments: byCase, monthly_plans: byCase, outcome_events: byCase, placements: byCase, bonus_claims: byCase,
-      contract_areas: { contractId: x.c.contractId }, progress_goals: { contractId: x.c.contractId }, case_progress_goals: byCase,
+      contract_areas: { contractId: x.c.contractId }, progress_goals: { contractId: x.c.contractId }, case_progress_goals: byCase, check_ins: { caseId: x.c.id, status: "approved" },
     },
   );
   const customer = await ctx.repo.table("organizations").get(x.contract.customerId);
@@ -162,7 +175,11 @@ handleQuery(bonusCard, { roles: READERS }, async (ctx, p): Promise<BonusCardView
       // stegets läge – då punkterna ur dagens uppnådda delmål (granskningen av anspråket visar fortfarande det frysta). Bara de
       // levande punkterna har delmål att kryssa i.
       const frozen = s.step <= 2 ? frozenItems(shown && isActiveClaim(shown) ? shown : null) : null;
-      const live = (): StepItemView[] => caseStepItems(goals, c, s.step, m, today).map((it) => ({ ...itemsView([it])[0], key: it.item, options: options.get(it.item) ?? [] }));
+      // Ett förslag prövar aktiviteterna till sitt datum (stepItemsUntil) – samma som granskningen och Skicka, så att kortet aldrig
+      // visar Uppfyllt för ett förslag som inte kan skickas (granskningen 2026-12-02).
+      const until = shown && shown.status === "suggested" ? stepItemsUntil(shown, today) : null;
+      const live = (): StepItemView[] =>
+        caseStepItems(goals, c, s.step, m, today, until).map((it) => ({ ...itemsView([it])[0], key: it.item, options: options.get(it.item) ?? [] }));
       return {
         step: s.step, label: progressStepLabel(m, s.step), status: shown?.status ?? "none", ...statusOf(shown?.status ?? "none"), claimId: shown?.id ?? null, source: shown?.source ?? null,
         // Steg 4 och 5: resultatdatum är bonussteg 3:s (det levande), aldrig kopian på anspråket.
@@ -191,11 +208,12 @@ handleQuery(bonusReview, { roles: READERS, commercial: true }, async (ctx, p): P
   const acts = await loadDb(ctx.repo, ["activities", "attendance"], { activities: { caseId: c.id }, attendance: { caseId: c.id } });
   const att = bonusAttendance(acts, c, m, { now: ctx.now() });
   const nApproved = approvedAssessments({ monthly_assessments: assessments }, c.id).length;
-  const items = k.step <= 2 ? caseStepItems(await goalsDb(ctx, c), c, k.step, m, today) : [];
+  // Aktiviteterna prövas till anspråkets datum (Karims beslut 2026-12-02) – samma som när anspråket skickas.
+  const items = k.step <= 2 ? caseStepItems(await goalsDb(ctx, c), c, k.step, m, today, stepItemsUntil(k, today)) : [];
   const evId = step3 ? step3.outcomeEventId : k.outcomeEventId;
   const ev = evId ? events.find((e) => e.id === evId) ?? null : null;
   const checklist = BONUS_CHECKLIST_ITEMS.map((item) => ({ item, label: BONUS_CHECKLIST_LABEL[item], done: !!(k.checklist as BonusChecklist)[item]?.done, where: (k.checklist as BonusChecklist)[item]?.where ?? "" }));
-  const problems = k.status === "suggested" ? submitProblems({ claim: k, case: c, step3, attendance: att, approvedAssessments: nApproved, stepItems: k.step === 1 ? items : [], today }, m) : [];
+  const problems = k.status === "suggested" ? submitProblems({ claim: k, case: c, step3, attendance: att, approvedAssessments: nApproved, stepItems: items, today }, m) : [];
   const resultDay = step3?.reachedOn ?? null;
   return {
     claimId: k.id, caseId: c.id, caseNumber: c.caseNumber, participantName: nameOf(person), step: k.step, label: progressStepLabel(m, k.step), status: k.status, ...statusOf(k.status), source: k.source,
@@ -331,8 +349,10 @@ async function problemsOf(ctx: Ctx, x: CaseCtx, k: BonusClaim): Promise<string[]
   const acts = await loadDb(ctx.repo, ["activities", "attendance", "monthly_assessments"], { activities: { caseId: x.c.id }, attendance: { caseId: x.c.id }, monthly_assessments: { caseId: x.c.id } });
   const step3 = await followsOf(ctx, k);
   const att = bonusAttendance(acts, x.c, x.m, { now: ctx.now() });
-  const stepItems = k.step === 1 ? caseStepItems(await goalsDb(ctx, x.c), x.c, 1, x.m, dayOf(ctx.now())) : [];
-  return submitProblems({ claim: k, case: x.c, step3, attendance: att, approvedAssessments: approvedAssessments(acts, x.c.id).length, stepItems, today: dayOf(ctx.now()) }, x.m);
+  const today = dayOf(ctx.now());
+  // Steg 1–2: punkterna med aktiviteterna till anspråkets datum (Karims beslut 2026-12-02).
+  const stepItems = (k.step ?? 0) <= 2 ? caseStepItems(await goalsDb(ctx, x.c), x.c, k.step ?? 0, x.m, today, stepItemsUntil(k, today)) : [];
+  return submitProblems({ claim: k, case: x.c, step3, attendance: att, approvedAssessments: approvedAssessments(acts, x.c.id).length, stepItems, today }, x.m);
 }
 
 // ---------------------------------------------------------------- bonus.skicka

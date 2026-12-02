@@ -556,6 +556,9 @@ handleQuery(checkInPage, { roles: ["coach"] }, async (ctx, p) => {
     check_ins: byCase, activities: byCase, attendance: byCase, consents: byCase, case_team: byCase, memberships: { contractId: c.contractId },
   });
   const ci0 = p.checkInId ? db.check_ins.find((x) => x.id === p.checkInId) ?? null : null;
+  // Utkastets avvikelse har gett kommunen en uppgift: Avbryt visar bara Behåll utkastet (samma regel som coach.checkinDiscard).
+  const dv0 = ci0 && ci0.status === "draft" ? await ctx.repo.table("deviations").first({ checkInId: ci0.id }) : null;
+  const deviationLocked = !!(dv0 && (await ctx.repo.table("tasks").first({ deviationId: dv0.id })));
   const last = latestCheckIn(db, c.id);
   const meeting = db.activities.filter((a) => a.kind === "möte" && dayOf(a.startsAt) === today).sort(by("startsAt"))[0] ?? null;
   const watch = progressionWatch({ cases: [c], check_ins: db.check_ins }, { coachId: me }, env).find((w) => w.case.id === c.id) ?? null;
@@ -568,7 +571,7 @@ handleQuery(checkInPage, { roles: ["coach"] }, async (ctx, p) => {
   const view = (ci: CheckIn): CheckInView => ({
     id: ci.id, caseId: ci.caseId, status: ci.status, heldAt: ci.heldAt, durationMin: ci.durationMin, mode: ci.mode, inputMethod: ci.inputMethod, goalStatus: ci.goalStatus,
     nextGoal: ci.nextGoal, phase: ci.phase, activitiesDone: ci.activitiesDone, employerContacts: ci.employerContacts, overallStatus: ci.overallStatus, obstacles: ci.obstacles,
-    note: ci.note, attendanceComment: ci.attendanceComment ?? "", docMinutes: ci.docMinutes, approvedAt: ci.approvedAt,
+    otherObstacle: ci.otherObstacle ?? "", deviationLocked: ci.id === ci0?.id && deviationLocked, note: ci.note, attendanceComment: ci.attendanceComment ?? "", docMinutes: ci.docMinutes, approvedAt: ci.approvedAt,
     approvedByName: ci.approvedBy ? personName(db.profiles, ci.approvedBy) : null, aiRunId: ci.aiRunId, version: ci.version,
     // AI-utkastet visas aldrig för skyddade personuppgifter (CLAUDE.md punkt 8).
     ai: ci.ai && !prot ? ({ ...ci.ai, transcript: ci.ai.transcript ?? [], rawTranscriptDeletedAt: ci.ai.rawTranscriptDeletedAt ?? null } as CheckInView["ai"]) : null,
@@ -820,7 +823,7 @@ handleQuery(intakePage, { roles: ["coach"] }, async (ctx, p) => {
     referrer,
     intake: ia
       ? {
-        workExperience: ia.workExperience, education: ia.education, languageNotes: ia.languageNotes, digitalSkills: ia.digitalSkills, drivingLicence: ia.drivingLicence,
+        id: ia.id, workExperience: ia.workExperience, education: ia.education, languageNotes: ia.languageNotes, digitalSkills: ia.digitalSkills, drivingLicence: ia.drivingLicence,
         workGoals: ia.workGoals, chosenTrack: ia.chosenTrack, adaptations: ia.adaptations, firstWeekGoal: ia.firstWeekGoal, status: ia.status, approvedAt: ia.approvedAt, version: ia.version,
       }
       : null,

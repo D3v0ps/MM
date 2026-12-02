@@ -19,6 +19,7 @@ import { LatestNotesCard } from "./kort-anteckningar";
 import { NoShowNotice } from "./kort-uteblev";
 import { ActivityModal } from "./kort-start";
 import { fmtDuration } from "@/core/format";
+import { obstaclesLabel } from "@/core/labels";
 import { recordingOffered } from "@/features/coach/api";
 import type { TabProps } from "./kort";
 
@@ -266,7 +267,7 @@ export function TabAvstamningar({ card }: TabProps) {
           { key: "goal", label: "Veckomål", render: (x) => (x.approved ? (x.goalStatus && GOAL[x.goalStatus]) || "–" : "–") },
           { key: "phase", label: "Fas", nowrap: true, render: (x) => (x.approved && x.phase ? `Fas ${x.phase}` : "–") },
           { key: "overall", label: "Samlad status", render: (x) => (x.approved ? <Status value={x.overallStatus} short /> : <Status value={null} />) },
-          { key: "obst", label: "Hinder", render: (x) => (x.obstacles.length ? x.obstacles.join(", ") : "–") },
+          { key: "obst", label: "Hinder", render: (x) => obstaclesLabel(x.obstacles, x.otherObstacle) || "–" },
           { key: "note", label: "Anteckning", render: (x) => (x.approved ? clip(x.note, 80) || "–" : "–") },
           { key: "st", label: "Status", render: (x) => <StatusCell x={x} /> },
         ];
@@ -315,7 +316,7 @@ export function TabAvstamningar({ card }: TabProps) {
                         {fmtWeek(x.heldAt)} · kl. {fmtTime(x.heldAt)}
                         {x.approved ? ` · veckomål ${String((x.goalStatus && GOAL[x.goalStatus]) || "–").toLowerCase()}${x.phase ? ` · fas ${x.phase}` : ""}` : ""}
                       </LiSub>
-                      {x.obstacles.length > 0 && <span className="text-body">Hinder: {x.obstacles.join(", ")}</span>}
+                      {x.obstacles.length > 0 && <span className="text-body">Hinder: {obstaclesLabel(x.obstacles, x.otherObstacle)}</span>}
                       {x.approved && x.note && <span>{clip(x.note, 80)}</span>}
                       <StatusCell x={x} />
                     </LiMain>
