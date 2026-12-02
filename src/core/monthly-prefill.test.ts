@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AreaAssessment, MonthlyAssessment } from "@/data/schema";
 import {
-  aiAppliedCount, applyAiDraft, approvalCounts, AUTO_OBSERVATION, autoArea, isAutoObservation, keptPrefill, latestGoal, levelSourceOf, missingAreas, nextLevelSource, prefillAssessment, refreshPrefill, rulesSummary,
+  aiAppliedCount, applyAiDraft, approvalCounts, AUTO_OBSERVATION, autoArea, cleanStoredAiText, isAutoObservation, keptPrefill, latestGoal, levelSourceOf, missingAreas, nextLevelSource, prefillAssessment, refreshPrefill, rulesSummary,
   observationSourcesFor, revertAiFill, withAutoAreas, type PrefillCheckIn, type PrefillInput,
 } from "./monthly-prefill";
 
@@ -463,6 +463,54 @@ describe("revertAiFill: samtycket till AI återkallat (granskningen)", () => {
   it("en godkänd bedömning rörs aldrig", () => {
     const approved = ma({ status: "approved" });
     expect(revertAiFill(approved)).toEqual({ ma: approved, levels: [], observations: [] });
+  });
+});
+
+describe("cleanStoredAiText: lagrad AI-text städas, coachens text aldrig (granskningen efter Karims beslut 2026-12-02, fynd 6 och 7)", () => {
+  // Städningen som sidan gör (servedDraftCompare) – här en enkel ersättare: "(9 nov)" och "Enligt anteckningen " bort.
+  const clean = (t: string) => t.replace(/\s*\(9 nov\)/g, "").replace(/^Enligt anteckningen (\p{Ll})/u, (_, c: string) => c.toUpperCase()).replace(/^Bara hänvisning\.$/, "");
+  const draft = (text: string) => ({ text, sources: ["Anteckning 9 nov"], noEvidence: false });
+  const ma = (p: Partial<MonthlyAssessment> = {}): MonthlyAssessment => ({
+    id: "ma-1", caseId: "case-1", month: "2027-01", status: "draft", decidedBy: null, decidedAt: null, overallStatus: "green", version: 3,
+    summary: "Enligt anteckningen kom deltagaren i tid.", aiSummaryDraft: "Enligt anteckningen kom deltagaren i tid.",
+    areas: {
+      marked: { ...autoArea(), observation: "Sökte jobb (9 nov).", observationSources: ["Anteckning 9 nov"], aiObservationDraft: draft("Sökte jobb (9 nov).") },
+      taken: { ...autoArea(), level: 2, levelSource: "coach", observation: "Kom i tid (9 nov).", aiObservationDraft: draft("Kom i tid (9 nov).") },
+      coach: { ...autoArea(), level: 1, levelSource: "coach", observation: "Egen text (9 nov).", aiObservationDraft: draft("Annat utkast.") },
+      empty: { ...autoArea(), level: 0, levelSource: "auto", observation: "Bara hänvisning.", observationSources: ["Anteckning 9 nov"], aiObservationDraft: draft("Bara hänvisning.") },
+      auto: autoArea({ aiObservationDraft: draft("Utkast (9 nov)."), aiLevelSuggestion: null, aiLevelEvidence: null }),
+    },
+    prefill: { areas: { marked: { observation: "ai" }, empty: { observation: "ai", level: "ai" } }, plan: { plannedActivities: "ai" } },
+    ...p,
+  });
+  const plan = { plannedActivities: "Söka jobb (9 nov)." };
+
+  it("märkt, med källor eller exakt det lagrade utkastet städas; coachens egen text och den automatiska rörs inte; inget kvar blir den automatiska texten", () => {
+    const r = cleanStoredAiText(ma(), plan, clean);
+    expect(r.changed).toBe(true);
+    expect(r.ma.areas.marked.observation).toBe("Sökte jobb.");
+    expect(r.ma.areas.taken).toMatchObject({ observation: "Kom i tid.", level: 2, levelSource: "coach" });
+    expect(r.ma.areas.coach.observation).toBe("Egen text (9 nov).");
+    expect(r.ma.areas.empty).toMatchObject({ observation: AUTO_OBSERVATION, observationSources: null });
+    expect(r.ma.areas.auto.observation).toBe(AUTO_OBSERVATION);
+    expect(r.ma.prefill.areas).toEqual({ marked: { observation: "ai" }, empty: { level: "ai" } });
+    expect(r.ma.summary).toBe("Kom deltagaren i tid.");
+    expect(r.plan?.plannedActivities).toBe("Söka jobb.");
+    // Nivåerna, statusen och versionen rörs aldrig; samma städning en gång till ändrar ingenting.
+    expect(Object.fromEntries(Object.entries(r.ma.areas).map(([k, a]) => [k, [a.level, a.levelSource]]))).toEqual(Object.fromEntries(Object.entries(ma().areas).map(([k, a]) => [k, [a.level, a.levelSource]])));
+    expect([r.ma.status, r.ma.version, r.ma.overallStatus]).toEqual(["draft", 3, "green"]);
+    const again = cleanStoredAiText(r.ma, r.plan, clean);
+    expect(again.changed).toBe(false);
+    expect(again.ma).toBe(r.ma);
+  });
+
+  it("coachens egen sammanfattning och en plan som inte är märkt AI rörs inte; utan något att städa är raden samma objekt", () => {
+    const own = ma({ summary: "Egen sammanfattning (9 nov).", prefill: {} });
+    const r = cleanStoredAiText(own, plan, clean);
+    expect(r.ma.summary).toBe("Egen sammanfattning (9 nov).");
+    expect(r.plan).toBe(plan);
+    const nothing = ma({ areas: { coach: { ...autoArea(), level: 1, levelSource: "coach", observation: "Egen." } }, summary: "Egen.", aiSummaryDraft: null, prefill: {} });
+    expect(cleanStoredAiText(nothing, plan, clean)).toEqual({ ma: nothing, plan, changed: false });
   });
 });
 

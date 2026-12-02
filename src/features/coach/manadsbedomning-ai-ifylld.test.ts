@@ -299,6 +299,51 @@ describe("granskningen av grenen: coachens text, AI-nivåer som står kvar och �
     expect(await run(assessmentSave, { caseId: MEHMET, month: JAN, expectedVersion: maOf(MEHMET).version, areas: { [k]: { observation: row.aiObservationDraft!.text } } }, amira())).toMatchObject({ ok: true });
     expect(maOf(MEHMET).areas[k].observationSources).toEqual(["Mötesrapport 24 nov"]);
   });
+
+  it("granskningen (fynd 6 och 7): lagrad AI-text med hänvisningar utan dagar visas städad, sparningen behåller AI-märkningen och sparar raden städad – coachens text rörs aldrig", async () => {
+    const ma = maOf(MEHMET);
+    const [kAi, kOld, kCoach] = BOTKYRKA_CONFIG.progression.areas;
+    const RAW_AI = "Vid mötet den 24 november berättade deltagaren om en intervju.";
+    const RAW_OLD = "Coachen noterade att deltagaren har sökt två jobb.";
+    const COACH = "Coachen noterade att hen vill jobba i lager.";
+    const RAW_SUMMARY = "Enligt anteckningen har deltagaren sökt tre jobb. Deltagaren kom i tid alla dagar.";
+    const RAW_PLAN = "I anteckningen från förra veckan står att deltagaren ska söka fem jobb.";
+    rt.store.updateRow("monthly_assessments", ma.id, {
+      areas: {
+        ...ma.areas,
+        // Ifylld av jobbet (märkt, med källor), tagen med Använd i den äldre koden (exakt utkastets text) och coachens egen text.
+        [kAi]: { ...ma.areas[kAi], level: 0, levelSource: "auto", observation: RAW_AI, observationSources: ["Mötesrapport 24 nov"], aiObservationDraft: { text: RAW_AI, sources: ["Mötesrapport 24 nov"], noEvidence: false } },
+        [kOld]: { ...ma.areas[kOld], level: 2, levelSource: "coach", observation: RAW_OLD, observationSources: null, aiObservationDraft: { text: RAW_OLD, sources: ["Anteckning 9 nov"], noEvidence: false } },
+        [kCoach]: { ...ma.areas[kCoach], level: 1, levelSource: "coach", observation: COACH, observationSources: null, aiObservationDraft: null },
+      },
+      summary: RAW_SUMMARY, aiSummaryDraft: RAW_SUMMARY,
+      prefill: { ...ma.prefill, summary: undefined, areas: { [kAi]: { observation: "ai" } }, plan: { ...ma.prefill.plan, plannedActivities: "ai" } },
+    });
+    const planRow = rows("monthly_plans").find((p) => p.caseId === MEHMET && p.month === JAN)!;
+    rt.store.updateRow("monthly_plans", planRow.id, { plannedActivities: RAW_PLAN });
+    const v = await q(assessmentPage, { caseId: MEHMET, month: JAN }, amira());
+    if (v.kind !== "ok") throw new Error("gate");
+    const area = (k: string) => v.areas.find((a) => a.key === k)!;
+    expect(area(kAi).observation).toBe("Deltagaren berättade om en intervju.");
+    expect(area(kOld).observation).toBe("Deltagaren har sökt två jobb.");
+    expect(area(kCoach).observation).toBe(COACH);
+    expect(v.assessment?.summary).toBe("Deltagaren har sökt tre jobb. Deltagaren kom i tid alla dagar.");
+    expect(v.plan?.plannedActivities).toBe("Deltagaren ska söka fem jobb.");
+    // Sidan visas: ingenting sparas.
+    expect(maOf(MEHMET).areas[kAi].observation).toBe(RAW_AI);
+    // Coachen sparar formuläret som det visades (autosparning med alla fält): AI-märkningen står kvar, raden sparas städad.
+    const areas = Object.fromEntries([kAi, kOld, kCoach].map((k) => [k, { level: area(k).level!, observation: area(k).observation }]));
+    expect(await run(assessmentSave, { caseId: MEHMET, month: JAN, expectedVersion: maOf(MEHMET).version, autosave: true, areas, summary: v.assessment!.summary }, amira())).toMatchObject({ ok: true });
+    const after = maOf(MEHMET);
+    expect(after.areas[kAi]).toMatchObject({ observation: "Deltagaren berättade om en intervju.", observationSources: ["Mötesrapport 24 nov"], levelSource: "auto" });
+    expect(after.prefill.areas?.[kAi]?.observation).toBe("ai");
+    expect(after.areas[kOld]).toMatchObject({ observation: "Deltagaren har sökt två jobb.", level: 2, levelSource: "coach" });
+    expect(after.areas[kCoach]).toMatchObject({ observation: COACH, level: 1, levelSource: "coach" });
+    expect(after.summary).toBe("Deltagaren har sökt tre jobb. Deltagaren kom i tid alla dagar.");
+    expect(rows("monthly_plans").find((p) => p.id === planRow.id)?.plannedActivities).toBe("Deltagaren ska söka fem jobb.");
+    expect(after.prefill.plan?.plannedActivities).toBe("ai");
+    expect(log("assessment.ai_accepted")).toEqual([]);
+  });
 });
 
 describe("samtycket till AI återkallas efter att utkastet fyllts i (granskningen)", () => {

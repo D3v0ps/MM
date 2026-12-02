@@ -16,7 +16,7 @@ import { canRegisterNoShow, currentNoShow, firstMeetingPassed, noShowOpen, noSho
 import {
   ABSENCE_REASONS, areaName, caseNoteKindLabel, END_REASONS, END_REASON_LABEL, EVENT_KINDS, EVENT_LABEL, eventLabel, personName, phaseLabel, phaseName, reportStatusLabel,
 } from "@/core/labels";
-import { hasPrefill, levelSourceOf, withAutoAreas } from "@/core/monthly-prefill";
+import { cleanStoredAiText, hasPrefill, levelSourceOf, withAutoAreas } from "@/core/monthly-prefill";
 import { notificationsFor, progressionWatch } from "@/core/progression";
 import { monthReportNeed } from "@/core/report-schedule";
 import { scopeToContract } from "@/core/scope";
@@ -31,7 +31,7 @@ import type { Case, CheckIn, Contract, MonthlyPrefill, Person, Report } from "@/
 import { ACTIVITY_TYPES, GOALS, OBSTACLES, TRACKS } from "@/data/seed/constants";
 import { orgSettingsFor } from "../_shared/context";
 import { ordersToReceive } from "../_shared/intake";
-import { aiOff, DRAFT_NOT_FOUND_TEXT, internalNoteIds, RECORDING_BLOCK_TEXT, recordingBlock, servedDraftText } from "../_shared/ai-port";
+import { aiOff, DRAFT_NOT_FOUND_TEXT, internalNoteIds, RECORDING_BLOCK_TEXT, recordingBlock, servedDraftCompare, servedDraftText } from "../_shared/ai-port";
 import { recordingOffered } from "../_shared/ai-types";
 import { aiRunError, type MonthlyDraftOutput } from "../_shared/voice-jobs";
 import { loadPrefill } from "../_shared/monthly-prefill";
@@ -661,8 +661,15 @@ handleQuery(assessmentPage, { roles: ["coach"] }, async (ctx, p) => {
   const db = await loadDb(ctx.repo, ["monthly_assessments", "monthly_plans", "check_ins", "activities", "attendance", "outcome_events", "reports"], {
     monthly_assessments: byCase, monthly_plans: byCase, check_ins: byCase, activities: byCase, attendance: byCase, outcome_events: byCase, reports: { caseId: c.id, kind: "monthly", month },
   });
-  const ma = assessmentFor(db, c.id, month);
-  const plan = planOf(db, c.id, month);
+  // Lagrad AI-text visas städad från källhänvisningar (cleanStoredAiText – granskningen efter Karims beslut 2026-12-02, fynd 6 och 7),
+  // som kommunens rapport visar den. Coachens sparning städar raden på samma sätt innan den jämförs.
+  const stored = (() => {
+    const m = assessmentFor(db, c.id, month);
+    const pl = planOf(db, c.id, month);
+    return m ? cleanStoredAiText(m, pl, servedDraftCompare) : { ma: null, plan: pl };
+  })();
+  const ma = stored.ma;
+  const plan = stored.plan;
   // En månad som inte behöver någon månadsbedömning (för få inskrivna dagar – samma regel som rapportjobbet, coachens sparning
   // och AI-utkastet, needsAssessment) och inte har någon: sidan visar talen i stället för formuläret och AI-knappen.
   const need = monthReportNeed(c, month, env.cfg.reportSchedule?.monthly?.minEnrolledDays);

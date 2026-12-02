@@ -21,6 +21,8 @@ import { addDays, addMonths, dayOf, diffDays, isoWeek, MONTHS, monday, monthEnd,
 import { by, groupBy, sum, uniq } from "@/core/util";
 import type { AttendanceStatus, Case, Db, MonthlyAssessment, MonthlyPlan, Person, Report, ReportKind, TrafficLight } from "@/data/schema";
 import { buildStatistics, type Statistics } from "@/core/statistics";
+import { cleanStoredAiText } from "@/core/monthly-prefill";
+import { servedDraftCompare } from "@/features/_shared/ai-port";
 import { dayMonth, dFull, dtFull, goalSentence, isDelivered, joinSv, lcfirst, plain, smallN, ucfirst, wdFull } from "./report-helpers";
 // Beställarrapportens förslag i utkastet (egen rad – importen ovan delas med månads- och slutrapporten).
 import { isDraftDoc } from "./report-helpers";
@@ -263,6 +265,16 @@ function makeSrc(db: ReportDb, env: ReportEnv, asOf: LocalDateTime | null, since
   for (const p of db.monthly_plans) plans.set(`${p.caseId}:${p.month}`, p);
   const tasks = new Map<string, ReportDb["tasks"][number]>();
   for (const t of db.tasks) if (t.deviationId) tasks.set(t.deviationId, t);
+  // AI-text i bedömningen och planen städad från källhänvisningar (cleanStoredAiText – granskningen efter Karims beslut 2026-12-02,
+  // fynd 6 och 7): lagrad text från äldre utkast når aldrig kommunen med "(9 nov)" eller "Vid mötet den 24 november …". Coachens egen
+  // text rörs inte. En fryst rapport visas ur ögonblicksbilden som förut (reportModel); jämförelsen med den görs utan hänvisningarna
+  // (driftedSinceDelivery).
+  const cleaned = new Map<string, { ma: MonthlyAssessment; plan: MonthlyPlan | null }>();
+  const clean = (m: MonthlyAssessment) => {
+    let x = cleaned.get(m.id);
+    if (!x) cleaned.set(m.id, (x = cleanStoredAiText(m, plans.get(`${m.caseId}:${m.month}`) ?? null, servedDraftCompare)));
+    return x;
+  };
   const src: Src = {
     db, asOf, now: asOf || env.now, today: dayOf(env.now), ok,
     caseById: (id) => (id ? cases.get(id) ?? null : null),
@@ -274,10 +286,17 @@ function makeSrc(db: ReportDb, env: ReportEnv, asOf: LocalDateTime | null, since
     },
     checkIns: (cid, from, to) =>
       (ci.get(cid) ?? []).filter((x) => x.status === "approved" && ok(x.approvedAt) && dayOf(x.heldAt) >= from && dayOf(x.heldAt) <= to).sort(by("heldAt")),
-    assessment: (cid, mk) => (ma.get(cid) ?? []).find((x) => x.month === mk) ?? null,
+    assessment: (cid, mk) => {
+      const m = (ma.get(cid) ?? []).find((x) => x.month === mk);
+      return m ? clean(m).ma : null;
+    },
     approved: (m): m is MonthlyAssessment => !!m && m.status === "approved" && ok(m.decidedAt),
-    assessments: (cid) => (ma.get(cid) ?? []).filter((m) => m.status === "approved" && ok(m.decidedAt)).sort(by("month")),
-    plan: (cid, mk) => plans.get(`${cid}:${mk}`) ?? null,
+    assessments: (cid) => (ma.get(cid) ?? []).filter((m) => m.status === "approved" && ok(m.decidedAt)).map((m) => clean(m).ma).sort(by("month")),
+    plan: (cid, mk) => {
+      const m = (ma.get(cid) ?? []).find((x) => x.month === mk);
+      const p = plans.get(`${cid}:${mk}`) ?? null;
+      return m && p ? clean(m).plan : p;
+    },
     events: (cid, from, to) =>
       (ev.get(cid) ?? []).filter((e) => e.occurredOn >= from && e.occurredOn <= to && ok(e.occurredOn) && ok(added.get(e.id))).sort(by("occurredOn")),
     deviations: (cid) => (dev.get(cid) ?? []).filter((x) => ok(x.createdAt)).sort(by("createdAt", -1)),
@@ -926,6 +945,31 @@ function likeSnapshot(built: ReportModel, frozen: ReportModel): ReportModel {
 }
 
 /**
+ * Texterna i en månads- eller slutrapport utan källhänvisningar (servedDraftCompare) – bara för jämförelsen i driftedSinceDelivery: en
+ * ögonblicksbild från före städningen (granskningen efter Karims beslut 2026-12-02, fynd 6 och 7) har ändrats bara om något annat än
+ * hänvisningarna skiljer.
+ */
+function withoutSourceRefs(m: ReportModel): ReportModel {
+  const t = (x: string) => servedDraftCompare(x);
+  if (m.kind === "monthly") {
+    return {
+      ...m,
+      progression: m.progression ? { ...m.progression, rows: m.progression.rows.map((r) => ({ ...r, observation: t(r.observation) })) } : null,
+      plan: m.plan ? m.plan.map(([k, v]) => [k, t(v)] as Kv) : null,
+      assessment: m.assessment ? { ...m.assessment, summary: t(m.assessment.summary) } : null,
+    };
+  }
+  if (m.kind === "final") {
+    return {
+      ...m,
+      progression: m.progression ? { ...m.progression, rows: m.progression.rows.map((r) => ({ ...r, observation: t(r.observation) })) } : null,
+      assessment: m.assessment ? { ...m.assessment, summary: t(m.assessment.summary) } : null,
+    };
+  }
+  return m;
+}
+
+/**
  * Har underlaget för den rapporterade perioden ändrats efter att rapporten frystes? Jämför det frysta innehållet med
  * samma uppgifter plus allt som ändrats efter ögonblicksbilden. Uppgifter som tillkom mellan leveransen och
  * ögonblicksbilden (testdatats historik) räknas inte. Utan ögonblicksbild finns inget att jämföra med.
@@ -941,7 +985,7 @@ export function driftedSinceDelivery(db: ReportDb, r: Report, env: ReportEnv): b
   // Orderbekräftelsens första möte jämförs inte: efter att deltagaren inte kom flyttas bara mötet och kommunen behåller
   // orderbekräftelsen med det ursprungliga mötet (Karims beslut 2026-11-27) – varje annan flytt av mötet ersätter versionen.
   const meeting = (m: ReportModel) => (m.kind === "order_confirmation" ? { firstMeeting: null, firstMeetingAt: null } : {});
-  const norm = (m: ReportModel) => canonicalJson({ ...m, now: null, summary: null, recommendation: null, sla: null, basics: null, statistics: null, ...meeting(m) });
+  const norm = (m: ReportModel) => canonicalJson({ ...withoutSourceRefs(m), now: null, summary: null, recommendation: null, sla: null, basics: null, statistics: null, ...meeting(m) });
   return norm(a) !== norm(b);
 }
 

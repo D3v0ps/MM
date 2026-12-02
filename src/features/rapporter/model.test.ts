@@ -554,3 +554,60 @@ describe("kommunens veckorapport om närvaro: bara närvarograden per deltagare 
     expect(none, "testdatat har deltagare utan registrerade tillfällen under veckan").toBeGreaterThan(0);
   });
 });
+
+describe("lagrad AI-text med källhänvisningar når aldrig kommunen – frysta rapporter visas som de levererades (granskningen efter Karims beslut 2026-12-02, fynd 6 och 7)", () => {
+  const dec = rep("rep-16008");
+  const maRow = db.monthly_assessments.find((m) => m.caseId === dec.caseId && m.month === dec.month)!;
+  const [kAi, kOld, kCoach] = env.cfg.progression.areas;
+  const RAW_AI = "Vid mötet den 24 november berättade deltagaren om en intervju. Deltagaren har uppdaterat sitt CV (9 nov).";
+  const RAW_OLD = "Coachen noterade att deltagaren har sökt två jobb.";
+  const COACH = "Coachen noterade att hen vill jobba i lager.";
+  const RAW_SUMMARY = "Enligt anteckningen har deltagaren sökt tre jobb. Deltagaren kom i tid alla dagar.";
+  /**
+   * Bedömningen som den äldre koden kunde lämna den: AI:s ifyllda observation (märkt, med källor), ett utkast som coachen tog med Använd
+   * (utan märkning och källor – exakt utkastets text), coachens egen text och sammanfattningen som är exakt det lagrade utkastet.
+   */
+  const raw: Db = {
+    ...db,
+    monthly_assessments: db.monthly_assessments.map((m) => (m.id !== maRow.id ? m : {
+      ...m,
+      areas: {
+        ...m.areas,
+        [kAi]: { ...m.areas[kAi], observation: RAW_AI, observationSources: ["Mötesrapport 24 nov"], aiObservationDraft: { text: RAW_AI, sources: ["Mötesrapport 24 nov"], noEvidence: false } },
+        [kOld]: { ...m.areas[kOld], observation: RAW_OLD, observationSources: null, aiObservationDraft: { text: RAW_OLD, sources: ["Anteckning 9 nov"], noEvidence: false } },
+        [kCoach]: { ...m.areas[kCoach], observation: COACH, observationSources: null, aiObservationDraft: null },
+      },
+      summary: RAW_SUMMARY, aiSummaryDraft: RAW_SUMMARY, prefill: { ...m.prefill, areas: { [kAi]: { observation: "ai" } } },
+    })),
+  };
+  const obs = (m: MonthlyModel, k: string) => m.progression!.rows.find((r) => r.key === k)!.observation;
+
+  it("en rapport som byggs nu (utkast och frysningen vid leveransen): AI:s text städad, coachens egen text som den skrevs", () => {
+    expect(maRow.status).toBe("approved");
+    const draft: Report = { ...dec, status: "draft", deliveredAt: null, snapshot: null };
+    for (const m of [reportModel(raw, draft, env), frozenModel(raw, dec, env)] as MonthlyModel[]) {
+      expect(obs(m, kAi)).toBe("Deltagaren berättade om en intervju. Deltagaren har uppdaterat sitt CV.");
+      expect(obs(m, kOld)).toBe("Deltagaren har sökt två jobb.");
+      expect(obs(m, kCoach)).toBe(COACH);
+      expect(m.assessment?.summary).toBe("Deltagaren har sökt tre jobb. Deltagaren kom i tid alla dagar.");
+      expect(canonicalJson(m)).not.toMatch(/Vid mötet den 24 november|\(9 nov\)|Enligt anteckningen|Coachen noterade att deltagaren/);
+    }
+    // Raden i databasen rörs inte (en godkänd bedömning ändras aldrig).
+    expect(raw.monthly_assessments.find((m) => m.id === maRow.id)?.areas[kAi].observation).toBe(RAW_AI);
+  });
+
+  it("en rapport som frystes med hänvisningarna (före städningen) visas exakt som den levererades och ser inte ändrad ut", () => {
+    const fresh = J(frozenModel(raw, dec, env) as MonthlyModel);
+    const old: MonthlyModel = {
+      ...fresh,
+      progression: { ...fresh.progression!, rows: fresh.progression!.rows.map((r) => (r.key === kAi ? { ...r, observation: RAW_AI } : r.key === kOld ? { ...r, observation: RAW_OLD } : r)) },
+      assessment: { ...fresh.assessment!, summary: RAW_SUMMARY },
+    };
+    const snap: Report = { ...dec, snapshot: { reportId: dec.id, takenAt: "2027-01-05T10:00", deliveredAt: dec.deliveredAt, model: old } };
+    expect(J(reportModel(raw, snap, env))).toEqual(old);
+    expect(driftedSinceDelivery(raw, snap, env)).toBe(false);
+    // En verklig ändring (coachens text) syns fortfarande.
+    const edited: Db = { ...raw, monthly_assessments: raw.monthly_assessments.map((m) => (m.id !== maRow.id ? m : { ...m, areas: { ...m.areas, [kCoach]: { ...m.areas[kCoach], observation: "Ny text." } } })) };
+    expect(driftedSinceDelivery(edited, snap, env)).toBe(true);
+  });
+});

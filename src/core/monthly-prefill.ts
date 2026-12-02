@@ -549,6 +549,84 @@ export function revertAiFill(ma: MonthlyAssessment): { ma: MonthlyAssessment; le
   return { ma: { ...ma, areas, prefill }, levels, observations };
 }
 
+/**
+ * Är observationen AI-utkastets text? Märkt "ai" (ifylld av jobbet), med källor (coachen tog utkastet – observationSourcesFor) eller
+ * exakt det lagrade utkastets text (den äldre koden: Godta eller Använd tog utkastet utan märkning och utan källor). Den automatiska
+ * texten och coachens egen text är det aldrig.
+ */
+export function isAiObservation(a: Pick<AreaAssessment, "observation" | "observationSources" | "aiObservationDraft">, mark?: AreaPrefill): boolean {
+  const obs = (a.observation ?? "").trim();
+  if (!obs || isAutoObservation(obs)) return false;
+  if (mark?.observation === "ai" || (a.observationSources?.length ?? 0) > 0) return true;
+  const d = a.aiObservationDraft;
+  return !!d && !d.noEvidence && obs === d.text.trim();
+}
+
+/**
+ * Lagrad AI-text städad från källhänvisningar (granskningen efter Karims beslut 2026-12-02, fynd 6 och 7). Utkast som skrevs före
+ * städningen – eller före de senaste reglerna – kan ha tagits in i bedömningen med "(9 nov)" eller "Vid mötet den 24 november …" kvar:
+ * med Godta eller Använd i den äldre koden, eller ifyllda och märkta. Den här funktionen städar det som är AI:s text, på samma sätt
+ * som sidan visar utkasten (clean = servedDraftCompare, utan underlag):
+ *   observationen   AI-utkastets text (isAiObservation); blir ingen text kvar blir den den automatiska texten utan källor
+ *   sammanfattningen märkt "ai" eller exakt det lagrade utkastet (aiSummaryDraft)
+ *   planen          planerade aktiviteter märkta "ai" (en plan som togs med Använd i den äldre koden går inte att känna igen i raden)
+ * Coachens egen text, nivåerna, märkningen i övrigt och raden i databasen rörs inte – anroparen bestämmer vad som sparas. Samma
+ * funktion i månadsbedömningen (sidan och coachens sparning) och i kommunens rapporter (rapporter/model.ts), så att lagrad text aldrig
+ * når kommunen med källhänvisningar. changed = något städades.
+ */
+export function cleanStoredAiText<P extends Pick<MonthlyPlan, "plannedActivities">>(
+  ma: MonthlyAssessment,
+  plan: P | null,
+  clean: (text: string) => string,
+): { ma: MonthlyAssessment; plan: P | null; changed: boolean } {
+  const marks = ma.prefill ?? {};
+  let changed = false;
+  const areaMarks: Record<string, AreaPrefill> = Object.fromEntries(Object.entries(marks.areas ?? {}).map(([k, m]) => [k, { ...m }]));
+  const areas: Record<string, AreaAssessment> = { ...ma.areas };
+  for (const [k, a] of Object.entries(ma.areas)) {
+    if (!a || !isAiObservation(a, areaMarks[k])) continue;
+    const obs = (a.observation ?? "").trim();
+    const c = clean(obs).trim();
+    if (c === obs) continue;
+    changed = true;
+    if (c) areas[k] = { ...a, observation: c };
+    else {
+      areas[k] = { ...a, observation: AUTO_OBSERVATION, observationSources: null };
+      if (areaMarks[k]) {
+        delete areaMarks[k].observation;
+        if (!Object.keys(areaMarks[k]).length) delete areaMarks[k];
+      }
+    }
+  }
+  const out: MonthlyPrefill = { ...marks, ...(marks.plan ? { plan: { ...marks.plan } } : {}) };
+  if (Object.keys(areaMarks).length) out.areas = areaMarks;
+  else delete out.areas;
+  let summary = ma.summary ?? "";
+  const draft = ma.aiSummaryDraft?.trim();
+  if (summary.trim() && (marks.summary === "ai" || (!!draft && summary.trim() === draft))) {
+    const c = clean(summary.trim()).trim();
+    if (c !== summary.trim()) {
+      changed = true;
+      summary = c;
+      if (!c) delete out.summary;
+    }
+  }
+  let nextPlan = plan;
+  if (plan && marks.plan?.plannedActivities === "ai" && plan.plannedActivities.trim()) {
+    const c = clean(plan.plannedActivities.trim()).trim();
+    if (c !== plan.plannedActivities.trim()) {
+      changed = true;
+      nextPlan = { ...plan, plannedActivities: c };
+      if (!c && out.plan) {
+        delete out.plan.plannedActivities;
+        if (!Object.keys(out.plan).length) delete out.plan;
+      }
+    }
+  }
+  if (!changed) return { ma, plan, changed };
+  return { ma: { ...ma, areas, summary, prefill: out }, plan: nextPlan, changed };
+}
+
 /** Finns det kvar något i områdena som AI-utkastet fyllt i och som coachen inte rört (märkt "ai")? */
 export const hasAiFilledAreas = (marks: MonthlyPrefill): boolean => Object.values(marks.areas ?? {}).some((m) => m.level === "ai" || m.observation === "ai");
 

@@ -17,7 +17,7 @@ import { simulateCheckInSuggestions, simulatedTranscript, type AiSource, type Ch
 import { canEditCase, contractOf, customerDecisionTask, notifyReferrer, upsert } from "../_shared/context";
 import { blankArea, newAssessment, newCheckIn, newIntake, newPlan } from "../_shared/rows";
 import { assessmentNotNeededText, loadPrefill, prefillAssessmentId, prefilledPlan, prefillPlanId, refreshMonthlyPrefill, refreshPrefillAfterAttendance } from "../_shared/monthly-prefill";
-import { approvalCounts, hasAiFilledAreas, keptPrefill, levelSourceOf, missingAreas, nextLevelSource, observationSourcesFor, withAutoAreas } from "@/core/monthly-prefill";
+import { approvalCounts, cleanStoredAiText, hasAiFilledAreas, keptPrefill, levelSourceOf, missingAreas, nextLevelSource, observationSourcesFor, withAutoAreas } from "@/core/monthly-prefill";
 import {
   aiRun, assessmentSave, attendanceSet, attendanceSetAll, checkinSave, deviationCallCustomer, deviationSave, eventAdd, intakeSave, NOT_REVIEWED_TEXT, resultVerify,
 } from "./api";
@@ -444,13 +444,18 @@ handleCommand(assessmentSave, { roles: ["coach"] }, async (ctx, p) => {
   // Raden ändras på plats nedan – versionen den hade när den lästes behövs för den villkorade skrivningen.
   const readVersion = existing?.version ?? null;
   const plans = ctx.repo.table("monthly_plans");
-  const curPlan = await plans.first({ caseId: c.id, month: p.month });
+  const storedPlan = await plans.first({ caseId: c.id, month: p.month });
+  // Lagrad AI-text städad från källhänvisningar som sidan visade den (cleanStoredAiText – granskningen efter Karims beslut 2026-12-02,
+  // fynd 6 och 7) innan den jämförs: AI:s text som coachen inte rört ser då inte ut som coachens ändring, och raden sparas städad.
+  const stored = existing ? cleanStoredAiText(existing, storedPlan, servedDraftCompare) : null;
+  const cur0 = stored?.ma ?? null;
+  const curPlan = stored ? stored.plan : storedPlan;
   // Första sparningen från en sida som visade förifyllnaden: samma förifyllnad som jobbet (märkningen för de fält som sparas
   // oförändrade). Raden får det fasta id:t, så att jobbet och coachen aldrig skapar två.
   const pre = !existing ? await loadPrefill(ctx.repo, c, p.month, cfg, ctx.now()) : null;
-  const ma: MonthlyAssessment = existing ?? { ...newAssessment({ id: prefillAssessmentId(c.id, p.month), caseId: c.id, month: p.month }), areas: pre?.areas ?? {} };
-  const before = { summary: existing?.summary ?? pre?.summary ?? "", overallStatus: existing?.overallStatus ?? pre?.overallStatus ?? null, plan: curPlan ?? pre?.plan ?? null };
-  const marks = existing ? (existing.prefill ?? {}) : (pre?.prefill ?? {});
+  const ma: MonthlyAssessment = cur0 ? { ...cur0 } : { ...newAssessment({ id: prefillAssessmentId(c.id, p.month), caseId: c.id, month: p.month }), areas: pre?.areas ?? {} };
+  const before = { summary: cur0?.summary ?? pre?.summary ?? "", overallStatus: cur0?.overallStatus ?? pre?.overallStatus ?? null, plan: curPlan ?? pre?.plan ?? null };
+  const marks = cur0 ? (cur0.prefill ?? {}) : (pre?.prefill ?? {});
   // Bara avtalets progressionsområden. Coachens sparning kan aldrig hitta på ett AI-förslag: ursprunget (auto/coach/ai) kontrolleras
   // (nextLevelSource). AI-utkastet fyller själv i kontrollerade förslag i jobbet (applyAiDraft, Karims beslut 2026-12-02).
   const known = new Set([...cfg.progression.areas, ...cfg.progression.optionalAreas]);
@@ -515,7 +520,9 @@ handleCommand(assessmentSave, { roles: ["coach"] }, async (ctx, p) => {
     const rep = await ctx.repo.table("reports").first({ kind: "monthly", caseId: c.id, month: p.month });
     if (rep && rep.status === "draft") await ctx.repo.table("reports").update(rep.id, { status: "reviewed" });
   }
-  if (nextPlan) await upsert(plans, nextPlan);
+  // Planen: coachens ändringar, annars den städade AI-texten (om något städades).
+  const planToSave = nextPlan ?? (curPlan && storedPlan && curPlan !== storedPlan ? curPlan : null);
+  if (planToSave) await upsert(plans, planToSave);
   // Revisionsloggen: vid godkännandet antalen per ursprung och att coachen gått igenom bedömningen – bara antal.
   const details = p.approve ? { caseId: c.id, month: p.month, reviewed: true, ...counts } : { caseId: c.id, month: p.month };
   await auditSave(ctx, { action: p.approve ? "assessment.approved" : "assessment.saved", entity: "monthly_assessment", entityId: ma.id, contractId: c.contractId, details }, p);
