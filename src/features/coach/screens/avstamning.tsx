@@ -1018,8 +1018,9 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
             <Button kind="secondary" icon="file" pending={save.pending} onClick={() => void doSave(false)}>
               Spara utkast
             </Button>
-            {/* Avbryt (Karims beslut 2026-12-02): sparar det osparade och frågar Behåll utkastet / Ta bort utkastet. */}
-            <MeetingCancel
+            {/* Avbryt (Karims beslut 2026-12-02): sparar det osparade och frågar Behåll utkastet / Ta bort utkastet. Inte medan mötet
+                spelas in eller tolkas – då frågar vakten (inspelningen stoppas och försvinner) när sidan lämnas. */}
+            {!recActive && !proc && <MeetingCancel
               caseId={c.caseId}
               title="Avbryt mötesrapporten?"
               flush={() => autosave.flush()}
@@ -1040,7 +1041,7 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
               }}
               forget={forgetDraft}
               pending={save.pending}
-            />
+            />}
           </div>
           <AutosaveStatus state={autosave.state} savedAt={autosave.savedAt} invalidText={autosave.invalidText} />
         </div>

@@ -135,6 +135,20 @@ describe("kommunens frågor svarar som före – utan anteckningen, hindren, akt
     for (const s of ["Qx81", "Qx82", "Qx83", "Annat hinder", "Hinder"]) expect(json).not.toContain(s);
   });
 
+  it("en mötesrapport i en månad vars rapporter redan är levererade (december): Marias levererade rapporter är oförändrade", async () => {
+    const maria = as("k-maria", "kommun_handlaggare");
+    const delivered = rows("reports").filter((r) => r.caseId === NADIA && !!r.deliveredAt && (r.periodStart ?? "") <= "2026-12-18" && (r.periodEnd ?? "") >= "2026-12-18");
+    expect(delivered.map((r) => r.kind).sort(), "månadsrapporten och veckorapporten för december är levererade i testdatat").toEqual(expect.arrayContaining(["monthly"]));
+    const docs = async () => Promise.all(rows("reports").filter((r) => r.caseId === NADIA && !!r.deliveredAt).map((r) => q(reportDocument, { reportId: r.id }, maria)));
+    const before = await docs();
+    const res = await run(checkinSave, {
+      caseId: NADIA, data: meeting({ heldOn: "2026-12-18", overallStatus: "red", activitiesDone: ["Intervjuträning"] }), deviation: { ...RED, needsCustomerDecision: false }, approve: true,
+    }, amira());
+    expect(res).toMatchObject({ ok: true });
+    expect(await docs()).toEqual(before);
+    expect(JSON.stringify(await docs())).not.toMatch(/Qx81|Qx82|Uteblir från praktiken/);
+  });
+
   it("fasen: när coachen väljer en ny fas i mötesrapporten är den det enda som ändras – raden i kommunens lista visar fasen (avsiktligt)", async () => {
     const maria = as("k-maria", "kommun_handlaggare");
     const before = await q(kommunCaseList, {}, maria);

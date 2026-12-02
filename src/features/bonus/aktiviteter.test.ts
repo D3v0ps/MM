@@ -14,7 +14,8 @@ import { createSeed, DEMO_START } from "@/data/seed";
 import type { TableName, Tables } from "@/data/schema";
 import { goalAchieve } from "@/features/delmal/api";
 import { checkinSave, type CheckInData } from "@/features/coach/api";
-import { bonusCard, bonusReview, bonusSubmit, type BonusCardView } from "./api";
+import { STEP2_NO_ITEM_TEXT } from "@/core/bonus";
+import { bonusCard, bonusCreate, bonusReview, bonusSubmit, type BonusCardView } from "./api";
 import "@/api/handlers";
 
 const SEED: MemoryData<Tables> = createSeed();
@@ -79,6 +80,15 @@ describe("förslaget kommer först när aktiviteten är ikryssad i en godkänd m
 });
 
 describe("ett förslag som inte uppfyller regeln står kvar, visar felet och kan inte skickas", () => {
+  it("steg 2 som coachen skapar själv (Skapa underlag – utan händelse) prövas som steg 2 från punkterna: utan uppfylld punkt kan det inte skickas", async () => {
+    // Också ett anspråk som skapas på nytt efter ett avslaget eller återtaget anspråk från en händelse har ingen händelse
+    // (bonus.skapa) – det kräver då en punkt i steg 2 med sin aktivitet (SPEC §13 fråga 42).
+    const res = await run(bonusCreate, { caseId: ONE, step: 2 }, amira());
+    if (!res.ok) throw new Error(res.error);
+    expect(rows("bonus_claims").find((k) => k.id === res.claimId)).toMatchObject({ outcomeEventId: null, source: "manual" });
+    expect((await q(bonusReview, { claimId: res.claimId }, amira()))?.problems).toContain(STEP2_NO_ITEM_TEXT);
+  });
+
   it("steg 1 i BOT-26-0002: utan ikryssade aktiviteter – fyra felrader, Skicka nekas, anspråket ligger kvar som förslag", async () => {
     const ok = await q(bonusReview, { claimId: STEP1_CLAIM }, erik());
     expect(ok?.problems).toEqual([]);
