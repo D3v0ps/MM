@@ -29,7 +29,7 @@ function seed(): MemoryData<Tables> {
   data.outcome_events.push({ ...structuredClone(data.outcome_events[0]), id: "ev-efter", caseId: closed.id, kind: "arbete_paborjat", occurredOn: "2027-01-12" });
   const moved = data.cases.find((x) => x.status === "active" && x.primaryAreaCode === "G" && !!x.startDate && x.startDate < "2026-12-01" && !data.case_area_changes.some((c) => c.caseId === x.id))!;
   data.case_area_changes.push({
-    id: "ch-pdf", contractId: moved.contractId, caseId: moved.id, fromArea: "G", toArea: "D", effectiveMonth: "2027-02", changedBy: "u-amira", changedAt: "2027-01-15T11:00", noteId: "note-pdf",
+    id: "ch-pdf", contractId: moved.contractId, caseId: moved.id, fromArea: "G", toArea: "D", effectiveMonth: "2027-01", changedBy: "u-amira", changedAt: "2027-01-15T11:00", noteId: "note-pdf",
     seq: 1, fromTrack: moved.vocationalTrack ?? "", toTrack: "", fromSecondaryArea: null,
   });
   data.bonus_claims.push({ ...structuredClone(data.bonus_claims[0]), id: "bonus-pdf", caseId: moved.id, step: 1, status: "submitted", reachedOn: "2027-01-20" });
@@ -87,7 +87,7 @@ describe("PDF för den interna månadsrapporten", () => {
     }
     // Bilagan: raden utanför urvalet, bytet och frånvaron uppdelad.
     expect(text).toContain(m.participants.find((p) => p.outside)!.outside!);
-    expect(text).toContain("G till D från februari 2027");
+    expect(text).toContain("G till D från januari 2027");
     expect(text).toContain("ej registrerade");
     // Statistiken (Karims beslut 2026-11-25): tabellerna och ett diagram per område med flera kommundelar.
     expect(text.toUpperCase()).toContain("STATISTIK");

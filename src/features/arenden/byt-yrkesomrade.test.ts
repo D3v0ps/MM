@@ -8,7 +8,7 @@ import type { Actor, Role } from "@/api/roles";
 import { ApiError } from "@/api/server";
 import { areaForMonth } from "@/core/area-changes";
 import { billingLines } from "@/core/billing";
-import { requireOperational } from "@/core/config";
+import { requireOperational, type AreaChangeFrom } from "@/core/config";
 import { listPersonas } from "@/data/actors";
 import { MemoryRepo, type MemoryData } from "@/data/memory";
 import { createMemoryRuntime, demoClock, type MemoryRuntime } from "@/data/memory-runtime";
@@ -19,7 +19,8 @@ import { monthlyDraftInput } from "@/features/_shared/voice-jobs";
 import { assessmentPage, assessmentSave, intakePage, intakeSave } from "@/features/coach/api";
 import { rebaseStaleDraft } from "@/shell/guard";
 import { ekoCase } from "@/features/ekonomi/api";
-import { monthlyPreview, reportModel, type ReportDb, type ReportEnv, type SummaryModel } from "@/features/rapporter/model";
+import { monthlyPreview, reportFacts, reportModel, type ReportDb, type ReportEnv, type SummaryModel } from "@/features/rapporter/model";
+import { monthEnd } from "@/core/time";
 import { newReport } from "@/features/_shared/rows";
 import { caseAreaView, caseChangeArea, caseNoteRemove, caseNoteSave, caseTimeline } from "./api";
 
@@ -54,13 +55,18 @@ const reportEnv = (): ReportEnv => {
   const contract = rt.raw().get("contracts", "c-bot")!;
   return { cfg: requireOperational(contract.config), contract: { id: contract.id, startsOn: contract.startsOn, supplierName: "" }, now: rt.clock.now(), activityTypes: [] };
 };
+/** Avtalets regel för byte av yrkesområde (billing.areaChangeFrom – Karims beslut 2026-12-02: bytesmånaden). */
+const setRule = (rule: AreaChangeFrom) => {
+  const k = rt.raw().get("contracts", "c-bot")!;
+  rt.store.updateRow("contracts", "c-bot", { config: { ...k.config, billing: { ...k.config.billing!, areaChangeFrom: rule } } });
+};
 
 describe("Byt yrkesområde (arenden.bytYrkesomrade)", () => {
-  it("huvudcoachen byter: anteckning, byte, ärendets yrkesområde, revisionslogg – fakturan från månaden efter", async () => {
+  it("huvudcoachen byter: anteckning, byte, ärendets yrkesområde, revisionslogg – fakturan från bytesmånaden (Karims beslut 2026-12-02)", async () => {
     const before = rt.raw().get("cases", NADIA)!;
     expect(before.primaryAreaCode).toBe("G");
     const res = await change({ caseId: NADIA, toArea: "C", motivation: `  ${WHY}  ` }, amira());
-    expect(res).toMatchObject({ ok: true, effectiveMonth: "2027-03" });
+    expect(res).toMatchObject({ ok: true, effectiveMonth: "2027-02" });
     if (!res.ok) return;
     const raw = rt.raw();
     expect(raw.get("cases", NADIA)?.primaryAreaCode).toBe("C");
@@ -68,12 +74,12 @@ describe("Byt yrkesområde (arenden.bytYrkesomrade)", () => {
     expect(note).toMatchObject({ caseId: NADIA, authorId: "u-amira", kind: "other", audience: "team" });
     expect(note.body).toBe(`Byte av yrkesområde: G Lager och logistik → C Bygg och anläggning. ${WHY}`);
     expect(raw.get("case_area_changes", res.changeId)).toMatchObject({
-      contractId: "c-bot", caseId: NADIA, fromArea: "G", toArea: "C", effectiveMonth: "2027-03", changedBy: "u-amira", noteId: res.noteId,
+      contractId: "c-bot", caseId: NADIA, fromArea: "G", toArea: "C", effectiveMonth: "2027-02", changedBy: "u-amira", noteId: res.noteId,
     });
     const log = raw.all("audit_log").filter((l) => l.action === "case.area_changed");
     expect(log).toHaveLength(1);
     // trackChanged: det gamla yrkesspåret (G) följde inte med – bara en flagga, aldrig spåret.
-    expect(log[0].details).toEqual({ caseId: NADIA, fromArea: "G", toArea: "C", effectiveMonth: "2027-03", changeId: res.changeId, noteId: res.noteId, seq: 1, trackChanged: true });
+    expect(log[0].details).toEqual({ caseId: NADIA, fromArea: "G", toArea: "C", effectiveMonth: "2027-02", changeId: res.changeId, noteId: res.noteId, seq: 1, trackChanged: true });
     // Revisionsloggen har aldrig motiveringen.
     expect(JSON.stringify(raw.all("audit_log"))).not.toContain("Kartläggningen visade");
   });
@@ -111,18 +117,32 @@ describe("Byt yrkesområde (arenden.bytYrkesomrade)", () => {
     expect(rt.raw().get("cases", c.id)).toMatchObject({ primaryAreaCode: second, secondaryAreaCode: null });
   });
 
-  it("fakturan: bytesmånaden på det gamla yrkesområdet, månaden efter på det nya", async () => {
+  /** Nadias fakturarader per månad efter bytet G → C den 1 februari: [områdeskod, pris]. */
+  const linesAfterChange = async (rule: AreaChangeFrom | null) => {
+    if (rule) setRule(rule);
     const res = await change({ caseId: NADIA, toArea: "C", motivation: WHY }, amira());
-    expect(res).toMatchObject({ ok: true, effectiveMonth: "2027-03" });
+    if (!res.ok) throw new Error(res.message);
     const raw = rt.raw();
     const cfg = requireOperational(raw.get("contracts", "c-bot")!.config);
     const db = {
       cases: raw.all("cases").filter((c) => c.id === NADIA), activities: [...raw.all("activities")], attendance: [...raw.all("attendance")], price_items: [...raw.all("price_items")],
       billing_week_approvals: [], case_area_changes: [...raw.all("case_area_changes")],
     };
-    const [feb] = billingLines(db, "2027-02", { now: "2027-03-20T09:00", cfg });
-    expect(feb.areaCode).toBe("G");
-    expect(feb.unitPriceOre).toBe(raw.all("price_items").find((p) => p.areaCode === "G")!.priceOre);
+    const line = (mk: string) => billingLines(db, mk, { now: "2027-04-20T09:00", cfg }).map((l) => [l.areaCode, l.unitPriceOre])[0];
+    const price = (code: string) => raw.all("price_items").find((p) => p.areaCode === code)!.priceOre;
+    return { effectiveMonth: res.effectiveMonth, jan: line("2027-01"), feb: line("2027-02"), mar: line("2027-03"), G: ["G", price("G")], C: ["C", price("C")] };
+  };
+
+  it("fakturan (Botkyrka, bytesmånaden): januari på det gamla yrkesområdet, februari – bytesmånaden – och senare på det nya", async () => {
+    const x = await linesAfterChange(null);
+    expect(x.effectiveMonth).toBe("2027-02");
+    expect([x.jan, x.feb, x.mar]).toEqual([x.G, x.C, x.C]);
+  });
+
+  it("fakturan med avtalets regel next_month: februari – bytesmånaden – på det gamla yrkesområdet, mars på det nya", async () => {
+    const x = await linesAfterChange("next_month");
+    expect(x.effectiveMonth).toBe("2027-03");
+    expect([x.jan, x.feb, x.mar]).toEqual([x.G, x.G, x.C]);
   });
 });
 
@@ -195,13 +215,16 @@ describe("Yrkesområdet på deltagarkortet (arenden.yrkesomrade)", () => {
     expect(v.canChange).toBe(true);
     expect(v.options.map((a) => a.code)).not.toContain("D");
     expect(v.options).toHaveLength(11);
-    expect(v.effectiveMonth).toBe("2027-03");
+    // Ett byte i dag (1 februari) gäller från bytesmånaden – med avtalets regel next_month från mars.
+    expect(v.effectiveMonth).toBe("2027-02");
     expect(v.history).toEqual([{
       id: "cac-seed-linnea", changedAt: "2027-01-27T14:10", fromArea: "G", toArea: "D", fromName: "G Lager och logistik", toName: "D Kök, restaurang och måltidsservice",
-      byName: "Amira Haddad", effectiveMonth: "2027-02", motivation: "Kartläggningen visade erfarenhet från storkök och ett tydligt mål att arbeta i kök.",
+      byName: "Amira Haddad", effectiveMonth: "2027-01", motivation: "Kartläggningen visade erfarenhet från storkök och ett tydligt mål att arbeta i kök.",
     }]);
     // Yrkesspåren att välja bland i det nya yrkesområdet.
     expect(v.options.find((a) => a.code === "F")?.tracks).toEqual(["Lokalvårdare med certifiering"]);
+    setRule("next_month");
+    expect((await q(caseAreaView, { caseId: "case-260163" }, amira()))!.effectiveMonth).toBe("2027-03");
   });
 
   it("chef och systemadministratör ser raden i läsläge; kommunen och ekonomen får inget", async () => {
@@ -237,7 +260,7 @@ describe("Byt yrkesområde: samtidiga byten och motiveringen (granskningen)", ()
           body: "Byte av yrkesområde: G Lager och logistik → E Transport. Kollegans motivering.", createdAt: "2027-02-01T09:12", updatedAt: null, removedAt: null, removedBy: null,
         });
         orig("case_area_changes", {
-          id: "cac-kollega", contractId: "c-bot", caseId: NADIA, fromArea: "G", toArea: "E", effectiveMonth: "2027-03", changedBy: "u-erik", changedAt: "2027-02-01T09:12",
+          id: "cac-kollega", contractId: "c-bot", caseId: NADIA, fromArea: "G", toArea: "E", effectiveMonth: "2027-02", changedBy: "u-erik", changedAt: "2027-02-01T09:12",
           noteId: "note-kollega", seq: 1, fromTrack: "Truckförare A+B", toTrack: "", fromSecondaryArea: null,
         });
         rt.store.updateRow("cases", NADIA, { primaryAreaCode: "E", vocationalTrack: "" });
@@ -274,7 +297,7 @@ describe("Byt yrkesområde: samtidiga byten och motiveringen (granskningen)", ()
 });
 
 describe("Ekonomen: avtalsområdet vid start och det som faktureras nu", () => {
-  it("Linnea bytte G → D: raden vid start visar G, och D med sin artikel och sitt pris faktureras från februari", async () => {
+  it("Linnea bytte G → D den 27 januari: raden vid start (december) visar G, och D med sin artikel och sitt pris faktureras nu", async () => {
     const v = await q(ekoCase, { caseId: "case-260163" }, lars());
     expect(v).not.toBeNull();
     expect(v!.areaName).toMatch(/^G /);
@@ -287,10 +310,11 @@ describe("Ekonomen: avtalsområdet vid start och det som faktureras nu", () => {
   });
 
   it("vid start = den första debiterbara veckans månad (torsdagsregeln), som fakturan – inte startdagens kalendermånad", async () => {
-    // Start fredag 1 januari 2027: första veckan (28 dec–3 jan, torsdag 31 dec) hör till december. Bytet G → D gäller från januari.
-    // Första mötet samma dag – annars faktureras veckorna från det tidigare mötet som Ej startad (Karims beslut 2026-11-25).
+    // Start fredag 1 januari 2027: första veckan (28 dec–3 jan, torsdag 31 dec) hör till december. Bytet G → D den 5 januari gäller
+    // från bytesmånaden januari. Första mötet samma dag – annars faktureras veckorna från det tidigare mötet som Ej startad (Karims
+    // beslut 2026-11-25).
     rt.store.updateRow("cases", "case-260163", { startDate: "2027-01-01", firstMeetingAt: "2027-01-01T10:00", plannedStart: "2027-01-01" });
-    rt.store.updateRow("case_area_changes", "cac-seed-linnea", { changedAt: "2026-12-20T10:00", effectiveMonth: "2027-01" });
+    rt.store.updateRow("case_area_changes", "cac-seed-linnea", { changedAt: "2027-01-05T10:00", effectiveMonth: "2027-01" });
     const v = (await q(ekoCase, { caseId: "case-260163" }, lars()))!;
     expect(v.weeks[0]).toMatchObject({ monday: "2026-12-28", monthKey: "2026-12" });
     expect(v.areaName).toMatch(/^G /);
@@ -342,9 +366,9 @@ describe("Byt yrkesområde: granskningen, andra rundan", () => {
       const note = raw.all("case_notes").find((n) => n.caseId === NADIA && n.body.startsWith("Byte av yrkesområde: G"))!;
       expect(note.removedAt).toBeNull();
       expect(raw.all("audit_log").filter((l) => l.action === "case.area_changed")).toHaveLength(1);
-      // Fakturan: februari på G, mars på C – som ett vanligt byte.
+      // Fakturan: januari på G, februari (bytesmånaden) på C – som ett vanligt byte.
       const changes = raw.all("case_area_changes");
-      expect([areaForMonth(raw.get("cases", NADIA)!, changes, "2027-02"), areaForMonth(raw.get("cases", NADIA)!, changes, "2027-03")]).toEqual(["G", "C"]);
+      expect([areaForMonth(raw.get("cases", NADIA)!, changes, "2027-01"), areaForMonth(raw.get("cases", NADIA)!, changes, "2027-02")]).toEqual(["G", "C"]);
     } finally {
       proto.table = origTable;
     }
@@ -391,9 +415,11 @@ describe("Byt yrkesområde: granskningen, andra rundan", () => {
     expect(rt.raw().get("cases", NADIA)?.vocationalTrack).toBe("Bygg – grund och arbetsmiljö");
     const db = reportDb();
     const env = reportEnv();
+    // Bytesmånaden och senare: det nya yrkesområdet och spåret (Karims beslut 2026-12-02).
+    expect(Object.fromEntries(monthlyPreview(db, NADIA, "2027-02", env)!.basics)).toMatchObject({ Avtalsområde: "C Bygg och anläggning", Yrkesspår: "Bygg – grund och arbetsmiljö" });
     expect(Object.fromEntries(monthlyPreview(db, NADIA, "2027-03", env)!.basics)).toMatchObject({ Avtalsområde: "C Bygg och anläggning", Yrkesspår: "Bygg – grund och arbetsmiljö" });
     // Månaderna före bytet: det gamla yrkesområdet och spåret, som fakturan.
-    expect(Object.fromEntries(monthlyPreview(db, NADIA, "2027-02", env)!.basics)).toMatchObject({ Avtalsområde: "G Lager och logistik", Yrkesspår: "Truckförare A+B" });
+    expect(Object.fromEntries(monthlyPreview(db, NADIA, "2027-01", env)!.basics)).toMatchObject({ Avtalsområde: "G Lager och logistik", Yrkesspår: "Truckförare A+B" });
   });
 
   it("månadsrapporten: avtalsområdet och yrkesspåret som gällde månaden (samma som fakturan) – ett byte i februari ändrar inte januari", async () => {
@@ -409,6 +435,9 @@ describe("Byt yrkesområde: granskningen, andra rundan", () => {
   });
 
   it("kommunens dokument följer samma regel: beställarrapporten och slutrapporten visar yrkesområdet som gällde månaden (granskningen, tredje rundan)", async () => {
+    // Med avtalets regel next_month (månaden efter bytet): det gamla yrkesområdet hela bytesmånaden. Bytesmånaden (Botkyrka) prövas
+    // i nästa test.
+    setRule("next_month");
     expect(await change({ caseId: NADIA, toArea: "C", motivation: WHY }, amira())).toMatchObject({ ok: true });
     const env = reportEnv();
     const db = reportDb();
@@ -430,6 +459,32 @@ describe("Byt yrkesområde: granskningen, andra rundan", () => {
     }), env) as { basics: [string, string][] };
     expect(Object.fromEntries(final("2027-02-20").basics)).toMatchObject({ Avtalsområde: "G Lager och logistik", Yrkesspår: "Truckförare A+B" });
     expect(Object.fromEntries(final("2027-03-20").basics)).toMatchObject({ Avtalsområde: "C Bygg och anläggning", Yrkesspår: "Framgår inte" });
+  });
+
+  it("bytesmånaden (Botkyrka, Karims beslut 2026-12-02): beställarrapporten och resultatfilens fakta för bytesmånaden och slutrapporten i bytesmånaden har det nya yrkesområdet – månaden före det gamla", async () => {
+    expect(await change({ caseId: NADIA, toArea: "C", motivation: WHY }, amira())).toMatchObject({ ok: true });
+    const env = reportEnv();
+    const db = reportDb();
+    const summary = (d: ReportDb, month: string) => reportModel(d, newReport({
+      id: `rep-t-sum-${month}`, contractId: "c-bot", kind: "customer_summary", status: "draft", periodStart: `${month}-01`, periodEnd: monthEnd(month), dueAt: "2027-03-10T12:00", month,
+    }), env) as SummaryModel;
+    const active = (m: SummaryModel, code: string) => m.byArea.find((x) => x.code === code)?.active ?? 0;
+    // Som om Nadia aldrig hade bytt (G hela tiden).
+    const without: ReportDb = {
+      ...db, cases: db.cases.map((c) => (c.id === NADIA ? { ...c, primaryAreaCode: "G", vocationalTrack: "Truckförare A+B" } : c)), case_area_changes: db.case_area_changes.filter((x) => x.caseId !== NADIA),
+    };
+    // Januari: Nadia under G, exakt som utan bytet. Februari, bytesmånaden: under C i stället för G.
+    expect(summary(db, "2027-01").byArea).toEqual(summary(without, "2027-01").byArea);
+    expect([active(summary(db, "2027-02"), "G"), active(summary(db, "2027-02"), "C")]).toEqual([active(summary(without, "2027-02"), "G") - 1, active(summary(without, "2027-02"), "C") + 1]);
+    // Resultatfilens fakta för månadsrapporten: bytesmånaden C, månaden före G.
+    const facts = (month: string) => reportFacts(db, newReport({ id: `rep-t-m-${month}`, contractId: "c-bot", kind: "monthly", caseId: NADIA, status: "draft", month, periodStart: `${month}-01`, periodEnd: monthEnd(month), dueAt: "2027-03-08T12:00" }), env) as { primaryAreaCode: string | null } | null;
+    expect(facts("2027-02")?.primaryAreaCode).toBe("C");
+    expect(facts("2027-01")?.primaryAreaCode).toBe("G");
+    // Slutrapporten när insatsen avslutas i bytesmånaden: det nya yrkesområdet, som februaris faktura.
+    const final = reportModel(db, newReport({
+      id: "rep-t-fin", contractId: "c-bot", kind: "final", caseId: NADIA, status: "draft", periodStart: null, periodEnd: "2027-02-20", dueAt: "2027-03-01T12:00",
+    }), env) as { basics: [string, string][] };
+    expect(Object.fromEntries(final.basics)).toMatchObject({ Avtalsområde: "C Bygg och anläggning" });
   });
 });
 
@@ -504,7 +559,7 @@ describe("Byt yrkesområde: granskningen, fjärde rundan", () => {
     expect(raw.get("case_notes", saved[0].noteId)?.removedAt).toBeNull();
     // Samma byte igen från dialogen som fortfarande är öppen: görs klart – inget "inget har sparats".
     const again = await change({ caseId: NADIA, toArea: "C", motivation: WHY, fromArea: "G" }, amira());
-    expect(again).toMatchObject({ ok: true, changeId: saved[0].id, noteId: saved[0].noteId, effectiveMonth: "2027-03", groups: { invited: expect.any(Number), removed: expect.any(Number) } });
+    expect(again).toMatchObject({ ok: true, changeId: saved[0].id, noteId: saved[0].noteId, effectiveMonth: "2027-02", groups: { invited: expect.any(Number), removed: expect.any(Number) } });
     expect(rt.raw().all("case_area_changes").filter((x) => x.caseId === NADIA)).toHaveLength(1);
     const log = rt.raw().all("audit_log").filter((l) => l.action === "case.area_changed");
     expect(log).toHaveLength(1);

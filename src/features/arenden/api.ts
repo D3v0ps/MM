@@ -431,7 +431,8 @@ export const caseAreaView = query("arenden.yrkesomrade", z.object({ caseId: IdSc
  * Byt deltagarens yrkesområde med en kort motivering (10–300 tecken, inga personnummer). I ordning: motiveringen sparas som
  * en anteckning i deltagarkortet (bara Miljonbemanning ser den), bytet sparas (case_area_changes), ärendets yrkesområde ändras,
  * revisionsloggen får case.area_changed (id:n och koder – aldrig motiveringen) och grupp och inbjudningar följer med
- * (afterCaseAreaChanged). Fakturan räknas på det nya yrkesområdet från och med månaden efter bytet (effectiveMonth).
+ * (afterCaseAreaChanged). Fakturan räknas på det nya yrkesområdet från och med bytets månad (effectiveMonth – avtalets
+ * billing.areaChangeFrom: bytesmånaden, Karims beslut 2026-12-02).
  */
 // Omräkning CASE_FACTS (brett med flit), grupperna och inkorgen: yrkesområdet styr fakturaunderlaget, ledningens jämförelse per
 // område, listorna, inkorgen, kortet, aktiviteterna och Grupper och nivåer (grupp och inbjudningar) och revisionsloggen.

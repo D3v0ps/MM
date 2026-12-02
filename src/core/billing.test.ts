@@ -678,7 +678,7 @@ describe("fakturera från planerat startdatum (Karims beslut 2026-11-25)", () =>
   it("byte av yrkesområde: veckorna före starten faktureras på yrkesområdet för veckans månad", () => {
     const c = confirmed({ id: "n11", primaryAreaCode: "E" });
     const change = {
-      id: "cac-n11", contractId: "c-bot", caseId: "n11", fromArea: "G", toArea: "E", effectiveMonth: "2027-02", changedBy: "u-amira", changedAt: "2027-01-20T10:00", noteId: "note-n11", seq: 1,
+      id: "cac-n11", contractId: "c-bot", caseId: "n11", fromArea: "G", toArea: "E", effectiveMonth: effectiveMonthOf("2027-02-01T08:00", "change_month"), changedBy: "u-amira", changedAt: "2027-02-01T08:00", noteId: "note-n11", seq: 1,
       fromTrack: "", toTrack: "", fromSecondaryArea: null,
     };
     const db = testDb({ cases: [c], price_items: price, case_area_changes: [change] });

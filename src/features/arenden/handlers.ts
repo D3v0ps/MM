@@ -1984,6 +1984,8 @@ const AUDIT_TEXT: Record<string, string> = {
   "case.created": "Ärendet skapades", "case.accepted": "Avropet accepterades", "case.declined": "Avropet avböjdes", "case.updated": "Uppgifter ändrades",
   "case.buyer_reference_changed": "Beställarreferensen ändrades", "case.first_meeting_booked": "Första mötet bokades", "case.coach_changed": "Huvudcoach byttes", "case.closed": "Insatsen avslutades",
   "person.contact_changed": "Kontaktvägen ändrades", "case.area_changed": "Yrkesområdet byttes", "case.start_date_changed": "Startdatumet ändrades",
+  // Karims beslut 2026-12-02 (migration 0049): bytets månad räknades om efter avtalets regel.
+  "case.area_change_recomputed": "Månaden för bytet av yrkesområde räknades om",
   "case.first_meeting_no_show": "Deltagaren kom inte till första mötet",
   "message.sent": "Säkert meddelande skickades", "deviation.customer_called": "Kommunen kallades till uppföljning", "deviation.saved": "Avvikelse sparades", "deviation.created": "Avvikelse skapades",
   "deviation.auto_created": "Avvikelse skapades automatiskt: ogiltig frånvaro över avtalets gräns",
@@ -2032,9 +2034,11 @@ handleQuery(caseHistory, { roles: CASE_ROLES }, async (ctx, p): Promise<CaseHist
   if (!L) return null;
   const { c, role, me, today } = L;
   const q = { caseId: c.id };
-  const db = await loadDb(ctx.repo, ["case_status_history", "profiles", "reports", "check_ins", "monthly_assessments", "intake_assessments", "messages", "attendance"], {
-    case_status_history: q, reports: q, check_ins: q, monthly_assessments: q, intake_assessments: q, messages: q, attendance: q,
+  const db = await loadDb(ctx.repo, ["case_status_history", "profiles", "reports", "check_ins", "monthly_assessments", "intake_assessments", "messages", "attendance", "case_area_changes"], {
+    case_status_history: q, reports: q, check_ins: q, monthly_assessments: q, intake_assessments: q, messages: q, attendance: q, case_area_changes: q,
   });
+  // Bytenas månad som den står nu (Karims beslut 2026-12-02 räknade om byten som redan var gjorda – loggraden har månaden då).
+  const areaChangeMonth = new Map(db.case_area_changes.map((x) => [x.id, x.effectiveMonth]));
   const name = (id: string | null | undefined) => personName(db.profiles, id);
   // Coach och handledare ser bara statushistoriken och sina egna åtgärder – aldrig andras poster (t.ex. vem som öppnat kortet).
   const ownOnly = role === "coach" || role === "handledare";
@@ -2058,8 +2062,13 @@ handleQuery(caseHistory, { roles: CASE_ROLES }, async (ctx, p): Promise<CaseHist
     // Bilagor och deltagarfiler: bara orsaken i klarspråk (städningen) – aldrig filnamnet eller deltagarfilens typ.
     if (x.action.startsWith("attachment.")) return s(dt.reason) ? reasonWord(s(dt.reason)) : "";
     if (x.action === "case.coach_changed") return `${name(s(dt.from))} → ${name(s(dt.to))}. Orsak: ${s(dt.reason) || "–"}`;
-    // Byt yrkesområde: koderna och från vilken månad fakturan räknas på det nya – motiveringen står i anteckningen.
-    if (x.action === "case.area_changed") return `${s(dt.fromArea)} → ${s(dt.toArea)}${s(dt.effectiveMonth) ? `, fakturan från ${monthName(s(dt.effectiveMonth))}` : ""}`;
+    // Byt yrkesområde: koderna och från vilken månad fakturan räknas på det nya (bytets månad som den står nu) – motiveringen står
+    // i anteckningen.
+    if (x.action === "case.area_changed") {
+      const month = areaChangeMonth.get(s(dt.changeId)) ?? s(dt.effectiveMonth);
+      return `${s(dt.fromArea)} → ${s(dt.toArea)}${month ? `, fakturan från ${monthName(month)}` : ""}`;
+    }
+    if (x.action === "case.area_change_recomputed") return `Fakturan från ${monthName(s(dt.effectiveMonth))} i stället för ${monthName(s(dt.previousEffectiveMonth))}`;
     // Ändra startdatum: datumen och hur många tillfällen före det nya datumet som togs bort – motiveringen står i anteckningen.
     // En ändring som avbröts har en rad med failed och en rad när den gjordes klar (finishedBy, av en kollega eller systemet).
     if (x.action === "case.start_date_changed") {
