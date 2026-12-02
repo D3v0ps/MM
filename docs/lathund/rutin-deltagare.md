@@ -103,9 +103,9 @@ Vem: alla som arbetar i ärendet.
 
 Vem: huvudcoachen.
 
-1. Öppna deltagarkortet, tryck på **Mer**, välj **Månadsunderlag** och tryck på **Gör månadsbedömningen**. Står det **Ingen månadsrapport** har deltagaren för få inskrivna dagar i månaden, och då behövs ingen månadsbedömning. Bedömningen är redan ifylld: progressionsnivå 0 i varje område där inget belägg finns, samlad status från den senaste godkända mötesrapporten, och sammanfattning och plan märkta **Ifyllt automatiskt – kontrollera**.
-2. Underlaget är godkända mötesrapporter, närvaro och händelser. Har deltagaren registrerat samtycke till AI kan AI skriva ett utkast och föreslå progressionsnivå 1–3 – bara med ett citat ur underlaget. Utkastet kan också bygga på månadens anteckningar, utan personnummer och med källan utskriven. Nivå, taggar och gruppmål skickas aldrig till AI.
-3. Gå igenom varje område. Tryck på **Godta** för de AI-förslag som stämmer och välj själv där det inte stämmer. Skriv en konkret observation.
+1. Öppna deltagarkortet, tryck på **Mer**, välj **Månadsunderlag** och tryck på **Gör månadsbedömningen**. Står det **Ingen månadsrapport** har deltagaren för få inskrivna dagar i månaden, och då behövs ingen månadsbedömning. Bedömningen är redan ifylld: AI-utkastets observation och progressionsnivå 1–3 där ett citat ur underlaget visar det (märkt **Ifyllt automatiskt från AI-utkastet – kontrollera**), progressionsnivå 0 i övriga områden, samlad status från den senaste godkända mötesrapporten, och sammanfattning och plan märkta **Ifyllt automatiskt – kontrollera**.
+2. Underlaget är godkända mötesrapporter, närvaro och händelser. Har deltagaren registrerat samtycke till AI bygger utkastet också på månadens anteckningar och den godkända kartläggningen, utan personnummer. Källorna står under området och aldrig i månadsrapporten. Nivå, taggar och gruppmål skickas aldrig till AI.
+3. Gå igenom varje område och ändra det som inte stämmer. Ett AI-förslag som inte är ifyllt godtar du med **Godta**. Skriv en konkret observation där den saknas.
 4. Har något annat hänt som är en avvikelse, till exempel att deltagaren inte vill ta del av insatsen? Kryssa i **Övrig avvikelse**, skriv vad som har hänt och tryck på **Spara avvikelsen**. Den kommer med i månadsrapporten. Gör det innan du godkänner bedömningen.
 5. Kryssa i **Jag har gått igenom bedömningen** och tryck på **Godkänn bedömningen**.
 6. Tryck på **Öppna rapportutkastet**. Tryck på **Godkänn** och sedan på **Leverera till kommunen**.
