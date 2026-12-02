@@ -1030,8 +1030,10 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
               savedAt={autosave.savedAt}
               discard={async () => {
                 const id = ciIdRef.current;
-                if (!id) return false;
-                const res = await discard.run({ caseId: c.caseId, checkInId: id }).catch(() => null);
+                const version = versionRef.current;
+                if (!id || version == null) return false;
+                // Versionen som skärmen senast sparade (efter Avbryts sparning): en kollegas nyare ändringar tas aldrig bort.
+                const res = await discard.run({ caseId: c.caseId, checkInId: id, expectedVersion: version }).catch(() => null);
                 if (!res || !res.ok) {
                   toast(res && !res.ok && res.message ? res.message : "Utkastet kunde inte tas bort.", "error");
                   return false;

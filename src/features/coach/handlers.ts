@@ -352,6 +352,8 @@ handleCommand(checkinSave, { roles: ["coach"] }, async (ctx, p) => {
 // ---------------------------------------------------------------- Avbryt → Ta bort utkastet (Karims beslut 2026-12-02)
 const DRAFT_APPROVED = "Mötesrapporten är godkänd och tas inte bort.";
 const DRAFT_DEVIATION = "Utkastet har en avvikelse och tas inte bort. Behåll utkastet och godkänn eller ändra det.";
+const DISCARD_CONFLICT = "Utkastet har ändrats i en annan flik eller på en annan enhet. Ladda om sidan för att se den senaste versionen – inget har tagits bort.";
+const INTAKE_APPROVED = "Kartläggningen är godkänd och tas inte bort.";
 handleCommand(checkinDiscard, { roles: ["coach"] }, async (ctx, p) => {
   const c = await ctx.repo.table("cases").get(p.caseId);
   if (!c) return fail("not_found", NOT_FOUND);
@@ -360,10 +362,16 @@ handleCommand(checkinDiscard, { roles: ["coach"] }, async (ctx, p) => {
   const ci = await table.get(p.checkInId);
   if (!ci || ci.caseId !== c.id) return fail("not_found", "Mötet finns inte.");
   if (ci.status !== "draft") return fail("approved", DRAFT_APPROVED);
+  // En kollega har sparat utkastet efter versionen som skärmen såg: hens ändringar tas aldrig bort (granskningen 2026-12-02).
+  if (ci.version !== p.expectedVersion) return fail("conflict", DISCARD_CONFLICT);
   // Röd samlad status: avvikelsen hör till utkastet och kommunen kan redan ha fått en uppgift – utkastet ligger kvar.
   if (await ctx.repo.table("deviations").first({ checkInId: ci.id })) return fail("deviation", DRAFT_DEVIATION);
-  // Villkorat: ett godkännande samtidigt (en annan flik) vinner – då tas ingenting bort.
-  if (!(await table.removeIf(ci.id, { status: "draft" }))) return fail("approved", DRAFT_APPROVED);
+  // Villkorat på läget och versionen: ett godkännande eller en sparning samtidigt (en annan flik, en kollega) vinner – då tas
+  // ingenting bort.
+  if (!(await table.removeIf(ci.id, { status: "draft", version: p.expectedVersion }))) {
+    const cur = await table.get(ci.id);
+    return cur && cur.status !== "draft" ? fail("approved", DRAFT_APPROVED) : cur ? fail("conflict", DISCARD_CONFLICT) : fail("not_found", "Mötet finns inte.");
+  }
   // Råtranskriptet behövs inte längre – raderas som vid godkännandet (CLAUDE.md punkt 7).
   if (ci.aiRunId) {
     const run = await ctx.repo.table("ai_runs").get(ci.aiRunId);
@@ -382,11 +390,17 @@ handleCommand(intakeDiscard, { roles: ["coach"] }, async (ctx, p) => {
   if (!c) return fail("not_found", NOT_FOUND);
   if (!(await canEditCase(ctx, c))) return fail("forbidden", NO_EDIT);
   const table = ctx.repo.table("intake_assessments");
-  const ia = await table.first({ caseId: c.id });
-  if (!ia) return ok({ removed: false });
-  if (ia.status !== "draft" || !(await table.removeIf(ia.id, { status: "draft" }))) return fail("approved", "Kartläggningen är godkänd och tas inte bort.");
+  const ia = await table.get(p.intakeId);
+  if (!ia || ia.caseId !== c.id) return fail("not_found", "Kartläggningen finns inte.");
+  if (ia.status !== "draft") return fail("approved", INTAKE_APPROVED);
+  // Samma som mötesrapporten: bara versionen som skärmen såg – en kollegas nyare ändringar tas aldrig bort.
+  if (ia.version !== p.expectedVersion) return fail("conflict", DISCARD_CONFLICT);
+  if (!(await table.removeIf(ia.id, { status: "draft", version: p.expectedVersion }))) {
+    const cur = await table.get(ia.id);
+    return cur && cur.status !== "draft" ? fail("approved", INTAKE_APPROVED) : cur ? fail("conflict", DISCARD_CONFLICT) : fail("not_found", "Kartläggningen finns inte.");
+  }
   await ctx.audit({ action: "intake.discarded", entity: "intake_assessment", entityId: ia.id, contractId: c.contractId, details: { caseId: c.id } });
-  return ok({ removed: true });
+  return ok({ removed: true as const });
 });
 
 // ---------------------------------------------------------------- deviation.save

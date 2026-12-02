@@ -12,7 +12,8 @@
 -- 2. Ta bort ett utkast (Avbryt → Ta bort utkastet): check_ins_delete och intake_assessments_delete – bara ett utkast
 --    (status = 'draft'), bara den som arbetar i ärendet (mm.work_on, samma regel som skrivningen). En godkänd mötesrapport eller
 --    kartläggning tas aldrig bort. Hanterarna (coach.checkinDiscard, coach.intakeDiscard) tar bort villkorat på att raden
---    fortfarande är ett utkast, nekar en mötesrapport som har en avvikelse (deviations.check_in_id) och loggar bara id:n.
+--    fortfarande är ett utkast i versionen som skärmen såg (en kollegas nyare ändringar tas aldrig bort), nekar en mötesrapport som
+--    har en avvikelse (deviations.check_in_id) och loggar bara id:n.
 --    Tidigare saknades delete-rättigheten på tabellerna (0005 gav select, insert och update).
 --
 -- Speglas i src/data/policy.ts (checkInGuard och intakeGuard: texten och borttagningen) och src/data/schema.ts (CheckIn.otherObstacle),

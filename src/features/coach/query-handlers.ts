@@ -797,7 +797,7 @@ handleQuery(intakePage, { roles: ["coach"] }, async (ctx, p) => {
     referrer,
     intake: ia
       ? {
-        workExperience: ia.workExperience, education: ia.education, languageNotes: ia.languageNotes, digitalSkills: ia.digitalSkills, drivingLicence: ia.drivingLicence,
+        id: ia.id, workExperience: ia.workExperience, education: ia.education, languageNotes: ia.languageNotes, digitalSkills: ia.digitalSkills, drivingLicence: ia.drivingLicence,
         workGoals: ia.workGoals, chosenTrack: ia.chosenTrack, adaptations: ia.adaptations, firstWeekGoal: ia.firstWeekGoal, status: ia.status, approvedAt: ia.approvedAt, version: ia.version,
       }
       : null,
