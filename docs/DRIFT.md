@@ -470,9 +470,9 @@ SPEC beslutet 2026-12-02 och §7.6: kommunens roller får veckorapporten om när
 
 ### Månadsbedömningen fylls i från AI-utkasten och AI-utkasten på nytt för en månad (Karims beslut 2026-12-02) – ingen migration, koden FÖRE den manuella filen
 
-SPEC beslutet 2026-12-02 (månadsbedömningen automatiskt), §7.7 och §8: AI-utkastets observation **och dess kontrollerade nivåförslag 1–3** skrivs in i månadsbedömningen automatiskt (märkt "Ifyllt automatiskt från AI-utkastet – kontrollera", källorna internt under området), texten hänvisar aldrig till anteckningar eller mötesrapporter och den godkända kartläggningen är underlag. **Slås inte ihop förrän Karim själv har uppdaterat CLAUDE.md punkt 5** (SPEC, beslutet 2026-12-02 punkt 8). Ingen migration: källorna och märkningen ligger i `monthly_assessments.areas` och `monthly_assessments.prefill` (jsonb, 0005 och 0036), och jobbslaget `redraft_monthly` är bara en ny rad i `jobs`.
+SPEC beslutet 2026-12-02 (månadsbedömningen automatiskt), §7.7 och §8: AI-utkastets observation **och dess kontrollerade nivåförslag 1–3** skrivs in i månadsbedömningen automatiskt (märkt "Ifyllt automatiskt från AI-utkastet – kontrollera", källorna internt under området), texten hänvisar aldrig till anteckningar eller mötesrapporter och den godkända kartläggningen är underlag. Beslutet är taget: Karim svarade "Ja, text och nivå", och CLAUDE.md punkt 5 lyder "AI fyller i – människan godkänner" (PR #57; SPEC, beslutet 2026-12-02 punkt 8). Lagrad AI-text med källhänvisningar visas och sparas städad i månadsbedömningen och når aldrig kommunens rapporter (utkast och frysningen vid leveransen); frysta rapporter visas som de levererades. Ingen migration: källorna och märkningen ligger i `monthly_assessments.areas` och `monthly_assessments.prefill` (jsonb, 0005 och 0036), och jobbslaget `redraft_monthly` är bara en ny rad i `jobs`.
 
-**AI-utkasten på nytt för november 2026** – produktionen har 16 utkast för 2026-11 som skrevs 2026-12-01 med den gamla instruktionen (`ai_runs` `ai-auto-<ärende>-2026-11`). Så görs de om, i den här ordningen:
+**Produktionen efter driftsättningen** – produktionen har 16 utkast för 2026-11 som skrevs 2026-12-01 med den gamla instruktionen (`ai_runs` `ai-auto-<ärende>-2026-11`), och kan ha gamla utkast i fler månader. Så görs de om, i den här ordningen (steg 1–4, sedan kontrollen):
 
 1. **Koden** driftsätts (jobbet `redraft_monthly` finns i `src/server/jobs/registry.ts` – ett jobb av ett okänt slag misslyckas).
 2. **`supabase/manual/2026-12-ai-utkast-pa-nytt-november.sql`** i *SQL Editor* (hela filen – den tål att köras igen). Den lägger exakt det här i kön, i en transaktion, och en rad `job.run_manual` i revisionsloggen:
@@ -487,19 +487,34 @@ SPEC beslutet 2026-12-02 (månadsbedömningen automatiskt), §7.7 och §8: AI-ut
    - Bara några ärenden: lägg `"caseIds": ["case-…", "case-…"]` i payload.
    - En gång till (t.ex. efter en ny instruktion): byt etiketten `r1` mot `r2` i jobbets id, i payload och i loggradens id. Samma etikett lägger aldrig två utkast för samma ärende.
    - En annan månad: byt `2026-11` i jobbets id och payload (`"month":"2026-12"`).
-   - **Alla månader med gamla utkast:** sidan visar lagrade utkast städade (Godta och Använd tar den städade texten), men det som redan står i en observation, sammanfattningen eller planen städas först när utkastet görs om. Kör därför jobbet för **varje månad som har månadsbedömningar som inte är godkända och AI-utkast från före driftsättningen** – inte bara 2026-11. Lista månaderna: `select month, count(*) from public.monthly_assessments where status <> 'approved' group by month order by month;` och lägg ett jobb per månad (eget id, t.ex. `job-redraft_monthly-2026-10-r1` med `"month":"2026-10"`).
+3. **Varje annan månad med AI-utkast från före driftsättningen.** Sidan, coachens sparning och rapporterna städar lagrad AI-text, men utkasten själva har fortfarande den gamla instruktionens text och saknar kartläggningen – och planerade aktiviteter som togs med Använd i den äldre koden går inte att känna igen. Lista månaderna (byt tiden mot driftsättningens):
 
-Kontroll efteråt (efter några minuter, i SQL Editor):
+   ```sql
+   select ma.month, count(*) as bedomningar
+     from public.monthly_assessments ma
+    where ma.status <> 'approved'
+      and exists (select 1 from public.ai_runs r
+                   where r.case_id = ma.case_id and r.kind = 'monthly_draft' and r.input_ref = ma.month
+                     and r.status = 'succeeded' and r.created_at < '2026-12-03 06:00+01')
+    group by ma.month order by ma.month;
+   ```
 
-- `select status, attempts, last_error from public.jobs where id = 'job-redraft_monthly-2026-11-r1';` svarar `done`.
+   Lägg ett jobb per månad utom 2026-11 (steg 2) med samma fil: byt `2026-11` mot månaden på alla ställen (jobbets id, `"month"` i payload och loggradens id), t.ex. `job-redraft_monthly-2026-10-r1` med `"month":"2026-10"`. Kör filen en gång per månad. Godkända bedömningar rörs inte – deras text städas bara i rapporten.
+4. **Vänta tills alla jobb är klara** (en minut per bedömning, ungefär 20 minuter för november) innan kontrollen.
+
+Kontroll efteråt (i SQL Editor, för varje månad som fick ett jobb – här 2026-11):
+
+- `select id, status, attempts, last_error from public.jobs where kind = 'redraft_monthly' order by id;` svarar `done` för varje månad.
 - `select status, count(*) from public.jobs where id like 'job-draft_monthly-redo-%-2026-11-r1' group by status;` svarar bara `done` (16 eller färre – godkända bedömningar och deltagare utan samtycke hoppas över; antalet står i `details` på raden `assessment.ai_redraft`).
 - `select status, count(*) from public.ai_runs where id like 'ai-redo-%-2026-11-r1' group by status;` svarar bara `succeeded`. En körning som misslyckats (t.ex. Vertex svarade inte) görs om med en ny etikett (`r2`).
 - `select count(*) from public.audit_log where action = 'assessment.ai_applied' and details->>'month' = '2026-11';` – en rad per bedömning där något skrevs in (områdenas nycklar och antal, aldrig text). `assessment.ai_apply_conflict` betyder att coachen sparade samtidigt tre gånger i rad – då skrevs ingenting in i den bedömningen; kör om med en ny etikett.
-- Prova i appen: som coach visar **Månadsbedömning november 2026** för en deltagare med samtycke de ifyllda observationerna med märkningen **Ifyllt automatiskt från AI-utkastet – kontrollera** och **Källor** under området. Texten har inga datum i parentes och inga "enligt anteckningen".
+- `select count(*) from public.monthly_assessments ma where ma.status <> 'approved' and ma.month = '2026-11' and exists (select 1 from jsonb_each(ma.areas) e(k, a) where a -> 'aiObservationDraft' ->> 'text' ~ '\(\d{1,2} [a-zåäö]+\.?(,|\))|[Ee]nligt (anteckning|avstämning|mötesrapport)');` svarar 0 – inga utkast med datum i parentes eller "enligt anteckningen" kvar i bedömningar som inte är godkända.
+- `select count(*) from public.monthly_assessments where status = 'approved' and decided_at > '2026-12-03 06:00+01' and prefill -> 'areas' is not null;` – godkända efter driftsättningen med AI-ifyllda uppgifter kvar (märkta). Bara ett antal: coachen har gått igenom dem (godkännandet kräver det), och kommunens rapport visar texten städad.
+- Prova i appen: som coach visar **Månadsbedömning november 2026** för en deltagare med samtycke de ifyllda observationerna och nivåerna med märkningen **Ifyllt automatiskt från AI-utkastet – kontrollera**, citatet och källan vid nivån och **Källor** under området. Texten har inga datum i parentes, inga "enligt anteckningen", inga "Vid mötet den 24 november" och inga "Coachen noterade att". Som handläggare visar en månadsrapport för november samma text utan källor. En rapport som levererades före driftsättningen visas som den levererades och är inte märkt "Underlaget har ändrats efter leveransen".
 
 **Återställning – i den här ordningen:**
 
-1. **`supabase/manual/2026-12-ai-ifyllt-aterstall.sql`** i *SQL Editor* (hela filen, tål att köras igen) – **FÖRE** den förra koden. Den förra koden känner inte till märkningen `prefill.areas`: den visar en nivå som AI fyllt i som "Ditt val (AI-förslag godtaget)" och AI:s observation som vanlig text, och coachens första sparning tar bort märkningen för gott – efter en ny driftsättning skulle de räknas som godtagna av coachen. Filen gör det som AI fyllt i och coachen inte rört automatiskt igen i bedömningar som inte är godkända (nivå 0 automatiskt; observationen "Ingen förändring noterad denna månad." utan källor, utom under en nivå 1–3 som coachen valt själv), tar bort märkningen, räknar upp versionen och loggar bedömningarnas id:n (`job.run_manual`, `ai-ifyllt-aterstall`). Godkända bedömningar, coachens val och text, godtagna förslag, samlad status, sammanfattningen och planen rörs inte.
+1. **`supabase/manual/2026-12-ai-ifyllt-aterstall.sql`** i *SQL Editor* (hela filen, tål att köras igen) – **FÖRE** den förra koden. Den förra koden känner inte till märkningen `prefill.areas`: den visar en nivå som AI fyllt i som "Ditt val (AI-förslag godtaget)" och AI:s observation som vanlig text, och coachens första sparning tar bort märkningen för gott – efter en ny driftsättning skulle de räknas som godtagna av coachen. Filen gör det som AI fyllt i och coachen inte rört automatiskt igen i bedömningar som inte är godkända (nivå 0 automatiskt; observationen "Ingen förändring noterad denna månad." utan källor, utom under en nivå 1–3 som coachen valt eller godtagit själv), tar bort märkningen, räknar upp versionen och loggar bedömningarnas id:n (`job.run_manual`, `ai-ifyllt-aterstall`). Godkända bedömningar, coachens val och text, godtagna förslag, samlad status, sammanfattningen och planen rörs inte.
    - Kontroll: `select count(*) from public.monthly_assessments where status <> 'approved' and prefill ? 'areas';` svarar 0.
 2. **Den förra versionen av koden** driftsätts. Källorna (`observationSources`) ligger kvar i jsonb men läses inte av den äldre koden.
 3. **Kontrollen en gång till** direkt efter driftsättningen: AI-utkast som låg i kön under den nya koden kan ha fyllt i något mellan steg 1 och 2. Svarar `select count(*) from public.monthly_assessments where status <> 'approved' and prefill ? 'areas';` något annat än 0: kör filen i steg 1 igen.
