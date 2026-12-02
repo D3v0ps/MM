@@ -330,7 +330,8 @@ handleCommand(goalUndo, { roles: GOAL_SETTERS }, async (ctx, p) => {
   }
   await ctx.audit({
     action: "case_progress_goal.undone", entity: "case_progress_goal", entityId: row.id, contractId: c.contractId,
-    details: { caseId: c.id, goalId: g.id, from: "achieved", to: p.to, achievedOn: row.achievedOn },
+    // wasAuto: coachen ändrade ett delmål som sattes automatiskt när insatsen startade (Karims beslut 2026-12-02).
+    details: { caseId: c.id, goalId: g.id, from: "achieved", to: p.to, achievedOn: row.achievedOn, ...(row.source === "auto" ? { wasAuto: true } : {}) },
   });
   return ok({});
 });

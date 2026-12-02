@@ -500,38 +500,63 @@ SPEC beslutet 2026-12-02 (delmålen vid start): avtalets delmål vid start (`con
    commit;
    ```
 
-   Kontroll: `select config->'progression'->'goalsAchievedAtStart' from public.contracts where contract_number = '332026110';` svarar de tre id:na, och `select count(*) from public.progress_goals p join public.contracts c on c.id = p.contract_id where c.contract_number = '332026110' and p.active and p.id in ('pg-c-bot-26', 'pg-c-bot-20', 'pg-c-bot-21');` svarar 3 (ett id som saknas eller är inaktiverat hoppas över när insatsen startar – bara id:t loggas).
-4. **Ärenden som redan har startat** får inga delmål av koden (ingen rad om uppskjuten start). Läget 2026-12-02: 20 startade ärenden; `pg-c-bot-20` och `pg-c-bot-21` är uppnådda i alla 20, `pg-c-bot-26` i 18 – det saknas i BOT-26-0019 och BOT-26-0026. Regeln skriver aldrig över Uppnått, så de uppnådda raderna lämnas som de är (de är satta av människor, källan `manual`). För de två ärendena:
-   - **Först:** har en coach ångrat delmålet? `select a.entity_id, a.occurred_at, a.details from public.audit_log a join public.cases c on c.id = a.details->>'caseId' where a.action = 'case_progress_goal.undone' and a.details->>'goalId' = 'pg-c-bot-26' and c.case_number in ('BOT-26-0019', 'BOT-26-0026');` – ett medvetet Ångra fylls inte i. Läs också raden: `select c.case_number, g.status, g.source from public.cases c left join public.case_progress_goals g on g.case_id = c.id and g.goal_id = 'pg-c-bot-26' where c.case_number in ('BOT-26-0019', 'BOT-26-0026');`
-   - **Annars, som systemet (service role) – samma som regeln:** källan `auto`, `set_by = 'system'`, dagen = ärendets `start_date`, id `cpg-<ärendets id>-pg-c-bot-26`, inget underlag. Finns en rad med Tränar blir den Uppnått (villkorat på `status = 'training'`); finns ingen rad läggs den till. En rad i revisionsloggen per delmål, som koden skriver:
+   Kontroll: `select config->'progression'->'goalsAchievedAtStart' from public.contracts where contract_number = '332026110';` svarar de tre id:na, och `select p.id, p.active, p.step_items from public.progress_goals p join public.contracts c on c.id = p.contract_id where c.contract_number = '332026110' and p.id in ('pg-c-bot-26', 'pg-c-bot-20', 'pg-c-bot-21') order by p.id;` svarar tre aktiva rader – `pg-c-bot-26` med `individuell_plan` bland punkterna och `pg-c-bot-20` och `pg-c-bot-21` med `ansokningshandlingar` (annars fyller delmålen inte punkterna: fråga Karim innan konfigurationen sätts). Ett id som saknas eller är inaktiverat hoppas över när insatsen startar – bara id:t loggas.
+4. **Ärenden som redan har startat** får inga delmål av koden (ingen rad om uppskjuten start) – inte heller ärenden som startas mellan driftsättningen och steg 3. Sätt därför konfigurationen direkt efter driftsättningen och fyll i efteråt. Läget 2026-12-02: 20 startade ärenden; `pg-c-bot-20` och `pg-c-bot-21` är uppnådda i alla 20, `pg-c-bot-26` i 18 – det saknas i BOT-26-0019 och BOT-26-0026. Regeln skriver aldrig över Uppnått, så de uppnådda raderna lämnas som de är (de är satta av människor, källan `manual`). Ifyllnaden väljer ärendena på "startat och saknar Uppnått för delmålet" – inte på två fasta ärendenummer – så att också ett ärende som startade efter driftsättningen men före konfigurationen kommer med:
+   - **Bara pågående och pausade insatser** i avtalet 332026110 med ett startdatum som har varit – samma urval som koden. Avslutade ärenden lämnas.
+   - **Ett medvetet Ångra fylls aldrig i:** ett delmål med en rad `case_progress_goal.undone` i ärendet hoppas över.
+   - **Som systemet (service role) – samma som regeln:** källan `auto`, `set_by = 'system'`, dagen = ärendets `start_date`, id `cpg-<ärendets id>-<delmålets id>`, inget underlag. Tränar blir Uppnått (villkorat på `status = 'training'`); saknas raden läggs den till. En rad i revisionsloggen per delmål, som koden skriver (med `backfill: true`).
+   - **Först – vad ändras?** (ändrar ingenting; väntat i dag: BOT-26-0019 och BOT-26-0026 med `pg-c-bot-26`):
+
+   ```sql
+   select k.case_number, g.goal_id, x.status as now_status
+     from public.cases k
+     join public.contracts ct on ct.id = k.contract_id and ct.contract_number = '332026110'
+     cross join (values ('pg-c-bot-26'), ('pg-c-bot-20'), ('pg-c-bot-21')) as g (goal_id)
+     join public.progress_goals p on p.id = g.goal_id and p.contract_id = k.contract_id and p.active
+     left join public.case_progress_goals x on x.case_id = k.id and x.goal_id = g.goal_id
+    where k.status in ('active', 'paused') and k.start_date is not null and k.start_date <= current_date
+      and (x.status is null or x.status = 'training')
+      and not exists (select 1 from public.audit_log a where a.action = 'case_progress_goal.undone' and a.details->>'caseId' = k.id and a.details->>'goalId' = g.goal_id)
+    order by k.case_number, g.goal_id;
+   ```
+
+   - **Sedan, i en transaktion** (tål att köras igen – en andra körning ändrar ingenting):
 
    ```sql
    begin;
-   with c as (
-     select id, contract_id, start_date from public.cases
-      where case_number in ('BOT-26-0019', 'BOT-26-0026') and status in ('active', 'paused') and start_date is not null and start_date <= current_date
+   with todo as (
+     select k.id as case_id, k.contract_id, k.start_date, g.goal_id
+       from public.cases k
+       join public.contracts ct on ct.id = k.contract_id and ct.contract_number = '332026110'
+       cross join (values ('pg-c-bot-26'), ('pg-c-bot-20'), ('pg-c-bot-21')) as g (goal_id)
+       join public.progress_goals p on p.id = g.goal_id and p.contract_id = k.contract_id and p.active
+      where k.status in ('active', 'paused') and k.start_date is not null and k.start_date <= current_date
+        and not exists (select 1 from public.case_progress_goals x where x.case_id = k.id and x.goal_id = g.goal_id and x.status = 'achieved')
+        and not exists (select 1 from public.audit_log a where a.action = 'case_progress_goal.undone' and a.details->>'caseId' = k.id and a.details->>'goalId' = g.goal_id)
    ), up as (
-     update public.case_progress_goals g set status = 'achieved', source = 'auto', achieved_on = c.start_date, evidence_kind = null, evidence_id = null,
+     update public.case_progress_goals x set status = 'achieved', source = 'auto', achieved_on = t.start_date, evidence_kind = null, evidence_id = null,
             set_by = 'system', set_at = now()
-       from c where g.case_id = c.id and g.goal_id = 'pg-c-bot-26' and g.status = 'training'
-     returning g.id, g.case_id, c.contract_id, c.start_date, 'training'::text as from_state
+       from todo t where x.case_id = t.case_id and x.goal_id = t.goal_id and x.status = 'training'
+     returning x.id, x.case_id, x.contract_id, x.goal_id, t.start_date, 'training'::text as from_state
    ), ins as (
      insert into public.case_progress_goals (id, case_id, contract_id, goal_id, status, source, achieved_on, evidence_kind, evidence_id, set_by, set_at)
-     select 'cpg-' || c.id || '-pg-c-bot-26', c.id, c.contract_id, 'pg-c-bot-26', 'achieved', 'auto', c.start_date, null, null, 'system', now()
-       from c where not exists (select 1 from public.case_progress_goals g where g.case_id = c.id and g.goal_id = 'pg-c-bot-26')
+     select 'cpg-' || t.case_id || '-' || t.goal_id, t.case_id, t.contract_id, t.goal_id, 'achieved', 'auto', t.start_date, null, null, 'system', now()
+       from todo t where not exists (select 1 from public.case_progress_goals x where x.case_id = t.case_id and x.goal_id = t.goal_id)
      on conflict do nothing
-     returning id, case_id, contract_id, achieved_on as start_date, 'none'::text as from_state
+     returning id, case_id, contract_id, goal_id, achieved_on as start_date, 'none'::text as from_state
    )
    insert into public.audit_log (id, occurred_at, actor_id, action, entity, entity_id, contract_id, details)
    select 'log-delmal-vid-start-2026-12-02-' || x.id, now(), 'system', 'case_progress_goal.achieved', 'case_progress_goal', x.id, x.contract_id,
-          jsonb_build_object('caseId', x.case_id, 'goalId', 'pg-c-bot-26', 'achievedOn', x.start_date, 'source', 'auto', 'reason', 'start', 'from', x.from_state, 'decision', '2026-12-02')
+          jsonb_build_object('caseId', x.case_id, 'goalId', x.goal_id, 'achievedOn', x.start_date, 'source', 'auto', 'reason', 'start', 'from', x.from_state,
+                             'decision', '2026-12-02', 'backfill', true)
      from (select * from up union all select * from ins) x
    on conflict (id) do nothing;
    commit;
    ```
 
    - **Källan auto eller manual?** Fyll i med `auto` – det är regelns rad (systemet, inte en människa), och en rad med källan `manual` ska alltid ha en människa som `set_by`. Följden: raden flyttas med startdatumet om det ändras, och den interna månadsrapporten räknar den inte (den räknar bara Uppnått som en människa satt, SPEC §13 fråga 42) – medan de 18 som coacherna kryssade i räknas där. Vill Karim att de två ska räknas som de andra 18, låt coachen kryssa i dem i appen i stället (källan `manual`, med datum).
-   - Kontroll: `select c.case_number, g.status, g.source, g.achieved_on = c.start_date from public.cases c join public.case_progress_goals g on g.case_id = c.id and g.goal_id = 'pg-c-bot-26' where c.case_number in ('BOT-26-0019', 'BOT-26-0026');` – `achieved`, `auto`, `true` för båda (eller det som en coach satt).
+   - **Progression och resultat:** ett ifyllt delmål kan göra punkten Genomförd individuell plan uppfylld. Rapportjobbet prövar förslagen inom tio minuter – är de andra villkoren för steg 1 uppfyllda (närvaron, två godkända månadsbedömningar och alla fyra punkter) blir det ett **förslag** som coachen granskar. Inget skickas eller faktureras.
+   - Kontroll: `select k.case_number, g.goal_id, g.status, g.source, g.achieved_on = k.start_date from public.cases k join public.case_progress_goals g on g.case_id = k.id and g.goal_id in ('pg-c-bot-26', 'pg-c-bot-20', 'pg-c-bot-21') join public.contracts ct on ct.id = k.contract_id and ct.contract_number = '332026110' where k.status in ('active', 'paused') order by 1, 2;` – varje startat ärende har de tre delmålen som `achieved` (källan `manual` där coachen satte dem, annars `auto` med startdatumet), utom ett delmål som en coach medvetet ångrat.
 
 - Prova i appen: starta en insats (testmiljön) – fliken **Delmål** visar individuell plan, CV och personligt brev som **Uppnått <startdatum> (automatiskt)**, och punkterna individuell plan och förbättrade ansökningshandlingar under Progression och resultat är uppfyllda. Som kommunens handläggare syns inga delmål.
 - **Återställning:** ta bort nyckeln ur avtalet **först** (`update public.contracts set config = config #- '{progression,goalsAchievedAtStart}' where contract_number = '332026110';` med en rad `contract.config_updated`) – annars validerar avtalet inte i den äldre koden – och driftsätt sedan den förra versionen av koden. Raderna som redan satts står kvar som Uppnått (automatiskt) och ändras av coachen som vanligt; den äldre koden visar dem som Uppnått. 0050 behöver inte återställas.

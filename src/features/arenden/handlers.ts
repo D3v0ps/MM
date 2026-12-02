@@ -1986,6 +1986,7 @@ const AUDIT_TEXT: Record<string, string> = {
   "case.view": "Öppnade deltagarkortet", "case.view_denied": "Försökte öppna deltagarkortet utan behörighet", "pnr.revealed": "Visade personnumret",
   "case.created": "Ärendet skapades", "case.accepted": "Avropet accepterades", "case.declined": "Avropet avböjdes", "case.updated": "Uppgifter ändrades",
   "case.buyer_reference_changed": "Beställarreferensen ändrades", "case.first_meeting_booked": "Första mötet bokades", "case.coach_changed": "Huvudcoach byttes", "case.closed": "Insatsen avslutades",
+  "case.started": "Insatsen startades",
   "person.contact_changed": "Kontaktvägen ändrades", "case.area_changed": "Yrkesområdet byttes", "case.start_date_changed": "Startdatumet ändrades",
   "case.first_meeting_no_show": "Deltagaren kom inte till första mötet",
   "message.sent": "Säkert meddelande skickades", "deviation.customer_called": "Kommunen kallades till uppföljning", "deviation.saved": "Avvikelse sparades", "deviation.created": "Avvikelse skapades",
@@ -2016,6 +2017,10 @@ const AUDIT_TEXT: Record<string, string> = {
   // Karims beslut 2026-11-11: Ändra tid och SMS att skicka.
   "activity.moved": "Tillfället fick ny tid", "group_activity_series.occurrence_moved": "Ett tillfälle i den återkommande aktiviteten fick ny tid",
   "outbound_message.sent_manually": "SMS till deltagaren skickades för hand",
+  // Delmålen (Karims beslut 2026-11-11 och 2026-12-02): bara läget och datum – aldrig delmålets namn.
+  "case_progress_goal.training_auto": "Delmål tränas – registrerat automatiskt vid närvaro", "case_progress_goal.achieved": "Delmål markerades som uppnått",
+  "case_progress_goal.undone": "Uppnått delmål ångrades", "case_progress_goal.moved": "Delmål vid start fick det nya startdatumet",
+  "case_progress_goal.start_deferred": "Delmålen vid start väntar på startdatumet", "case_progress_goal.start_done": "Delmålen vid start sattes automatiskt",
 };
 /** Filerna på deltagarkortet (details.fileKind participant, Karims beslut 2026-10-29) – egna texter, aldrig filnamnet. */
 const PARTICIPANT_FILE_AUDIT_TEXT: Record<string, string> = {
@@ -2091,6 +2096,13 @@ handleQuery(caseHistory, { roles: CASE_ROLES }, async (ctx, p): Promise<CaseHist
     if (x.action === "assessment.approved" && dt.reviewed === true) {
       return `Genomgången · ${plural(Number(dt.coachAreas ?? 0) + Number(dt.aiAccepted ?? 0), "område", "områden")} valda, ${plural(Number(dt.autoAreas ?? 0), "automatiskt", "automatiska")}`;
     }
+    // Delmålen (Karims beslut 2026-11-11 och 2026-12-02): datum och läge – aldrig delmålets namn (raden har bara id:n).
+    if (x.action === "case_progress_goal.achieved") return [fmtDate(s(dt.achievedOn)), dt.reason === "start" ? "automatiskt när insatsen startade" : ""].filter(Boolean).join(", ");
+    if (x.action === "case_progress_goal.undone") return dt.to === "training" ? "Ändrat till Tränar" : "Ändrat till Inte påbörjat";
+    if (x.action === "case_progress_goal.moved") return `${fmtDate(s(dt.previousOn))} → ${fmtDate(s(dt.achievedOn))}`;
+    if (x.action === "case_progress_goal.start_deferred") return `Startdatum ${fmtDate(s(dt.startDate))}`;
+    if (x.action === "case_progress_goal.start_done") return plural(Array.isArray(dt.goalIds) ? dt.goalIds.length : 0, "delmål", "delmål");
+    if (x.action === "case_progress_goal.training_auto") return plural(Number(dt.count ?? 0), "delmål", "delmål");
     // Nivå, grupp och tagg (internt): bara typen – namnen står i deltagarkortets huvud.
     if (x.action === "grouping_member.added" || x.action === "grouping_member.removed") return GROUPING_KIND_LABEL[s(dt.kind) as GroupingKind] ?? "";
     // "Markera alla som närvarande": antalet tillfällen den dagen (alla deltagare) – raden hör till flera ärenden.

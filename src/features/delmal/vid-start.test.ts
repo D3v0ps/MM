@@ -23,7 +23,7 @@ import { detailText } from "@/features/admin/audit-text";
 import { bonusCard } from "@/features/bonus/api";
 import { assessmentPage } from "@/features/coach/api";
 import { kommunCase, kommunCaseList, kommunStart } from "@/features/kommun/api";
-import { caseChangeStart, caseStart } from "@/features/arenden/api";
+import { caseChangeStart, caseHistory, caseStart } from "@/features/arenden/api";
 import { ensureStartGoals, START_GOALS_DEFERRED, START_GOALS_DONE, syncStartGoals } from "@/features/_shared/progress-goals";
 import { caseGoals, goalAchieve, goalUndo } from "./api";
 
@@ -97,6 +97,19 @@ describe("Starta insatsen sätter avtalets delmål vid start (Karims beslut 2026
     expect(detailText(achieved[0], lookups)).toBe("Delmål: pg-c-bot-10 · Uppnått: 1 feb 2027 · Källa: automatiskt (regeln) · Orsak: insatsen startade · Från: inte påbörjat");
   });
 
+  it("Historik (chefen): raderna i klarspråk – inga koder och inga namn på delmål", async () => {
+    const caseId = await startMaria();
+    const h = await q(caseHistory, { caseId }, as("u-karin", "chef"));
+    const rows = h!.log.filter((r) => /delmål/i.test(r.text));
+    expect(rows.map((r) => [r.text, r.sub])).toEqual(expect.arrayContaining([
+      ["Delmålen vid start sattes automatiskt", "3 delmål"], ["Delmål markerades som uppnått", "1 feb 2027, automatiskt när insatsen startade"],
+    ]));
+    const text = JSON.stringify(h);
+    expect(text).not.toMatch(/case_progress_goal|case\.started|"start(_date)?"/);
+    expect(h!.log.find((r) => r.text === "Insatsen startades")).toBeTruthy();
+    for (const g of DEFAULT_PROGRESS_GOALS) expect(text).not.toContain(g.label);
+  });
+
   it("deltagarkortet: Uppnått <datum> (automatiskt) med ikon – och coachen kan ångra eller ändra med det vanliga flödet", async () => {
     const caseId = await startMaria();
     const v = await q(caseGoals, { caseId }, amira());
@@ -111,6 +124,7 @@ describe("Starta insatsen sätter avtalets delmål vid start (Karims beslut 2026
     // Ångra till Tränar: i coachens namn och med källan manual (samma regel som databasens trigger för inloggade).
     expect(await cmd(goalUndo, { caseId, goalId: G(21), to: "training" }, amira())).toMatchObject({ ok: true });
     expect(goalRows(caseId).find((r) => r.goalId === G(21))).toMatchObject({ status: "training", source: "manual", setBy: "u-amira", achievedOn: null });
+    expect(logsOf(caseId, "case_progress_goal.undone").map((l) => l.details)).toEqual([{ caseId, goalId: G(21), from: "achieved", to: "training", achievedOn: "2027-02-01", wasAuto: true }]);
     // Ångra till Inte påbörjat: raden tas bort.
     expect(await cmd(goalUndo, { caseId, goalId: G(10), to: "none" }, amira())).toMatchObject({ ok: true });
     expect(goalRows(caseId).some((r) => r.goalId === G(10))).toBe(false);
