@@ -842,6 +842,12 @@ describe("avtal: kommunen läser aldrig de interna målen", () => {
     // Bonusens tak per deltagare är ett belopp (0039, Karims beslut 2026-11-04): reglerna finns, taket inte – samma som customerSafeConfig.
     expect(cfg.bonus).toMatchObject({ enabled: true, speedWeeks: 10 });
     expect(cfg.bonus).not.toHaveProperty("capOre");
+    // Delmålen vid start är interna (0050, Karims beslut 2026-12-02): testdatats avtal har dem – kommunens version inte, men
+    // progressionsområdena och gränserna står kvar.
+    expect(requireOperational(data.contracts.find((c) => c.id === "c-bot")!.config).progression.goalsAchievedAtStart).toEqual(["pg-c-bot-10", "pg-c-bot-20", "pg-c-bot-21"]);
+    expect(cfg.progression).not.toHaveProperty("goalsAchievedAtStart");
+    expect(cfg.progression).toMatchObject({ clearFromLevel: 2, anyFromLevel: 1 });
+    expect(JSON.stringify(cfg)).not.toMatch(/pg-c-bot/);
     expect(cfg).toEqual(JSON.parse(JSON.stringify(customerSafeConfig(data.contracts.find((c) => c.id === "c-bot")!.config))));
     expect(() => requireOperational(cfg as never)).not.toThrow();
     const original = data.contracts.find((c) => c.id === "c-bot")!.config;
@@ -5533,6 +5539,81 @@ describe("delmål (0043): katalogen, läget per ärende och delmålen på tillf�
     // Ett läge per ärende och delmål – också för systemet.
     const dup: Tables["case_progress_goals"] = { ...auto, id: "cpg-t-dubblett" };
     expect(await both(null, insertSql("case_progress_goals", dup as unknown as Record<string, unknown>), (r) => r.table("case_progress_goals").insert(dup))).toEqual(no);
+  });
+
+  it("delmålen vid start (Karims beslut 2026-12-02): systemet skriver Uppnått med källan auto – inloggade aldrig; coachen ändrar och ångrar raden", async () => {
+    // Ingen migration: 0043 tar emot källan auto från servern (service role) och prövar dagen bara för inloggade.
+    const start = data.cases.find((c) => c.id === NADIA)!.startDate!;
+    const startRow = (patch: Partial<Tables["case_progress_goals"]> = {}): Tables["case_progress_goals"] => ({
+      id: `cpg-${NADIA}-${G(21)}`, caseId: NADIA, contractId: "c-bot", goalId: G(21), status: "achieved", source: "auto", achievedOn: start, evidenceKind: null, evidenceId: null,
+      setBy: "system", setAt: at, ...patch,
+    });
+    const ins = (key: string | null, r: Tables["case_progress_goals"]) =>
+      both(key, insertSql("case_progress_goals", r as unknown as Record<string, unknown>), (x) => x.table("case_progress_goals").insert(r));
+    // Systemet (syncStartGoals): en ny rad Uppnått med källan auto och startdatumet.
+    expect(await ins(null, startRow())).toEqual(yes);
+    // En inloggad skriver aldrig källan auto – inte som systemet och inte i eget namn, också med rätt dag.
+    for (const key of ["u-amira", "u-sara", "u-johan"]) {
+      expect(await ins(key, startRow()), key).toEqual(no);
+      expect(await ins(key, startRow({ setBy: key })), key).toEqual(no);
+    }
+    // Systemet: Tränar (automatiskt) blir Uppnått med källan auto. Samma sats nekas en inloggad.
+    const training = data.case_progress_goals.find((r) => r.caseId === NADIA && r.source === "auto" && r.status === "training")!;
+    const upgradeSql = `update public.case_progress_goals set status = 'achieved', source = 'auto', achieved_on = '${start}', evidence_kind = null, evidence_id = null, set_by = 'system', set_at = '${at}' where id = '${training.id}'`;
+    const upgrade = { status: "achieved" as const, source: "auto" as const, achievedOn: start, evidenceKind: null, evidenceId: null, setBy: "system", setAt: at };
+    expect(await both(null, upgradeSql, (r) => r.table("case_progress_goals").update(training.id, upgrade))).toEqual(yes);
+    expect(await both("u-amira", upgradeSql, (r) => r.table("case_progress_goals").update(training.id, upgrade))).toEqual(no);
+
+    // Raden som sattes vid start finns (skriven som postgres före satsen, som systemet gjorde – likadant i minnet).
+    const auto = startRow();
+    const seedAuto = async (tx: Tx) => {
+      await pgPrep([])(tx);
+      await tx.exec(insertSql("case_progress_goals", auto as unknown as Record<string, unknown>));
+    };
+    const withAuto = async (key: string | null, sql: string, fn: (repo: MemoryRepo<Tables>) => Promise<unknown>) => {
+      let pg: Attempt;
+      if (key === null) pg = await asUser(db, null, (tx) => attempt(tx, sql), { role: "service_role", before: seedAuto });
+      else {
+        const p = findPersona(key);
+        const roles = new Set(data.memberships.filter((m) => m.userId === p.actor.userId).map((m) => m.role));
+        pg = await asUser(db, authOf(p.actor.userId), (tx) => attempt(tx, sql), {
+          before: async (tx) => {
+            await seedAuto(tx);
+            if (roles.size > 1) await chooseRole(p.actor.userId, p.actor.role)(tx);
+          },
+        });
+      }
+      const d = structuredClone(data);
+      memPrep(d, []);
+      d.case_progress_goals.push({ ...auto });
+      const s = new MemoryStore<Tables>(d, UNIQUE_KEYS);
+      s.clock = () => at;
+      const repo = key === null ? new MemoryRepo<Tables>(s, SYSTEM_ACTOR, POLICIES, { bypass: true }) : new MemoryRepo<Tables>(s, actorOf(findPersona(key)), POLICIES);
+      return { pg: allowed(pg), mem: await fn(repo).then(() => true, () => false) };
+    };
+    const upd = (key: string | null, set: string, patch: Partial<Tables["case_progress_goals"]>) =>
+      withAuto(key, `update public.case_progress_goals set ${set} where id = '${auto.id}'`, (r) => r.table("case_progress_goals").update(auto.id, patch));
+    // Coachens Ångra till Tränar: i eget namn och med källan manual (triggern kräver det) – det vanliga flödet går på en automatisk rad.
+    const undo = (by: string) => ({
+      sql: `status = 'training', source = 'manual', achieved_on = null, evidence_kind = null, evidence_id = null, set_by = '${by}', set_at = '${at}'`,
+      patch: { status: "training" as const, source: "manual" as const, achievedOn: null, evidenceKind: null, evidenceId: null, setBy: by, setAt: at },
+    });
+    for (const key of ["u-amira", "u-sara", "u-johan"]) expect(await upd(key, undo(key).sql, undo(key).patch), key).toEqual(yes);
+    // … men inte i någon annans namn, inte med källan kvar som auto, och inte alls för kommunen, ekonomen eller chefen.
+    expect(await upd("u-amira", undo("system").sql, undo("system").patch)).toEqual(no);
+    expect(await upd("u-amira", `achieved_on = '2027-01-29', set_at = '${at}'`, { achievedOn: "2027-01-29", setAt: at })).toEqual(no);
+    for (const key of ["k-maria", "u-lars", "u-karin"]) expect(await upd(key, undo(key).sql, undo(key).patch), key).toEqual(no);
+    // Coachens Ångra till Inte påbörjat: raden tas bort av den som arbetar i ärendet.
+    const del = (key: string) => withAuto(key, `delete from public.case_progress_goals where id = '${auto.id}'`, (r) => r.table("case_progress_goals").remove(auto.id));
+    for (const [key, ok] of [["u-amira", true], ["u-sara", true], ["k-maria", false], ["u-lars", false], ["u-robin", false]] as const) expect(await del(key), key).toEqual(ok ? yes : no);
+    // Systemet flyttar raden till ett nytt startdatum (Ändra startdatum) – villkorat på läget.
+    expect(await upd(null, `achieved_on = '2027-01-29', set_at = '${at}'`, { achievedOn: "2027-01-29", setAt: at })).toEqual(yes);
+    // Kommunen och ekonomen läser aldrig raden.
+    for (const key of ["k-maria", "u-lars"]) {
+      const p = findPersona(key);
+      const n = await asUser(db, authOf(p.actor.userId), async (tx) => (await tx.query("select id from public.case_progress_goals where id = $1", [auto.id])).rows.length, { before: seedAuto });
+      expect(n, key).toBe(0);
+    }
   });
 
   it("delmålen på tillfällena: i avtalet, aktiva när de läggs till, aldrig på en deltagares rad i en gruppaktivitet – för alla roller", async () => {

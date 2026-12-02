@@ -8,7 +8,11 @@
 //   Tränar         satt AUTOMATISKT (source auto) när närvaro – närvarande eller sen – registreras på ett tillfälle som tränar
 //                  delmålet (deltagarens eget tillfälle eller en gruppaktivitet). Idempotent: ett delmål som redan tränas eller är
 //                  uppnått rörs aldrig (aldrig nedgradering). Märks "automatiskt" och loggas.
-//   Uppnått        bara en människa (coach, samordnare, avtalsansvarig) – aldrig AI – med datum och frivilligt underlag.
+//   Uppnått        en människa (coach, samordnare, avtalsansvarig) – aldrig AI – med datum och frivilligt underlag. Undantaget
+//                  (Karims beslut 2026-12-02): avtalets delmål vid start (progression.goalsAchievedAtStart – individuell plan, CV
+//                  och personligt brev, det som gås igenom på första mötet) sätts AUTOMATISKT (source auto) med startdatumet när
+//                  insatsen startar – ett regelstyrt standardval som Tränar automatiskt, aldrig AI. Märks "automatiskt", loggas,
+//                  skriver aldrig över Uppnått och följer en ändring av startdatumet (startGoalPlan). Coachen ändrar eller ångrar.
 // En punkt i steg 1–2 är uppfylld när minst N av delmålen som räknas mot den är uppnådda (N ur avtalets bonus.stepItemMin, annars
 // 1). Ett uppnått delmål är aldrig en nivå i månadsbedömningen: coachen väljer nivån själv (CLAUDE.md punkt 5).
 // Internt: delmålen och taggarna visas aldrig för kommunen, i rapporter, resultatfil, export eller PDF – redovisningsunderlaget
@@ -97,11 +101,15 @@ export const step2ReachedOn = (items: readonly StepItemStatus[]): LocalDate | nu
 export type GoalState = ProgressGoalStatus | "none";
 /** Läget som text och ikon (status visas alltid som text och ikon, aldrig bara färg). */
 export const GOAL_STATE_ICON: Record<GoalState, "circle" | "activity" | "check-circle"> = { none: "circle", training: "activity", achieved: "check-circle" };
-/** "Inte påbörjat", "Tränar (automatiskt)", "Tränar" eller "Uppnått 12 jan 2027". */
+/**
+ * "Inte påbörjat", "Tränar (automatiskt)", "Tränar", "Uppnått 12 jan 2027" eller "Uppnått 1 feb 2027 (automatiskt)" – det sista
+ * när delmålet sattes när insatsen startade (Karims beslut 2026-12-02).
+ */
 export function goalStateText(row: Pick<CaseProgressGoal, "status" | "source" | "achievedOn"> | null | undefined): string {
   if (!row) return "Inte påbörjat";
   if (row.status === "training") return row.source === "auto" ? "Tränar (automatiskt)" : "Tränar";
-  return row.achievedOn ? `Uppnått ${fmtDate(row.achievedOn)}` : "Uppnått";
+  const text = row.achievedOn ? `Uppnått ${fmtDate(row.achievedOn)}` : "Uppnått";
+  return row.source === "auto" ? `${text} (automatiskt)` : text;
 }
 /**
  * Dagen för Uppnått: i dag eller tidigare, inte före insatsens startdatum (också databasen prövar det, 0043). null = godkänd, annars
@@ -159,6 +167,58 @@ export function trainingRowsToAdd(x: {
   }
   return out;
 }
+
+// ---------------------------------------------------------------- Uppnått automatiskt när insatsen startar (Karims beslut 2026-12-02)
+/** Ett delmål i avtalets lista (progression.goalsAchievedAtStart) som inte sätts: finns inte i avtalet, eller är inaktiverat. */
+export type StartGoalSkip = { goalId: string; why: "unknown" | "inactive" };
+export type StartGoalPlan = {
+  /** Delmål utan läge: en ny rad Uppnått (automatiskt) med startdatumet. */
+  insert: string[];
+  /** Delmål som tränas (automatiskt eller av en människa): raden blir Uppnått (automatiskt) med startdatumet. */
+  upgrade: { id: string; goalId: string }[];
+  /** Redan uppnådda – av en människa eller automatiskt. Rörs aldrig. */
+  kept: string[];
+  /** Id:n som inte finns i avtalet eller är inaktiverade – hoppas över (bara id:t loggas). */
+  skipped: StartGoalSkip[];
+  /** Rader som sattes automatiskt när insatsen startade, med ett annat datum än startdatumet: flyttas till startdatumet. */
+  move: { id: string; goalId: string; from: LocalDate }[];
+};
+/**
+ * Delmålen när insatsen startar (ren regel, idempotent). configured = avtalets lista, goals = katalogen (id, avtal, aktiv), rows =
+ * ärendets lägen. apply = sätt avtalets delmål (bara första gången – när insatsen startar eller en uppskjuten start blir av):
+ * delmål utan läge får en ny rad, Tränar blir Uppnått, Uppnått rörs aldrig, okända och inaktiverade hoppas över. Oavsett apply
+ * flyttas raderna som sattes automatiskt när insatsen startade (Uppnått med källan auto – inget annat skriver det paret) till
+ * startdatumet, så att de följer en ändring av startdatumet. Ett delmål som coachen ändrat (källan manual) flyttas aldrig.
+ */
+export function startGoalPlan(x: {
+  configured: readonly string[];
+  goals: readonly Pick<ProgressGoal, "id" | "contractId" | "active">[];
+  rows: readonly Pick<CaseProgressGoal, "id" | "goalId" | "status" | "source" | "achievedOn">[];
+  contractId: string;
+  startDate: LocalDate;
+  apply: boolean;
+}): StartGoalPlan {
+  const out: StartGoalPlan = { insert: [], upgrade: [], kept: [], skipped: [], move: [] };
+  for (const r of x.rows) {
+    if (r.status === "achieved" && r.source === "auto" && r.achievedOn && r.achievedOn !== x.startDate) out.move.push({ id: r.id, goalId: r.goalId, from: r.achievedOn });
+  }
+  if (!x.apply) return out;
+  const goalById = new Map(x.goals.map((g) => [g.id, g]));
+  const rowOf = new Map(x.rows.map((r) => [r.goalId, r]));
+  for (const goalId of uniqIds(x.configured)) {
+    const g = goalById.get(goalId);
+    if (!g || g.contractId !== x.contractId) out.skipped.push({ goalId, why: "unknown" });
+    else if (!g.active) out.skipped.push({ goalId, why: "inactive" });
+    else {
+      const r = rowOf.get(goalId);
+      if (!r) out.insert.push(goalId);
+      else if (r.status === "training") out.upgrade.push({ id: r.id, goalId });
+      else out.kept.push(goalId);
+    }
+  }
+  return out;
+}
+const uniqIds = (ids: readonly string[]): string[] => [...new Set(ids)];
 
 // ---------------------------------------------------------------- Katalogen
 /** Delmålets namn: 1–120 tecken (utan blanksteg först och sist). null = godkänt, annars felet i klarspråk. */

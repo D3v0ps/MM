@@ -13,6 +13,7 @@ import { createSeed, DEMO_START } from "@/data/seed";
 import { TEST_PNR_CRYPTO } from "@/data/seed/pnr";
 import type { AppRepo, Tables } from "@/data/schema";
 import { asUser, attempt, createMigratedDatabase, loadSeed } from "@/data/supabase/pglite";
+import { syncStartGoals } from "@/features/_shared/progress-goals";
 import { JOB_HANDLERS, type JobDeps } from "./registry";
 import { REAL_CLOCK } from "../clock";
 import { ensureReportScheduleJob, REPORT_SCHEDULE_JOB, reportMarkKey, reportScheduleJobId, reportScheduleState, type AppSettingsClient } from "./reports";
@@ -182,6 +183,21 @@ describe("rapportutkasten i jobbkörningen", () => {
     // Nästa försök (utan felet) skapar bara det som fattas.
     expect(await t.run("2027-03-01T08:13")).toMatchObject({ failed: 0 });
     expect(t.store.rows("billing_runs").filter((r) => r.month === "2027-02")).toHaveLength(1);
+  });
+
+  it("delmålen vid start (Karims beslut 2026-12-02): en uppskjuten start sätts av jobbet när startdatumet kommer – en gång", async () => {
+    const t = setup();
+    const CASE = "case-270041"; // startade 1 februari i testdatat – här med ett startdatum två dagar senare
+    t.store.updateRow("cases", CASE, { startDate: "2027-02-03" });
+    expect(await syncStartGoals(t.ctx, CASE, { start: true })).toMatchObject({ state: "deferred" });
+    const goals = () => t.store.rows("case_progress_goals").filter((r) => r.caseId === CASE).map((r) => [r.goalId, r.status, r.source, r.achievedOn]).sort();
+    expect(goals()).toEqual([]);
+    expect(await t.run(DEMO_START)).toMatchObject({ failed: 0 });
+    expect(goals()).toEqual([]);
+    expect(await t.run("2027-02-03T00:05")).toMatchObject({ claimed: 1, done: 1, outcomes: { "report_schedule:created": 1 } });
+    expect(goals()).toEqual(["pg-c-bot-10", "pg-c-bot-20", "pg-c-bot-21"].map((g) => [g, "achieved", "auto", "2027-02-03"]));
+    expect(await t.run("2027-02-03T00:15")).toMatchObject({ failed: 0 });
+    expect(t.store.rows("audit_log").filter((l) => l.action === "case_progress_goal.achieved" && l.details.caseId === CASE)).toHaveLength(3);
   });
 
   it("utan systemets Ctx stoppas jobbet utan nya försök", async () => {
