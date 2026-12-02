@@ -15,8 +15,9 @@ import { decodeTestPnr } from "@/data/seed/pnr";
 import { SEED_ABSENCE_CASE } from "@/data/seed/decisions-2026-11-25";
 import { pct } from "@/core/format";
 import { reportDocument, reportSnapshot, type ReportDocResult, type ReportDocView } from "../api";
-import { customerFinalModel, customerMonthlyModel, customerWeeklyModel, customerWeeklySection, PLAN_LABELS_BEFORE_2026_12_02, type MonthlyModel, type WeeklyModel } from "../model";
-import { withPrototypePlan } from "../parity/decisions-2026-12-02.test-helper";
+import { customerFinalModel, customerMonthlyModel, customerWeeklyModel, customerWeeklySection, PLAN_LABELS_BEFORE_2026_12_02, type FinalModel, type MonthlyModel, type WeeklyModel } from "../model";
+import { beforeDecision } from "../parity/decisions-2026-12-02.test-helper";
+import { plain } from "../report-helpers";
 import { ReportDocument } from "../components/report-document";
 import { metaTitle, ReportPdf } from "./documents";
 import { pdfMultiUnicodeMappings, pdfPages, pdfText as renderedText, type PdfPage } from "./pdf-text";
@@ -1032,6 +1033,7 @@ describe("avvikelse vid ogiltig frånvaro över 20 % i avsnitt 6 – utan antal,
 describe("månadsrapporten (Karims beslut 2026-12-02): HTML, react-pdf-trädet och den renderade PDF:en", () => {
   type MonthlyDoc = Extract<ReportDocView, { kind: "monthly" }>;
   const DEC = "rep-16008";
+  const FIN = "rep-16258";
   const mbActor = () => as("u-sara", "samordnare");
   const komActor = (id: string) => as(rt.store.getRow("reports", id)!.deliveredTo.find((u) => u.startsWith("k-"))!, "kommun_handlaggare");
   const monthlyDoc = async (id: string, actor: Actor): Promise<MonthlyDoc> => {
@@ -1073,15 +1075,50 @@ describe("månadsrapporten (Karims beslut 2026-12-02): HTML, react-pdf-trädet o
     expect(pdfText(<ReportPdf doc={kom} />)).toEqual(pdfText(<ReportPdf doc={mb} />));
   }, 60_000);
 
-  it("en månadsrapport som levererades och frystes före beslutet visas som den levererades – planen med alla sex rader", async () => {
-    const before = structuredClone(rt.store.getRow("reports", DEC)!.snapshot);
-    expect(await rt.run("command", reportSnapshot.key, { reportIds: [DEC] }, mbActor())).toMatchObject({ ok: true });
-    const original = structuredClone(rt.store.getRow("reports", DEC)!.snapshot!);
-    // Ögonblicksbilden som den såg ut före beslutet: planen med planerad arbetsgivarkontakt, anpassning och nästa uppföljning.
-    const legacy = withPrototypePlan(original.model as MonthlyModel, rt.store.rows("monthly_plans"));
-    rt.store.updateRow("reports", DEC, { snapshot: { ...original, model: legacy } });
+  it("avsnitt 3 Genomförda aktiviteter: bara kryssen, ingen dokumentation – månadsrapport och slutrapport, kommunen och Miljonbemanning", async () => {
+    for (const id of [DEC, FIN]) {
+      const kom = await docOf(id, komActor(id));
+      const mb = await docOf(id, mbActor());
+      for (const [who, d] of [["kommunen", kom], ["Miljonbemanning", mb]] as const) {
+        if (d.kind !== "monthly" && d.kind !== "final") throw new Error(d.kind);
+        const tag = `${id} ${who}`;
+        expect(d.m.docTextHidden, tag).toBe(true);
+        const html = htmlSection(d, "3.").textContent ?? "";
+        expect(html, tag).not.toContain("Dokumentation");
+        expect(html, tag).not.toContain(d.m.docText);
+        for (const type of d.m.activities.types) expect(html, `${tag} ${type}`).toContain(plain(type));
+        const pdf = pdfSection(pdfText(<ReportPdf doc={d} />), 3);
+        expect(pdf.join("\n"), tag).not.toContain("Dokumentation");
+        for (const type of d.m.activities.types) expect(pdf.join("\n"), `${tag} ${type}`).toContain(plain(type));
+        const body = await renderedBody(d);
+        expect(body.includes("Dokumentation:"), tag).toBe(false);
+        expect(body.includes(squash(d.m.docText)), tag).toBe(false);
+      }
+      expect(htmlBlocks(kom), id).toEqual(htmlBlocks(mb));
+      expect(pdfText(<ReportPdf doc={kom} />), id).toEqual(pdfText(<ReportPdf doc={mb} />));
+    }
+  }, 120_000);
+
+  /** Kör fn med en ögonblicksbild som den såg ut före beslutet – efteråt som förut. */
+  async function withLegacySnapshot(id: string, fn: (legacy: MonthlyModel | FinalModel) => Promise<void>) {
+    const before = structuredClone(rt.store.getRow("reports", id)!.snapshot);
+    expect(await rt.run("command", reportSnapshot.key, { reportIds: [id] }, mbActor())).toMatchObject({ ok: true });
+    const original = structuredClone(rt.store.getRow("reports", id)!.snapshot!);
+    const legacy = beforeDecision(original.model as MonthlyModel | FinalModel, rt.store.rows("monthly_plans"));
+    rt.store.updateRow("reports", id, { snapshot: { ...original, model: legacy } });
     try {
-      const frozen = structuredClone(rt.store.getRow("reports", DEC)!.snapshot);
+      const frozen = structuredClone(rt.store.getRow("reports", id)!.snapshot);
+      await fn(legacy);
+      // Ögonblicksbilden ändras inte av att rapporten visas.
+      expect(rt.store.getRow("reports", id)!.snapshot).toEqual(frozen);
+    } finally {
+      rt.store.updateRow("reports", id, { snapshot: before });
+    }
+  }
+
+  it("en månadsrapport som levererades och frystes före beslutet visas som den levererades – planen med alla sex rader och dokumentationen", async () => {
+    await withLegacySnapshot(DEC, async (legacy) => {
+      if (legacy.kind !== "monthly") throw new Error(legacy.kind);
       const kom = await monthlyDoc(DEC, komActor(DEC));
       const mb = await monthlyDoc(DEC, mbActor());
       const all = [...PLAN, ...PLAN_LABELS_BEFORE_2026_12_02];
@@ -1092,12 +1129,25 @@ describe("månadsrapporten (Karims beslut 2026-12-02): HTML, react-pdf-trädet o
         for (const [label, value] of legacy.plan!) expect([who, label, pdf.includes(label), pdf.includes(value)]).toEqual([who, label, true, true]);
         const body = await renderedBody(d);
         for (const label of PLAN_LABELS_BEFORE_2026_12_02) expect(body.includes(squash(label)), `${who} renderad: ${label}`).toBe(true);
+        // Avsnitt 3 med dokumentationen.
+        expect(htmlSection(d, "3.").textContent, who).toContain(`Dokumentation: ${legacy.docText}`);
+        expect(pdfSection(pdfText(<ReportPdf doc={d} />), 3), who).toContain(`Dokumentation: ${legacy.docText}`);
+        expect(body.includes(squash(`Dokumentation: ${legacy.docText}`)), who).toBe(true);
       }
       expect(htmlBlocks(kom)).toEqual(htmlBlocks(mb));
-      // Ögonblicksbilden ändras inte av att rapporten visas.
-      expect(rt.store.getRow("reports", DEC)!.snapshot).toEqual(frozen);
-    } finally {
-      rt.store.updateRow("reports", DEC, { snapshot: before });
-    }
+    });
+  }, 60_000);
+
+  it("en slutrapport som levererades och frystes före beslutet visas med dokumentationen i avsnitt 3", async () => {
+    await withLegacySnapshot(FIN, async (legacy) => {
+      for (const actor of [komActor(FIN), mbActor()]) {
+        const d = await docOf(FIN, actor);
+        if (d.kind !== "final") throw new Error(d.kind);
+        expect(d.m.docTextHidden).toBeUndefined();
+        expect(htmlSection(d, "3.").textContent).toContain(`Dokumentation: ${legacy.docText}`);
+        expect(pdfSection(pdfText(<ReportPdf doc={d} />), 3)).toContain(`Dokumentation: ${legacy.docText}`);
+        expect((await renderedBody(d)).includes(squash(`Dokumentation: ${legacy.docText}`))).toBe(true);
+      }
+    });
   }, 60_000);
 });

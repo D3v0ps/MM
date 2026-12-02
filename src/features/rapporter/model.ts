@@ -68,13 +68,19 @@ export type ProgressionRow = { key: string; label: string; level: string; observ
 export type AssessmentModel = { overallStatus: TrafficLight | null; summary: string; coach: string; date: string };
 export type Kv = [string, string];
 
-export type MonthlyModel = {
+/**
+ * Avsnitt 3 visar bara kryssen – inte dokumentationen (Karims beslut 2026-12-02). docText finns kvar i modellen: fakta för
+ * kommunens resultatfil läses ur den när en äldre ögonblicksbild saknar fakta (facts.ts). docTextHidden saknas i ögonblicksbilder
+ * från före beslutet – där visas dokumentationen som rapporten levererades.
+ */
+type DocTextHidden = { docTextHidden?: true };
+export type MonthlyModel = DocTextHidden & {
   kind: "monthly"; caseId: string; caseNumber: string; month: MonthKey; approved: boolean; basics: Kv[];
   weeks: AttRow[]; total: AttStats; reasons: string; repeated: Repeated; activities: ActivityModel; docText: string;
   progression: { scale: string; rows: ProgressionRow[] } | null; events: EventRow[]; deviations: DeviationModel;
   nextMonth: string; plan: Kv[] | null; assessment: AssessmentModel | null;
 };
-export type FinalModel = {
+export type FinalModel = DocTextHidden & {
   kind: "final"; caseId: string; caseNumber: string; period: string; basics: Kv[];
   months: AttRow[]; total: AttStats; reasons: string; repeated: Repeated; activities: ActivityModel; docText: string;
   progression: { firstMonth: string; lastMonth: string; rows: { key: string; label: string; first: number | string; last: number | string; observation: string }[] } | null;
@@ -444,7 +450,7 @@ function buildMonthly(src: Src, env: ReportEnv, r: Report): MonthlyModel | null 
       ["Beställare", personWithUnit(src.db, c.referrerId)],
     ],
     weeks, total, reasons: reasonsText(total.reasons), repeated: rep,
-    activities: activityModel(env, cis), docText: docText(cis, monthName(mk)),
+    activities: activityModel(env, cis), docText: docText(cis, monthName(mk)), docTextHidden: true,
     progression: ok ? progressionModel(cfg, maRaw) : null,
     events: eventRows(src.events(c.id, from, to)),
     deviations: deviationModel(src, devs, rep),
@@ -514,7 +520,7 @@ function buildFinal(src: Src, env: ReportEnv, r: Report, frozen: boolean): Final
       ["Insatsen avslutades", dFull(end)], ["Avslutsorsak", endReasonLabel(c.endReason)], ["Huvudcoach", profileName(src.db, c.leadCoachId)], ["Beställare", personWithUnit(src.db, c.referrerId)],
     ],
     months, total, reasons: reasonsText(total.reasons), repeated: rep,
-    activities: activityModel(env, cis), docText: docText(cis, "insatsen"),
+    activities: activityModel(env, cis), docText: docText(cis, "insatsen"), docTextHidden: true,
     progression: last
       ? {
           firstMonth: monthName(first.month), lastMonth: monthName(last.month),
@@ -912,13 +918,22 @@ function likeSnapshot(built: ReportModel, frozen: ReportModel): ReportModel {
 }
 
 /**
- * Planens rader som togs bort ur månadsrapporten (Karims beslut 2026-12-02) jämförs inte: en ögonblicksbild från före beslutet har
- * dem och den ombyggda modellen inte – annars ser varje sådan rapport ut att ha ändrats ("Underlaget har ändrats efter
- * leveransen"). Planen ändras inte efter att bedömningen godkänts (coach.assessmentSave nekar), så inget verkligt underlag tappas.
+ * Månads- och slutrapporten från före Karims beslut 2026-12-02 jämförda med den ombyggda modellen – annars ser varje sådan rapport
+ * ut att ha ändrats ("Underlaget har ändrats efter leveransen"):
+ *   planens borttagna rader  finns i den frysta men inte i den ombyggda – jämförs inte. Planen ändras inte efter att bedömningen
+ *                            godkänts (coach.assessmentSave nekar), så inget verkligt underlag tappas.
+ *   docTextHidden            visningen, inte underlag – jämförs bara när den frysta har fältet.
+ * Dokumentationen (docText) och allt annat jämförs som förut.
  */
-function withoutRemovedPlanRows(m: ReportModel): ReportModel {
-  if (m.kind !== "monthly" || !m.plan) return m;
-  return { ...m, plan: m.plan.filter(([label]) => !PLAN_LABELS_BEFORE_2026_12_02.includes(label)) };
+function likeFrozenDocument(built: ReportModel, frozen: ReportModel): { built: ReportModel; frozen: ReportModel } {
+  if ((built.kind !== "monthly" && built.kind !== "final") || built.kind !== frozen.kind) return { built, frozen };
+  const f = frozen as MonthlyModel | FinalModel;
+  const b = { ...built } as MonthlyModel | FinalModel;
+  if (f.docTextHidden === undefined) delete b.docTextHidden;
+  if (f.kind === "monthly" && f.plan) {
+    return { built: b, frozen: { ...f, plan: f.plan.filter(([label]) => !PLAN_LABELS_BEFORE_2026_12_02.includes(label)) } };
+  }
+  return { built: b, frozen: f };
 }
 
 /**
@@ -931,8 +946,7 @@ export function driftedSinceDelivery(db: ReportDb, r: Report, env: ReportEnv): b
   const a = reportModel(db, r, env);
   const built = build(makeSrc(db, env, r.deliveredAt, r.snapshot!.takenAt), env, r, true);
   if (!a || !built) return false;
-  const b = likeSnapshot(built, a);
-  const frozen = withoutRemovedPlanRows(a);
+  const { built: b, frozen } = likeFrozenDocument(likeSnapshot(built, a), a);
   // Statistiken (Karims beslut 2026-11-25) räknas inte: kommundelen och födelseåret har ingen historik, och en rättelse av dem ska
   // inte se ut som ett ändrat underlag.
   // Orderbekräftelsens första möte jämförs inte: efter att deltagaren inte kom flyttas bara mötet och kommunen behåller

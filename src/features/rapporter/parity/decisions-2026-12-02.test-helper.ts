@@ -3,7 +3,7 @@
 // prototypens innehåll – så att resten av modellen fortfarande jämförs med facit.
 import { expect } from "vitest";
 import type { MonthlyPlan } from "@/data/schema";
-import { PLAN_LABELS_BEFORE_2026_12_02, type Kv, type MonthlyModel } from "../model";
+import { PLAN_LABELS_BEFORE_2026_12_02, type FinalModel, type Kv, type MonthlyModel } from "../model";
 import { dFull } from "../report-helpers";
 
 /**
@@ -22,4 +22,21 @@ export function withPrototypePlan<M extends Pick<MonthlyModel, "caseId" | "month
     [meeting, p.nextCustomerMeeting ? dFull(p.nextCustomerMeeting) : "Inte bokad"],
   ];
   return { ...m, plan: [...m.plan, ...old] };
+}
+
+/** Avsnitt 3 visar inte dokumentationen (docTextHidden). Texten finns kvar i modellen och jämförs med facit. */
+export function withPrototypeDocText<M extends Pick<MonthlyModel | FinalModel, "caseId" | "docTextHidden">>(m: M): Omit<M, "docTextHidden"> {
+  const { docTextHidden, ...rest } = m;
+  expect(docTextHidden, `${m.caseId}: docTextHidden`).toBe(true);
+  return rest;
+}
+
+/** Månads- eller slutrapportens modell som prototypen byggde den (alla avvikelser från Karims beslut 2026-12-02). */
+export function asPrototypeDocument(m: MonthlyModel | FinalModel, plans: readonly MonthlyPlan[]): unknown {
+  return m.kind === "monthly" ? withPrototypeDocText(withPrototypePlan(m, plans)) : withPrototypeDocText(m);
+}
+
+/** Modellen som den frystes i en ögonblicksbild före Karims beslut 2026-12-02 (för tester av levererade rapporter). */
+export function beforeDecision<M extends MonthlyModel | FinalModel>(m: M, plans: readonly MonthlyPlan[]): M {
+  return (m.kind === "monthly" ? withPrototypeDocText(withPrototypePlan(m, plans)) : withPrototypeDocText(m)) as M;
 }

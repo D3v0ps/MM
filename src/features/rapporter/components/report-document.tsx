@@ -244,9 +244,12 @@ function MonthlyDoc({ doc }: { doc: Extract<ReportDocView, { kind: "monthly" }> 
       <Sec n="3" title="Genomförda aktiviteter">
         <Small muted>Kryss betyder minst en registrerad aktivitet av typen i en godkänd avstämning.</Small>
         <ActivityChecklist a={m.activities} />
-        <p>
-          <b>Dokumentation:</b> {m.docText}
-        </p>
+        {/* Bara kryssen (Karims beslut 2026-12-02). En rapport som frystes före beslutet visar dokumentationen som den levererades. */}
+        {!m.docTextHidden && (
+          <p>
+            <b>Dokumentation:</b> {m.docText}
+          </p>
+        )}
       </Sec>
       <Sec n="4" title="Progression">
         {m.progression ? <ProgressionTable p={m.progression} /> : <Wait>Visas när coachen har godkänt månadsbedömningen.</Wait>}
@@ -287,9 +290,12 @@ function FinalDoc({ doc }: { doc: Extract<ReportDocView, { kind: "final" }> }) {
       </Sec>
       <Sec n="3" title="Genomförda aktiviteter">
         <ActivityChecklist a={m.activities} />
-        <p>
-          <b>Dokumentation:</b> {m.docText}
-        </p>
+        {/* Bara kryssen (Karims beslut 2026-12-02). En rapport som frystes före beslutet visar dokumentationen som den levererades. */}
+        {!m.docTextHidden && (
+          <p>
+            <b>Dokumentation:</b> {m.docText}
+          </p>
+        )}
       </Sec>
       <Sec n="4" title="Progression">
         {!m.progression ? (

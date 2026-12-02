@@ -143,9 +143,12 @@ function MonthlyPdf({ doc }: { doc: Doc<"monthly"> }) {
       <Sec n="3" title="Genomförda aktiviteter">
         <Small muted>Kryss betyder minst en registrerad aktivitet av typen i en godkänd avstämning.</Small>
         <ActivityChecklist a={m.activities} />
-        <P>
-          <B>Dokumentation:</B> {m.docText}
-        </P>
+        {/* Bara kryssen (Karims beslut 2026-12-02). En rapport som frystes före beslutet visar dokumentationen som den levererades. */}
+        {!m.docTextHidden && (
+          <P>
+            <B>Dokumentation:</B> {m.docText}
+          </P>
+        )}
       </Sec>
       <Sec n="4" title="Progression">
         {m.progression ? <ProgressionTable p={m.progression} /> : <Wait>Visas när coachen har godkänt månadsbedömningen.</Wait>}
@@ -184,9 +187,12 @@ function FinalPdf({ doc }: { doc: Doc<"final"> }) {
       </Sec>
       <Sec n="3" title="Genomförda aktiviteter">
         <ActivityChecklist a={m.activities} />
-        <P>
-          <B>Dokumentation:</B> {m.docText}
-        </P>
+        {/* Bara kryssen (Karims beslut 2026-12-02). En rapport som frystes före beslutet visar dokumentationen som den levererades. */}
+        {!m.docTextHidden && (
+          <P>
+            <B>Dokumentation:</B> {m.docText}
+          </P>
+        )}
       </Sec>
       <Sec n="4" title="Progression">
         {!m.progression ? (
