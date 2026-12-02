@@ -9,12 +9,14 @@ import { PortalReport } from "@/features/rapporter/components/portal-report";
 import { useQuery } from "@/shell/backend";
 import { path, useNav } from "@/shell/nav";
 import type { ScreenProps } from "@/shell/routes";
+import { isCustomerRole } from "@/api/roles";
 import { useSession } from "@/shell/session";
 import { pickInt, useQueryPatch } from "@/shell/url-state";
 import { Badge, Button, Card, Empty, ErrorNotice, List, ListItem, Loading, PerspectiveLink, Seg, Stack, TabPanel, Tabs } from "@/ui";
 import { kommunReports, type KomReports } from "../api";
 import { fDT, trunc } from "../texts";
 import { KOM_TABS, KomHead, KomPage, LeadIcon, MoreButton, ReportRowItem, TitleRow } from "./parts";
+import { CaseworkerPicker, useViewFilterParams } from "./visa";
 
 type Filter = "olasta" | "alla";
 const REP_FILTERS: [Filter, string][] = [
@@ -33,7 +35,8 @@ export function PortalRapporterScreen({ params, query }: ScreenProps) {
 /** "Nästa olästa rapport" på rapportsidan (handläggaren): nästa olästa i samma ordning som listan. */
 function NextUnread({ currentId, lista }: { currentId: string; lista: string | null }) {
   const { actor } = useSession();
-  const q = useQuery(kommunReports, actor.role === "kommun_handlaggare" ? {} : null);
+  const filter = useViewFilterParams();
+  const q = useQuery(kommunReports, isCustomerRole(actor.role) ? filter : null);
   const next = q.data?.reports.find((r) => r.unread && r.id !== currentId);
   if (!next) return null;
   return (
@@ -46,7 +49,8 @@ function NextUnread({ currentId, lista }: { currentId: string; lista: string | n
 const PAGE = 15;
 
 function ReportsScreen({ query }: { query: URLSearchParams }) {
-  const q = useQuery(kommunReports, {});
+  // Kommunens enhetschef (Karims beslut 2026-12-02): en handläggares rapporter och meddelanden, eller alla.
+  const q = useQuery(kommunReports, useViewFilterParams(), { keepPrevious: true });
   if (q.error) return <ErrorNotice error={q.error} onRetry={() => void q.refetch()} />;
   if (q.isLoading || !q.data) return <Loading />;
   return <Reports d={q.data} query={query} />;
@@ -75,6 +79,7 @@ function Reports({ d, query }: { d: KomReports; query: URLSearchParams }) {
   return (
     <KomPage>
       <KomHead title="Rapporter och meddelanden" back={{ label: "Till start", to: "/portal" }} />
+      <CaseworkerPicker />
       <Tabs
         id="kom-rapporter"
         ariaLabel="Rapporter eller meddelanden"

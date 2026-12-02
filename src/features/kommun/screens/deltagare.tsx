@@ -4,7 +4,10 @@
 // Begrepp: deltagare = personen, insats = det kommunen beställt, ärendenummer = beställningens nummer.
 // Karims designregel (2026-11-11, 2026-11-27): ingen överrubrik, ingress eller hjälptext – sökfältets etikett säger vad man kan
 // söka på, och en rad visar status en gång (märket) med ärendenumret och det märket inte säger.
+import { isUnitManager } from "@/api/roles";
 import { useQuery } from "@/shell/backend";
+import { useSession } from "@/shell/session";
+import { useReadOnly } from "@/shell/view-as";
 import { useNav } from "@/shell/nav";
 import { pick, pickInt, useMemoryState, useQueryPatch } from "@/shell/url-state";
 import type { ScreenProps } from "@/shell/routes";
@@ -13,6 +16,7 @@ import { kommunCaseList, type KomCaseList, type KomCaseRow } from "../api";
 import { statusDetail } from "../texts";
 import { KStatus, KomHead, KomPage, MoreButton, SubLine } from "./parts";
 import { CaseDetail } from "./deltagare-kort";
+import { CaseworkerPicker, useViewFilterParams } from "./visa";
 
 // Två urval (beslut 2026-10-09, "Vi behöver inte visa så mycket till kommunens handläggare"): Pågår och Alla.
 type Filter = "aktuella" | "alla";
@@ -33,7 +37,8 @@ export function PortalDeltagareScreen({ params, query }: ScreenProps) {
 }
 
 function CaseListScreen() {
-  const q = useQuery(kommunCaseList, {});
+  // Kommunens enhetschef (Karims beslut 2026-12-02): en handläggares deltagare, eller alla.
+  const q = useQuery(kommunCaseList, useViewFilterParams(), { keepPrevious: true });
   if (q.error) return <ErrorNotice error={q.error} onRetry={() => void q.refetch()} />;
   if (q.isLoading || !q.data) return <Loading />;
   return <CaseList d={q.data} />;
@@ -41,6 +46,8 @@ function CaseListScreen() {
 
 function CaseList({ d }: { d: KomCaseList }) {
   const nav = useNav();
+  const chef = isUnitManager(useSession().actor.role);
+  const readOnly = useReadOnly();
   const patch = useQueryPatch();
   // Valen i adressen (Tillbaka från en deltagare visar samma lista). Söktexten kan vara ett namn: bara i minnet.
   const filter = pick(nav.query, "filter", LIST_FILTERS.map((o) => o.value), "aktuella");
@@ -59,8 +66,13 @@ function CaseList({ d }: { d: KomCaseList }) {
   const more = () => setLimit(20);
   return (
     <KomPage>
-      <KomHead title="Mina deltagare" back={{ label: "Till start", to: "/portal" }} />
-      {all.length === 0 ? (
+      <KomHead title={chef ? "Deltagare" : "Mina deltagare"} back={{ label: "Till start", to: "/portal" }} />
+      <CaseworkerPicker />
+      {all.length === 0 && (chef || readOnly) ? (
+        <Card>
+          <Empty icon="users" title="Inga deltagare" />
+        </Card>
+      ) : all.length === 0 ? (
         // Ny handläggare utan någon beställning: inga filter eller sökfält att tolka – bara nästa steg.
         <Card>
           <Empty
@@ -136,7 +148,7 @@ function CaseList({ d }: { d: KomCaseList }) {
                           </Badge>
                         )}
                       </span>
-                      <SubLine>{detail ? `${c.caseNumber} · ${detail}` : c.caseNumber}</SubLine>
+                      <SubLine>{[c.caseNumber, c.referrerName, detail].filter(Boolean).join(" · ")}</SubLine>
                     </ListItem>
                   );
                 })}

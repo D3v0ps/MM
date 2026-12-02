@@ -1,0 +1,185 @@
+// Kommunens vy (Karims beslut 2026-12-02, src/api/view-as.ts): systemadministratören och avtalsansvarig ser portalen exakt som
+// en kommunanvändare – bara läsning. Prövas mot testdatat i minnet med samma hanterare som appen (MemoryRuntime):
+//   * varje fråga som kommunens roller når ger SAMMA svar i kommunens vy som för kommunanvändaren själv (handläggaren och
+//     enhetschefen, också med valet handlaggare) – frågorna räknas upp ur kontrakten, så att en ny fråga utan exempel stoppar testet;
+//   * varje kommando nekas på servern (view_as_read_only) – utom visningsloggen, som loggas med läsaren och details.viewAs;
+//   * portal.view_as i revisionsloggen när vyn öppnas; inga utskick, notiser eller ändrade rader;
+//   * bara admin och avtalsansvarig – coach, samordnare, ekonom, chef och kommunen nekas, och avtalsansvarig bara i sina avtal.
+import { beforeEach, describe, expect, it } from "vitest";
+import type { Actor, Role } from "@/api/roles";
+import { listPersonas } from "@/data/actors";
+import type { MemoryData } from "@/data/memory";
+import { createMemoryRuntime, demoClock, type MemoryRuntime } from "@/data/memory-runtime";
+import { createSeed, DEMO_START } from "@/data/seed";
+import type { Tables } from "@/data/schema";
+import type { AnyDef } from "./contract";
+import { rolesOf } from "./handlers";
+import { ApiError } from "./server";
+import { VIEW_AS_CODE } from "./view-as";
+
+const apis = {
+  ...(import.meta.glob("../features/*/api.ts", { eager: true }) as Record<string, Record<string, unknown>>),
+  ...(import.meta.glob("../features/session/nav-api.ts", { eager: true }) as Record<string, Record<string, unknown>>),
+};
+const defs = (kind: "query" | "command") =>
+  [...new Map(Object.values(apis).flatMap((m) => Object.values(m))
+    .filter((v): v is AnyDef => !!v && typeof v === "object" && (v as AnyDef).kind === kind && typeof (v as AnyDef).key === "string")
+    .map((d) => [d.key, d])).values()];
+
+const SEED: MemoryData<Tables> = createSeed();
+let rt: MemoryRuntime;
+beforeEach(() => {
+  rt = createMemoryRuntime({ data: structuredClone(SEED), clock: demoClock(DEMO_START) });
+});
+const actor = (userId: string, role?: Role): Actor => {
+  const p = listPersonas(rt.raw()).find((x) => x.actor.userId === userId && (!role || x.actor.role === role));
+  if (!p) throw new Error(`Ingen testperson ${userId}`);
+  return p.actor;
+};
+const errorOf = async (p: Promise<unknown>): Promise<ApiError | null> => p.then(() => null, (e) => (e instanceof ApiError ? e : Promise.reject(e)));
+const rows = <N extends keyof Tables>(n: N) => rt.raw().all(n) as readonly Tables[N][];
+
+const NADIA = "case-260143";
+/** En levererad rapport till Maria. */
+const mariaReport = () => rows("reports").find((r) => r.deliveredTo.includes("k-maria") && r.deliveredAt && r.caseId)!.id;
+/** En levererad rapport till en annan handläggare (enhetschefen läser den). */
+const otherReport = () => rows("reports").find((r) => r.deliveredTo.includes("k-ahmed") && r.deliveredAt && r.caseId)!.id;
+const anyCaseOf = (userId: string) => rows("cases").find((c) => c.referrerId === userId)!.id;
+
+/** Exempel per fråga som kommunens roller når: [kommunanvändare, parametrar]. En fråga utan exempel stoppar testet. */
+const SAMPLES: Record<string, [string, unknown | (() => unknown)][]> = {
+  "kommun.start": [["k-maria", {}], ["k-sanna", {}], ["k-sanna", { handlaggare: "k-maria" }], ["k-sanna", { handlaggare: "k-ahmed" }]],
+  "kommun.handlaggare": [["k-maria", {}], ["k-sanna", {}]],
+  "kommun.bestallning": [["k-maria", {}], ["k-sanna", {}]],
+  "kommun.dubblett": [["k-maria", { pnr: "19900101-1234" }]],
+  "kommun.kvitto": [["k-maria", { caseId: NADIA }]],
+  "kommun.deltagareLista": [["k-maria", {}], ["k-sanna", {}], ["k-sanna", { handlaggare: "k-linda" }]],
+  "kommun.deltagare": [["k-maria", { caseId: NADIA }], ["k-sanna", { caseId: NADIA }], ["k-sanna", () => ({ caseId: anyCaseOf("k-omar") })]],
+  "kommun.rapporter": [["k-maria", {}], ["k-sanna", {}], ["k-sanna", { handlaggare: "k-maria" }]],
+  "kommun.profil": [["k-maria", {}], ["k-sanna", {}]],
+  "kommun.dictationOptions": [["k-maria", { caseId: NADIA }], ["k-sanna", { caseId: NADIA }]],
+  "kommun.dictationState": [["k-maria", { aiRunId: "ai-run-mehmet" }]],
+  "bonus.portal": [["k-maria", { claimId: "bonus-case-260027-3-1" }], ["k-sanna", { claimId: "bonus-case-260027-3-1" }]],
+  "rapporter.dokument": [["k-maria", () => ({ reportId: mariaReport() })], ["k-sanna", () => ({ reportId: otherReport() })]],
+  "session.ping": [["k-maria", {}]],
+  "session.navCounts": [["k-maria", {}], ["k-sanna", {}]],
+};
+/** Frågor som alla roller når men som inte hör till portalen – med orsak. */
+const NOT_PORTAL: Record<string, string> = {
+  "feedback.list": "synpunkterna i testmiljön – testarens egna (Actor.testerId), inte kommunanvändarens",
+};
+const resolve = (p: unknown | (() => unknown)) => (typeof p === "function" ? (p as () => unknown)() : p);
+/** Frågorna som kommunens roller når (rollerna i hanteraren, eller alla roller). */
+const portalQueries = () => defs("query").map((d) => d.key).filter((k) => {
+  const r = rolesOf(k);
+  return !NOT_PORTAL[k] && (!r || r.includes("kommun_handlaggare") || r.includes("kommun_enhetschef"));
+}).sort();
+
+describe("kommunens vy: samma svar som kommunanvändaren själv", () => {
+  it("varje fråga som kommunens roller når har ett exempel här", () => {
+    expect(portalQueries().filter((k) => !SAMPLES[k])).toEqual([]);
+  });
+
+  for (const reader of ["u-robin", "u-johan"] as const) {
+    it(`${reader === "u-robin" ? "systemadministratören" : "avtalsansvarig"} ser exakt det handläggaren och enhetschefen ser – i varje fråga`, async () => {
+      const viewer = actor(reader);
+      for (const key of portalQueries()) {
+        for (const [userId, params] of SAMPLES[key] ?? []) {
+          const p = resolve(params);
+          const own = await rt.run("query", key, p, actor(userId));
+          const seen = await rt.run("query", key, p, viewer, userId);
+          expect([key, userId, seen]).toEqual([key, userId, own]);
+        }
+      }
+    });
+  }
+
+  it("valet handlaggare begränsar enhetschefens portal till en handläggares beställningar – också i kommunens vy", async () => {
+    const all = (await rt.run("query", "kommun.deltagareLista", {}, actor("k-sanna"))) as { rows: { id: string; referrerName: string | null }[] };
+    const linda = (await rt.run("query", "kommun.deltagareLista", { handlaggare: "k-linda" }, actor("k-sanna"))) as { rows: { id: string; referrerName: string | null }[] };
+    expect(all.rows.length).toBe(rows("cases").filter((c) => c.contractId === "c-bot").length);
+    expect(linda.rows.map((r) => r.id).sort()).toEqual(rows("cases").filter((c) => c.referrerId === "k-linda").map((c) => c.id).sort());
+    expect(new Set(linda.rows.map((r) => r.referrerName))).toEqual(new Set(["Linda Karlsson"]));
+    // Handläggaren får aldrig andras – valet används inte för henne.
+    const maria = (await rt.run("query", "kommun.deltagareLista", { handlaggare: "k-linda" }, actor("k-maria"))) as { rows: { id: string; referrerName: string | null }[] };
+    expect(maria.rows.map((r) => r.id).sort()).toEqual(rows("cases").filter((c) => c.referrerId === "k-maria").map((c) => c.id).sort());
+    expect(maria.rows.every((r) => r.referrerName === null)).toBe(true);
+  });
+});
+
+describe("kommunens vy: bara läsning", () => {
+  it("varje kommando nekas på servern innan något körs – utom visningsloggen", async () => {
+    const before = JSON.stringify(rt.raw().all("audit_log").length);
+    const robin = actor("u-robin");
+    const commands = defs("command").map((d) => d.key).filter((k) => k !== "session.auditView");
+    expect(commands.length).toBeGreaterThan(100);
+    for (const key of commands) {
+      const e = await errorOf(rt.run("command", key, {}, robin, "k-maria"));
+      expect([key, e?.status, e?.code]).toEqual([key, 403, VIEW_AS_CODE]);
+    }
+    expect(JSON.stringify(rt.raw().all("audit_log").length)).toBe(before);
+  });
+
+  it("de vanliga skrivningarna i portalen nekas också med riktiga uppgifter: meddelande, beställning, kvittens och läskvitto", async () => {
+    const johan = actor("u-johan");
+    const msgs = rows("messages").length;
+    for (const [key, input] of [
+      ["arenden.messageSend", { caseId: NADIA, body: "Hej" }],
+      ["arenden.messageRead", { caseId: NADIA }],
+      ["rapporter.reportOpen", { reportId: mariaReport() }],
+      ["kommun.caseSeen", { caseId: NADIA }],
+      ["kommun.profilSpara", { fullName: "Maria Ekdahl", phone: "08-530 000 11", unit: "Alby" }],
+    ] as const) {
+      const e = await errorOf(rt.run("command", key, input, johan, "k-maria"));
+      expect([key, e?.code]).toEqual([key, VIEW_AS_CODE]);
+    }
+    expect(rows("messages").length).toBe(msgs);
+    expect(rows("reports").find((r) => r.id === mariaReport())?.openedAt ?? null).toBe(SEED.reports.find((r) => r.id === mariaReport())?.openedAt ?? null);
+  });
+
+  it("öppnandet loggas (portal.view_as) och visningen loggas med läsaren och details.viewAs – inga utskick eller notiser", async () => {
+    const robin = actor("u-robin");
+    const out = rows("outbound_messages").length;
+    const notes = rows("user_notifications").length;
+    const opened = (await rt.run("command", "kommunvy.oppna", { userId: "k-maria" }, robin)) as { ok: boolean; actor: Actor; user: { name: string; email: string } };
+    expect(opened).toMatchObject({ ok: true, actor: { userId: "k-maria", role: "kommun_handlaggare", contractIds: ["c-bot"] }, user: { name: "Maria Ekdahl", email: "" } });
+    const log = rows("audit_log").at(-1)!;
+    expect(log).toMatchObject({ actorId: "u-robin", action: "portal.view_as", entity: "profile", entityId: "k-maria", contractId: "c-bot", details: { targetUserId: "k-maria" } });
+    // Portalens sidor i vyn: frågorna och visningsloggen för deltagarens sida.
+    for (const key of ["kommun.start", "kommun.deltagareLista", "kommun.rapporter"]) await rt.run("query", key, {}, robin, "k-maria");
+    expect(await rt.run("command", "session.auditView", { action: "case.view", entity: "case", entityId: NADIA }, robin, "k-maria")).toMatchObject({ ok: true });
+    expect(rows("audit_log").at(-1)).toMatchObject({ actorId: "u-robin", action: "case.view", entityId: NADIA, details: { viewAs: "k-maria" } });
+    expect(rows("outbound_messages").length).toBe(out);
+    expect(rows("user_notifications").length).toBe(notes);
+  });
+});
+
+describe("kommunens vy: bara systemadministratören och avtalsansvarig", () => {
+  it("coach, samordnare, ekonom, chef och kommunen nekas – både valet, öppnandet och frågorna i vyn", async () => {
+    for (const userId of ["u-amira", "u-sara", "u-lars", "u-karin", "k-maria", "k-sanna"]) {
+      const a = actor(userId);
+      expect([userId, (await errorOf(rt.run("query", "kommunvy.anvandare", {}, a)))?.status]).toEqual([userId, 403]);
+      expect([userId, (await errorOf(rt.run("command", "kommunvy.oppna", { userId: "k-maria" }, a)))?.status]).toEqual([userId, 403]);
+      expect([userId, (await errorOf(rt.run("query", "kommun.start", {}, a, "k-maria")))?.status]).toEqual([userId, 403]);
+    }
+  });
+
+  it("bara kommunens användare i läsarens avtal: inte personalen, inte någon som inte finns", async () => {
+    const johan = actor("u-johan");
+    expect((await errorOf(rt.run("query", "kommun.start", {}, johan, "u-amira")))?.status).toBe(403);
+    expect((await errorOf(rt.run("query", "kommun.start", {}, johan, "k-finns-inte")))?.status).toBe(403);
+    expect(await rt.run("command", "kommunvy.oppna", { userId: "u-amira" }, johan)).toMatchObject({ ok: false, error: "not_found" });
+    // En avtalsansvarig utan avtalet ser ingen.
+    const other: Actor = { ...johan, contractIds: ["c-annat"] };
+    expect((await errorOf(rt.run("query", "kommun.start", {}, other, "k-maria")))?.status).toBe(403);
+  });
+
+  it("valet listar avtalets kommunanvändare med namn och roll – enhetschefen först, aldrig e-postadresser", async () => {
+    const d = (await rt.run("query", "kommunvy.anvandare", {}, actor("u-johan"))) as { contracts: { id: string; users: { userId: string; name: string; role: string }[] }[] };
+    expect(d.contracts.map((c) => c.id)).toEqual(["c-bot"]);
+    expect(d.contracts[0].users.map((u) => `${u.name}:${u.role}`)).toEqual([
+      "Sanna Holm:kommun_enhetschef", "Ahmed Yusuf:kommun_handlaggare", "Linda Karlsson:kommun_handlaggare", "Maria Ekdahl:kommun_handlaggare", "Omar Farah:kommun_handlaggare",
+    ]);
+    expect(JSON.stringify(d)).not.toMatch(/@/);
+  });
+});

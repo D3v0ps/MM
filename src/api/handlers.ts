@@ -8,6 +8,7 @@ import "@/features/rapporter/handlers";
 import "@/features/ledning/handlers";
 import "@/features/ekonomi/handlers";
 import "@/features/kommun/handlers";
+import "@/features/kommunvy/handlers";
 import "@/features/admin/handlers";
 import "@/features/praktik/handlers";
 import "@/features/puls/handlers";

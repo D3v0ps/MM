@@ -23,12 +23,11 @@ import type { RawAccess } from "@/data/memory";
 import { POLICIES } from "@/data/policy";
 import { applyOpts, checkJsonPaths, jsonAt, matches, pickFields, pickRow, type JsonPaths, type ListOpts, type Row, type Table, type Where } from "@/data/repo";
 import type { AppRepo, Contract, TableName, Tables } from "@/data/schema";
-import { isCustomerRole, type Actor, type CustomerRole, type Role } from "./roles";
+import { isCustomerRole, mayViewAs, type Actor, type CustomerRole } from "./roles";
 import { ApiError, type Ctx } from "./server";
 
-/** Rollerna som får öppna kommunens vy (Karims beslut 2026-12-02). */
-export const VIEW_AS_ROLES = ["admin", "avtalsansvarig"] as const satisfies readonly Role[];
-export const mayViewAs = (a: Pick<Actor, "role">): boolean => (VIEW_AS_ROLES as readonly string[]).includes(a.role);
+/** Rollerna som får öppna kommunens vy (Karims beslut 2026-12-02) – definierade i roles.ts. */
+export { mayViewAs, VIEW_AS_ROLES } from "./roles";
 
 /** Felkoden och texten när något skrivs i kommunens vy. */
 export const VIEW_AS_CODE = "view_as_read_only";

@@ -11,6 +11,7 @@
 // dokument: intygen skickas på annat sätt. Visningen av underlaget loggas en gång per sidbesök.
 import { useState } from "react";
 import { useCommand, useQuery } from "@/shell/backend";
+import { useReadOnly } from "@/shell/view-as";
 import { pick, useQueryPatch } from "@/shell/url-state";
 import { usePageTitle } from "@/shell/page-effects";
 import { useUnsavedGuard } from "@/shell/guard";
@@ -50,7 +51,10 @@ export function PortalBonusScreen({ params, query }: ScreenProps) {
 function Content({ v, step }: { v: BonusPortalView; step: (typeof STEPS)[number] }) {
   usePageTitle(`Progression och resultat ${v.caseNumber} · steg ${v.step}`);
   const view = useCommand(bonusUnderlag);
-  useAuditView(`bonus:${v.claimId}`, () => view.run({ claimId: v.claimId, purpose: "view" }).catch(() => undefined));
+  // Kommunens vy (Miljonbemanning, Karims beslut 2026-12-02): bara läsning – inget beslut, ingen nedladdning och inget kommando.
+  const readOnly = useReadOnly();
+  const canDecide = v.canDecide && !readOnly;
+  useAuditView(readOnly ? null : `bonus:${v.claimId}`, () => view.run({ claimId: v.claimId, purpose: "view" }).catch(() => undefined));
   const patch = useQueryPatch();
   const [decision, setDecision] = useState<Decision | null>(null);
   const [note, setNote] = useState("");
@@ -82,14 +86,14 @@ function Content({ v, step }: { v: BonusPortalView; step: (typeof STEPS)[number]
         {/* Utan underlaget på sidan: vem beslutet gäller står här (överrubriken är borttagen, uppgifterna flyttade hit). */}
         <Kv items={[["Deltagare", v.participantName], ["Ärendenummer", v.caseNumber], !done && v.decision?.note ? ["Motivering", v.decision.note] : null]} />
         <Row>
-          <UnderlagPdfButton claimId={v.claimId} />
+          {!readOnly && <UnderlagPdfButton claimId={v.claimId} />}
           <Button kind="ghost" icon="arrow-right" to={`/portal/deltagare/${encodeURIComponent(v.caseId)}`}>Till deltagaren</Button>
         </Row>
       </KomPage>
     );
   }
 
-  if (step === "beslut" && v.canDecide) {
+  if (step === "beslut" && canDecide) {
     return (
       <KomPage narrow>
         <KomHead title={`Ditt beslut om steg ${v.step} för ${v.caseNumber}`} back={{ label: "Tillbaka till underlaget", to: self }} />
@@ -112,7 +116,7 @@ function Content({ v, step }: { v: BonusPortalView; step: (typeof STEPS)[number]
     );
   }
 
-  if (step === "bekrafta" && v.canDecide && decision) {
+  if (step === "bekrafta" && canDecide && decision) {
     const onConfirm = async () => {
       setError(null);
       const res = await decide.run({ claimId: v.claimId, decision, ...(note.trim() ? { note: note.trim() } : {}) }).catch(() => null);
@@ -149,12 +153,12 @@ function Content({ v, step }: { v: BonusPortalView; step: (typeof STEPS)[number]
       {v.waitingForStep3 && <Notice tone="info" icon="clock" title="Beslutas när steg 3 är godkänt" />}
       {v.status === "submitted" && !v.waitingForStep3 && !v.canDecide && <Notice tone="info" title="Bara handläggaren som beställde insatsen kan besluta" />}
       <Row>
-        {v.canDecide && (
+        {canDecide && (
           <Button kind="primary" iconRight="arrow-right" onClick={() => patch({ steg: "beslut" })}>
             Gå vidare till beslut
           </Button>
         )}
-        <UnderlagPdfButton claimId={v.claimId} />
+        {!readOnly && <UnderlagPdfButton claimId={v.claimId} />}
       </Row>
       <div className={PAPER_PORTAL}>
         <UnderlagPaper u={v.underlag} participantName={v.participantName} />

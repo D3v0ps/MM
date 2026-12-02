@@ -4,12 +4,16 @@
 // sidan (portallayouten visar ingen meny här). Beslut 2026-10-09 ("Vi behöver inte visa så mycket till kommunens
 // handläggare"): inga händelser och inga siffror under knapparna. Karims designregel (2026-11-11, 2026-11-27): ingen överrubrik,
 // ingress eller text under knapparna, och inget märke "Ny" i listor som redan heter Att göra eller Olästa.
+import { isUnitManager } from "@/api/roles";
 import { useCommand, useQuery } from "@/shell/backend";
 import { path } from "@/shell/nav";
+import { useSession } from "@/shell/session";
+import { useReadOnly } from "@/shell/view-as";
 import { BigButton, BigButtons, Button, Card, ErrorNotice, List, ListItem, Loading, Notice, PerspectiveLink, useToast } from "@/ui";
 import { kommunStart, kommunTaskDone, type KomStart, type KomTask } from "../api";
 import { fDT, fullText } from "../texts";
 import { KIND_ICON, KomHead, KomPage, LeadIcon, SubLine, reportPath } from "./parts";
+import { CaseworkerPicker, useViewFilterParams } from "./visa";
 
 /** "Miljonbemanning behöver ditt beslut om BOT-26-0148" */
 export const taskTitle = (t: KomTask): string =>
@@ -29,7 +33,8 @@ export function useTaskDone() {
 const deltagarePath = (caseId: string, flik?: string) => path(`/portal/deltagare/${encodeURIComponent(caseId)}`, { flik });
 
 export function PortalStartScreen() {
-  const q = useQuery(kommunStart, {});
+  // Kommunens enhetschef (Karims beslut 2026-12-02): startsidan från en handläggares håll, eller alla.
+  const q = useQuery(kommunStart, useViewFilterParams(), { keepPrevious: true });
   if (q.error) return <ErrorNotice error={q.error} onRetry={() => void q.refetch()} />;
   if (q.isLoading || !q.data) return <Loading />;
   return <StartContent d={q.data} />;
@@ -37,6 +42,9 @@ export function PortalStartScreen() {
 
 function StartContent({ d }: { d: KomStart }) {
   const doneTask = useTaskDone();
+  // Kommunens vy (Miljonbemanning, Karims beslut 2026-12-02): bara läsning – inga knappar som skriver.
+  const readOnly = useReadOnly();
+  const chef = isUnitManager(useSession().actor.role);
   const items = [...d.unreadMessages.map((m) => ({ key: m.id, msg: m, rep: null })), ...d.unreadReports.map((r) => ({ key: r.id, msg: null, rep: r }))];
   const shown = items.slice(0, 3);
   const todo = d.tasks.length + d.bonus.length;
@@ -45,7 +53,8 @@ function StartContent({ d }: { d: KomStart }) {
   return (
     <KomPage>
       <KomHead title={`Välkommen, ${d.firstName}`} />
-      {d.profileIncomplete && (
+      <CaseworkerPicker />
+      {d.profileIncomplete && !readOnly && (
         <Notice tone="info" title="Ditt telefonnummer eller din enhet saknas">
           <span className="flex">
             <Button icon="user" to="/portal/mina-uppgifter">
@@ -68,7 +77,7 @@ function StartContent({ d }: { d: KomStart }) {
                 {b.sentAt && <SubLine>{fDT(b.sentAt)}</SubLine>}
                 <span className="mt-2 flex flex-wrap items-center gap-3">
                   <Button icon="file" to={`/portal/bonus/${encodeURIComponent(b.claimId)}`}>
-                    Läs och besluta <span className="sr-only">om steg {b.step} för {b.caseNumber}</span>
+                    {b.canDecide && !readOnly ? "Läs och besluta" : "Läs underlaget"} <span className="sr-only">om steg {b.step} för {b.caseNumber}</span>
                   </Button>
                 </span>
               </ListItem>
@@ -84,12 +93,14 @@ function StartContent({ d }: { d: KomStart }) {
                 <span className="mt-2 flex flex-wrap items-center gap-3">
                   {t.caseId && (
                     <Button icon="message" to={deltagarePath(t.caseId, "meddelanden")}>
-                      Läs och svara
+                      {readOnly ? "Läs" : "Läs och svara"}
                     </Button>
                   )}
-                  <Button kind="ghost" icon="check" onClick={() => void doneTask(t)}>
-                    Markera som klar
-                  </Button>
+                  {!readOnly && (
+                    <Button kind="ghost" icon="check" onClick={() => void doneTask(t)}>
+                      Markera som klar
+                    </Button>
+                  )}
                 </span>
               </ListItem>
             ))}
@@ -98,8 +109,8 @@ function StartContent({ d }: { d: KomStart }) {
       )}
       {/* Huvudhandlingen direkt efter uppgifterna som väntar på beslut – de olästa kommer efter (beslut D8, C6). */}
       <BigButtons ariaLabel="Vad vill du göra?">
-        <BigButton primary icon="file-plus" title="Beställ ny insats" to="/portal/bestall" />
-        <BigButton icon="users" title="Mina deltagare" to="/portal/deltagare" />
+        {!readOnly && <BigButton primary icon="file-plus" title="Beställ ny insats" to="/portal/bestall" />}
+        <BigButton icon="users" title={chef ? "Deltagare" : "Mina deltagare"} to="/portal/deltagare" />
         <BigButton icon="mail" title="Rapporter och meddelanden" to="/portal/rapporter" />
       </BigButtons>
       {items.length > 0 && (

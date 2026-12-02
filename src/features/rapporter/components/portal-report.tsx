@@ -18,6 +18,8 @@ import type { ReactNode } from "react";
 import { path } from "@/shell/nav";
 import { usePageTitle } from "@/shell/page-effects";
 import { useCommand, useQuery } from "@/shell/backend";
+import { useReadOnly } from "@/shell/view-as";
+import { auditView } from "@/features/session/api";
 import { Button, Card, Dot, Empty, ErrorNotice, Loading, Notice, PerspectiveLink, Stack, useAuditView } from "@/ui";
 import { reportDocument, reportOpen, type PortalReportInfo, type ReportDocResult } from "../api";
 import { DENIED, dtFull } from "../report-helpers";
@@ -72,9 +74,15 @@ export function PortalReport({ reportId, from, query, next }: { reportId: string
   const res: ReportDocResult | undefined = q.data;
   const shownId = res && res.ok ? res.doc.id : null;
   const open = useCommand(reportOpen);
+  const log = useCommand(auditView);
+  // Kommunens vy (Miljonbemanning, Karims beslut 2026-12-02): bara läsning – visningen loggas med läsaren (report.view, viewAs),
+  // ingen kvittens, ingen frysning och ingen nedladdning.
+  const readOnly = useReadOnly();
   // Visningen loggas alltid och kvitterar när mottagaren själv öppnar rapporten (report.open) – en gång per sidvisning.
-  useAuditView(shownId ? `report.open:${shownId}` : null, () => open.run({ reportId: shownId as string }));
-  useLazySnapshot(shownId, !!res && res.ok && res.needsSnapshot);
+  useAuditView(shownId ? `report.open:${shownId}` : null, () =>
+    readOnly ? log.run({ action: "report.view", entity: "report", entityId: shownId as string }) : open.run({ reportId: shownId as string }),
+  );
+  useLazySnapshot(shownId, !readOnly && !!res && res.ok && res.needsSnapshot);
   usePageTitle(res && res.ok && res.portal ? res.portal.title : null);
 
   if (q.error) return <ErrorNotice error={q.error} onRetry={() => void q.refetch()} />;
@@ -143,13 +151,15 @@ export function PortalReport({ reportId, from, query, next }: { reportId: string
           )}
         </Notice>
       )}
-      <div className="flex flex-wrap items-center gap-3">
-        <PdfDownloadButton doc={res.doc} />
-      </div>
+      {!readOnly && (
+        <div className="flex flex-wrap items-center gap-3">
+          <PdfDownloadButton doc={res.doc} />
+        </div>
+      )}
       <ReportDocument doc={res.doc} />
       {/* Efter rapporten: vidare utan att leta i listan. */}
       {next && <div className="flex flex-wrap items-center gap-3">{next}</div>}
-      {p.canMessage && p.caseId && (
+      {p.canMessage && p.caseId && !readOnly && (
         <Card title="Har du frågor om rapporten?" icon="message">
           <div>
             <Button kind="primary" icon="message" to={`/portal/deltagare/${encodeURIComponent(p.caseId)}?flik=meddelanden`}>

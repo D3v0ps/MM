@@ -48,6 +48,12 @@ export const isSupplierRole = (role: Role): role is SupplierRole => (SUPPLIER_RO
 export const isCustomerRole = (role: Role): role is CustomerRole => (CUSTOMER_ROLES as readonly string[]).includes(role);
 /** Kommunens enhetschef (Karims beslut 2026-12-02). */
 export const isUnitManager = (role: Role): boolean => role === UNIT_MANAGER_ROLE;
+/**
+ * Kommunens vy (Karims beslut 2026-12-02): rollerna som får se portalen som en kommunanvändare – bara läsning
+ * (src/api/view-as.ts). Här, så att skalet kan fråga utan att läsa in datalagret.
+ */
+export const VIEW_AS_ROLES = ["admin", "avtalsansvarig"] as const satisfies readonly SupplierRole[];
+export const mayViewAs = (a: Pick<Actor, "role">): boolean => (VIEW_AS_ROLES as readonly string[]).includes(a.role);
 
 /** Den som anropar API:t. I riktiga appen kommer den från inloggningen, i prototypen från rollväljaren. */
 export type Actor = {

@@ -14,6 +14,7 @@
 // jobbet i testmiljön och produktionen. Likaså de förifyllda månadsbedömningarna och AI-utkasten till dem
 // (src/features/coach/ensure-assessments.ts, Karims beslut 2026-10-22) – AI-jobbet körs direkt med den simulerade AI:n.
 import { execute, isSilentCommand } from "@/api/handlers";
+import { executeViewAs } from "@/api/view-as";
 import type { Ctx } from "@/api/server";
 import { SYSTEM_ACTOR, type Actor } from "@/api/roles";
 import { nextScheduleBoundary } from "@/core/report-schedule";
@@ -239,19 +240,22 @@ export function createMemoryRuntime(opts: {
     }
   }
 
-  /** Kör en fråga eller ett kommando. Resultatet serialiseras så att det beter sig exakt som över HTTP. */
-  async function run(kind: "query" | "command", key: string, input: unknown, actor: Actor): Promise<unknown> {
+  /**
+   * Kör en fråga eller ett kommando. Resultatet serialiseras så att det beter sig exakt som över HTTP. viewAs = kommunens vy
+   * (Karims beslut 2026-12-02, src/api/view-as.ts): kommunanvändarens id – bara läsning, flyttar aldrig klockan.
+   */
+  async function run(kind: "query" | "command", key: string, input: unknown, actor: Actor, viewAs?: string | null): Promise<unknown> {
     // Klockan flyttas en minut före varje kommando som inte är tyst – samma ordning som den gamla prototypen,
     // så att tidsstämplarna blir identiska. Kastar kommandot ett fel eller avvisas det återställs klockan.
     // Automatisk utkastsparning (autosave: true) flyttar inte klockan: annars blir dagens kommande möten "passerade"
     // medan coachen skriver (varje paus på 2 s skulle annars vara en minut).
-    const ticks = kind === "command" && !isSilentCommand(key) && !isAutosave(input);
+    const ticks = !viewAs && kind === "command" && !isSilentCommand(key) && !isAutosave(input);
     const before = opts.clock.now();
     if (ticks) opts.clock.tick();
     await ensureScheduledReports();
     let res: unknown;
     try {
-      res = await execute(kind, key, input, ctxFor(actor));
+      res = viewAs ? await executeViewAs(kind, key, input, ctxFor(actor), viewAs, execute) : await execute(kind, key, input, ctxFor(actor));
     } catch (e) {
       if (ticks) opts.clock.set(before);
       throw e;
