@@ -198,7 +198,7 @@ function FlowSection({ v }: { v: View }) {
 }
 
 // ---------------------------------------------------------------- Statistik (Karims beslut 2026-11-25)
-/** Kön, ålder, kommundel och anvisande enhet för deltagarna i urvalet – samma tabeller som beställarrapporten – och ett diagram per område. */
+/** Kön, ålder, kommundel och anvisande enhet för deltagarna i urvalet – samma räkning som beställarrapporten (som inte har kommundelen) – och ett diagram per område. */
 function StatisticsSection({ v }: { v: View }) {
   return (
     <Card id="mr-statistik" title="Statistik" icon="chart">
