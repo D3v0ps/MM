@@ -23,7 +23,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "person.birth_year_backfilled": "Fyllde i födelseår ur personnumret",
   "email.received": "Tog emot mejl", "email.handled": "Hanterade mejl", "email.linked": "Kopplade mejl till ärende", "email.supplement_applied": "Förde in komplettering",
   "attendance.registered": "Registrerade närvaro", "attendance.registered_all": "Registrerade närvaro för flera tillfällen", "report.published": "Publicerade veckorapport", "report.approved": "Godkände rapport", "report.delivered": "Levererade rapport", "report.corrected": "Rättade rapport",
-  "check_in.saved": "Sparade avstämning", "check_in.approved": "Godkände avstämning", "deviation.created": "Skapade avvikelse", "deviation.saved": "Sparade avvikelse", "deviation.customer_called": "Kallade kommunen till uppföljning",
+  "check_in.saved": "Sparade avstämning", "check_in.approved": "Godkände avstämning", "deviation.created": "Skapade avvikelse", "deviation.saved": "Sparade avvikelse", "deviation.removed": "Tog bort avvikelse i ett utkast till mötesrapport", "deviation.customer_called": "Kallade kommunen till uppföljning",
   "deviation.auto_created": "Skapade avvikelse automatiskt (ogiltig frånvaro)",
   "assessment.saved": "Sparade månadsbedömning", "assessment.approved": "Godkände månadsbedömning",
   "assessment.prefilled": "Fyllde i månadsbedömningen automatiskt", "assessment.ai_accepted": "Godtog AI-förslag till progressionsnivå", "intake.saved": "Sparade kartläggning", "intake.approved": "Godkände kartläggning",

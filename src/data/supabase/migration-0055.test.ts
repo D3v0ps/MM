@@ -64,6 +64,22 @@ describe(`migrationen ${MIGRATION}`, () => {
     expect(await asCoach(`delete from public.intake_assessments where id = '${iaApproved}'`)).toBe(false);
   });
 
+  it("efter: en avvikelse som bara hör till ett utkast går att ta bort – aldrig en utan mötesrapport (granskningen 2026-12-02)", async () => {
+    const draftCase = (await db.query<{ case_id: string }>("select case_id from public.check_ins where id = $1", [DRAFT])).rows[0].case_id;
+    const withDraftDeviation = (sql: string) =>
+      asUser(db, authUserIdFor("u-amira"), (tx) => attempt(tx, sql), {
+        before: async (tx) => {
+          await tx.query(
+            "insert into public.deviations (id, case_id, created_at, description, assessment, action, status, check_in_id, kind, needs_customer_decision) select 'dev-x-utkast', $1, '2027-02-01T09:00', 'x', '', 'y', 'open', $2, 'red_status', false",
+            [draftCase, DRAFT],
+          );
+        },
+      }).then(allowed);
+    expect(await withDraftDeviation("delete from public.deviations where id = 'dev-x-utkast'")).toBe(true);
+    const own = (await db.query<{ id: string }>("select id from public.deviations where check_in_id is null limit 1")).rows[0].id;
+    expect(await asCoach(`delete from public.deviations where id = '${own}'`)).toBe(false);
+  });
+
   it("kolumnen other_obstacle: null i alla rader, och en text kräver hindret Annat", async () => {
     const nulls = (await db.query<{ n: number }>("select count(*)::int as n from public.check_ins where other_obstacle is not null")).rows[0].n;
     expect(nulls).toBe(0);
@@ -90,7 +106,7 @@ describe(`migrationen ${MIGRATION}`, () => {
     expect(await checkIns()).toEqual(ciBefore);
     const n = async (sql: string) => (await db.query<{ n: number }>(sql)).rows[0].n;
     expect(await n("select count(*)::int as n from pg_constraint where conname = 'check_ins_other_obstacle_check'")).toBe(1);
-    expect(await n("select count(*)::int as n from pg_policies where policyname in ('check_ins_delete', 'intake_assessments_delete')")).toBe(2);
+    expect(await n("select count(*)::int as n from pg_policies where policyname in ('check_ins_delete', 'intake_assessments_delete', 'deviations_delete')")).toBe(3);
     const setting = async (name: string) => (await db.query<{ v: string }>(`select current_setting('${name}') as v`)).rows[0].v;
     expect([await setting("lock_timeout"), await setting("statement_timeout")]).toEqual(["0", "0"]);
   });

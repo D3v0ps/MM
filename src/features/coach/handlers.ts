@@ -328,7 +328,15 @@ handleCommand(checkinSave, { roles: ["coach"] }, async (ctx, p) => {
     // Uppgiften till kommunens handläggare och mejlet: bara när coachen själv sparar eller godkänner – aldrig av en automatisk
     // sparning medan texten skrivs. customerDecisionTask skapar bara en uppgift per avvikelse.
     if (dv.needsCustomerDecision && !p.autosave) await customerDecisionTask(ctx, c, dv);
+  } else if (ci.overallStatus !== "red") {
+    // Inte röd längre (granskningen 2026-12-02): avvikelsen som utkastet skapade (en autosparning eller Spara utkast) tas bort när
+    // kommunen inte har fått någon uppgift om den – den hör bara till utkastet. Har kommunen fått en uppgift ligger den kvar.
+    // Samma sparning, också en autosparning (den skapade avvikelsen) – loggas alltid med id:n.
+    const prev = await ctx.repo.table("deviations").first({ checkInId: ci.id });
+    if (prev && !(await customerTaskOf(ctx, prev.id))) await removeDraftDeviation(ctx, c, prev.id, ci.id);
   }
+  // Avvikelsen har gett kommunen en uppgift: utkastet kan inte tas bort (Avbryt visar bara Behåll utkastet).
+  const deviationLocked = !!(await ctx.repo.table("deviations").first({ checkInId: ci.id }).then((dv) => dv && customerTaskOf(ctx, dv.id)));
   await auditSave(ctx, { action: p.approve ? "check_in.approved" : "check_in.saved", entity: "check_in", entityId: ci.id, contractId: c.contractId, details: { caseId: c.id, aiUsed: !!ci.ai } }, p);
   // Månadsbedömningens förifyllnad hålls aktuell (Karims beslut 2026-10-22): godkänns en mötesrapport i en månad som redan har
   // ett förifyllt utkast får de automatiskt märkta fälten (samlad status, sammanfattningen, mål 1) den nya mötesrapporten.
@@ -346,12 +354,23 @@ handleCommand(checkinSave, { roles: ["coach"] }, async (ctx, p) => {
       }
     }
   }
-  return ok({ checkInId: ci.id, deviationId, rawTranscriptDeletedAt: ci.ai?.rawTranscriptDeletedAt ?? null, savedAt: now, version: ci.version });
+  return ok({ checkInId: ci.id, deviationId, deviationLocked, rawTranscriptDeletedAt: ci.ai?.rawTranscriptDeletedAt ?? null, savedAt: now, version: ci.version });
 });
+
+/** Uppgiften till kommunen om avvikelsen (customerDecisionTask), om den finns – coachen läser uppgifter i ärenden hen arbetar i. */
+const customerTaskOf = (ctx: Ctx, deviationId: string) => ctx.repo.table("tasks").first({ deviationId });
+/**
+ * Avvikelsen som bara hör till ett utkast tas bort (policyn deviations_delete i 0055: inte en godkänd röd mötesrapports och ingen
+ * uppgift till kommunen). Revisionsloggen: bara id:n.
+ */
+async function removeDraftDeviation(ctx: Ctx, c: Case, deviationId: string, checkInId: string): Promise<void> {
+  await ctx.repo.table("deviations").remove(deviationId);
+  await ctx.audit({ action: "deviation.removed", entity: "deviation", entityId: deviationId, contractId: c.contractId, details: { caseId: c.id, fromCheckIn: checkInId } });
+}
 
 // ---------------------------------------------------------------- Avbryt → Ta bort utkastet (Karims beslut 2026-12-02)
 const DRAFT_APPROVED = "Mötesrapporten är godkänd och tas inte bort.";
-const DRAFT_DEVIATION = "Utkastet har en avvikelse och tas inte bort. Behåll utkastet och godkänn eller ändra det.";
+const DRAFT_DEVIATION = "Kommunen har fått en uppgift om avvikelsen. Utkastet tas inte bort.";
 const DISCARD_CONFLICT = "Utkastet har ändrats i en annan flik eller på en annan enhet. Ladda om sidan för att se den senaste versionen – inget har tagits bort.";
 const INTAKE_APPROVED = "Kartläggningen är godkänd och tas inte bort.";
 handleCommand(checkinDiscard, { roles: ["coach"] }, async (ctx, p) => {
@@ -364,14 +383,18 @@ handleCommand(checkinDiscard, { roles: ["coach"] }, async (ctx, p) => {
   if (ci.status !== "draft") return fail("approved", DRAFT_APPROVED);
   // En kollega har sparat utkastet efter versionen som skärmen såg: hens ändringar tas aldrig bort (granskningen 2026-12-02).
   if (ci.version !== p.expectedVersion) return fail("conflict", DISCARD_CONFLICT);
-  // Röd samlad status: avvikelsen hör till utkastet och kommunen kan redan ha fått en uppgift – utkastet ligger kvar.
-  if (await ctx.repo.table("deviations").first({ checkInId: ci.id })) return fail("deviation", DRAFT_DEVIATION);
+  // Röd samlad status: avvikelsen hör till utkastet. Har kommunen fått en uppgift om den ligger utkastet kvar; annars tas avvikelsen
+  // bort med utkastet (granskningen 2026-12-02).
+  const dv = await ctx.repo.table("deviations").first({ checkInId: ci.id });
+  if (dv && (await customerTaskOf(ctx, dv.id))) return fail("deviation", DRAFT_DEVIATION);
   // Villkorat på läget och versionen: ett godkännande eller en sparning samtidigt (en annan flik, en kollega) vinner – då tas
   // ingenting bort.
   if (!(await table.removeIf(ci.id, { status: "draft", version: p.expectedVersion }))) {
     const cur = await table.get(ci.id);
     return cur && cur.status !== "draft" ? fail("approved", DRAFT_APPROVED) : cur ? fail("conflict", DISCARD_CONFLICT) : fail("not_found", "Mötet finns inte.");
   }
+  // Efter utkastet (ett godkännande samtidigt vinner ovan, och då ligger avvikelsen kvar med den godkända mötesrapporten).
+  if (dv) await removeDraftDeviation(ctx, c, dv.id, ci.id);
   // Råtranskriptet behövs inte längre – raderas som vid godkännandet (CLAUDE.md punkt 7).
   if (ci.aiRunId) {
     const run = await ctx.repo.table("ai_runs").get(ci.aiRunId);

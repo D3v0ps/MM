@@ -1307,6 +1307,20 @@ function checkInGuard(next: Tables["check_ins"] | null, cur: Tables["check_ins"]
   return n >= 1 && n <= OTHER_OBSTACLE_MAX && t === t.replace(/^ +| +$/g, "") && next.obstacles.includes(OTHER_OBSTACLE);
 }
 
+/**
+ * En avvikelse tas bort (policyn deviations_delete i 0055, granskningen 2026-12-02) bara när den hör till en mötesrapport
+ * (check_in_id) som inte är en godkänd röd mötesrapport, och kommunen inte har fått någon uppgift om den – en avvikelse som bara
+ * hör till ett utkast (coach.checkinSave när utkastet inte är rött längre, coach.checkinDiscard). Skrivregeln (workOn) prövar den som
+ * tar bort. Övriga avvikelser tas aldrig bort.
+ */
+function deviationGuard(next: Tables["deviations"] | null, cur: Tables["deviations"] | undefined, raw: Raw): boolean {
+  if (next) return true;
+  if (!cur?.checkInId) return false;
+  const ci = raw.get("check_ins", cur.checkInId);
+  if (ci && ci.status === "approved" && ci.overallStatus === "red") return false;
+  return !raw.all("tasks").some((t) => t.deviationId === cur.id);
+}
+
 // ---------------------------------------------------------------- Tabellerna
 const RULES: { [N in TableName]: RowPolicy<Tables, Tables[N]> } = {
   // ---- Avtal, organisationer, användare
@@ -1384,7 +1398,7 @@ const RULES: { [N in TableName]: RowPolicy<Tables, Tables[N]> } = {
   check_ins: { read: (x, a, raw) => notesRead(x.caseId, a, raw), write: (x, a, raw) => workOn(x.caseId, a, raw), guard: checkInGuard },
   monthly_assessments: { read: (x, a, raw) => notesRead(x.caseId, a, raw), write: (x, a, raw) => workOn(x.caseId, a, raw) },
   monthly_plans: { read: (x, a, raw) => notesRead(x.caseId, a, raw), write: (x, a, raw) => workOn(x.caseId, a, raw) },
-  deviations: { read: (x, a, raw) => notesRead(x.caseId, a, raw), write: (x, a, raw) => workOn(x.caseId, a, raw) },
+  deviations: { read: (x, a, raw) => notesRead(x.caseId, a, raw), write: (x, a, raw) => workOn(x.caseId, a, raw), guard: deviationGuard },
   consents: { read: (x, a, raw) => notesRead(x.caseId, a, raw), write: (x, a, raw) => workOn(x.caseId, a, raw) },
   // Tillfällen och närvaro: även ekonom (debitering, billing) – aldrig kommunen (Karims beslut 2026-11-25, 0044: närvaron når
   // kommunen bara i de levererade veckorapporterna, som byggs i ett systemsteg). Mötesrapporterna (check_ins) ovan: aldrig kommunen.

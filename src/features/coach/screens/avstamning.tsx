@@ -253,9 +253,12 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
     ciIdRef.current = ciId;
     versionRef.current = versionDraft.value;
   }, [ciId, versionDraft.value]);
-  const remember = (r: { checkInId: string; version: number }) => {
+  // Utkastets avvikelse har gett kommunen en uppgift (servern: coach.checkinDiscard nekar) – Avbryt visar bara Behåll utkastet.
+  const lockedRef = useRef<boolean>(!!ci0?.deviationLocked);
+  const remember = (r: { checkInId: string; version: number; deviationLocked?: boolean }) => {
     ciIdRef.current = r.checkInId;
     versionRef.current = r.version;
+    if (r.deviationLocked !== undefined) lockedRef.current = r.deviationLocked;
     setCiId(r.checkInId);
     versionDraft.set(r.version);
   };
@@ -1025,8 +1028,8 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
               title="Avbryt mötesrapporten?"
               flush={() => autosave.flush()}
               hasDraft={() => !!ciIdRef.current}
-              // Röd samlad status har en avvikelse (kommunen kan ha fått en uppgift) – servern tar inte bort ett sådant utkast.
-              canDiscard={() => form.overallStatus !== "red"}
+              // Samma regel som servern: inte när kommunen har fått en uppgift om utkastets avvikelse.
+              canDiscard={() => !lockedRef.current}
               savedAt={autosave.savedAt}
               discard={async () => {
                 const id = ciIdRef.current;

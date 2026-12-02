@@ -15,8 +15,13 @@
 --    fortfarande är ett utkast i versionen som skärmen såg (en kollegas nyare ändringar tas aldrig bort), nekar en mötesrapport som
 --    har en avvikelse (deviations.check_in_id) och loggar bara id:n.
 --    Tidigare saknades delete-rättigheten på tabellerna (0005 gav select, insert och update).
+-- 3. En avvikelse som bara hör till ett utkast (granskningen 2026-12-02): deviations_delete – bara en avvikelse med check_in_id vars
+--    mötesrapport inte är godkänd med röd samlad status, som kommunen inte har fått någon uppgift om (tasks.deviation_id), och bara
+--    den som arbetar i ärendet (mm.work_on). coach.checkinSave tar bort den när utkastet inte är rött längre (också av en
+--    autosparning, som skapade den) och coach.checkinDiscard med utkastet. Rapporterna tar bara med en avvikelse från en mötesrapport
+--    när mötesrapporten är godkänd (src/features/rapporter/model.ts). Andra avvikelser tas aldrig bort.
 --
--- Speglas i src/data/policy.ts (checkInGuard och intakeGuard: texten och borttagningen) och src/data/schema.ts (CheckIn.otherObstacle),
+-- Speglas i src/data/policy.ts (checkInGuard, draftRemoveGuard och deviationGuard: texten och borttagningen) och src/data/schema.ts (CheckIn.otherObstacle),
 -- prövas i src/data/supabase/rls-parity.test.ts och src/data/supabase/migration-0055.test.ts.
 --
 -- Driftordning (docs/DRIFT.md, "Mötet: Annat hinder och Avbryt"): 0055 → koden. 0055 FÖRE koden – den nya koden skriver kolumnen.
@@ -43,6 +48,17 @@ drop policy if exists check_ins_delete on public.check_ins;
 create policy check_ins_delete on public.check_ins for delete to authenticated using (status = 'draft' and mm.work_on(case_id));
 drop policy if exists intake_assessments_delete on public.intake_assessments;
 create policy intake_assessments_delete on public.intake_assessments for delete to authenticated using (status = 'draft' and mm.work_on(case_id));
+
+-- ---------------------------------------------------------------- 3. En avvikelse som bara hör till ett utkast
+-- policy.ts deviations: write (workOn) och guard (deviationGuard).
+grant delete on public.deviations to authenticated;
+drop policy if exists deviations_delete on public.deviations;
+create policy deviations_delete on public.deviations for delete to authenticated using (
+  check_in_id is not null
+  and not exists (select 1 from public.check_ins ci where ci.id = deviations.check_in_id and ci.status = 'approved' and ci.overall_status = 'red')
+  and not exists (select 1 from public.tasks t where t.deviation_id = deviations.id)
+  and mm.work_on(case_id)
+);
 
 reset lock_timeout;
 reset statement_timeout;

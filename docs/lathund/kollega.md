@@ -411,7 +411,7 @@ Väljer du **Annat** under **Hinder** visas rutan **Annat hinder**. Skriv vad de
 Mötesrapporten sparas som utkast medan du skriver. Ska mötet inte lämnas in? Tryck på **Avbryt**:
 
 - **Behåll utkastet** – utkastet ligger kvar under fliken **Möten**, och du kan fortsätta senare.
-- **Ta bort utkastet** – utkastet tas bort. En godkänd mötesrapport tas aldrig bort, och inte heller ett utkast med en avvikelse.
+- **Ta bort utkastet** – utkastet tas bort, med en avvikelse som bara hör till utkastet. En godkänd mötesrapport tas aldrig bort, och inte heller ett utkast där kommunen har fått en uppgift om avvikelsen.
 
 Kartläggningen har samma **Avbryt**. Ingenting skickas till kommunen när du sparar eller godkänner en mötesrapport. Det enda är en röd samlad status där du svarar **Ja – handläggaren får en uppgift**.
 

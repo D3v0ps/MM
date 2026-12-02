@@ -155,7 +155,7 @@ export const checkinSave = command("coach.checkinSave", z.object({
   ...AutosaveFields,
 }), { invalidates: ["coach.minVecka", "coach.smsAttSkicka", "coach.casePicker", "coach.checkInPage", "coach.checkInReceipt", "coach.assessmentPage", "coach.intakePage", CASES, PORTAL, REPORTS, MGMT, ...START, "notiser.", ...CASE_STATS, NAV, GRUPPER, BONUS, ...LOG] }).returns<
   Result<
-    { checkInId: string; deviationId: string | null; rawTranscriptDeletedAt: string | null } & SavedInfo,
+    { checkInId: string; deviationId: string | null; deviationLocked: boolean; rawTranscriptDeletedAt: string | null } & SavedInfo,
     "not_found" | "forbidden" | "deviation_required" | "ai_not_allowed" | "invalid" | "approved" | "conflict" | "pnr" | "obstacle_pnr" | "gone"
   >
 >();
@@ -283,7 +283,8 @@ export const intakeSave = command("coach.intakeSave", z.object({
  * aldrig har godkänts – villkorat på att det fortfarande är ett utkast i versionen som skärmen såg (removeIf, RLS check_ins_delete
  * från 0055): ett godkännande samtidigt vinner (approved), och en kollegas nyare ändringar tas aldrig bort (conflict – alla coacher
  * arbetar i alla ärenden, beslut 2026-10-09). Ett utkast med en avvikelse (röd samlad status – kommunen kan redan ha fått en
- * uppgift) tas aldrig bort (deviation). Råtranskriptet i AI-körningen raderas (som vid godkännandet). Revisionsloggen: id:n.
+ * uppgift) tas bara bort när kommunen inte har fått någon uppgift om avvikelsen – då tas avvikelsen bort med utkastet; annars
+ * deviation. Råtranskriptet i AI-körningen raderas (som vid godkännandet). Revisionsloggen: id:n.
  */
 // Samma omräkning som coach.checkinSave – samma tabeller (check_ins, ai_runs, revisionsloggen).
 export const checkinDiscard = command("coach.checkinDiscard", z.object({ caseId: IdSchema, checkInId: IdSchema, expectedVersion: z.number().int().min(1) }), {
@@ -679,6 +680,8 @@ export type CheckInView = {
   obstacles: string[];
   /** Annat hinder – tom när Annat inte är valt. */
   otherObstacle: string;
+  /** Avvikelsen i utkastet har gett kommunen en uppgift – utkastet kan inte tas bort (Avbryt visar bara Behåll utkastet). */
+  deviationLocked: boolean;
   note: string;
   attendanceComment: string;
   docMinutes: number | null;

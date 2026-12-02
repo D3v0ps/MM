@@ -72,10 +72,11 @@ describe("coach.checkinDiscard (Avbryt → Ta bort utkastet)", () => {
     const approved = rows("check_ins").find((x) => x.caseId === NADIA && x.status === "approved")!;
     expect(await run(checkinDiscard, { caseId: NADIA, checkInId: approved.id, expectedVersion: approved.version }, amira())).toMatchObject({ ok: false, error: "approved" });
     expect(await run(checkinDiscard, { caseId: NADIA, checkInId: AI_DRAFT, expectedVersion: ver(AI_DRAFT) }, amira())).toMatchObject({ ok: false, error: "not_found" });
-    // Röd samlad status med avvikelse: utkastet ligger kvar.
+    // Röd samlad status med avvikelse som kommunen har fått en uppgift om: utkastet ligger kvar (utan uppgift tas avvikelsen bort med
+    // utkastet – utkast-avvikelse.test.ts).
     const red = await run(checkinSave, {
       caseId: NADIA, data: data({ overallStatus: "red" }),
-      deviation: { description: "Uteblir från praktiken.", action: "Samtal och ny plan.", ownerId: "u-amira", followUpOn: "2027-02-08", needsCustomerDecision: false },
+      deviation: { description: "Uteblir från praktiken.", action: "Samtal och ny plan.", ownerId: "u-amira", followUpOn: "2027-02-08", needsCustomerDecision: true },
     }, amira());
     if (!red.ok) throw new Error(red.error);
     expect(await run(checkinDiscard, { caseId: NADIA, checkInId: red.checkInId, expectedVersion: red.version }, amira())).toMatchObject({ ok: false, error: "deviation" });
