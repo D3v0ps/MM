@@ -443,3 +443,40 @@ test("9. behörighet: ärendet som var skyddat är ett vanligt ärende och slutr
   await expect(btn(page, "Leverera till kommunen")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+// ================================================================ 10. Månadsrapportens avsnitt 3 och 4 (Karims beslut 2026-12-02)
+// "Under genomförda aktiviteter ska vi inte ha med dokumentation." och "Bara nivå 3" i avsnitt 4 – samma dokument för kommunen och
+// Miljonbemanning. BOT-26-0102:s december har nivå 3 i två områden; Nadias december har inget område på nivå 3.
+const LEVEL3_DEC = "rep-15786";
+/** Avsnittet i rapportdokumentet: rubrikens förälder (rapportsidan har fler section runt dokumentet). */
+const section = (page: Page, heading: RegExp) => main(page).getByRole("heading", { name: heading }).locator("xpath=..");
+
+test("10. månadsrapporten: avsnitt 3 bara kryssen och avsnitt 4 bara områdena på nivå 3 – samma för kommunen och Miljonbemanning", async ({ page }, info) => {
+  const errors = await open(page, info, `/rapporter/${LEVEL3_DEC}`, SAMORDNARE);
+  for (const [who, as, path] of [["Miljonbemanning", SAMORDNARE, `/rapporter/${LEVEL3_DEC}`], ["kommunen", HANDLAGGARE, `/portal/rapporter/${LEVEL3_DEC}`]] as const) {
+    if (who === "kommunen") await go(page, info, path, as);
+    await expect(main(page), who).toContainText(/Månadsrapport individ/i);
+    const sec3 = section(page, /^3\. Genomförda aktiviteter$/i);
+    await expect(sec3, who).toHaveCount(1);
+    await expect(sec3, who).not.toContainText("Dokumentation");
+    await expect(sec3, who).not.toContainText("godkända veckoavstämningar");
+    const sec4 = section(page, /^4\. Progression$/i);
+    await expect(sec4.locator("tbody tr td:first-child"), who).toHaveText(["Beredskap för praktik, arbete eller studier", "Språk och kommunikation"]);
+    await expect(sec4.locator("tbody tr td:nth-child(2)"), who).toHaveText(["3 – uppnått delmål", "3 – uppnått delmål"]);
+    await expect(sec4, who).not.toContainText(/Närvaro, punktlighet och rutiner|Yrkesfärdigheter|Arbetskapacitet|Digital självständighet|Övrig relevant progression/);
+    await expect(sec4, who).not.toContainText("Inget uppnått delmål denna månad.");
+  }
+  // Nadias december: inget område på nivå 3 – bara raden, ingen tabell.
+  for (const [who, as, path] of [["kommunen", HANDLAGGARE, `/portal/rapporter/${NADIA_DEC}`], ["Miljonbemanning", COACH, `/rapporter/${NADIA_DEC}`]] as const) {
+    await go(page, info, path, as);
+    const sec4 = section(page, /^4\. Progression$/i);
+    await expect(sec4, who).toContainText("Inget uppnått delmål denna månad.");
+    await expect(sec4.locator("table"), who).toHaveCount(0);
+    await expect(section(page, /^3\. Genomförda aktiviteter$/i), who).not.toContainText("Dokumentation");
+  }
+  // Slutrapporten: avsnitt 3 utan dokumentation.
+  await go(page, info, `/portal/rapporter/${FIN_DEL}`, HANDLAGGARE);
+  await expect(main(page)).toContainText(/Slutrapport/i);
+  await expect(section(page, /^3\. Genomförda aktiviteter$/i)).not.toContainText("Dokumentation");
+  expect(errors).toEqual([]);
+});
