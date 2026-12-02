@@ -191,7 +191,7 @@ function Saved({ s, justSaved, lockedStep }: { s: Saved; justSaved: boolean; loc
         >
           <RadioCards
             name="sparad-vem"
-            legend="Vem ska se rapporten?"
+            legend="Vem på Miljonbemanning ska se rapporten?"
             value={shareChoice}
             onChange={setShareChoice}
             options={[
@@ -199,7 +199,6 @@ function Saved({ s, justSaved, lockedStep }: { s: Saved; justSaved: boolean; loc
               { value: "mb", label: VISIBILITY_LABEL.mb, icon: VISIBILITY_ICON.mb },
             ]}
           />
-          <p className="mt-3">Sparade rapporter delas inte med kommunen.</p>
         </Modal>
       )}
     </Page>

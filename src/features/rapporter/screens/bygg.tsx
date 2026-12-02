@@ -231,11 +231,11 @@ function Builder({ cat, query, copy, saved }: { cat: BuilderCatalog; query: URLS
       const periodErr = fixed ? (fixed.to < fixed.from ? "Till-månaden kan inte vara före från-månaden." : monthsBetween(fixed.from, fixed.to) > cat.maxMonths ? `Välj högst ${cat.maxMonths} månader.` : null) : null;
       body = (
         <Stack>
-          {editing && <p>Datamängden kan inte ändras i en sparad rapport.</p>}
-          {/* Kopians namn (data) står i läget – förut i ingressen. */}
+          {/* Kopians namn (data) – en sparad rapport har sitt namn i brödsmulorna. Ingen rad om att datamängden inte kan ändras:
+              steget för datamängden finns inte för en sparad rapport eller en kopia. */}
           {copy && (
-            <p>
-              <b>{draft.title}</b> – datamängden kan inte ändras i en kopia.
+            <p className="m-0">
+              <b>{draft.title}</b>
             </p>
           )}
           <RadioCards
@@ -276,7 +276,7 @@ function Builder({ cat, query, copy, saved }: { cat: BuilderCatalog; query: URLS
           <Field id="bygg-namn" label="Namn på rapporten" error={(tried && titleErr) || saveError || undefined} required>
             <Input value={draft.title} maxLength={80} onValueChange={(v) => { setSaveError(null); setDraft((x) => (x ? { ...x, title: v } : x)); }} />
           </Field>
-          <RadioCards name="bygg-vem" legend="Vem ska se rapporten?" value={draft.visibility} onChange={(v) => setDraft((x) => (x ? { ...x, visibility: v as Visibility } : x))} options={vis} />
+          <RadioCards name="bygg-vem" legend="Vem på Miljonbemanning ska se rapporten?" value={draft.visibility} onChange={(v) => setDraft((x) => (x ? { ...x, visibility: v as Visibility } : x))} options={vis} />
           {tried && issue && <IssueNotice issue={issue} current={step} onGo={go} />}
           <div className="flex flex-wrap gap-3">
             <Button kind="primary" icon="check" pending={saveCmd.pending || shareCmd.pending} onClick={onSave}>
@@ -326,7 +326,7 @@ function Builder({ cat, query, copy, saved }: { cat: BuilderCatalog; query: URLS
     go(step + 1);
   };
 
-  // Ingen ingress (Karims designregel): rapportens namn står i brödsmulorna (en sparad rapport), i kopians läge och i steget Spara.
+  // Ingen ingress (Karims designregel): rapportens namn står i brödsmulorna (en sparad rapport), överst i kopians steg och i steget Spara.
   return (
     <Page
       title={editing ? "Ändra rapporten" : "Ny rapport"}
@@ -434,9 +434,8 @@ function Filters({ ds, def, setDef, dimensionValues }: { ds: DsCat; def: ReportD
     const all = [...choices, ...chosen.filter((v) => !choices.some((c) => c.value === v)).map((v) => ({ value: v, label: v }))];
     return (
       <fieldset key={dim.key} className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0">
-        {/* Etiketten säger vad ett tomt val betyder – ingen hjälptext under. */}
-        <legend className="mb-1 font-bold">{all.length ? `${dim.label} (inget val = alla)` : dim.label}</legend>
-        {!all.length && <p className="m-0">Värdena visas när förhandsvisningen har körts.</p>}
+        {/* Etiketten säger vad ett tomt val betyder och när värdena finns att välja – ingen rad under. */}
+        <legend className="mb-1 font-bold">{all.length ? `${dim.label} (inget val = alla)` : `${dim.label} (välj efter förhandsvisningen)`}</legend>
         <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-x-4">
           {all.map((c, i) => (
             <Check key={c.value} id={`bygg-dim-${dim.key}-${i}`} checked={chosen.includes(c.value)} onCheckedChange={(on) => toggle(dim.key, c.value, on)}>
@@ -535,7 +534,6 @@ function ShowStep({ ds, def, setDef, tried, issue, onGo }: {
       ) : (
         <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
           <legend className="mb-1 font-bold">{`Vilka kolumner? (högst ${MAX_COLUMNS})`}</legend>
-          {def.dataset !== "deltagarmanader" && <p className="m-0">Listan har ärendenummer men inga namn.</p>}
           {columnErr && <Notice tone="critical" title={columnErr} />}
           <span>
             <Button icon="refresh" onClick={() => setDef((d) => ({ ...d, columns: [...STANDARD_COLUMNS[d.dataset]] }))}>
@@ -547,17 +545,13 @@ function ShowStep({ ds, def, setDef, tried, issue, onGo }: {
               <h3 className="mt-2 mb-0 text-label font-extrabold tracking-[0.08em] uppercase">{sec}</h3>
               {ds.columns.filter((c) => c.section === sec).map((c) => {
                 const fixed = c.qualified === idKey;
+                // Bara etiketten (Karims designregel): kolumnens namn i filen står i filen och under "Kolumner i filen".
+                // Namnkolumnen säger i etiketten att den är en personuppgift (CLAUDE.md punkt 2).
+                const label = fixed ? "Ärendenummer (alltid med)" : c.key === "namn" ? `${c.description} (personuppgift)` : c.description;
                 return (
-                  <div key={c.qualified} className="flex flex-col">
-                    <Check id={`bygg-kol-${c.key}`} checked={fixed || def.columns.includes(c.qualified)} disabled={fixed} onCheckedChange={(on) => toggleColumn(c.qualified, on)}>
-                      <span className="flex flex-col">
-                        <span>{c.description}</span>
-                        <span className="text-text-muted">{c.key}</span>
-                        {fixed && <span>Ärendenumret är alltid med.</span>}
-                        {c.key === "namn" && <span>Filen får deltagarnas namn.</span>}
-                      </span>
-                    </Check>
-                  </div>
+                  <Check key={c.qualified} id={`bygg-kol-${c.key}`} checked={fixed || def.columns.includes(c.qualified)} disabled={fixed} onCheckedChange={(on) => toggleColumn(c.qualified, on)}>
+                    {label}
+                  </Check>
                 );
               })}
             </div>
