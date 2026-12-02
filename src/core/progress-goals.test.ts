@@ -2,11 +2,11 @@
 // i steg 1–2 med trösklar ur avtalet, taggarnas kontroll och startlistan. Ren logik – påhittade ärenden och Botkyrkas konfiguration.
 import { describe, expect, it } from "vitest";
 import type { CaseProgressGoal, GroupActivity } from "@/data/schema";
-import { STEP_ITEMS } from "@/data/schema";
-import { BOTKYRKA_CONFIG, bonusModel } from "./config";
+import { STEP1_ITEMS, STEP2_ITEMS, STEP_ITEMS } from "@/data/schema";
+import { BOTKYRKA_CONFIG, bonusModel, ContractConfigSchema } from "./config";
 import {
-  achievedOnProblem, caseGoalId, DEFAULT_PROGRESS_GOALS, defaultGoalId, defaultProgressGoals, goalLabelProblem, goalStateText, goalTagsProblem, sortGoals, step1ItemsMet, step2ReachedOn, stepItemMin,
-  stepItemStatuses, trainingRowsToAdd,
+  achievedOnProblem, caseGoalId, DEFAULT_PROGRESS_GOALS, defaultGoalId, defaultProgressGoals, goalLabelProblem, goalStateText, goalTagsProblem, isStepItem, sortGoals, step1ItemsMet,
+  step2ReachedOn, STEP_ITEM_LABEL, stepItemMin, stepItemsOf, stepItemStatuses, stepOfItem, trainingRowsToAdd,
 } from "./progress-goals";
 import { mkActivity, mkAttendance } from "./test-data";
 
@@ -108,6 +108,40 @@ describe("punkterna i steg 1–2 ur de uppnådda delmålen", () => {
     expect(s2.filter((x) => x.fulfilled).map((x) => x.item)).toEqual(["validering", "branschintyg", "arbetsintervju"]);
     expect(step2ReachedOn(s2)).toBe("2027-01-11");
     expect(step2ReachedOn(stepItemStatuses(2, GOALS, [], M))).toBeNull();
+  });
+  it("teknisk kompetens är en punkt i steg 2 – inte i steg 1 (Karims beslut 2026-12-01): sist i steg 2, med sin text", () => {
+    expect(STEP_ITEM_LABEL.teknisk_kompetens).toBe("Genomförd teknisk kompetensutveckling");
+    expect(stepItemsOf(2)).toEqual(["praktik", "validering", "branschintyg", "arbetsintervju", "jobbspar", "utbildning", "teknisk_kompetens"]);
+    expect(stepItemsOf(1)).toEqual(["individuell_plan", "ansokningshandlingar", "branschintroduktion", "arbetsgivarnara"]);
+    expect(stepOfItem("teknisk_kompetens")).toBe(2);
+    expect(isStepItem("teknisk_kompetens")).toBe(true);
+    expect(isStepItem("teknisk")).toBe(false);
+    // Varje punkt har en text, och ingen text finns två gånger.
+    expect(Object.keys(STEP_ITEM_LABEL).sort()).toEqual([...STEP_ITEMS].sort());
+    expect(new Set(Object.values(STEP_ITEM_LABEL)).size).toBe(STEP_ITEMS.length);
+    expect(STEP_ITEMS).toEqual([...STEP1_ITEMS, ...STEP2_ITEMS]);
+  });
+  it("steg 2 med teknisk kompetens: ett uppnått delmål som räknas mot punkten uppfyller steg 2 – som de andra punkterna", () => {
+    const tech = { ...GOALS[0], id: "pg-c-bot-27", areaKey: "digital_sjalvstandighet", label: "Genomfört teknisk kompetensutveckling", stepItems: ["teknisk_kompetens" as const] };
+    const goals = [...GOALS, tech];
+    const techRow = { ...row("c1", 0, "achieved", "2027-01-14"), id: caseGoalId("c1", tech.id), goalId: tech.id };
+    const s2 = stepItemStatuses(2, goals, [techRow], M);
+    expect(s2.map((x) => x.item)).toEqual([...STEP2_ITEMS]);
+    expect(s2.filter((x) => x.fulfilled).map((x) => [x.item, x.label, x.step, x.goals.map((g) => g.label), x.fulfilledOn])).toEqual([
+      ["teknisk_kompetens", "Genomförd teknisk kompetensutveckling", 2, ["Genomfört teknisk kompetensutveckling"], "2027-01-14"],
+    ]);
+    expect(step2ReachedOn(s2)).toBe("2027-01-14");
+    // Den tidigaste punkten avgör, som förut: en arbetsintervju före ger arbetsintervjuns dag.
+    expect(step2ReachedOn(stepItemStatuses(2, goals, [techRow, row("c1", 19, "achieved", "2027-01-11")], M))).toBe("2027-01-11");
+    // Bara uppnått räknas – Tränar uppfyller ingenting.
+    expect(step2ReachedOn(stepItemStatuses(2, goals, [{ ...techRow, status: "training", achievedOn: null }], M))).toBeNull();
+    // Punkten hör inte till steg 1: steg 1 är oförändrat.
+    expect(stepItemStatuses(1, goals, [techRow], M).some((x) => x.fulfilled)).toBe(false);
+    // Tröskeln ur avtalet gäller också den nya punkten (bonus.stepItemMin tar emot nyckeln genom samma lista).
+    expect(stepItemStatuses(2, goals, [techRow], { stepItemMin: { teknisk_kompetens: 2 } }).find((x) => x.item === "teknisk_kompetens")).toMatchObject({ fulfilled: false, need: 2 });
+    const cfg = (stepItemMin: Record<string, number>) => ContractConfigSchema.safeParse({ ...BOTKYRKA_CONFIG, bonus: { ...BOTKYRKA_CONFIG.bonus, stepItemMin } }).success;
+    expect(cfg({ ansokningshandlingar: 2, teknisk_kompetens: 2 })).toBe(true);
+    expect(cfg({ teknisk: 2 })).toBe(false);
   });
   it("bara dagar inom perioden räknas (insatsen till och med i dag): punktens dag är alltid en dag i perioden", () => {
     const inPeriod = (d: string) => d >= "2027-01-10" && d <= "2027-02-01";
