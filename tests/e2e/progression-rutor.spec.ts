@@ -2,7 +2,8 @@
 // appen: coachen öppnar BOT-26-0130 (Mehmet, huvudcoach Amira, inga uppnådda delmål) → Progression och resultat → Förbättrade
 // ansökningshandlingar (med tangentbordet) → kryssar i två delmål → Spara: punkten är uppfylld och fliken Delmål visar båda som
 // Uppnått. Påbörjat praktik eller arbetsträning ger förslaget till steg 2 direkt. Ett kryss som tas bort är Ångra. Chefen läser
-// punkterna utan att kunna kryssa i.
+// punkterna utan att kunna kryssa i. Karims beslut 2026-12-01: Genomförd teknisk kompetensutveckling är en punkt i steg 2 –
+// delmålet Genomfört teknisk kompetensutveckling ger förslaget till steg 2.
 // Bara påhittade uppgifter.
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { isDemo, open } from "./helpers";
@@ -96,6 +97,31 @@ test("coachen kryssar i två delmål under Förbättrade ansökningshandlingar �
   await expect(brev).not.toContainText("Uppnått");
   await expect(tab.locator("[data-delmal]").filter({ hasText: CV })).toContainText("Uppnått 1 feb 2027");
   expect(await main(page).innerText()).not.toMatch(/undefined|NaN|\[object Object\]/);
+  expect(errors).toEqual([]);
+});
+
+test("teknisk kompetens är en punkt i steg 2 (Karims beslut 2026-12-01): coachen kryssar i delmålet – förslaget till steg 2", async ({ page }, info) => {
+  const TECH = "Genomförd teknisk kompetensutveckling";
+  const TECH_GOAL = "Genomfört teknisk kompetensutveckling";
+  const errors = await open(page, info, `/arenden/${MEHMET}?flik=handelser`, AMIRA);
+  const steps = card(page, "Progression och resultat");
+  // Punkten står sist i steg 2 – aldrig i steg 1.
+  const lists = steps.getByTestId("steg-punkter");
+  await expect(lists).toHaveCount(2);
+  await expect(lists.first()).not.toContainText(TECH);
+  await expect(lists.nth(1).locator("li").last()).toHaveText(`${TECH}: Inte uppfyllt`);
+  const tech = item(steps, TECH);
+  await expect(tech).toHaveAttribute("aria-haspopup", "dialog");
+  await tech.click();
+  const dlg = page.getByRole("dialog", { name: TECH });
+  await expect(dlg.getByTestId("punkt-delmal").locator("[data-punkt-delmal]")).toHaveCount(1);
+  await expect(dlg.getByTestId("punkt-delmal").locator("[data-punkt-delmal]").filter({ hasText: TECH_GOAL })).toContainText("Inte påbörjat");
+  await dlg.getByLabel(TECH_GOAL).check();
+  await dlg.getByRole("button", { name: "Spara", exact: true }).click();
+  await expect(dlg).toHaveCount(0);
+  await expect(toasts(page)).toContainText(`${TECH}: sparat. Ett nytt förslag finns att granska.`);
+  await expect(item(steps, TECH)).toHaveText(`${TECH}: Uppfyllt – ${TECH_GOAL}`);
+  await expect(steps.getByRole("link", { name: /^Granska och skicka\s+steg 2/ })).toBeVisible();
   expect(errors).toEqual([]);
 });
 

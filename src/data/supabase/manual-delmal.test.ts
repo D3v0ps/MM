@@ -107,7 +107,8 @@ describe("supabase/manual/2026-11-delmal-botkyrka.sql", () => {
     const fresh = new PGlite();
     await fresh.waitReady;
     await fresh.exec(SUPABASE_STUB_SQL);
-    for (const f of migrationFiles().filter((x) => !x.endsWith("0043_delmal.sql"))) await fresh.exec(readFileSync(f, "utf8"));
+    // Utan 0043 – och utan 0048, som ändrar katalogen från 0043 (Karims beslut 2026-12-01).
+    for (const f of migrationFiles().filter((x) => !x.endsWith("0043_delmal.sql") && !x.endsWith("0048_teknisk_kompetens.sql"))) await fresh.exec(readFileSync(f, "utf8"));
     await expect(fresh.exec(readFileSync(FILE, "utf8"))).rejects.toThrow(/0043/);
     await fresh.close();
   }, 120_000);

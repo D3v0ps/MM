@@ -69,6 +69,13 @@ export async function databaseFromSnapshot(snapshot: DatabaseSnapshot): Promise<
   return db;
 }
 
+/**
+ * seed.sql för en databas från före 0048 (Karims beslut 2026-12-01): delmål som bara räknas mot teknisk_kompetens får tomma punkter
+ * – som produktionen före supabase/manual/2026-12-teknisk-kompetens-botkyrka.sql. Kontrollen från 0043 tar inte emot punkten, så
+ * migrationstesterna som läser in testdatat före 0048 (migration-0045.test.ts, migration-0048.test.ts) läser in den här.
+ */
+export const seedBefore0048 = (sql: string = readFileSync(SEED_FILE, "utf8")): string => sql.replaceAll("array['teknisk_kompetens']::text[]", "'{}'::text[]");
+
 export async function loadSeed(db: PGlite, sql: string = readFileSync(SEED_FILE, "utf8")): Promise<void> {
   await db.exec(sql);
 }

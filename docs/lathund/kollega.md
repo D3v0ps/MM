@@ -454,7 +454,15 @@ Punkterna i steg 1 och 2 – till exempel **Förbättrade ansökningshandlingar*
 
 Punkten visar **Uppfyllt** när tillräckligt många delmål är uppnådda. Förbättrade ansökningshandlingar kräver två delmål. Blev det fel? Tryck på punkten och ta bort krysset. Välj **Tränar** eller **Inte påbörjat** och tryck på **Spara**. Delmålen står också under fliken **Delmål**. Kommunen ser bara om punkten är uppfylld – aldrig delmålen.
 
-Steg 1 föreslås när närvaron räcker, två månadsbedömningar är godkända och alla fyra punkter är uppfyllda. Steg 2 föreslås när en punkt i steg 2 är uppfylld.
+Steg 1 föreslås när närvaron räcker, två månadsbedömningar är godkända och alla fyra punkter är uppfyllda. Steg 2 föreslås när en punkt i steg 2 är uppfylld. Punkterna i steg 2 är:
+
+- Praktik eller arbetsträning
+- Validering
+- Branschintyg
+- Genomförd arbetsintervju
+- Påbörjat jobbspår
+- Antagning till utbildningsförberedande aktivitet
+- Genomförd teknisk kompetensutveckling
 
 1. Miljonmatch föreslår ett underlag när reglerna är uppfyllda, till exempel när punkterna är uppfyllda eller när arbete med verifiering är registrerat. Förslaget står i kortet och på Min vecka som **Progression att granska**.
 2. Tryck på **Öppna förslaget** eller **Granska och skicka**.

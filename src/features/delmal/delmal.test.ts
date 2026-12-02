@@ -432,13 +432,20 @@ describe("katalogen – avtalsansvarig och systemadministratören", () => {
     const cat = await q(goalCatalog, {}, johan());
     expect(cat?.canEdit).toBe(true);
     expect(cat?.areas.map((a) => [a.key, a.goals.length])).toEqual([
-      ["narvaro_rutiner", 3], ["yrkesfardigheter", 3], ["arbetskapacitet", 2], ["sjalvstandighet", 2], ["digital_sjalvstandighet", 4], ["instruktioner", 2],
+      // Digital självständighet: startlistans fyra och teknisk kompetensutveckling (Karims beslut 2026-12-01, seed/decisions-2026-12-01.ts).
+      ["narvaro_rutiner", 3], ["yrkesfardigheter", 3], ["arbetskapacitet", 2], ["sjalvstandighet", 2], ["digital_sjalvstandighet", 5], ["instruktioner", 2],
       ["arbetsgivarkontakter", 3], ["beredskap", 4], ["sprak_kommunikation", 2], ["ovrigt", 0],
     ]);
-    const res = await cmd(goalCreate, { contractId: "c-bot", areaKey: "ovrigt", label: "  Har  ett körkort ", stepItems: ["jobbspar", "praktik"] }, johan());
+    // Punkterna att välja: steg 1 och steg 2 i modellens ordning – teknisk kompetens sist i steg 2 (Karims beslut 2026-12-01).
+    expect(cat?.stepItems.map((x) => `${x.step} ${x.label}`)).toEqual([
+      "1 Genomförd individuell plan", "1 Förbättrade ansökningshandlingar", "1 Genomförd branschintroduktion", "1 Aktivt deltagande i arbetsgivarnära aktivitet",
+      "2 Praktik eller arbetsträning", "2 Validering", "2 Branschintyg", "2 Genomförd arbetsintervju", "2 Påbörjat jobbspår", "2 Antagning till utbildningsförberedande aktivitet",
+      "2 Genomförd teknisk kompetensutveckling",
+    ]);
+    const res = await cmd(goalCreate, { contractId: "c-bot", areaKey: "ovrigt", label: "  Har  ett körkort ", stepItems: ["teknisk_kompetens", "jobbspar", "praktik"] }, johan());
     expect(res).toMatchObject({ ok: true });
     const g = rows("progress_goals").find((x) => x.id === res.id)!;
-    expect(g).toMatchObject({ areaKey: "ovrigt", label: "Har ett körkort", stepItems: ["praktik", "jobbspar"], sortOrder: 10, active: true, createdBy: "u-johan" });
+    expect(g).toMatchObject({ areaKey: "ovrigt", label: "Har ett körkort", stepItems: ["praktik", "jobbspar", "teknisk_kompetens"], sortOrder: 10, active: true, createdBy: "u-johan" });
     expect(await cmd(goalCreate, { contractId: "c-bot", areaKey: "ovrigt", label: "har ett KÖRKORT", stepItems: [] }, robin())).toMatchObject({ ok: false, error: "duplicate" });
     expect(await cmd(goalCreate, { contractId: "c-bot", areaKey: "halsa_funktionellt", label: "X", stepItems: [] }, johan())).toMatchObject({ ok: false, error: "area" });
     expect(await cmd(goalUpdate, { id: g.id, label: "Har B-körkort", stepItems: [] }, robin())).toMatchObject({ ok: true, changed: true });
@@ -448,7 +455,8 @@ describe("katalogen – avtalsansvarig och systemadministratören", () => {
     // Ett inaktiverat delmål kan inte väljas på ett nytt tillfälle.
     expect(await cmd(groupActivityCreate, { name: "X", kind: "annat", startsAt: "2027-02-03T10:00", durationMin: 60, location: "Alby", caseIds: [], progressGoalIds: [G(1)] }, amira()))
       .toMatchObject({ ok: false, error: "goals" });
-    const logs = rows("audit_log").filter((l) => l.entity === "progress_goal");
+    // Bara det som hände i testet (testdatat har raderna för teknisk kompetensutveckling, 1 december).
+    const logs = rows("audit_log").filter((l) => l.entity === "progress_goal" && l.entityId !== "pg-c-bot-27");
     expect(logs.map((l) => l.action)).toEqual(["progress_goal.created", "progress_goal.updated", "progress_goal.reordered", "progress_goal.deactivated"]);
     expect(JSON.stringify(logs.map((l) => l.details))).not.toMatch(/körkort/i);
     // Coachen, samordnaren och ekonomen ändrar inte katalogen.

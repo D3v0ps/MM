@@ -28,6 +28,7 @@
 //   decisions-2026-11-25.ts  Karims beslut 2026-11-25: avvikelse vid ogiltig frånvaro över 20 % (BOT-26-0030, november 2026)
 //   decisions-2026-11-25-puls.ts  Karims beslut 2026-11-25: Puls & kvalitetsmätningens decemberutskick som om det hade skickats
 //   decisions-2026-11-25-statistik.ts  Karims beslut 2026-11-25: kommundel i ärendena (statistiken i rapporterna)
+//   decisions-2026-12-01.ts  Karims beslut 2026-12-01: delmålet för teknisk kompetensutveckling räknas mot den nya punkten i steg 2
 import type { MemoryData } from "../memory";
 import type { Tables } from "../schema";
 import { NOW } from "./constants";
@@ -49,6 +50,7 @@ import { applyDecisions20261111Delmal } from "./decisions-2026-11-11-delmal";
 import { applyDecisions20261125 } from "./decisions-2026-11-25";
 import { applyDecisions20261125Puls } from "./decisions-2026-11-25-puls";
 import { applyDecisions20261125Statistik } from "./decisions-2026-11-25-statistik";
+import { applyDecisions20261201 } from "./decisions-2026-12-01";
 import { addCaseNotes } from "./gen-notes";
 import { addSavedReports } from "./gen-saved-reports";
 import { addVoiceData } from "./gen-voice";
@@ -110,6 +112,8 @@ export function createSeed(): MemoryData<Tables> {
   applyDecisions20261125Puls(db);
   // Statistiken (Karims beslut 2026-11-25): kommundelen i ärendena.
   applyDecisions20261125Statistik(db);
+  // Teknisk kompetens i steg 2 (Karims beslut 2026-12-01): efter startlistan – delmålet pg-c-bot-27 räknas mot den nya punkten.
+  applyDecisions20261201(db);
   return db;
 }
 

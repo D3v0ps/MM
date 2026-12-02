@@ -1,7 +1,9 @@
 // Delmål för progressionerna (Karims beslut 2026-11-11). Samma steg mot prototypen och appen: avtalsansvarig lägger till ett
 // delmål i katalogen (/avtal/delmal) som räknas mot steg 1 – genomförd branschintroduktion; coachen skapar en gruppaktivitet som
 // tränar delmålet och registrerar Nadias närvaro; deltagarkortet visar Tränar (automatiskt); coachen markerar delmålet uppnått och
-// punkten i steg 1 under Progression och resultat blir uppfylld; kommunen ser inget av det. Bara påhittade uppgifter.
+// punkten i steg 1 under Progression och resultat blir uppfylld; kommunen ser inget av det. Karims beslut 2026-12-01: katalogen
+// erbjuder Genomförd teknisk kompetensutveckling i steg 2, och delmålet Genomfört teknisk kompetensutveckling räknas mot den.
+// Bara påhittade uppgifter.
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { isDemo, loaded, open, switchPersona } from "./helpers";
 
@@ -51,12 +53,20 @@ test("Delmål: avtalsansvarig lägger till – coachen tränar det i en gruppakt
   await btn(area, `Lägg till delmål – ${AREA}`).click();
   const add = page.getByRole("dialog", { name: `Lägg till delmål – ${AREA}` });
   await add.getByLabel("Delmål").fill(GOAL);
+  // Punkterna: fyra i steg 1 och sju i steg 2 – teknisk kompetens sist i steg 2, aldrig i steg 1.
+  await expect(add.getByRole("checkbox", { name: /^Steg 1 · / })).toHaveCount(4);
+  await expect(add.getByRole("checkbox", { name: /^Steg 2 · / })).toHaveCount(7);
+  await expect(add.getByRole("checkbox", { name: /^Steg 2 · / }).last()).toHaveAccessibleName("Steg 2 · Genomförd teknisk kompetensutveckling");
+  await expect(add.getByRole("checkbox", { name: "Steg 1 · Genomförd teknisk kompetensutveckling" })).toHaveCount(0);
   await add.getByLabel("Steg 1 · Genomförd branschintroduktion").check();
   await btn(add, "Lägg till").click();
   await expect(add).toHaveCount(0);
   await expect(toasts(page)).toContainText(`${GOAL} är tillagt.`);
   const row = area.locator("[data-delmal]").filter({ hasText: GOAL });
   await expect(row).toContainText("Genomförd branschintroduktion");
+  // Delmålet för teknisk kompetensutveckling räknas mot punkten i steg 2.
+  const digital = card(page, "Digital självständighet");
+  await expect(digital.locator("[data-delmal]").filter({ hasText: "Genomfört teknisk kompetensutveckling" })).toContainText("Steg 2 · Genomförd teknisk kompetensutveckling");
 
   // 2. Coachen: en gruppaktivitet i morse som tränar delmålet, med Nadia.
   await switchUser(page, info, COACH, "/aktiviteter/ny");

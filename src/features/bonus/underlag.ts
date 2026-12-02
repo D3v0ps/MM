@@ -13,6 +13,7 @@
 import { approvedAssessments, bonusAttendance, caseStepItems, FOLLOWS_STEP3, progressStepLabel, resultWindowEnd, speedDeadline, sustainDate } from "@/core/bonus";
 import { progressionAreas, type BonusModel, type OperationalConfig } from "@/core/config";
 import { areaName, eventLabel, personName, TRAFFIC_LIGHT_LABEL } from "@/core/labels";
+import { STEP_ITEM_LABEL, stepItemsOf } from "@/core/progress-goals";
 import { dayOf, type LocalDateTime } from "@/core/time";
 import type { BonusClaim, Case, Db } from "@/data/schema";
 import type { BonusUnderlag } from "./api";
@@ -26,13 +27,19 @@ export type UnderlagDb = Pick<
 /** Tillfällenas typer i underlaget (deltagarens egna tillfällen – gruppaktiviteterna räknas inte). */
 const ACTIVITY_LABEL: Record<string, string> = { möte: "Coachträffar", yrkesmoment: "Yrkesmoment", praktikdag: "Praktikdagar", arbetsgivarbesök: "Arbetsgivarbesök", annat: "Andra aktiviteter" };
 
-/** Vad bonussteget innebär, med talen ur avtalskonfigurationen. */
+/** "a, b eller c" – punkterna i ett steg i löpande text, med liten bokstav först. */
+function itemsInText(step: number): string {
+  const labels = stepItemsOf(step).map((k) => STEP_ITEM_LABEL[k].replace(/^./, (c) => c.toLowerCase()));
+  return labels.length > 1 ? `${labels.slice(0, -1).join(", ")} eller ${labels[labels.length - 1]}` : labels.join("");
+}
+
+/** Vad bonussteget innebär, med talen ur avtalskonfigurationen. Steg 2: punkterna i steg 2 (STEP2_ITEMS, Karims beslut 2026-12-01). */
 export function bonusRuleText(m: BonusModel, step: number): string {
   switch (step) {
     case 1:
       return `Dokumenterad progression: närvaro minst ${m.attendanceMinPercent} procent, genomförd individuell plan, förbättrade ansökningshandlingar, genomförd branschintroduktion och aktivt deltagande i arbetsgivarnära aktivitet. Underlag: närvaron, progressionsbedömningen före och efter, coachens bedömning och aktivitetsloggen.`;
     case 2:
-      return "Stark progression: praktik eller arbetsträning, validering, branschintyg, genomförd arbetsintervju, påbörjat jobbspår eller antagning till utbildningsförberedande aktivitet. Underlag: praktikintyg, arbetsgivarens återkoppling, valideringsunderlag, kallelse till intervju eller utbildningsunderlag.";
+      return `Stark progression: ${itemsInText(2)}. Underlag: praktikintyg, arbetsgivarens återkoppling, valideringsunderlag, kallelse till intervju, utbildningsunderlag, kursintyg eller coachens dokumentation av teknisk kompetensutveckling.`;
     case 3:
       return `Resultat arbete eller studier: deltagaren påbörjar arbete, reguljär utbildning eller yrkesutbildning under insatsen eller högst ${m.resultWindowMonthsAfterEnd} månader efter att den slutat. Underlag: anställningsintyg, arbetsgivarintyg, antagningsbesked eller studieintyg.`;
     case 4:
