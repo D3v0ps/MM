@@ -110,6 +110,8 @@ Vem: huvudcoachen.
 5. Kryssa i **Jag har gått igenom bedömningen** och tryck på **Godkänn bedömningen**.
 6. Tryck på **Öppna rapportutkastet**. Tryck på **Godkänn** och sedan på **Leverera till kommunen**.
 
+I månadsrapporten står bara de områden som har progressionsnivå 1–3. Har inget område det står det **Ingen förändring noterad denna månad.**
+
 ### 10. Avbrott – kommunen mejlar
 
 Vem: samordnaren och huvudcoachen, samma dag.

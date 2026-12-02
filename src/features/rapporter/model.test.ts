@@ -598,5 +598,8 @@ describe("månadsrapporten: Karims beslut 2026-12-02", () => {
     const snap: Report = { ...dec, snapshot: { reportId: dec.id, takenAt: "2027-02-01T09:12", deliveredAt: dec.deliveredAt, model: J(frozenModel(db, dec, env)) } };
     expect((reportModel(db, snap, env) as MonthlyModel).plan?.map(([label]) => label)).toEqual(PLAN);
     expect(driftedSinceDelivery(db, snap, env)).toBe(false);
+    // Vilka områden som visas är visning: en ändrad gräns i avtalet (anyFromLevel) är ingen ändring av underlaget.
+    const two: ReportEnv = { ...env, cfg: { ...env.cfg, progression: { ...env.cfg.progression, anyFromLevel: 2 } } };
+    expect(driftedSinceDelivery(db, snap, two)).toBe(false);
   });
 });

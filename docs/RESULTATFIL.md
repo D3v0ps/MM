@@ -131,7 +131,7 @@ Närvaron redovisas som antal veckor och närvarograd – inga antal per tillfä
 
 ### Aktiviteter (avsnitt 3)
 
-Från december 2026 visar månadsrapporten bara kryssen för aktiviteterna. Antalen finns i filen.
+Månadsrapporter som lämnas från och med december 2026 visar bara kryssen för aktiviteterna. Antalen finns i filen.
 
 | Kolumn | Betydelse | Exempel | Möjliga värden |
 |---|---|---|---|
@@ -146,7 +146,7 @@ Från december 2026 visar månadsrapporten bara kryssen för aktiviteterna. Anta
 Nivåerna kommer från coachens månadsbedömning. Skalan är **0** = ingen / för tidigt att bedöma, **1** = liten, **2** = tydlig,
 **3** = uppnått delmål. Är månadsbedömningen inte godkänd är kolumnerna tomma.
 
-Från december 2026 visar månadsrapporten bara områdena på nivå 1–3. Filen har nivån för alla tio områdena, också nivå 0.
+Månadsrapporter som lämnas från och med december 2026 visar bara områdena på nivå 1–3. Filen har nivån för alla tio områdena, också nivå 0.
 
 `omraden_bedomda`, `progression_tydlig` och `progression_nagon` räknas bara på de tio områdena i tabellen nedan – inte på de
 frivilliga områdena hälsa och livskvalitet, som inte finns i filen. Beställarrapporten räknar på samma sätt, så tydlig progression

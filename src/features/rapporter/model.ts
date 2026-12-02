@@ -929,26 +929,29 @@ function likeSnapshot(built: ReportModel, frozen: ReportModel): ReportModel {
 }
 
 /**
- * Månads- och slutrapporten från före Karims beslut 2026-12-02 jämförda med den ombyggda modellen – annars ser varje sådan rapport
- * ut att ha ändrats ("Underlaget har ändrats efter leveransen"):
- *   planens borttagna rader  finns i den frysta men inte i den ombyggda – jämförs inte. Planen ändras inte efter att bedömningen
- *                            godkänts (coach.assessmentSave nekar), så inget verkligt underlag tappas.
- *   docTextHidden            visningen, inte underlag – jämförs bara när den frysta har fältet.
- *   progression.shown        visningen – räknas ur raderna, som jämförs som förut. Jämförs bara när den frysta har fältet.
- * Dokumentationen (docText) och allt annat jämförs som förut.
+ * Månads- och slutrapporten jämförda med den ombyggda modellen efter Karims beslut 2026-12-02 – annars ser varje rapport som
+ * frystes före beslutet ut att ha ändrats ("Underlaget har ändrats efter leveransen"):
+ *   planens borttagna rader  finns bara i en fryst rapport från före beslutet – jämförs inte. Planen ändras inte efter att
+ *                            bedömningen godkänts (coach.assessmentSave nekar), så inget verkligt underlag tappas.
+ *   docTextHidden            visningen, inte underlag – jämförs aldrig. Texten (docText) jämförs som förut.
+ *   progression.shown        visningen – räknas ur raderna och avtalets gräns. Jämförs aldrig: raderna och nivåerna jämförs som
+ *                            förut, och en ändrad gräns i avtalet (progression.anyFromLevel) är ingen ändring av underlaget.
  */
 function likeFrozenDocument(built: ReportModel, frozen: ReportModel): { built: ReportModel; frozen: ReportModel } {
   if ((built.kind !== "monthly" && built.kind !== "final") || built.kind !== frozen.kind) return { built, frozen };
-  const f = frozen as MonthlyModel | FinalModel;
-  const b = { ...built } as MonthlyModel | FinalModel;
-  if (f.docTextHidden === undefined) delete b.docTextHidden;
-  if (f.kind !== "monthly" || b.kind !== "monthly") return { built: b, frozen: f };
-  if (b.progression && f.progression && f.progression.shown === undefined) {
-    const { shown, ...rest } = b.progression;
-    void shown;
-    b.progression = rest;
-  }
-  return { built: b, frozen: f.plan ? { ...f, plan: f.plan.filter(([label]) => !PLAN_LABELS_BEFORE_2026_12_02.includes(label)) } : f };
+  const display = <M extends MonthlyModel | FinalModel>(m: M): M => {
+    const out = { ...m };
+    delete out.docTextHidden;
+    if (out.kind === "monthly" && out.progression) {
+      const { shown, ...rows } = out.progression;
+      void shown;
+      out.progression = rows;
+    }
+    return out;
+  };
+  const b = display(built as MonthlyModel | FinalModel);
+  const f = display(frozen as MonthlyModel | FinalModel);
+  return { built: b, frozen: f.kind === "monthly" && f.plan ? { ...f, plan: f.plan.filter(([label]) => !PLAN_LABELS_BEFORE_2026_12_02.includes(label)) } : f };
 }
 
 /**
