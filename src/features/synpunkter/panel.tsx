@@ -105,11 +105,8 @@ function SubmitDialog({ port, routes, onClose, onShowList }: { port: FeedbackPor
         </>
       }
     >
+      {/* Ingen ingress (Karims designregel): dialogens rubrik, Gäller och fälten räcker. */}
       <form id="syn-form" className="flex flex-col gap-4" noValidate onSubmit={(e) => void submit(e)}>
-        <p>
-          Miljonmatch är inte färdigt. Skriv vad som är fel, vad som saknas eller vad som kan bli bättre – i arbetssättet eller på sidan. Alla som testar ser
-          synpunkterna, och vi går igenom dem tillsammans.
-        </p>
         <Notice tone="info" icon="map-pin" title="Synpunkten sparas med">
           {ROLE_LABEL[actor.role]} · {scope === "all" ? "Hela Miljonmatch" : viewTitle}
         </Notice>
@@ -128,7 +125,6 @@ function SubmitDialog({ port, routes, onClose, onShowList }: { port: FeedbackPor
         <div role="status">
           {sent && (
             <Notice tone="ok" title="Tack! Synpunkten är sparad.">
-              Alla som testar ser den under Alla synpunkter.{" "}
               <Button kind="ghost" className={SMALL_BTN} onClick={onShowList}>
                 Visa alla synpunkter
               </Button>
@@ -243,7 +239,6 @@ function ListDialog({ port, routes, onClose, onNew }: { port: FeedbackPort; rout
         </>
       }
     >
-      <p>Synpunkter från alla som testar. Svara och ändra status när ni går igenom dem.</p>
       <div className="flex flex-wrap items-end gap-3">
         <Field label="Status" id="syn-f-status">
           <Select

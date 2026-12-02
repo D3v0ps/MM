@@ -2,11 +2,14 @@
 // Skärmarna har inga hjälptexter, taglines, överrubriker eller ingresser. Behöver en skärm förklaras görs etiketten om till en fråga,
 // knappen får ett tydligare verb, felet säger vad som gäller eller åtgärden får ett bekräftelsesteg.
 //
-// Testet läser källkoden i src/features/**/screens/** och src/ui/vecka.tsx och stoppar:
-//   1. props som heter help=, lead= eller eyebrow= (hjälptext vid fält, ingress, överrubrik),
+// Testet läser källkoden i src/features/**/screens/**, src/features/synpunkter (testarnas dialoger) och src/ui/vecka.tsx och stoppar:
+//   1. props som heter help=, lead=, eyebrow=, description= eller hint= (hjälptext vid fält, ingress, överrubrik),
 //   2. Notice med förklarande brödtext: minst MAX_NOTICE_WORDS ord fast text i innehållet. Status eller fel står i title=;
 //      innehållet är bara data (uttryck), knappar, länkar och korta ord som "Orsak:" eller "Det saknas:",
-//   3. rubriker och text som börjar som en förklarande ruta ("Så fungerar …", "Det här händer …").
+//   3. rubriker och text som börjar som en förklarande ruta ("Så fungerar …", "Det här händer …"),
+//   4. hjälptext vid ett val: ett val ({ label, help }) med help, description eller hint – radioknappar och kryssrutor
+//      har bara etiketten,
+//   5. en dämpad rad kopplad till fältet eller valet: id som slutar på -help eller aria-describedby som pekar på ett sådant id.
 // Undantag bara genom ALLOWED nedan – lagkrav, säkerhet eller samtyckestexten, en rad var med skäl. Håll listan kort.
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
@@ -28,7 +31,11 @@ const ALLOWED: Readonly<Record<string, string>> = {
 
 /** Så många ord fast text i en Notice räknas som en förklaring (en hel mening). */
 const MAX_NOTICE_WORDS = 8;
-const BANNED_PROPS = new Set(["help", "lead", "eyebrow"]);
+const BANNED_PROPS = new Set(["help", "lead", "eyebrow", "description", "hint"]);
+/** Hjälptext vid ett val: nycklarna i ett val ({ value, label, … }) som är en rad under etiketten. */
+const OPTION_HELP_KEYS = new Set(["help", "description", "hint"]);
+/** En hjälptext kopplad med id: "…-help" (id-et på raden eller aria-describedby som pekar dit). */
+const HELP_ID = /-help\b/;
 /** Början på en förklarande ruta eller rubrik. */
 const EXPLAINER = /^(Så fungerar|Det här händer|Bra att veta|Tänk på|Observera|Hur fungerar)\b/i;
 /** Text i knappar och länkar är verb och mål, inte förklaringar. */
@@ -95,6 +102,15 @@ function scanSource(file: string, source: string): Finding[] {
       const name = n.name.getText(sf);
       if (BANNED_PROPS.has(name)) found.push({ file, line: lineOf(n), key: `${file}:${name}`, what: `${name}=` });
       if (name === "title" && EXPLAINER.test(attrText(n))) found.push({ file, line: lineOf(n), key: `${file}:title "${attrText(n)}"`, what: "förklarande rubrik" });
+      if ((name === "id" || name === "aria-describedby") && HELP_ID.test(attrText(n))) {
+        found.push({ file, line: lineOf(n), key: `${file}:${name} -help`, what: `hjälptext kopplad med ${name}` });
+      }
+    }
+    // Ett val med en rad under etiketten: { value, label, help: "…" } (också kortformen { label, help }).
+    if (ts.isObjectLiteralExpression(n)) {
+      const keys = n.properties.flatMap((p) => (ts.isPropertyAssignment(p) || ts.isShorthandPropertyAssignment(p)) && !ts.isComputedPropertyName(p.name) ? [p.name.getText(sf)] : []);
+      const extra = keys.filter((k) => OPTION_HELP_KEYS.has(k));
+      if (keys.includes("label") && extra.length) found.push({ file, line: lineOf(n), key: `${file}:val ${extra[0]}`, what: `hjälptext i ett val (${extra[0]}:)` });
     }
     if (ts.isJsxText(n) && EXPLAINER.test(n.getText(sf).trim())) {
       found.push({ file, line: lineOf(n), key: `${file}:text "${n.getText(sf).trim()}"`, what: "förklarande rubrik" });
@@ -121,7 +137,7 @@ function walk(dir: string, out: string[]): string[] {
   return out;
 }
 
-/** Filerna som vakten läser: alla skärmar och Min vecka-kitet. */
+/** Filerna som vakten läser: alla skärmar, testarnas synpunktsdialoger (synpunkter har inga skärmar) och Min vecka-kitet. */
 function scopeFiles(): string[] {
   const features = join(ROOT, "src", "features");
   const files: string[] = [];
@@ -133,6 +149,8 @@ function scopeFiles(): string[] {
       // området har inga skärmar
     }
   }
+  const synpunkter = join(features, "synpunkter");
+  for (const name of readdirSync(synpunkter)) if (/\.tsx$/.test(name) && !/\.test\.tsx$/.test(name)) files.push(join(synpunkter, name));
   files.push(join(ROOT, "src", "ui", "vecka.tsx"));
   return files.map((p) => relative(ROOT, p).split(sep).join("/")).sort();
 }
@@ -146,9 +164,11 @@ describe("inga hjälptexter i skärmarna (Karims designregel)", () => {
     expect(files.length).toBeGreaterThanOrEqual(90);
     expect(files).toContain("src/ui/vecka.tsx");
     expect(files).toContain("src/features/kommun/screens/bestall.tsx");
+    expect(files).toContain("src/features/synpunkter/panel.tsx");
+    expect(files).toContain("src/features/synpunkter/components.tsx");
   });
 
-  it("har inga help=, lead=, eyebrow= eller förklarande Notice utanför undantagen", () => {
+  it("har inga help=, lead=, eyebrow=, hjälptexter vid val eller förklarande Notice utanför undantagen", () => {
     const bad = findings.filter((x) => !(x.key in ALLOWED)).map((x) => `${x.file}:${x.line} ${x.what}`);
     expect(bad).toEqual([]);
   });
@@ -183,6 +203,29 @@ describe("vakten känner igen hjälptexter", () => {
   it("stoppar förklarande rutor som kort eller rubrik", () => {
     expect(scan(`const a = <Card title="Så fungerar rapporterna" icon="info"><p>{x}</p></Card>;`)).toEqual(["förklarande rubrik"]);
     expect(scan(`const a = <Label className="m-0">Det här händer när du sparar</Label>;`)).toEqual(["förklarande rubrik"]);
+  });
+
+  it("stoppar hjälptext vid ett val (radioknappar och kryssrutor) men inte formulärdata", () => {
+    expect(scan(`const o = [{ value: "mb", label: "Alla", help: "Samordnare och chef." }];`)).toEqual(["hjälptext i ett val (help:)"]);
+    expect(scan(`const o = ds.map((d) => ({ value: d.key, label: d.label, description: d.text }));`)).toEqual(["hjälptext i ett val (description:)"]);
+    expect(scan(`const o = ts.map(({ label, hint }) => ({ label, hint }));`)).toEqual(["hjälptext i ett val (hint:)"]);
+    expect(scan(`const a = <RadioCard value="x" label="X" description="Förklaring av valet." />;`)).toEqual(["description="]);
+    expect(scan(`const a = <Check id="c" hint="Förklaring">Etikett</Check>;`)).toEqual(["hint="]);
+    // Formulärdata och val utan rad under etiketten.
+    expect(scan(`const f = { description: "", action: "", ownerId: "" };`)).toEqual([]);
+    expect(scan(`const o = [{ value: "mb", label: "Alla", icon: "users" }];`)).toEqual([]);
+  });
+
+  it("stoppar en dämpad rad kopplad med -help men inte felmeddelanden", () => {
+    expect(
+      scan(`const a = <div><Check id={\`m-\${k}\`} aria-describedby={\`m-\${k}-help\`}>{l}</Check><p id={\`m-\${k}-help\`} className="text-text-muted">{h}</p></div>;`),
+    ).toEqual(["hjälptext kopplad med aria-describedby", "hjälptext kopplad med id"]);
+    expect(scan(`const a = <fieldset aria-describedby={[help ? \`\${b}-help\` : null].join(" ")}><div id="x-help">{h}</div></fieldset>;`)).toEqual([
+      "hjälptext kopplad med aria-describedby",
+      "hjälptext kopplad med id",
+    ]);
+    expect(scan(`const a = <Input id="namn" aria-describedby="namn-error" />;`)).toEqual([]);
+    expect(scan(`const a = <div id="hjalp-helper" />;`)).toEqual([]);
   });
 
   it("släpper ListItem leading= och sr-only-text", () => {

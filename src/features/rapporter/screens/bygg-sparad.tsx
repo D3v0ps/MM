@@ -196,7 +196,7 @@ function Saved({ s, justSaved, lockedStep }: { s: Saved; justSaved: boolean; loc
             onChange={setShareChoice}
             options={[
               { value: "private", label: VISIBILITY_LABEL.private, icon: VISIBILITY_ICON.private },
-              { value: "mb", label: "Alla på Miljonbemanning i avtalet", help: "Samordnare, avtalsansvarig och chef i avtalet.", icon: VISIBILITY_ICON.mb },
+              { value: "mb", label: VISIBILITY_LABEL.mb, icon: VISIBILITY_ICON.mb },
             ]}
           />
           <p className="mt-3">Sparade rapporter delas inte med kommunen.</p>

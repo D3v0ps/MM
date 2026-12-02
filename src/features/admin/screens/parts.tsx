@@ -56,19 +56,13 @@ export function Masonry({ items }: { items: readonly ReactNode[] }) {
   );
 }
 
-/** Grupp av kryssrutor med rubrik (legend), hjälptext och felmeddelande. */
-export function Group({ legend, help, error, children, id }: { legend: ReactNode; help?: ReactNode; error?: ReactNode; children?: ReactNode; id?: string }) {
+/** Grupp av kryssrutor med rubrik (legend) och felmeddelande. Ingen hjälptext (Karims designregel) – legenden är frågan. */
+export function Group({ legend, error, children, id }: { legend: ReactNode; error?: ReactNode; children?: ReactNode; id?: string }) {
   const auto = useId();
   const base = id ?? `g${auto.replace(/[^a-zA-Z0-9_-]/g, "")}`;
-  const describedBy = [help ? `${base}-help` : null, error ? `${base}-error` : null].filter(Boolean).join(" ") || undefined;
   return (
-    <fieldset className="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0" aria-describedby={describedBy} aria-invalid={error ? true : undefined}>
+    <fieldset className="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0" aria-describedby={error ? `${base}-error` : undefined} aria-invalid={error ? true : undefined}>
       <legend className="mb-1.5 p-0 text-ui font-bold">{legend}</legend>
-      {help && (
-        <div id={`${base}-help`} className="-mt-1 mb-1 text-small leading-[1.45] text-text-muted">
-          {help}
-        </div>
-      )}
       <div>{children}</div>
       {error && (
         <div id={`${base}-error`} role="alert" className="flex items-start gap-1.5 text-small font-bold text-antracit">

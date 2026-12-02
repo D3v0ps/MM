@@ -260,7 +260,8 @@ function Sidebar() {
           <Avatar name={user.name} onDark />
           <div className="min-w-0 flex-1">
             <div className="text-ui leading-[1.2] font-bold">{user.name}</div>
-            <div className="text-meta text-vit/80">{ROLE_LABEL[actor.role]}</div>
+            {/* Rollen som visas (inte en underrad) – 16 px som menyn. */}
+            <div className="text-ui leading-[1.2] text-vit/80">{ROLE_LABEL[actor.role]}</div>
           </div>
           {session.signOut && (
             <button

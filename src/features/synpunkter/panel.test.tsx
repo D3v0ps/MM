@@ -90,10 +90,10 @@ describe("FeedbackToolbar", () => {
   it("lämna en synpunkt och se den i listan: status, svar och nedladdning (CSV)", async () => {
     const { files, push } = setup({ isTester: true, environment: "staging", feedback: port });
 
-    // Lämna synpunkt: rollen och sidan visas, tom text stoppas.
+    // Lämna synpunkt: rollen och sidan visas, tom text stoppas. Ingen ingress (Karims designregel).
     fireEvent.click(screen.getByRole("button", { name: "Lämna synpunkt" }));
     const dialog = await screen.findByRole("dialog", { name: "Lämna synpunkt" });
-    expect(dialog.textContent).toContain("Miljonmatch är inte färdigt.");
+    expect(dialog.textContent).not.toContain("Miljonmatch är inte färdigt.");
     expect(dialog.textContent).toContain("Huvudcoach · Deltagarkort");
     fireEvent.click(within(dialog).getByRole("button", { name: "Spara synpunkt" }));
     expect((await within(dialog).findByRole("alert")).textContent).toContain("Skriv vad du tycker innan du sparar.");
@@ -103,6 +103,7 @@ describe("FeedbackToolbar", () => {
     fireEvent.change(within(dialog).getByLabelText(/Vad tycker du\?/), { target: { value: "Närvaron går inte att spara på mobilen." } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Spara synpunkt" }));
     expect(await within(dialog).findByText("Tack! Synpunkten är sparad.")).toBeTruthy();
+    expect(dialog.textContent).not.toContain("Alla som testar ser den");
 
     // Sparad med testpersonens roll, testarens id och sidan utan fritext.
     expect(rt.store.rows("feedback")).toEqual([
@@ -113,6 +114,7 @@ describe("FeedbackToolbar", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Visa alla synpunkter" }));
     const list = await screen.findByRole("dialog", { name: "Alla synpunkter" });
     expect(await within(list).findByText("Närvaron går inte att spara på mobilen.")).toBeTruthy();
+    expect(list.textContent).not.toContain("Synpunkter från alla som testar.");
     expect(within(list).getByText("Visar 1 av 1 synpunkter.")).toBeTruthy();
     expect(list.textContent).toContain("Huvudcoach · Deltagarkort");
     expect(list.textContent).toContain("Du · ");
@@ -237,6 +239,7 @@ describe("FeedbackToolbar", () => {
     fireEvent.change(within(dialog).getByLabelText(/Vad tycker du\?/), { target: { value: "Processen för avslut är otydlig." } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Spara synpunkt" }));
     expect(await within(dialog).findByText("Tack! Synpunkten är sparad.")).toBeTruthy();
+    expect(dialog.textContent).not.toContain("Alla som testar ser den");
     expect(rt.store.rows("feedback")[0]).toMatchObject({ path: null, viewTitle: null, role: "coach", type: "forbattring", priority: "bor" });
   });
 });

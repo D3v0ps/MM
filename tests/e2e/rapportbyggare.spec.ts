@@ -116,12 +116,12 @@ test("1. samordnaren bygger en rapport från en mall, sparar den inom Miljonbema
   await btn(page, "Spara rapporten").click();
   await expect(main(page)).toContainText("Det ser ut som ett personnummer. Skriv inga namn, personnummer eller ärendenummer.");
   await page.locator("#bygg-namn").fill("Närvaro hösten");
-  await page.getByLabel("Alla på Miljonbemanning i avtalet", { exact: true }).check();
+  await page.getByLabel("Delad med samordnare, avtalsansvarig och chef", { exact: true }).check();
   await btn(page, "Spara rapporten").click();
   await settle(page);
   await expect(main(page)).toContainText("Rapporten är sparad.");
   await expect(main(page).getByRole("heading", { level: 1 })).toContainText("Närvaro hösten");
-  await expect(main(page)).toContainText("Alla på Miljonbemanning i avtalet");
+  await expect(main(page)).toContainText("Delad med samordnare, avtalsansvarig och chef");
   // Adressen har bara id:n – inga namn. Kvittensen (?sparad=1) är rutan (ingen toast ovanpå) och tas bort ur adressen när den visats.
   await expect(main(page).getByRole("status").filter({ hasText: "Rapporten är sparad." })).toHaveCount(1);
   await expect(page.locator(".animate-toast-in").filter({ hasText: "Rapporten är sparad." })).toHaveCount(0);
@@ -175,18 +175,18 @@ test("2. avtalsansvarig kan inte dela med kommunen – bara inom Miljonbemanning
   await settle(page);
   await link(page, "Resultatgrad per avtalsområde").first().click();
   await settle(page);
-  await expect(main(page)).toContainText("Alla på Miljonbemanning i avtalet");
+  await expect(main(page)).toContainText("Delad med samordnare, avtalsansvarig och chef");
   await expect(btn(page, "Dela med kommunen")).toHaveCount(0);
   await expect(btn(page, "Sluta dela med kommunen")).toHaveCount(0);
   await expect(main(page)).not.toContainText("kommunens chef");
-  // En ny rapport: bara "Bara jag" och "Alla på Miljonbemanning i avtalet" att välja.
+  // En ny rapport: bara "Bara jag" och "Delad med samordnare, avtalsansvarig och chef" att välja.
   await go(page, info, "/rapportbyggare/ny?kopia=sr-seed-kommun", JOHAN);
   await expect(main(page).getByRole("heading", { name: "Vilken period och vilka deltagare?" })).toBeVisible();
   await btn(page, "Nästa").click();
   await expect(main(page).getByRole("heading", { name: "Hur vill du se uppgifterna?" })).toBeVisible();
   await btn(page, "Nästa").click();
   await expect(main(page).getByRole("heading", { name: "Spara och hämta" })).toBeVisible();
-  await expect(page.getByLabel("Alla på Miljonbemanning i avtalet", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Delad med samordnare, avtalsansvarig och chef", { exact: true })).toBeVisible();
   await expect(page.getByLabel(/Kommunens chef/)).toHaveCount(0);
   // Kopian sparas inte: sidan lämnas med ett osparat utkast, och webbläsaren varnar (som den ska).
   allowLeaveWarnings(page);

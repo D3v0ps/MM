@@ -250,7 +250,7 @@ function Overview({ d, unreadMsgs, onTab }: { d: KomCaseDetail; unreadMsgs: KomM
       {c.status !== "closed" && c.status !== "declined" && (
         <p>
           Vill du avbryta insatsen? Mejla{" "}
-          <a className="font-bold underline underline-offset-3 [overflow-wrap:anywhere]" href={`mailto:${ORDER_EMAIL}?subject=${encodeURIComponent(`Avbryta insatsen ${c.caseNumber}`)}`}>
+          <a className="inline-flex min-h-11 items-center font-bold underline underline-offset-3 [overflow-wrap:anywhere]" href={`mailto:${ORDER_EMAIL}?subject=${encodeURIComponent(`Avbryta insatsen ${c.caseNumber}`)}`}>
             {ORDER_EMAIL}
           </a>{" "}
           med ärendenumret {c.caseNumber}.

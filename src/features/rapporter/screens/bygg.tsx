@@ -214,14 +214,13 @@ function Builder({ cat, query, copy, saved }: { cat: BuilderCatalog; query: URLS
   let body: ReactNode = null;
   const ds = draft ? cat.datasets.find((d) => d.key === draft.def.dataset)! : null;
   if (step === 0) {
-    const opts = [
-      ...cat.templates.map((t) => ({ value: `mall:${t.key}`, label: t.name, help: t.sentence })),
-      ...cat.datasets.map((d) => ({ value: `data:${d.key}`, label: d.label, help: d.help })),
-    ];
+    // Bara mallens och datamängdens namn (Karims designregel) – meningen och beskrivningen finns kvar i katalogen men visas inte.
+    const templates = cat.templates.map((t) => ({ value: `mall:${t.key}`, label: t.name }));
+    const datasets = cat.datasets.map((d) => ({ value: `data:${d.key}`, label: d.label }));
     body = (
       <Stack>
-        <RadioCards name="bygg-start" legend="Börja med en färdig mall" value={choice} onChange={setChoice} options={opts.slice(0, cat.templates.length)} />
-        <RadioCards name="bygg-start" legend="Eller börja från början" value={choice} onChange={setChoice} options={opts.slice(cat.templates.length)} />
+        <RadioCards name="bygg-start" legend="Börja med en färdig mall" value={choice} onChange={setChoice} options={templates} />
+        <RadioCards name="bygg-start" legend="Eller börja från början" value={choice} onChange={setChoice} options={datasets} />
       </Stack>
     );
   } else if (draft && ds) {
@@ -269,7 +268,7 @@ function Builder({ cat, query, copy, saved }: { cat: BuilderCatalog; query: URLS
     } else {
       const vis = [
         { value: "private", label: VISIBILITY_LABEL.private, icon: VISIBILITY_ICON.private },
-        { value: "mb", label: "Alla på Miljonbemanning i avtalet", help: "Samordnare, avtalsansvarig och chef i avtalet.", icon: VISIBILITY_ICON.mb },
+        { value: "mb", label: VISIBILITY_LABEL.mb, icon: VISIBILITY_ICON.mb },
       ];
       body = (
         <Stack>
@@ -522,15 +521,11 @@ function ShowStep({ ds, def, setDef, tried, issue, onGo }: {
                 {measureErr}
               </p>
             )}
+            {/* Bara måttets namn (Karims designregel). Definitionen står under "Så räknas det" i rapporten och i filen (run.ts explain). */}
             {ds.measures.map((m) => (
-              <div key={m.key} className="flex flex-col">
-                <Check id={`bygg-matt-${m.key}`} checked={def.measures.includes(m.key)} onCheckedChange={(on) => toggleMeasure(m.key, on)} aria-describedby={`bygg-matt-${m.key}-help`}>
-                  {m.label}
-                </Check>
-                <p id={`bygg-matt-${m.key}-help`} className="m-0 -mt-1 pl-8 text-text-muted">
-                  {m.help}
-                </p>
-              </div>
+              <Check key={m.key} id={`bygg-matt-${m.key}`} checked={def.measures.includes(m.key)} onCheckedChange={(on) => toggleMeasure(m.key, on)}>
+                {m.label}
+              </Check>
             ))}
           </fieldset>
           <Field id="bygg-diagram" label="Vilket mått ska visas som stapeldiagram?">

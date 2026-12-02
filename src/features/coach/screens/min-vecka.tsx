@@ -84,7 +84,7 @@ function MinVecka({ v }: { v: MinVeckaView }) {
         title: `Ny beställning att ta emot – ${o.caseNumber}`,
         notes: [
           <span key="vem">
-            <Link to={`/arenden/${encodeURIComponent(o.caseId)}`} className="font-bold text-antracit underline underline-offset-3">{o.name}</Link> · beställd av {o.from}.
+            <Link to={`/arenden/${encodeURIComponent(o.caseId)}`} className="inline-flex min-h-11 items-center font-bold text-antracit underline underline-offset-3">{o.name}</Link> · beställd av {o.from}.
           </span>,
         ],
         action: open("secondary"),
