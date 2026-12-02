@@ -8,7 +8,7 @@ import { ACTIVITY_TYPES } from "@/data/seed/constants";
 import { bonusSuggestions, caseStepItems, stepItemsUntil, stepKind, submitProblems, type BonusRuleDb } from "./bonus";
 import { BOTKYRKA_CONFIG, bonusBillingModel, ContractConfigSchema } from "./config";
 import { caseGoalId, defaultGoalId, defaultProgressGoals, stepItemStatuses } from "./progress-goals";
-import { firstTickedOn, gateStepItems, missingActivityLines, missingActivityText, step2ActivityLine, type ActivityCheckIn } from "./step-activities";
+import { firstTickedAfter, firstTickedOn, gateStepItems, missingActivityLines, missingActivityText, step2ActivityLine, type ActivityCheckIn } from "./step-activities";
 import { mkActivity, mkAttendance, mkCase, mkEvent, testDb } from "./test-data";
 
 const M = bonusBillingModel(BOTKYRKA_CONFIG)!;
@@ -67,6 +67,23 @@ describe("regeln: en punkt räknas bara med en ikryssad aktivitet i en godkänd 
     expect(firstTickedOn(list, "c1", types, "2027-01-14")).toBe("2027-01-14");
     expect(firstTickedOn(list, "c1", types, "2027-01-13")).toBeNull();
     expect(firstTickedOn(list, "c1", ["Intervjuträning", "CV och ansökningar"], "2027-02-01")).toBe("2027-01-14");
+    // Efter gränsen (felet säger när): bara godkända, dagen själv räknas inte.
+    expect(firstTickedAfter(list, "c1", types, "2027-01-13", "2027-02-01")).toBe("2027-01-14");
+    expect(firstTickedAfter(list, "c1", types, "2027-01-14", "2027-02-01")).toBeNull();
+    expect(firstTickedAfter(list, "c1", types, "2027-01-10", "2027-02-01")).toBe("2027-01-14");
+    // Senast i dag – en mötesdag efter i dag räknas inte.
+    expect(firstTickedAfter(list, "c1", types, "2027-01-10", "2027-01-13")).toBeNull();
+  });
+  it("ikryssad först efter gränsen: ett eget fel med mötesdagen – aldrig att den inte är ikryssad", () => {
+    expect(missingActivityText(["CV och ansökningar"], "2027-02-01")).toBe(
+      "Aktiviteten CV och ansökningar är ikryssad först i mötesrapporten från 1 februari 2027, efter datumet när steget nåddes.",
+    );
+    const items = stepItemStatuses(1, GOALS, step1Goals("c1", "2026-12-01"), M);
+    const gated = gateStepItems(items, M, [ci("c1", "2027-02-01", STEP1_ACTIVITIES), ci("c1", "2027-02-08", STEP1_ACTIVITIES)], "c1", "2027-01-30", "2027-02-10");
+    expect(gated.map((x) => x.activity)).toEqual(gated.map((x) => ({ required: M.stepItemActivities![x.item], tickedOn: null, laterOn: "2027-02-01" })));
+    expect(missingActivityLines(gated)[0]).toBe("Aktiviteten Kartläggning och individuell planering är ikryssad först i mötesrapporten från 1 februari 2027, efter datumet när steget nåddes.");
+    // På gränsen: uppfylld.
+    expect(gateStepItems(items, M, [ci("c1", "2027-01-30", STEP1_ACTIVITIES)], "c1", "2027-01-30").every((x) => x.fulfilled && x.activity?.laterOn === null)).toBe(true);
   });
   it("punkten blir uppfylld den senare dagen av delmålen och aktiviteten; utan aktivitet saknas den, med felet", () => {
     const items = stepItemStatuses(1, GOALS, step1Goals("c1", "2026-12-01"), M);
@@ -144,7 +161,12 @@ describe("innan anspråket skickas: felraderna och att ett förslag alltid kan s
   it("datumgränsen: en mötesrapport efter anspråkets datum räknas inte – ett äldre förslag kan få ett senare datum i granskningen", () => {
     const late = [ci(c.id, "2027-01-16", STEP1_ACTIVITIES)];
     const k = mkClaim({ id: "k1", caseId: c.id, step: 1, reachedOn: "2027-01-15", verificationKind: null, verificationOn: null });
-    expect(problems(k, late, step1Goals(c.id))).toHaveLength(4);
+    expect(problems(k, late, step1Goals(c.id))).toEqual([
+      "Aktiviteten Kartläggning och individuell planering är ikryssad först i mötesrapporten från 16 januari 2027, efter datumet när steget nåddes.",
+      "Aktiviteten CV och ansökningar är ikryssad först i mötesrapporten från 16 januari 2027, efter datumet när steget nåddes.",
+      "Aktiviteten Yrkesförberedande träning är ikryssad först i mötesrapporten från 16 januari 2027, efter datumet när steget nåddes.",
+      "Aktiviteten Studiebesök och arbetsplatsbesök eller Matchning mot arbetsgivare är ikryssad först i mötesrapporten från 16 januari 2027, efter datumet när steget nåddes.",
+    ]);
     expect(problems({ ...k, reachedOn: "2027-01-16" }, late, step1Goals(c.id))).toEqual([]);
     // Utan datum: i dag.
     expect(problems({ ...k, reachedOn: null }, late, step1Goals(c.id))).toEqual([]);
@@ -165,9 +187,11 @@ describe("innan anspråket skickas: felraderna och att ett förslag alltid kan s
     expect(problems(k, [ci(c.id, "2026-12-10", ["Intervjuträning"])], [])).toEqual([]);
     expect(problems(k, [ci(c.id, "2026-12-10", ["CV och ansökningar"])], [])).toEqual([NONE]);
     expect(problems(k, [ci(c.id, "2026-12-10", ["Intervjuträning"], "draft")], [])).toEqual([NONE]);
-    // Gränsen är datumet när steget nåddes – dagen själv räknas, dagen efter inte.
+    // Gränsen är datumet när steget nåddes – dagen själv räknas, dagen efter ger felet med mötesdagen.
     expect(problems(k, [ci(c.id, "2026-12-15", ["Intervjuträning"])], [])).toEqual([]);
-    expect(problems(k, [ci(c.id, "2026-12-16", ["Intervjuträning"])], [])).toHaveLength(1);
+    expect(problems(k, [ci(c.id, "2026-12-16", ["Intervjuträning"])], [])).toEqual([
+      missingActivityText(["Praktik/APL", "Vägledning om studier och validering", "Yrkesspecifika moment", "Intervjuträning", "Matchning mot arbetsgivare", "Yrkesförberedande träning"], "2026-12-16"),
+    ]);
     // Ett anspråk på en händelse prövas också – till i dag (händelsens datum flyttas inte).
     const ev = { ...k, outcomeEventId: "e1" };
     expect(problems(ev, [], [])).toEqual([NONE]);

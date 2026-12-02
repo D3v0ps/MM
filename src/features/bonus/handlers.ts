@@ -175,7 +175,11 @@ handleQuery(bonusCard, { roles: READERS }, async (ctx, p): Promise<BonusCardView
       // stegets läge – då punkterna ur dagens uppnådda delmål (granskningen av anspråket visar fortfarande det frysta). Bara de
       // levande punkterna har delmål att kryssa i.
       const frozen = s.step <= 2 ? frozenItems(shown && isActiveClaim(shown) ? shown : null) : null;
-      const live = (): StepItemView[] => caseStepItems(goals, c, s.step, m, today).map((it) => ({ ...itemsView([it])[0], key: it.item, options: options.get(it.item) ?? [] }));
+      // Ett förslag prövar aktiviteterna till sitt datum (stepItemsUntil) – samma som granskningen och Skicka, så att kortet aldrig
+      // visar Uppfyllt för ett förslag som inte kan skickas (granskningen 2026-12-02).
+      const until = shown && shown.status === "suggested" ? stepItemsUntil(shown, today) : null;
+      const live = (): StepItemView[] =>
+        caseStepItems(goals, c, s.step, m, today, until).map((it) => ({ ...itemsView([it])[0], key: it.item, options: options.get(it.item) ?? [] }));
       return {
         step: s.step, label: progressStepLabel(m, s.step), status: shown?.status ?? "none", ...statusOf(shown?.status ?? "none"), claimId: shown?.id ?? null, source: shown?.source ?? null,
         // Steg 4 och 5: resultatdatum är bonussteg 3:s (det levande), aldrig kopian på anspråket.

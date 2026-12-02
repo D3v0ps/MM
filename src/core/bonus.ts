@@ -141,7 +141,7 @@ export const caseStepItems = (
 ): GatedStepItem[] =>
   gateStepItems(
     stepItemStatuses(step, db.progress_goals, db.case_progress_goals.filter((r) => r.caseId === c.id), m, (d) => d <= today && duringInsats(c, d, today)),
-    m, db.check_ins, c.id, until && until < today ? until : today,
+    m, db.check_ins, c.id, until && until < today ? until : today, today,
   );
 /** Ett förslag som ska bli ett anspråk (status suggested, source auto). follows = steg 3-anspråket (id, eller "new" = förslaget till steg 3 i samma omgång). */
 export type BonusSuggestion = {

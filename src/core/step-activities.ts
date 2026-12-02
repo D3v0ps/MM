@@ -12,14 +12,17 @@
 // hör till vilken händelse är inte beslutat (SPEC §13 fråga 42), så ingen händelse kopplas till en viss punkt.
 import type { CheckIn, StepItem } from "@/data/schema";
 import type { StepItemStatus } from "./progress-goals";
-import { dayOf, type LocalDate } from "./time";
+import { dayOf, fmtDateFull, type LocalDate } from "./time";
 
 /** Avtalets aktiviteter per punkt (bonus.stepItemActivities). */
 export type StepItemActivities = Partial<Record<StepItem, readonly string[]>>;
 /** Det regeln läser ur en mötesrapport. */
 export type ActivityCheckIn = Pick<CheckIn, "caseId" | "status" | "heldAt" | "activitiesDone">;
-/** Aktivitetskravet för en punkt: typerna (minst en räcker) och den första mötesdagen då någon var ikryssad, eller null. */
-export type ActivityGate = { required: readonly string[]; tickedOn: LocalDate | null };
+/**
+ * Aktivitetskravet för en punkt: typerna (minst en räcker), den första mötesdagen senast gränsen då någon var ikryssad (eller null)
+ * och – när ingen var det – den första mötesdagen efter gränsen (eller null), så att felet kan säga när aktiviteten kryssades i.
+ */
+export type ActivityGate = { required: readonly string[]; tickedOn: LocalDate | null; laterOn: LocalDate | null };
 /** En punkt efter regeln: goalsMet = delmålen räcker; fulfilled = delmålen räcker och aktiviteten är ikryssad. */
 export type GatedStepItem = StepItemStatus & { goalsMet: boolean; activity: ActivityGate | null };
 
@@ -35,27 +38,55 @@ export function firstTickedOn(checkIns: readonly ActivityCheckIn[], caseId: stri
   return first;
 }
 
-/** Punkterna med aktivitetskravet (se överst). until = anspråkets datum, annars i dag. */
+/**
+ * Den första mötesdagen efter "after" och senast "latest" (i dag) då en godkänd mötesrapport i ärendet har någon av typerna ikryssad,
+ * eller null.
+ */
+export function firstTickedAfter(checkIns: readonly ActivityCheckIn[], caseId: string, types: readonly string[], after: LocalDate, latest: LocalDate): LocalDate | null {
+  let first: LocalDate | null = null;
+  for (const ci of checkIns) {
+    if (ci.caseId !== caseId || ci.status !== "approved") continue;
+    const day = dayOf(ci.heldAt);
+    if (day <= after || day > latest || !ci.activitiesDone.some((a) => types.includes(a))) continue;
+    if (first === null || day < first) first = day;
+  }
+  return first;
+}
+
+/**
+ * Punkterna med aktivitetskravet (se överst). until = anspråkets datum, annars i dag. today = den sista mötesdagen som räknas när felet
+ * säger att aktiviteten kryssades i först efter until (standard until – då finns inget "senare").
+ */
 export function gateStepItems(
   items: readonly StepItemStatus[], m: { stepItemActivities?: StepItemActivities } | null | undefined, checkIns: readonly ActivityCheckIn[], caseId: string, until: LocalDate,
+  today: LocalDate = until,
 ): GatedStepItem[] {
   return items.map((it) => {
     const goalsMet = it.fulfilled;
     const required = m?.stepItemActivities?.[it.item];
     if (!required || !required.length) return { ...it, goalsMet, activity: null };
     const tickedOn = firstTickedOn(checkIns, caseId, required, until);
+    const laterOn = tickedOn === null ? firstTickedAfter(checkIns, caseId, required, until, today) : null;
     const fulfilled = goalsMet && tickedOn !== null;
     const fulfilledOn = fulfilled && it.fulfilledOn && tickedOn ? (it.fulfilledOn > tickedOn ? it.fulfilledOn : tickedOn) : null;
-    return { ...it, goalsMet, fulfilled, fulfilledOn, activity: { required, tickedOn } };
+    return { ...it, goalsMet, fulfilled, fulfilledOn, activity: { required, tickedOn, laterOn } };
   });
 }
 
 /** "a", "a eller b", "a, b eller c". */
 const orList = (xs: readonly string[]): string => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} eller ${xs[xs.length - 1]}` : xs.join(""));
-/** Felet för en punkt utan ikryssad aktivitet: "Aktiviteten CV och ansökningar är inte ikryssad i någon godkänd mötesrapport." */
-export const missingActivityText = (types: readonly string[]): string => `Aktiviteten ${orList(types)} är inte ikryssad i någon godkänd mötesrapport.`;
+/**
+ * Felet för en punkt utan ikryssad aktivitet: "Aktiviteten CV och ansökningar är inte ikryssad i någon godkänd mötesrapport." Är den
+ * ikryssad först efter gränsen (en godkänd mötesrapport efter datumet när steget nåddes) säger felet det, med mötesdagen: "Aktiviteten
+ * CV och ansökningar är ikryssad först i mötesrapporten från 1 februari 2027, efter datumet när steget nåddes."
+ */
+export const missingActivityText = (types: readonly string[], laterOn: LocalDate | null = null): string =>
+  laterOn
+    ? `Aktiviteten ${orList(types)} är ikryssad först i mötesrapporten från ${fmtDateFull(laterOn)}, efter datumet när steget nåddes.`
+    : `Aktiviteten ${orList(types)} är inte ikryssad i någon godkänd mötesrapport.`;
 /** Felet för punkten, eller null när aktiviteten är ikryssad (eller inte krävs). */
-export const missingActivityOf = (it: Pick<GatedStepItem, "activity">): string | null => (it.activity && !it.activity.tickedOn ? missingActivityText(it.activity.required) : null);
+export const missingActivityOf = (it: Pick<GatedStepItem, "activity">): string | null =>
+  it.activity && !it.activity.tickedOn ? missingActivityText(it.activity.required, it.activity.laterOn) : null;
 /** En rad per saknad aktivitet, i punkternas ordning och utan dubbletter (flera punkter kan ha samma aktivitet). */
 export function missingActivityLines(items: readonly Pick<GatedStepItem, "activity">[]): string[] {
   const out: string[] = [];
@@ -75,5 +106,6 @@ export function step2ActivityLine(items: readonly Pick<GatedStepItem, "activity"
   if (!gates.length || gates.some((g) => g.tickedOn)) return null;
   const types: string[] = [];
   for (const g of gates) for (const t of g.required) if (!types.includes(t)) types.push(t);
-  return missingActivityText(types);
+  const later = gates.map((g) => g.laterOn).filter((d): d is LocalDate => !!d).sort()[0] ?? null;
+  return missingActivityText(types, later);
 }

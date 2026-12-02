@@ -465,6 +465,8 @@ Punkten visar **Uppfyllt** när tillräckligt många delmål är uppnådda. För
 
 En punkt räknas bara när aktiviteten för punkten är ikryssad under **Genomförda aktiviteter** i en godkänd mötesrapport. Saknas den står det under punkten, till exempel ”Aktiviteten CV och ansökningar är inte ikryssad i någon godkänd mötesrapport.”. Kryssa i aktiviteten i nästa mötesrapport och godkänn den.
 
+Står det att aktiviteten är ikryssad först i en senare mötesrapport? Då ligger mötet efter **Datum när steget nåddes** i förslaget. Ändra datumet till mötesdagen eller senare i **Granska och skicka**.
+
 - **Genomförd individuell plan**: Kartläggning och individuell planering
 - **Förbättrade ansökningshandlingar**: CV och ansökningar
 - **Genomförd branschintroduktion**: Yrkesförberedande träning

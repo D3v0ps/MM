@@ -144,4 +144,33 @@ describe("ett förslag som inte uppfyller regeln står kvar, visar felet och kan
     // Inget mejl till kommunen.
     expect(rows("outbound_messages").filter((m) => m.caseId === TWO && m.template === "bonusansprak")).toEqual([]);
   });
+
+  it("aktiviteterna ikryssade först efter datumet när steget nåddes: kortet och granskningen säger samma sak – med mötesdagen", async () => {
+    // Granskningen 2026-12-02: förslaget till steg 1 (datum 30 januari 2027) utan ikryssade aktiviteter, sedan en godkänd mötesrapport
+    // 1 februari med alla fyra. Kortet visade Uppfyllt (i dag) medan granskningen sa att aktiviteterna inte var ikryssade.
+    clearActivities(TWO);
+    expect(rows("bonus_claims").find((x) => x.id === STEP1_CLAIM)?.reachedOn).toBe("2027-01-30");
+    const all = ["Kartläggning och individuell planering", "CV och ansökningar", "Yrkesförberedande träning", "Matchning mot arbetsgivare"];
+    expect(await run(checkinSave, { caseId: TWO, data: meeting(all), approve: true }, erik())).toMatchObject({ ok: true });
+    const later = (t: string) => `Aktiviteten ${t} är ikryssad först i mötesrapporten från 1 februari 2027, efter datumet när steget nåddes.`;
+    const lines = [
+      later("Kartläggning och individuell planering"), later("CV och ansökningar"), later("Yrkesförberedande träning"),
+      later("Studiebesök och arbetsplatsbesök eller Matchning mot arbetsgivare"),
+    ];
+    const review = await q(bonusReview, { claimId: STEP1_CLAIM }, erik());
+    expect(review?.problems).toEqual(lines);
+    expect(review?.problems.some((p) => p.includes("är inte ikryssad"))).toBe(false);
+    const card = step(await q(bonusCard, { caseId: TWO }, erik()), 1)!;
+    expect(card.status).toBe("suggested");
+    expect(card.items.map((x) => [x.fulfilled, x.missingActivity])).toEqual(lines.map((t) => [false, t]));
+    expect(review?.facts.stepItems.map((x) => [x.fulfilled, x.missingActivity])).toEqual(lines.map((t) => [false, t]));
+    // Skicka nekas med samma rader.
+    const k = rows("bonus_claims").find((x) => x.id === STEP1_CLAIM)!;
+    const res = await run(bonusSubmit, { claimId: k.id, basis: "", reachedOn: k.reachedOn, verificationKind: null, verificationOn: null, checklist: {} }, erik());
+    expect(res).toMatchObject({ ok: false, error: "problems" });
+    expect(!res.ok && res.message).toContain(lines[1]);
+    // Datumet flyttat till mötesdagen: kortet och granskningen är överens om att allt är uppfyllt.
+    const moved = await run(bonusSubmit, { claimId: k.id, basis: "", reachedOn: "2027-02-01", verificationKind: null, verificationOn: null, checklist: {} }, erik());
+    expect(moved).toMatchObject({ ok: true });
+  });
 });
