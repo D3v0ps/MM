@@ -281,11 +281,12 @@ describe("tidslinjens utfällda text (arenden.kortTidslinjeText – beslut 2026-
     // Godkänd avstämning: anteckning, hinder och närvarokommentar som raden i fliken.
     const approved = rt.store.rows("check_ins").find((x) => x.caseId === NADIA && x.status === "approved" && x.note.trim())!;
     expect(await q(caseTimelineText, { caseId: NADIA, id: `ci:${approved.id}` }, amira())).toEqual({
-      kind: "check_in", heldAt: approved.heldAt, approved: true, note: approved.note, obstacles: approved.obstacles, attendanceComment: approved.attendanceComment ?? "",
+      kind: "check_in", heldAt: approved.heldAt, approved: true, note: approved.note, obstacles: approved.obstacles, otherObstacle: approved.otherObstacle ?? "",
+      attendanceComment: approved.attendanceComment ?? "",
     });
     // Utkast: "Granskas av coachen" – anteckningen lämnas inte ut, hindren visas.
     const draft = draftCheckIn();
-    expect(await q(caseTimelineText, { caseId: MEHMET, id: `ci:${draft.id}` }, amira())).toEqual({ kind: "check_in", heldAt: draft.heldAt, approved: false, note: "", obstacles: draft.obstacles, attendanceComment: "" });
+    expect(await q(caseTimelineText, { caseId: MEHMET, id: `ci:${draft.id}` }, amira())).toEqual({ kind: "check_in", heldAt: draft.heldAt, approved: false, note: "", obstacles: draft.obstacles, otherObstacle: "", attendanceComment: "" });
     // Fel ärende i id, okänt id: null. Handledaren i ett teamärende: null (samma spärr som fliken). Chefen läser.
     expect(await q(caseTimelineText, { caseId: NADIA, id: `ci:${draft.id}` }, amira())).toBeNull();
     expect(await q(caseTimelineText, { caseId: NADIA, id: "msg:finns-inte" }, amira())).toBeNull();

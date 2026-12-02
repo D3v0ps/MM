@@ -569,7 +569,8 @@ describe("kommunen läser inte tillfällen, närvaro eller mötesrapporter (0044
     expect(Object.keys(by)).toEqual([
       "activities.activities_delete", "activities.activities_insert", "activities.activities_select", "activities.activities_update",
       "attendance.attendance_insert", "attendance.attendance_select", "attendance.attendance_update",
-      "check_ins.check_ins_insert", "check_ins.check_ins_select", "check_ins.check_ins_update",
+      // check_ins_delete (0055, Karims beslut 2026-12-02): bara ett utkast – se blocket "mötesrapporten: Annat hinder och Ta bort utkastet".
+      "check_ins.check_ins_delete", "check_ins.check_ins_insert", "check_ins.check_ins_select", "check_ins.check_ins_update",
     ]);
     for (const k of ["activities.activities_select", "activities.activities_update", "attendance.attendance_select", "attendance.attendance_update"]) {
       expect([k, by[k].qual]).toEqual([k, expect.stringContaining("{full,team,billing}")]);
@@ -641,7 +642,9 @@ describe("avvikelsens typ (0045, Karims beslut 2026-11-25): policyerna oföränd
 
   it("policyerna för avvikelserna: Miljonbemanning med full eller team, aldrig ekonomen – oförändrade sedan 0005", async () => {
     const r = await db.query<{ policyname: string; qual: string | null; with_check: string | null }>("select policyname, qual, with_check from pg_policies where tablename = 'deviations' order by policyname");
-    expect(r.rows.map((x) => x.policyname)).toEqual(["deviations_insert", "deviations_select", "deviations_update"]);
+    // deviations_delete (0055, granskningen 2026-12-02): bara en avvikelse som hör till ett utkast – se blocket "mötesrapporten: Annat
+    // hinder och Ta bort utkastet".
+    expect(r.rows.map((x) => x.policyname)).toEqual(["deviations_delete", "deviations_insert", "deviations_select", "deviations_update"]);
     const sel = r.rows.find((x) => x.policyname === "deviations_select")!;
     expect(sel.qual).toContain("{full,team}");
     expect(sel.qual).toContain("ekonom");
@@ -5528,5 +5531,128 @@ describe("delmål (0043): katalogen, läget per ärende och delmålen på tillf�
       },
       same: true, lock: "0",
     });
+  });
+});
+
+describe("mötesrapporten och kartläggningen (0055): Annat hinder och Ta bort utkastet – samma regler i RLS, kontrollen och policy.ts", () => {
+  // Testdatat: ett utkast till mötesrapport (ci-11916, AI-utkast i BOT-26-0130), Nadias godkända mötesrapporter och kartläggningar
+  // som utkast (ia-14626 i BOT-27-0012) och godkända.
+  const DRAFT = "ci-11916";
+  const APPROVED = data.check_ins.find((x) => x.caseId === "case-260143" && x.status === "approved")!.id;
+  const IA_DRAFT = "ia-14626";
+  const IA_APPROVED = data.intake_assessments.find((x) => x.status === "approved")!.id;
+  const asKey = <T,>(key: string | null, fn: (tx: Tx) => Promise<T>): Promise<T> =>
+    key === null ? asUser(db, null, fn, { role: "service_role" }) : asPersona(findPersona(key), fn);
+  /** Samma skrivning i minnet: repot för personen (eller systemet, bypass) – guard och skrivregeln. */
+  const mem = async (key: string | null, fn: (repo: MemoryRepo<Tables>) => Promise<unknown>) => {
+    const s = new MemoryStore<Tables>(structuredClone(data), UNIQUE_KEYS);
+    const repo = key === null ? new MemoryRepo<Tables>(s, SYSTEM_ACTOR, POLICIES, { bypass: true }) : new MemoryRepo<Tables>(s, actorOf(findPersona(key)), POLICIES);
+    return fn(repo).then((r) => r !== false, () => false);
+  };
+  const both = async (key: string | null, sql: string, fn: (repo: MemoryRepo<Tables>) => Promise<unknown>) => ({
+    pg: allowed(await asKey(key, (tx) => attempt(tx, sql))),
+    mem: await mem(key, fn),
+  });
+  const yes = { pg: true, mem: true };
+  const no = { pg: false, mem: false };
+
+  it("testdatat: ett utkast till mötesrapport utan avvikelse och utkast till kartläggning", () => {
+    expect(data.check_ins.find((x) => x.id === DRAFT)).toMatchObject({ status: "draft" });
+    expect(data.deviations.some((d) => d.checkInId === DRAFT)).toBe(false);
+    expect(data.intake_assessments.find((x) => x.id === IA_DRAFT)).toMatchObject({ status: "draft" });
+  });
+
+  it("Ta bort utkastet: den som arbetar i ärendet tar bort ett utkast – aldrig en godkänd mötesrapport eller kartläggning, aldrig ekonomen eller kommunen", async () => {
+    for (const key of ["u-amira", "u-erik", "u-sara", "u-johan"]) {
+      expect([key, await both(key, `delete from public.check_ins where id = '${DRAFT}'`, (r) => r.table("check_ins").remove(DRAFT))]).toEqual([key, yes]);
+      expect([key, await both(key, `delete from public.check_ins where id = '${APPROVED}'`, (r) => r.table("check_ins").remove(APPROVED))]).toEqual([key, no]);
+      expect([key, await both(key, `delete from public.intake_assessments where id = '${IA_DRAFT}'`, (r) => r.table("intake_assessments").remove(IA_DRAFT))]).toEqual([key, yes]);
+      expect([key, await both(key, `delete from public.intake_assessments where id = '${IA_APPROVED}'`, (r) => r.table("intake_assessments").remove(IA_APPROVED))]).toEqual([key, no]);
+    }
+    for (const key of ["u-lars", "k-maria", "k-omar", "deltagare"]) {
+      expect([key, await both(key, `delete from public.check_ins where id = '${DRAFT}'`, (r) => r.table("check_ins").remove(DRAFT))]).toEqual([key, no]);
+      expect([key, await both(key, `delete from public.intake_assessments where id = '${IA_DRAFT}'`, (r) => r.table("intake_assessments").remove(IA_DRAFT))]).toEqual([key, no]);
+    }
+    // Villkorad borttagning (removeIf på status = 'draft'): samma svar.
+    expect(await both("u-amira", `delete from public.check_ins where id = '${DRAFT}' and status = 'draft'`, (r) => r.table("check_ins").removeIf(DRAFT, { status: "draft" }))).toEqual(yes);
+  });
+
+  it("Annat hinder: en text bara när Annat är valt, 1–200 tecken utan mellanslag först och sist – för alla, också systemet", async () => {
+    const cur = data.check_ins.find((x) => x.id === DRAFT)!;
+    const set = (key: string | null, obstacles: string[], other: string | null) =>
+      both(
+        key,
+        `update public.check_ins set obstacles = ${sqlLiteral(obstacles, "text[]")}, other_obstacle = ${other === null ? "null" : sqlLiteral(other, "text")} where id = '${DRAFT}'`,
+        (r) => r.table("check_ins").update(DRAFT, { obstacles, otherObstacle: other }),
+      );
+    for (const key of ["u-amira", null]) {
+      expect([key, await set(key, ["Språk", "Annat"], "Barnomsorg på onsdagar")]).toEqual([key, yes]);
+      expect([key, await set(key, ["Annat"], null)]).toEqual([key, yes]);
+      expect([key, await set(key, ["Språk"], null)]).toEqual([key, yes]);
+      expect([key, await set(key, ["Annat"], "x".repeat(200))]).toEqual([key, yes]);
+      expect([key, await set(key, ["Språk"], "Barnomsorg")]).toEqual([key, no]);
+      expect([key, await set(key, [], "Barnomsorg")]).toEqual([key, no]);
+      expect([key, await set(key, ["Annat"], "")]).toEqual([key, no]);
+      expect([key, await set(key, ["Annat"], " Barnomsorg")]).toEqual([key, no]);
+      expect([key, await set(key, ["Annat"], "x".repeat(201))]).toEqual([key, no]);
+    }
+    expect(cur.otherObstacle ?? null).toBeNull();
+  });
+
+  it("en avvikelse som bara hör till ett utkast (granskningen 2026-12-02): den som arbetar i ärendet tar bort den – aldrig med en godkänd röd mötesrapport, en uppgift till kommunen eller utan mötesrapport", async () => {
+    const base = data.deviations[0];
+    const draftCase = data.check_ins.find((x) => x.id === DRAFT)!.caseId;
+    const approved = data.check_ins.filter((x) => x.caseId === "case-260143" && x.status === "approved");
+    const GREEN = approved.find((x) => x.id !== APPROVED)!.id;
+    const dev = (id: string, checkInId: string | null, caseId: string): Tables["deviations"] => ({ ...base, id, caseId, checkInId, kind: checkInId ? "red_status" : "other", status: "open" });
+    const devs = [
+      dev("dev-x-utkast", DRAFT, draftCase), dev("dev-x-uppgift", DRAFT, draftCase), dev("dev-x-rod", APPROVED, "case-260143"), dev("dev-x-gron", GREEN, "case-260143"),
+      dev("dev-x-egen", null, "case-260143"),
+    ];
+    const task: Tables["tasks"] = { ...data.tasks[0], id: "task-x-avvikelse", deviationId: "dev-x-uppgift", caseIds: [draftCase] };
+    // Samma rader i databasen (före rollen, rullas tillbaka) och i minnet: APPROVED är en godkänd röd mötesrapport, GREEN en godkänd grön.
+    const setup = async (tx: Tx) => {
+      for (const r of devs) await tx.exec(insertSql("deviations", r as unknown as Record<string, unknown>));
+      await tx.exec(insertSql("tasks", task as unknown as Record<string, unknown>));
+      await tx.query("update public.check_ins set overall_status = case when id = $1 then 'red' else 'green' end where id in ($1, $2)", [APPROVED, GREEN]);
+    };
+    const pg = (key: string, id: string) => {
+      const p = findPersona(key);
+      const roles = new Set(data.memberships.filter((m) => m.userId === p.actor.userId).map((m) => m.role));
+      const before = async (tx: Tx) => {
+        await setup(tx);
+        if (roles.size > 1) await chooseRole(p.actor.userId, p.actor.role)(tx);
+      };
+      return asUser(db, authOf(p.actor.userId), (tx) => attempt(tx, `delete from public.deviations where id = '${id}'`), { before }).then(allowed);
+    };
+    const mem = async (key: string, id: string) => {
+      const d = structuredClone(data);
+      d.deviations.push(...devs);
+      d.tasks.push(task);
+      d.check_ins = d.check_ins.map((x) => (x.id === APPROVED ? { ...x, overallStatus: "red" as const } : x.id === GREEN ? { ...x, overallStatus: "green" as const } : x));
+      const repo = new MemoryRepo<Tables>(new MemoryStore<Tables>(d, UNIQUE_KEYS), actorOf(findPersona(key)), POLICIES);
+      return repo.table("deviations").remove(id).then(() => true, () => false);
+    };
+    const both = async (key: string, id: string) => ({ pg: await pg(key, id), mem: await mem(key, id) });
+    for (const key of ["u-amira", "u-erik"]) {
+      expect([key, await both(key, "dev-x-utkast")]).toEqual([key, yes]);
+      expect([key, await both(key, "dev-x-gron")]).toEqual([key, yes]);
+      expect([key, await both(key, "dev-x-uppgift")]).toEqual([key, no]);
+      expect([key, await both(key, "dev-x-rod")]).toEqual([key, no]);
+      expect([key, await both(key, "dev-x-egen")]).toEqual([key, no]);
+      expect([key, await both(key, "dev-14317")]).toEqual([key, no]);
+    }
+    for (const key of ["u-lars", "k-maria"]) expect([key, await both(key, "dev-x-utkast")]).toEqual([key, no]);
+  });
+
+  it("policyerna och rättigheterna: check_ins_delete och intake_assessments_delete med status = 'draft' och mm.work_on", async () => {
+    const r = await db.query<{ tablename: string; policyname: string; cmd: string; qual: string | null }>(
+      "select tablename, policyname, cmd, qual from pg_policies where policyname in ('check_ins_delete', 'intake_assessments_delete') order by tablename",
+    );
+    expect(r.rows.map((x) => [x.tablename, x.policyname, x.cmd])).toEqual([["check_ins", "check_ins_delete", "DELETE"], ["intake_assessments", "intake_assessments_delete", "DELETE"]]);
+    for (const x of r.rows) expect([x.policyname, x.qual]).toEqual([x.policyname, expect.stringMatching(/status = 'draft'[\s\S]*work_on\(case_id\)/)]);
+    const d = await db.query<{ cmd: string; qual: string }>("select cmd, qual from pg_policies where policyname = 'deviations_delete'");
+    expect(d.rows.map((x) => x.cmd)).toEqual(["DELETE"]);
+    expect(d.rows[0].qual).toMatch(/check_in_id IS NOT NULL[\s\S]*'approved'[\s\S]*'red'[\s\S]*tasks[\s\S]*work_on\(case_id\)/);
   });
 });

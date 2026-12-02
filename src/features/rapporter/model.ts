@@ -249,8 +249,18 @@ type Src = {
  * Datakällan. asOf = leveranstidpunkten (bara uppgifter som fanns då räknas). since = räkna också med uppgifter som
  * ändrats efter den tidpunkten (för att upptäcka att underlaget ändrats efter att rapporten frystes).
  */
-function makeSrc(db: ReportDb, env: ReportEnv, asOf: LocalDateTime | null, since: LocalDateTime | null = null): Src {
+function makeSrc(all: ReportDb, env: ReportEnv, asOf: LocalDateTime | null, since: LocalDateTime | null = null): Src {
   const ok = (t: string | null | undefined) => !asOf || !t || t <= asOf || (since != null && t >= since);
+  // Rapporter byggs bara av godkända uppgifter (CLAUDE.md punkt 6, granskningen 2026-12-02): en avvikelse som hör till en mötesrapport
+  // (röd samlad status) räknas först när mötesrapporten är godkänd (vid leveranstidpunkten) – aldrig från ett utkast eller en
+  // autosparning. Avvikelser utan mötesrapport (frånvaron, coachens egna) som förut. Gäller alla avsnitt och antal (db.deviations).
+  const checkInById = byId(all.check_ins);
+  const fromApproved = (x: ReportDb["deviations"][number]) => {
+    if (!x.checkInId) return true;
+    const c = checkInById.get(x.checkInId);
+    return !!c && c.status === "approved" && ok(c.approvedAt);
+  };
+  const db: ReportDb = { ...all, deviations: all.deviations.filter(fromApproved) };
   const cases = byId(db.cases);
   const ci = groupedBy(db.check_ins, "caseId", (x) => x.caseId);
   const ma = groupedBy(db.monthly_assessments, "caseId", (x) => x.caseId);

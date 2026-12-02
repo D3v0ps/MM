@@ -15,7 +15,9 @@
 --   - Sätter avtalskonfigurationens avsnitt bonus till den fastställda modellen (samma värden som BOTKYRKA_CONFIG i
 --     src/core/config.ts). Taket står i konfigurationen och tas bort ur kommunens vy (mm.customer_safe_config, 0039).
 --     Trösklarna för punkterna i steg 1–2 (bonus.stepItemMin, lagda av supabase/manual/2026-11-delmal-botkyrka.sql, Karims
---     beslut 2026-11-11) hör inte till modellen här: de jämförs inte och står kvar när avsnittet skrivs.
+--     beslut 2026-11-11) och aktiviteterna per punkt (bonus.stepItemActivities, lagda av
+--     supabase/manual/2026-12-aktiviteter-progression-botkyrka.sql, Karims beslut 2026-12-02) hör inte till modellen här: de
+--     jämförs inte och står kvar när avsnittet skrivs.
 --   - Skriver en rad i revisionsloggen per ny prisrad och en för konfigurationen när den ändras – bara id:n, koder och steg,
 --     inga belopp och inga personuppgifter. Loggradens id har körningens tid, så att varje verklig ändring loggas.
 -- Filen tål att köras igen, också efter delmålsfilen: en andra körning ändrar ingenting och skriver inga nya rader i
@@ -85,12 +87,13 @@ with model(bonus) as (
     )
   )
 ), upd as (
-  -- Jämförs och skrivs utan stepItemMin (delmålsfilens tröskel står kvar som den är).
+  -- Jämförs och skrivs utan stepItemMin och stepItemActivities (delmålsfilens tröskel och aktivitetsfilens koppling står kvar).
   update public.contracts k
-     set config = jsonb_set(k.config, '{bonus}', model.bonus || jsonb_strip_nulls(jsonb_build_object('stepItemMin', k.config->'bonus'->'stepItemMin')), true)
+     set config = jsonb_set(k.config, '{bonus}', model.bonus || jsonb_strip_nulls(jsonb_build_object(
+           'stepItemMin', k.config->'bonus'->'stepItemMin', 'stepItemActivities', k.config->'bonus'->'stepItemActivities')), true)
     from model
    where k.contract_number = '332026110'
-     and (k.config->'bonus') - 'stepItemMin' is distinct from model.bonus
+     and (k.config->'bonus') - 'stepItemMin' - 'stepItemActivities' is distinct from model.bonus
   returning k.id
 )
 insert into public.audit_log (id, occurred_at, actor_id, action, entity, entity_id, contract_id, details)

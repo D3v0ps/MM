@@ -19,13 +19,17 @@ import { blankArea, newAssessment, newCheckIn, newIntake, newPlan } from "../_sh
 import { assessmentNotNeededText, loadPrefill, prefillAssessmentId, prefilledPlan, prefillPlanId, refreshMonthlyPrefill, refreshPrefillAfterAttendance } from "../_shared/monthly-prefill";
 import { approvalCounts, keptPrefill, levelSourceOf, missingAreas, nextLevelSource, withAutoAreas } from "@/core/monthly-prefill";
 import {
-  aiRun, assessmentSave, attendanceSet, attendanceSetAll, checkinSave, deviationCallCustomer, deviationSave, eventAdd, intakeSave, NOT_REVIEWED_TEXT, resultVerify,
+  aiRun, assessmentSave, attendanceSet, attendanceSetAll, checkinDiscard, checkinSave, deviationCallCustomer, deviationSave, eventAdd, intakeDiscard, intakeSave, NOT_REVIEWED_TEXT,
+  resultVerify,
 } from "./api";
 import { publishWeeklyIfComplete, type WeeklyPublished } from "../_shared/weekly";
 import { trainFromAttendance } from "../_shared/progress-goals";
 import { checkAbsenceDeviations } from "../_shared/absence-deviation";
+import { ensureBonusClaims } from "../bonus/ensure";
 import { otherDeviationLockFor } from "../_shared/other-deviation";
 import { DEVIATION_PNR_TEXT, deviationHasPnr, OTHER_DEVIATION_LOCK_TEXT, otherDeviationCreatedAt, otherDeviationId, otherDeviationMonth } from "@/core/deviations";
+import { otherObstacleOf } from "@/core/labels";
+import { looksLikePnr } from "@/core/validation";
 // Frågorna för coachens skärmar (vy-modellerna).
 import "./query-handlers";
 // Röstinspelning: inspelad avstämning och AI-utkast till månadsbedömningen.
@@ -52,6 +56,7 @@ const CHECK_IN_AI_KINDS: readonly AiRunKind[] = ["transcribe_extract", "extract_
 type CheckInAiOutput = { source: AiSource; suggestions: CheckInSuggestions; transcript: TranscriptLine[] };
 
 const AUTOSAVE_APPROVE = "Automatisk sparning kan inte godkänna. Godkänn med knappen.";
+const CHECK_IN_GONE = "Utkastet är borttaget. Ladda om sidan – inget har sparats.";
 const CONFLICT = "Utkastet har ändrats i en annan flik eller på en annan enhet. Ladda om sidan för att se den senaste versionen – inget har skrivits över.";
 const CHECK_IN_APPROVED = "Mötesrapporten är redan godkänd och ändras inte. Gör ett nytt möte om något behöver rättas.";
 const ASSESSMENT_APPROVED = "Bedömningen är redan godkänd och ändras inte. En godkänd bedömning ändras genom en rättad rapportversion.";
@@ -240,6 +245,8 @@ handleCommand(checkinSave, { roles: ["coach"] }, async (ctx, p) => {
   const table = ctx.repo.table("check_ins");
   const existing = p.checkInId ? await table.get(p.checkInId) : null;
   if (existing && existing.caseId !== c.id) return fail("not_found", "Mötet finns inte.");
+  // Utkastet har tagits bort (Avbryt → Ta bort utkastet, i en annan flik eller före en omladdning): skapas aldrig på nytt.
+  if (p.checkInId && !existing) return fail("gone", CHECK_IN_GONE);
   // En godkänd avstämning ändras inte (SPEC §7.5) – inte heller av en autosparning från en flik som inte vet att den godkänts.
   if (existing && existing.status === "approved") return fail("approved", CHECK_IN_APPROVED);
   if (versionMismatch(existing, p.expectedVersion)) return fail("conflict", CONFLICT);
@@ -268,6 +275,9 @@ handleCommand(checkinSave, { roles: ["coach"] }, async (ctx, p) => {
   const ci: CheckIn = {
     ...(existing ?? newCheckIn({ id: ctx.newId("ci"), caseId: c.id, heldAt: heldAt || now })), ...defined({ ...fields, heldAt }), ai, aiRunId, version: existing ? existing.version + 1 : 1,
   };
+  // Annat hinder (Karims beslut 2026-12-02): trimmat, null när texten är tom eller Annat inte är valt (också när bara hindren skickades).
+  ci.otherObstacle = otherObstacleOf(ci.obstacles, ci.otherObstacle);
+  if (looksLikePnr(ci.otherObstacle)) return fail("obstacle_pnr", DEVIATION_PNR_TEXT);
   if (p.approve) {
     ci.status = "approved";
     ci.approvedBy = ctx.actor.userId;
@@ -318,15 +328,102 @@ handleCommand(checkinSave, { roles: ["coach"] }, async (ctx, p) => {
     // Uppgiften till kommunens handläggare och mejlet: bara när coachen själv sparar eller godkänner – aldrig av en automatisk
     // sparning medan texten skrivs. customerDecisionTask skapar bara en uppgift per avvikelse.
     if (dv.needsCustomerDecision && !p.autosave) await customerDecisionTask(ctx, c, dv);
+  } else if (ci.overallStatus !== "red") {
+    // Inte röd längre (granskningen 2026-12-02): avvikelsen som utkastet skapade (en autosparning eller Spara utkast) tas bort när
+    // kommunen inte har fått någon uppgift om den – den hör bara till utkastet. Har kommunen fått en uppgift ligger den kvar.
+    // Samma sparning, också en autosparning (den skapade avvikelsen) – loggas alltid med id:n.
+    const prev = await ctx.repo.table("deviations").first({ checkInId: ci.id });
+    if (prev && !(await customerTaskOf(ctx, prev.id))) await removeDraftDeviation(ctx, c, prev.id, ci.id);
   }
+  // Avvikelsen har gett kommunen en uppgift: utkastet kan inte tas bort (Avbryt visar bara Behåll utkastet).
+  const deviationLocked = !!(await ctx.repo.table("deviations").first({ checkInId: ci.id }).then((dv) => dv && customerTaskOf(ctx, dv.id)));
   await auditSave(ctx, { action: p.approve ? "check_in.approved" : "check_in.saved", entity: "check_in", entityId: ci.id, contractId: c.contractId, details: { caseId: c.id, aiUsed: !!ci.ai } }, p);
   // Månadsbedömningens förifyllnad hålls aktuell (Karims beslut 2026-10-22): godkänns en mötesrapport i en månad som redan har
   // ett förifyllt utkast får de automatiskt märkta fälten (samlad status, sammanfattningen, mål 1) den nya mötesrapporten.
   if (p.approve) {
     const { cfg } = await contractOf(ctx, c.contractId);
     await refreshMonthlyPrefill(ctx, c, monthKey(ci.heldAt), cfg, { checkInId: ci.id });
+    // Aktiviteter före progressionsersättning (Karims beslut 2026-12-02): de ikryssade aktiviteterna kan uppfylla en punkt i steg 1–2 –
+    // ärendet prövas direkt, med samma regel som jobbet (som delmal.uppnatt). Bara ett internt förslag (status suggested) som en
+    // människa granskar och skickar – inget går till kommunen. Bästa försök: mötesrapporten är redan godkänd, och jobbet prövar igen.
+    if (ci.activitiesDone.length) {
+      try {
+        await ensureBonusClaims(ctx, { floor: null, caseIds: [c.id] });
+      } catch (e) {
+        console.error("mötesrapporten: förslaget om progression och resultat kunde inte prövas", (e as { code?: unknown; name?: unknown } | null)?.code ?? (e as { name?: unknown } | null)?.name ?? "error");
+      }
+    }
   }
-  return ok({ checkInId: ci.id, deviationId, rawTranscriptDeletedAt: ci.ai?.rawTranscriptDeletedAt ?? null, savedAt: now, version: ci.version });
+  return ok({ checkInId: ci.id, deviationId, deviationLocked, rawTranscriptDeletedAt: ci.ai?.rawTranscriptDeletedAt ?? null, savedAt: now, version: ci.version });
+});
+
+/** Uppgiften till kommunen om avvikelsen (customerDecisionTask), om den finns – coachen läser uppgifter i ärenden hen arbetar i. */
+const customerTaskOf = (ctx: Ctx, deviationId: string) => ctx.repo.table("tasks").first({ deviationId });
+/**
+ * Avvikelsen som bara hör till ett utkast tas bort (policyn deviations_delete i 0055: inte en godkänd röd mötesrapports och ingen
+ * uppgift till kommunen). Revisionsloggen: bara id:n.
+ */
+async function removeDraftDeviation(ctx: Ctx, c: Case, deviationId: string, checkInId: string): Promise<void> {
+  await ctx.repo.table("deviations").remove(deviationId);
+  await ctx.audit({ action: "deviation.removed", entity: "deviation", entityId: deviationId, contractId: c.contractId, details: { caseId: c.id, fromCheckIn: checkInId } });
+}
+
+// ---------------------------------------------------------------- Avbryt → Ta bort utkastet (Karims beslut 2026-12-02)
+const DRAFT_APPROVED = "Mötesrapporten är godkänd och tas inte bort.";
+const DRAFT_DEVIATION = "Kommunen har fått en uppgift om avvikelsen. Utkastet tas inte bort.";
+const DISCARD_CONFLICT = "Utkastet har ändrats i en annan flik eller på en annan enhet. Ladda om sidan för att se den senaste versionen – inget har tagits bort.";
+const INTAKE_APPROVED = "Kartläggningen är godkänd och tas inte bort.";
+handleCommand(checkinDiscard, { roles: ["coach"] }, async (ctx, p) => {
+  const c = await ctx.repo.table("cases").get(p.caseId);
+  if (!c) return fail("not_found", NOT_FOUND);
+  if (!(await canEditCase(ctx, c))) return fail("forbidden", NO_EDIT);
+  const table = ctx.repo.table("check_ins");
+  const ci = await table.get(p.checkInId);
+  if (!ci || ci.caseId !== c.id) return fail("not_found", "Mötet finns inte.");
+  if (ci.status !== "draft") return fail("approved", DRAFT_APPROVED);
+  // En kollega har sparat utkastet efter versionen som skärmen såg: hens ändringar tas aldrig bort (granskningen 2026-12-02).
+  if (ci.version !== p.expectedVersion) return fail("conflict", DISCARD_CONFLICT);
+  // Röd samlad status: avvikelsen hör till utkastet. Har kommunen fått en uppgift om den ligger utkastet kvar; annars tas avvikelsen
+  // bort med utkastet (granskningen 2026-12-02).
+  const dv = await ctx.repo.table("deviations").first({ checkInId: ci.id });
+  if (dv && (await customerTaskOf(ctx, dv.id))) return fail("deviation", DRAFT_DEVIATION);
+  // Villkorat på läget och versionen: ett godkännande eller en sparning samtidigt (en annan flik, en kollega) vinner – då tas
+  // ingenting bort.
+  if (!(await table.removeIf(ci.id, { status: "draft", version: p.expectedVersion }))) {
+    const cur = await table.get(ci.id);
+    return cur && cur.status !== "draft" ? fail("approved", DRAFT_APPROVED) : cur ? fail("conflict", DISCARD_CONFLICT) : fail("not_found", "Mötet finns inte.");
+  }
+  // Efter utkastet (ett godkännande samtidigt vinner ovan, och då ligger avvikelsen kvar med den godkända mötesrapporten).
+  if (dv) await removeDraftDeviation(ctx, c, dv.id, ci.id);
+  // Råtranskriptet behövs inte längre – raderas som vid godkännandet (CLAUDE.md punkt 7).
+  if (ci.aiRunId) {
+    const run = await ctx.repo.table("ai_runs").get(ci.aiRunId);
+    const out = run?.output as CheckInAiOutput | null | undefined;
+    if (run && out?.transcript?.length) {
+      await ctx.repo.table("ai_runs").update(run.id, { output: { ...out, transcript: [] } });
+      await ctx.audit({ action: "transcript.deleted", entity: "check_in", entityId: ci.id, contractId: c.contractId, details: { reason: "Utkastet togs bort" } });
+    }
+  }
+  await ctx.audit({ action: "check_in.discarded", entity: "check_in", entityId: ci.id, contractId: c.contractId, details: { caseId: c.id, aiRunId: ci.aiRunId } });
+  return ok({ removed: true as const });
+});
+
+handleCommand(intakeDiscard, { roles: ["coach"] }, async (ctx, p) => {
+  const c = await ctx.repo.table("cases").get(p.caseId);
+  if (!c) return fail("not_found", NOT_FOUND);
+  if (!(await canEditCase(ctx, c))) return fail("forbidden", NO_EDIT);
+  const table = ctx.repo.table("intake_assessments");
+  const ia = await table.get(p.intakeId);
+  if (!ia || ia.caseId !== c.id) return fail("not_found", "Kartläggningen finns inte.");
+  if (ia.status !== "draft") return fail("approved", INTAKE_APPROVED);
+  // Samma som mötesrapporten: bara versionen som skärmen såg – en kollegas nyare ändringar tas aldrig bort.
+  if (ia.version !== p.expectedVersion) return fail("conflict", DISCARD_CONFLICT);
+  if (!(await table.removeIf(ia.id, { status: "draft", version: p.expectedVersion }))) {
+    const cur = await table.get(ia.id);
+    return cur && cur.status !== "draft" ? fail("approved", INTAKE_APPROVED) : cur ? fail("conflict", DISCARD_CONFLICT) : fail("not_found", "Kartläggningen finns inte.");
+  }
+  await ctx.audit({ action: "intake.discarded", entity: "intake_assessment", entityId: ia.id, contractId: c.contractId, details: { caseId: c.id } });
+  return ok({ removed: true as const });
 });
 
 // ---------------------------------------------------------------- deviation.save
@@ -525,6 +622,9 @@ handleCommand(intakeSave, { roles: ["coach"] }, async (ctx, p) => {
   const table = ctx.repo.table("intake_assessments");
   const existing = await table.first({ caseId: c.id });
   if (versionMismatch(existing, p.expectedVersion)) return fail("conflict", CONFLICT);
+  // Raden som skärmen såg (expectedVersion 1 eller mer) finns inte längre – utkastet togs bort (Avbryt → Ta bort utkastet) i en annan
+  // flik: skapas inte på nytt av en autosparning eller ett utkastminne (som assessmentSave).
+  if (!existing && (p.expectedVersion ?? 0) > 0) return fail("conflict", CONFLICT);
   // Nivån sätts i kartläggningen och krävs innan den godkänns (Karims beslut 2026-10-22: "Nivåerna bestäms efter kartläggningen").
   // En människa väljer nivån i kortet Nivå och yrkesområde – AI sätter den aldrig.
   if (p.approve && !(await ctx.repo.table("grouping_members").first({ caseId: c.id, kind: "level", removedAt: { isNull: true } }))) {
