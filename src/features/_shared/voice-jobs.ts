@@ -13,13 +13,14 @@
 //                           samtycke) anteckningarna i deltagarkortet utan personnummer (beslut 4 2026-10-09) och den godkända
 //                           kartläggningen (Karims beslut 2026-12-02 e). Nivåförslag 1–3 per område bara med ett citat som finns i
 //                           underlaget (verifyLevelSuggestion, Karims beslut 2026-10-22) – aldrig ur kartläggningen. AI:s observation
-//                           skrivs in automatiskt där den fortfarande är AI:s (Karims beslut 2026-12-02 a, applyAiDraft) – märkt och
-//                           loggad. Saknas raden skapas den förifylld (src/core/monthly-prefill.ts).
+//                           och nivåförslag skrivs in automatiskt där de fortfarande är AI:s (Karims beslut 2026-12-02 a, applyAiDraft)
+//                           – märkta och loggade. Saknas raden skapas den förifylld (src/core/monthly-prefill.ts).
 //   retention_audio         ljud som inte raderats efter 24 timmar raderas (CLAUDE.md punkt 7)
 //   retention_transcripts   råtranskript raderas när avstämningen godkänts, senast efter 30 dagar; dikteringens text efter 24 h
 //
-// Regler (CLAUDE.md punkt 5–8): AI sätter aldrig nivå, samlad status, avslutsorsak eller resultat (nivåförslag med belägg visas
-// bara som förslag – coachen godtar dem själv). Aldrig AI för skyddade
+// Regler (CLAUDE.md punkt 5–8): AI sätter aldrig samlad status, avslutsorsak eller resultat. Nivåförslag 1–3 med kontrollerat citat
+// fylls i automatiskt i månadsbedömningen, märkta och loggade (Karims beslut 2026-12-02) – coachen går igenom, ändrar och godkänner.
+// Aldrig AI för skyddade
 // personuppgifter och aldrig coachens inspelning utan samtycke – kontrolleras när jobbet läggs OCH när det körs (samtycket
 // kan ha återkallats). Ljudet raderas direkt efter lyckad transkribering. Ogiltiga AI-svar sparas som fel och visas aldrig.
 // Varje körning i ai_runs (leverantör, modell, tid, token, kostnad), varje radering och körning i revisionsloggen (bara id).
@@ -665,7 +666,8 @@ async function draftMonthly(ctx: Ctx, p: VoiceJobPayloads["draft_monthly"]): Pro
 
   // Utkasten in i månadsbedömningen (om den inte redan är godkänd) – Karims beslut 2026-12-02 a: AI:s observation skrivs in där
   // observationen fortfarande är AI:s att skriva (den automatiska texten, tom eller förra AI-utkastets oförändrade text), med källorna
-  // och märkningen "Ifyllt automatiskt från AI-utkastet – kontrollera". Coachens text, nivån, nästa steg och den samlade statusen rörs
+  // och märkningen "Ifyllt automatiskt från AI-utkastet – kontrollera", och det kontrollerade nivåförslaget (1–3 med citat) där nivån
+  // fortfarande är automatisk eller ett tidigare ifyllt förslag. Coachens text och val, nästa steg och den samlade statusen rörs
   // aldrig. Sammanfattningen och planens aktiviteter fylls i bara där de fortfarande är förifyllda eller tomma (applyAiDraft). Saknas
   // raden skapas den förifylld (Karims beslut 2026-10-22), med fasta id:n – utom i en månad som inte behöver någon bedömning.
   // Villkorat (version och status): coachen kan spara eller godkänna medan AI arbetar. Missar villkoret läses raden om och utkastet
@@ -740,8 +742,8 @@ async function draftMonthly(ctx: Ctx, p: VoiceJobPayloads["draft_monthly"]): Pro
     await ctx.audit({
       action: "assessment.ai_applied", entity: "monthly_assessment", entityId: assessmentId, contractId: cc.c.contractId,
       details: {
-        caseId: cc.c.id, month: p.month, aiRunId: run.id, count: aiAppliedCount(applied), observations: applied.observations, summary: applied.summary ? 1 : 0,
-        plan: applied.plan ? 1 : 0, automatic: true,
+        caseId: cc.c.id, month: p.month, aiRunId: run.id, count: aiAppliedCount(applied), observations: applied.observations, levels: applied.levels,
+        summary: applied.summary ? 1 : 0, plan: applied.plan ? 1 : 0, automatic: true,
       },
     });
   }

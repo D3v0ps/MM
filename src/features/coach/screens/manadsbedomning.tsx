@@ -1,8 +1,8 @@
 "use client";
 // Månadsbedömning (/manadsbedomning/:caseId?manad=2027-01) – progressionsnivå 0–3 per progressionsområde, konkret observation
-// från avtalets nivå, samlad status och plan för nästa månad. Karims beslut 2026-12-02: AI-utkastets observation är ifylld
-// automatiskt och märkt "Ifyllt automatiskt från AI-utkastet – kontrollera", med "Källor" under området (internt – aldrig i
-// månadsrapporten). Automatisk månadsbedömning (Karims beslut 2026-10-22): allt är
+// från avtalets nivå, samlad status och plan för nästa månad. Karims beslut 2026-12-02: AI-utkastets observation och kontrollerade
+// nivåförslag (1–3 med citat) är ifyllda automatiskt och märkta "Ifyllt automatiskt från AI-utkastet – kontrollera", med "Källor"
+// under området (internt – aldrig i månadsrapporten). Coachen ändrar det som inte stämmer och godkänner. Automatisk månadsbedömning (Karims beslut 2026-10-22): allt är
 // ifyllt när sidan öppnas – varje område har progressionsnivå 0 "Automatiskt – inget belägg" tills coachen väljer eller godtar
 // ett AI-förslag (progressionsnivå 1–3 med citat, källa och dag – "Godta", "Godta alla AI-förslag"), samlad status kommer från coachens
 // senaste godkända mötesrapport, sammanfattningen och planen är ifyllda och märkta "Ifyllt automatiskt – kontrollera" tills
@@ -145,8 +145,11 @@ function Kallor({ sources }: { sources: readonly string[] }) {
   );
 }
 
-/** Områdets läge som text och ikon: Automatiskt – inget belägg, AI-förslag eller Ditt val. */
-function SourceChip({ source, suggestion }: { source: Source | null; suggestion: boolean }) {
+/**
+ * Områdets läge som text och ikon: Automatiskt – inget belägg, AI-förslag, ifyllt från AI-utkastet (Karims beslut 2026-12-02 – tills
+ * coachen ändrar nivån) eller Ditt val.
+ */
+function SourceChip({ source, suggestion, filled }: { source: Source | null; suggestion: boolean; filled: boolean }) {
   if (source === "auto") {
     return suggestion ? (
       <Badge tone="bluetone" icon="sparkles">AI-förslag</Badge>
@@ -154,6 +157,7 @@ function SourceChip({ source, suggestion }: { source: Source | null; suggestion:
       <Badge tone="grey" icon="info">Automatiskt – inget belägg</Badge>
     );
   }
+  if (source === "ai" && filled) return <Badge tone="bluetone" icon="sparkles">{AI_PREFILL_TEXT}</Badge>;
   if (source === "ai") return <Badge tone="blue" icon="check">Ditt val (AI-förslag godtaget)</Badge>;
   if (source === "coach") return <Badge tone="blue" icon="check">Ditt val</Badge>;
   return null;
@@ -253,12 +257,17 @@ function ManadForm({ v }: { v: Ok }) {
   /** Observationen som AI-utkastet fyllde i automatiskt och som coachen inte ändrat (Karims beslut 2026-12-02 a). */
   const startObs = Object.fromEntries(v.areas.map((x) => [x.key, x.observation || ""]));
   const obsFromAi = (k: string) => marks.areas?.[k]?.observation === "ai" && (areas[k]?.observation ?? "").trim() === (startObs[k] ?? "").trim();
+  /** Nivån som AI-utkastet fyllde i automatiskt och som coachen inte ändrat (Karims beslut 2026-12-02 a). */
+  const startLevel = Object.fromEntries(v.areas.map((x) => [x.key, x.level]));
+  const levelFromAi = (k: string) => marks.areas?.[k]?.level === "ai" && areas[k]?.levelSource === "ai" && areas[k]?.level === startLevel[k];
   const levels = Object.values(areas).map((a) => a.level).filter((x): x is Level => x != null);
   // Områden som coachen själv valt (eller godtagit AI:s förslag för) – resten står kvar som automatiska.
   const chosen = Object.values(areas).filter((a) => a.levelSource === "coach" || a.levelSource === "ai").length;
-  // AI-förslag som inte är godtagna i områden som fortfarande är automatiska ("Godta alla AI-förslag (N)").
+  // AI-förslag som inte är godtagna i områden som fortfarande är automatiska ("Godta alla AI-förslag (N)"). Förslag som AI-utkastet
+  // redan fyllt i (Karims beslut 2026-12-02) är inte kvar att godta.
   const pendingAi = v.areas.filter((x) => x.aiLevelSuggestion != null && areas[x.key]?.levelSource === "auto");
-  const anyAi = v.areas.some((x) => x.aiLevelSuggestion != null);
+  // Knappen ligger kvar efter "Godta alla" (fokus tappas inte) – annars bara när det finns något att godta.
+  const [acceptedAllNow, setAcceptedAllNow] = useState(false);
   /** Godta AI:s förslag: nivån och – om observationen fortfarande är den automatiska – AI:s utkast till observation. */
   const acceptPatch = (k: string): Partial<AreaState> | null => {
     const src = v.areas.find((x) => x.key === k);
@@ -275,6 +284,7 @@ function ManadForm({ v }: { v: Ok }) {
   };
   const acceptAll = () => {
     const n = pendingAi.length;
+    setAcceptedAllNow(true);
     setAreas((x) => {
       const next = { ...x };
       for (const src of pendingAi) {
@@ -542,7 +552,7 @@ function ManadForm({ v }: { v: Ok }) {
             </span>
             <span className="text-body text-text-muted">{chosen} av {v.areas.length} valda av dig</span>
             {/* Knappen ligger kvar när alla är godtagna (aria-disabled): fokus stannar på den och skärmläsaren hör det nya läget. */}
-            {(pendingAi.length > 0 || anyAi) && (
+            {(pendingAi.length > 0 || acceptedAllNow) && (
               <Button
                 kind="secondary"
                 icon={pendingAi.length ? "sparkles" : "check"}
@@ -606,7 +616,7 @@ function ManadForm({ v }: { v: Ok }) {
                       <Stack gap="sm">
                         <span>{breakable(lab)}</span>
                         <span className="font-normal" data-testid="omrade-lage">
-                          <SourceChip source={a.levelSource} suggestion={aiLvl != null} />
+                          <SourceChip source={a.levelSource} suggestion={aiLvl != null} filled={levelFromAi(k)} />
                         </span>
                         {/* Delmål som uppnåddes i månaden (Karims beslut 2026-11-11) – belägg för coachen, aldrig en nivå. */}
                         {src.achievedGoals.length > 0 && (
@@ -653,17 +663,20 @@ function ManadForm({ v }: { v: Ok }) {
                             </span>
                             {/* Samma knapp i båda lägena (aria-disabled när förslaget är godtaget): fokus stannar kvar, och raden
                                 med role=status läser upp det nya läget. */}
-                            <div>
-                              {a.levelSource === "ai" && a.level === aiLvl ? (
-                                <Button kind="secondary" icon="check" aria-disabled="true">
-                                  Godtaget<span className="sr-only"> – AI-förslaget för {lab}</span>
-                                </Button>
-                              ) : (
-                                <Button kind="secondary" icon="check" onClick={() => accept(k)}>
-                                  Godta<span className="sr-only"> AI-förslaget för {lab}</span>
-                                </Button>
-                              )}
-                            </div>
+                            {/* Ifyllt automatiskt (Karims beslut 2026-12-02): märkningen står i områdets läge – ingen knapp att godta. */}
+                            {!levelFromAi(k) && (
+                              <div>
+                                {a.levelSource === "ai" && a.level === aiLvl ? (
+                                  <Button kind="secondary" icon="check" aria-disabled="true">
+                                    Godtaget<span className="sr-only"> – AI-förslaget för {lab}</span>
+                                  </Button>
+                                ) : (
+                                  <Button kind="secondary" icon="check" onClick={() => accept(k)}>
+                                    Godta<span className="sr-only"> AI-förslaget för {lab}</span>
+                                  </Button>
+                                )}
+                              </div>
+                            )}
                             <span role="status" className="sr-only">
                               {a.levelSource === "ai" && a.level === aiLvl ? `AI-förslaget för ${lab} är godtaget.` : ""}
                             </span>
@@ -1010,10 +1023,11 @@ function NotesPanel({ v, summary = "", added = [], onAdd }: { v: Ok; summary?: s
 
 /**
  * "Skapa AI-utkast" (coach.monthlyDraft): utkast till observation per område, sammanfattning och plan – bara från månadens
- * godkända mötesrapporter, registrerad närvaro och anteckningarna i deltagarkortet (med samtycke, personnummer borttagna, aldrig
- * vem som skrev – beslut 4 2026-10-09). Aldrig nivå, grupper eller taggar. AI föreslår progressionsnivå 1–3 bara med ett citat ur
- * underlaget (Karims beslut 2026-10-22) – coachen godtar förslaget eller väljer själv. Utkastet skapas automatiskt en gång per
- * ärende och månad (rapportjobbet); "Skapa nytt AI-utkast" gör om det.
+ * godkända mötesrapporter, registrerad närvaro, anteckningarna i deltagarkortet och den godkända kartläggningen (med samtycke,
+ * personnummer borttagna, aldrig vem som skrev – beslut 4 2026-10-09 och Karims beslut 2026-12-02). Aldrig nivå, grupper eller
+ * taggar till AI. AI föreslår progressionsnivå 1–3 bara med ett citat ur underlaget (Karims beslut 2026-10-22); utkastet fylls i
+ * automatiskt där fälten fortfarande är AI:s och märks (Karims beslut 2026-12-02) – coachen ändrar och godkänner. Utkastet skapas
+ * automatiskt en gång per ärende och månad (rapportjobbet); "Skapa nytt AI-utkast" gör om det.
  */
 function AiDraftCard({ v }: { v: Ok }) {
   const draft = useCommand(monthlyDraft);

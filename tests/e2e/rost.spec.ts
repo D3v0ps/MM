@@ -257,7 +257,7 @@ test("kommunen talar in ett meddelande och beställningens bakgrund – inget lj
   expect(relevant(errors)).toEqual([]);
 });
 
-test("månadsbedömningen: AI-utkast från mötesrapporter och anteckningar – AI skriver aldrig nivån", async ({ page }, info) => {
+test("månadsbedömningen: AI-utkast från mötesrapporter och anteckningar – ifyllt och märkt, nivån bara med citat", async ({ page }, info) => {
   const errors = await open(page, info, `/manadsbedomning/${SC.nadia}?manad=2027-01`, COACH);
   // Kortet har bara knappen och läget – stycket om underlaget är borta (Karims designregel; reglerna gäller i servern).
   const draft = card(page, "AI-utkast");
@@ -266,10 +266,20 @@ test("månadsbedömningen: AI-utkast från mötesrapporter och anteckningar – 
   await btn(draft, /^Skapa (nytt )?AI-utkast/).click();
   await expect(draft).toContainText(/Skapade 1 feb kl\. \d\d\.\d\d/, { timeout: 20_000 });
   await expect(btn(draft, "Skapa nytt AI-utkast")).toBeVisible();
-  // Nivåerna står kvar på den automatiska 0:an (Karims beslut 2026-10-22) – AI:s förslag godtas bara av coachen.
-  const selects = page.getByTestId("progressionsomraden").locator("select");
-  expect(await selects.evaluateAll((els) => els.every((s) => (s as HTMLSelectElement).value === "0"))).toBeTruthy();
-  // AI-utkastets text står i observationen (Karims beslut 2026-12-02) – källorna under området (internt).
+  // Karims beslut 2026-12-02: AI-utkastet fylls i automatiskt – nivån 1–3 bara där ett kontrollerat citat finns (märkt
+  // "Ifyllt automatiskt från AI-utkastet – kontrollera"), annars den automatiska 0:an. Källorna står under området (internt).
+  const rows = page.getByTestId("progressionsomraden").locator("tbody tr");
+  let filled = 0;
+  for (let i = 0; i < 10; i++) {
+    const mark = await rows.nth(i).getByTestId("omrade-lage").getByText("Ifyllt automatiskt från AI-utkastet – kontrollera").count();
+    const value = await rows.nth(i).locator("select").inputValue();
+    if (mark) {
+      filled++;
+      expect(value).toMatch(/^[123]$/);
+      await expect(rows.nth(i).getByTestId("ai-nivaforslag")).toContainText(/Källa: (Mötesrapport|Anteckning) \d+ \w+/);
+    } else expect(value).toBe("0");
+  }
+  expect(filled).toBeGreaterThan(0);
   await expect(page.getByTestId("progressionsomraden").getByTestId("omrade-kallor").first()).toContainText("Närvaroregistrering");
   expect(relevant(errors)).toEqual([]);
 });

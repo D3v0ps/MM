@@ -592,9 +592,10 @@ test("Veckoavstämning: nekat samtycke; kollegans ärende öppnas (beslut 2026-1
 });
 
 // ================================================================ Månadsbedömning
-test("Månadsbedömning januari: allt är ifyllt automatiskt – coachen går igenom, godtar AI-förslagen och godkänner (Nadia)", async ({ page }, info) => {
-  // Karims beslut 2026-10-22: progressionsnivå 0 "Automatiskt – inget belägg" i varje område, AI-förslag 1–3 bara med citat
-  // och källa, samlad status från senaste godkända mötesrapporten och "Jag har gått igenom bedömningen" före Godkänn.
+test("Månadsbedömning januari: allt är ifyllt automatiskt från AI-utkasten – coachen går igenom, ändrar och godkänner (Nadia)", async ({ page }, info) => {
+  // Karims beslut 2026-10-22 och 2026-12-02: progressionsnivå 0 "Automatiskt – inget belägg" där inget belägg finns, AI:s förslag 1–3
+  // (bara med citat och källa) och AI:s observation ifyllda och märkta, samlad status från senaste godkända mötesrapporten och "Jag har
+  // gått igenom bedömningen" före Godkänn.
   const errors = await open(page, info, `/manadsbedomning/${SC.nadia}?manad=2027-01`, COACH);
   await expect(page.getByRole("heading", { level: 1, name: "Månadsbedömning januari 2027" })).toBeVisible();
   await noBadText(page);
@@ -606,12 +607,26 @@ test("Månadsbedömning januari: allt är ifyllt automatiskt – coachen går ig
   const table = page.getByTestId("progressionsomraden");
   const selects = table.locator("select");
   await expect(selects).toHaveCount(10);
-  expect(await selects.evaluateAll((els) => els.every((s) => (s as HTMLSelectElement).value === "0"))).toBeTruthy();
   await expect(table.getByText("Automatiskt – inget belägg").first()).toBeVisible();
   const suggestion = page.getByTestId("ai-nivaforslag").first();
   await expect(suggestion).toContainText(/AI-förslag: progressionsnivå [123] – /);
   await expect(suggestion).toContainText(/Källa: (Mötesrapport|Anteckning) \d+ \w+/);
   const rows = table.locator("tbody tr");
+  // Nivån: AI:s förslag ifyllt och märkt där det finns ett citat, annars 0 automatiskt. Inget att godta – det är redan ifyllt.
+  let filledLevels = 0;
+  let firstFilled = -1;
+  for (let i = 0; i < 10; i++) {
+    const filled = (await rows.nth(i).getByTestId("omrade-lage").getByText("Ifyllt automatiskt från AI-utkastet – kontrollera").count()) > 0;
+    if (filled) {
+      filledLevels++;
+      if (firstFilled < 0) firstFilled = i;
+      await expect(selects.nth(i)).toHaveValue(/^[123]$/);
+      await expect(rows.nth(i).getByTestId("ai-nivaforslag")).toBeVisible();
+      await expect(btn(rows.nth(i), /^Godta/)).toHaveCount(0);
+    } else await expect(selects.nth(i)).toHaveValue("0");
+  }
+  expect(filledLevels).toBeGreaterThan(0);
+  await expect(btn(page, /^Godta alla AI-förslag/)).toHaveCount(0);
   for (let i = 0; i < 10; i++) {
     if (!(await rows.nth(i).getByText("Inget AI-förslag").count())) continue;
     await expect(rows.nth(i).getByTestId("ai-nivaforslag")).toHaveCount(0);
@@ -638,14 +653,11 @@ test("Månadsbedömning januari: allt är ifyllt automatiskt – coachen går ig
   await page.evaluate(() => window.scrollTo(0, 0));
   await expect(bar).toBeInViewport();
   expect((await page.locator("label[for=cm-reviewed]").boundingBox())!.height).toBeGreaterThanOrEqual(44);
-  // Godta alla AI-förslag: nivån och AI:s observation – coachens val, märkt "Godtaget".
-  await btn(page, /^Godta alla AI-förslag \(\d+\)$/).click();
-  await expect(page.getByText(/AI-förslag är godtag/).first()).toBeVisible();
-  await expect(btn(page, /^Godta alla AI-förslag/)).toHaveCount(0);
-  // Knappen ligger kvar (fokus tappas inte) men går inte att använda.
-  await expect(btn(page, "Inga fler AI-förslag att godta")).toHaveAttribute("aria-disabled", "true");
-  await expect(table.getByRole("button", { name: /^Godtaget/ }).first()).toHaveAttribute("aria-disabled", "true");
-  await expect(table.getByText("Ditt val (AI-förslag godtaget)").first()).toBeVisible();
+  // Coachen ändrar en ifylld nivå: den blir coachens val och märkningen försvinner.
+  const filledLevelRow = rows.nth(firstFilled);
+  const filledSelect = filledLevelRow.locator("select");
+  await filledSelect.selectOption((await filledSelect.inputValue()) === "1" ? "2" : "1");
+  await expect(filledLevelRow.getByTestId("omrade-lage")).toHaveText("Ditt val");
   // Ett område som fortfarande är automatiskt: nivå 2 utan egen observation stoppas – den automatiska texten är inget belägg.
   let auto = -1;
   // (ett område utan AI-text – där AI-utkastet saknade belägg står den automatiska texten kvar)

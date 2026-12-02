@@ -1026,11 +1026,12 @@ export type CheckIn = {
 /** AI-utkast till en observation, med källor ("Mötesrapport 15 jan"). noEvidence = "Framgår inte". */
 export type AiObservationDraft = { text: string; sources: string[]; noEvidence?: boolean };
 /**
- * Varifrån nivån kommer (Karims beslut 2026-10-22, automatisk månadsbedömning):
+ * Varifrån nivån kommer (Karims beslut 2026-10-22 och 2026-12-02, automatisk månadsbedömning):
  *   auto   förifylld progressionsnivå 0 – inget belägg ("Automatiskt – inget belägg"), tills coachen väljer något annat
  *   coach  coachens eget val
- *   ai     coachen godtog AI:s förslag ("Godta") – också det ett val av coachen. Servern och jobben skriver aldrig ett
- *          AI-förslag i nivån: bara coachens sparning gör det, och bara med förslagets nivå.
+ *   ai     AI:s förslag (1–3, bara med ett kontrollerat citat och bara med samtycke): ifyllt automatiskt av AI-utkastet och märkt
+ *          (MonthlyPrefill.areas[k].level "ai") tills coachen ändrar det, eller godtaget av coachen ("Godta", ingen märkning).
+ *          Coachen går igenom och godkänner – AI godkänner aldrig.
  * Saknas fältet (äldre rader): en satt nivå räknas som coachens val (levelSourceOf i src/core/monthly-prefill.ts).
  */
 export const LEVEL_SOURCES = ["auto", "coach", "ai"] as const;
@@ -1042,11 +1043,14 @@ export type LevelSource = (typeof LEVEL_SOURCES)[number];
  */
 export type AiLevelEvidence = { quote: string; source: string; date: LocalDate };
 export type AreaAssessment = {
-  /** Progressionsnivån 0–3. Förifylld 0 (levelSource auto) tills coachen väljer – AI sätter den aldrig. */
+  /**
+   * Progressionsnivån 0–3. Förifylld 0 (levelSource auto); AI-utkastet fyller i 1–3 bara med ett kontrollerat citat (levelSource ai,
+   * märkt – Karims beslut 2026-12-02); coachen ändrar och godkänner.
+   */
   level: ProgressLevel | null;
   observation: string;
   nextStep: string;
-  /** AI:s förslag (1–3, bara med belägg) visas bara som förslag – coachen godtar det med "Godta". */
+  /** AI:s förslag (1–3, bara med belägg). Fylls i automatiskt där nivån fortfarande är AI:s (applyAiDraft); annars "Godta". */
   aiLevelSuggestion: ProgressLevel | null;
   aiObservationDraft: AiObservationDraft | null;
   /** Varifrån nivån kommer (se LevelSource). Saknas: äldre rad – en satt nivå är coachens val. */
@@ -1092,20 +1096,20 @@ export type MonthlyAssessment = {
  *   overallStatus  samlad status från coachens senaste godkända mötesrapport i månaden (coachens eget val, inte AI)
  *   summary        sammanfattningen: AI-utkastet ("ai") eller en saklig text ur godkända uppgifter ("rules")
  *   plan           planens fält: AI-utkastet ("ai"), senaste godkända veckomålet ("check_in") eller förra månadens plan ("previous")
- *   areas          per område: observationen ifylld från AI-utkastet ("ai", Karims beslut 2026-12-02)
+ *   areas          per område: observationen och nivån ifyllda från AI-utkastet ("ai", Karims beslut 2026-12-02)
  */
 export type MonthlyPrefill = {
   overallStatus?: { checkInId: string; heldAt: LocalDateTime };
   summary?: "ai" | "rules";
   plan?: Partial<Record<"goal1" | "goal2" | "plannedActivities" | "plannedEmployerContact" | "plannedAdaptation", "ai" | "check_in" | "previous">>;
   /**
-   * Områden där AI-utkastet fyllts i automatiskt och coachen ännu inte ändrat det (Karims beslut 2026-12-02 a): observationen
-   * ("Ifyllt automatiskt från AI-utkastet – kontrollera"). Nyckel = progressionsområdet. Försvinner när coachen ändrar fältet.
+   * Områden där AI-utkastet fyllts i automatiskt och coachen ännu inte ändrat det (Karims beslut 2026-12-02 a): observationen och
+   * nivån ("Ifyllt automatiskt från AI-utkastet – kontrollera"). Nyckel = progressionsområdet. Försvinner när coachen ändrar fältet.
    */
   areas?: Record<string, AreaPrefill>;
 };
-/** Det som fyllts i automatiskt från AI-utkastet i ett område (MonthlyPrefill.areas). */
-export type AreaPrefill = { observation?: "ai" };
+/** Det som fyllts i automatiskt från AI-utkastet i ett område (MonthlyPrefill.areas): observationen och nivån (1–3 med citat). */
+export type AreaPrefill = { observation?: "ai"; level?: "ai" };
 
 /** Plan för nästa månad (mall 02 avsnitt 7). */
 export type MonthlyPlan = {

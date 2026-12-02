@@ -153,13 +153,14 @@ describe("godkännandet", () => {
   });
 
   it("approvalCounts: automatiska, coachens val och godtagna AI-förslag", () => {
-    expect(approvalCounts(areas, KEYS)).toEqual({ autoAreas: 1, coachAreas: 1, aiAccepted: 1, aiObservations: 0 });
-    // AI:s ifyllda observation som står kvar oförändrad räknas som AI (Karims beslut 2026-12-02).
-    expect(approvalCounts(areas, KEYS, { areas: { [KEYS[0]]: { observation: "ai" } } }).aiObservations).toBe(1);
+    expect(approvalCounts(areas, KEYS)).toEqual({ autoAreas: 1, coachAreas: 1, aiAccepted: 1, aiLevels: 0, aiObservations: 0 });
+    // AI:s ifyllda observation och nivå som står kvar oförändrade räknas som AI (Karims beslut 2026-12-02) – inte som godtagna.
+    const aiKey = KEYS.find((k) => areas[k].levelSource === "ai")!;
+    expect(approvalCounts(areas, KEYS, { areas: { [aiKey]: { observation: "ai", level: "ai" } } })).toEqual({ autoAreas: 1, coachAreas: 1, aiAccepted: 0, aiLevels: 1, aiObservations: 1 });
   });
 });
 
-describe("applyAiDraft: AI-utkastet skriver aldrig nivån", () => {
+describe("applyAiDraft: förslag och belägg, sammanfattning och plan", () => {
   const base = (p: Partial<MonthlyAssessment> = {}): MonthlyAssessment => ({
     id: "ma-1", caseId: "case-1", month: "2027-01", areas: { yrkesfardigheter: autoArea(), sjalvstandighet: { ...autoArea(), level: 1, levelSource: "coach" } },
     status: "draft", decidedBy: null, decidedAt: null, summary: "Regeltext.", aiSummaryDraft: null, overallStatus: "green", version: 3, prefill: { summary: "rules" }, ...p,
@@ -174,10 +175,12 @@ describe("applyAiDraft: AI-utkastet skriver aldrig nivån", () => {
     plan: "Mål: söka två jobb.",
   };
 
-  it("förslag och belägg sparas som förslag – nivån och ursprunget rörs inte; utan belägg inget förslag", () => {
+  it("förslaget med belägg sparas och fylls i där nivån är automatisk (Karims beslut 2026-12-02) – coachens val rörs inte; utan belägg inget förslag", () => {
     const out = applyAiDraft(base(), null, drafts);
-    expect(out.ma.areas.yrkesfardigheter).toMatchObject({ level: 0, levelSource: "auto", aiLevelSuggestion: 2, aiLevelEvidence: ev, aiObservationDraft: drafts.areas.yrkesfardigheter.observation });
+    expect(out.ma.areas.yrkesfardigheter).toMatchObject({ level: 2, levelSource: "ai", aiLevelSuggestion: 2, aiLevelEvidence: ev, aiObservationDraft: drafts.areas.yrkesfardigheter.observation });
+    expect(out.ma.prefill.areas?.yrkesfardigheter).toEqual({ observation: "ai", level: "ai" });
     expect(out.ma.areas.sjalvstandighet).toMatchObject({ level: 1, levelSource: "coach", aiLevelSuggestion: null, aiLevelEvidence: null });
+    expect(out.applied.levels).toEqual(["yrkesfardigheter"]);
   });
 
   it("förifylld sammanfattning och plan byts mot AI-utkastet (märkt ai) – coachens egen text rörs inte", () => {
@@ -198,15 +201,51 @@ describe("applyAiDraft: observationen fylls i automatiskt från AI-utkastet (Kar
     prefill: {}, ...p,
   });
   const draft = (areas: Record<string, { observation: { text: string; sources: string[]; noEvidence: boolean }; suggestion: typeof sug | null }>) => ({ areas, summary: null, plan: null });
-  const sug = { level: 2 as const, evidence: ev };
+  const sug = { level: 2 as 1 | 2 | 3, evidence: ev };
 
-  it("den automatiska texten och en tom observation får AI:s text, källorna och märkningen – nivån rörs inte", () => {
+  it("den automatiska texten och en tom observation får AI:s text, källorna och märkningen; nivån bara med ett kontrollerat förslag", () => {
     const out = applyAiDraft(base({ a: autoArea(), b: { ...autoArea(), observation: "" } }), null, draft({ a: { observation: obs("Klarar momenten själv."), suggestion: sug }, b: { observation: obs("Kom i tid."), suggestion: null } }));
-    expect(out.ma.areas.a).toMatchObject({ observation: "Klarar momenten själv.", observationSources: ["Mötesrapport 15 jan", "Anteckning 9 jan"], level: 0, levelSource: "auto", aiLevelSuggestion: 2 });
+    expect(out.ma.areas.a).toMatchObject({ observation: "Klarar momenten själv.", observationSources: ["Mötesrapport 15 jan", "Anteckning 9 jan"], level: 2, levelSource: "ai", aiLevelSuggestion: 2 });
     expect(out.ma.areas.b).toMatchObject({ observation: "Kom i tid.", level: 0, levelSource: "auto" });
-    expect(out.ma.prefill.areas).toEqual({ a: { observation: "ai" }, b: { observation: "ai" } });
-    expect(out.applied.observations).toEqual(["a", "b"]);
+    expect(out.ma.prefill.areas).toEqual({ a: { observation: "ai", level: "ai" }, b: { observation: "ai" } });
+    expect(out.applied).toMatchObject({ observations: ["a", "b"], levels: ["a"] });
     expect(out.visible).toBe(true);
+  });
+
+  it("nivån: coachens val och ett förslag som coachen godtog själv rörs aldrig; aldrig samlad status", () => {
+    const coach: AreaAssessment = { ...autoArea(), level: 1, levelSource: "coach" };
+    const accepted: AreaAssessment = { ...autoArea(), level: 1, levelSource: "ai", aiLevelSuggestion: 1 };
+    const ma = base({ a: coach, b: accepted }, { overallStatus: null });
+    const out = applyAiDraft(ma, null, draft({ a: { observation: obs("AI a."), suggestion: { ...sug, level: 3 } }, b: { observation: obs("AI b."), suggestion: { ...sug, level: 3 } } }));
+    expect(out.ma.areas.a).toMatchObject({ level: 1, levelSource: "coach", aiLevelSuggestion: 3 });
+    expect(out.ma.areas.b).toMatchObject({ level: 1, levelSource: "ai", aiLevelSuggestion: 3 });
+    expect(out.ma.prefill.areas?.a?.level).toBeUndefined();
+    expect(out.ma.prefill.areas?.b?.level).toBeUndefined();
+    expect(out.applied.levels).toEqual([]);
+    expect(out.ma.overallStatus).toBeNull();
+  });
+
+  it("ny körning (beslutat): en ifylld nivå som coachen inte rört byts mot det nya förslaget, eller blir 0 utan förslag; har coachen ändrat observationen står nivån kvar", () => {
+    const first = applyAiDraft(base({ a: autoArea(), b: autoArea(), c: autoArea() }), null, draft({
+      a: { observation: obs("A."), suggestion: sug }, b: { observation: obs("B."), suggestion: sug }, c: { observation: obs("C."), suggestion: sug },
+    }));
+    // Coachen skriver om observationen i c (nivån orörd).
+    const touched = { ...first.ma, areas: { ...first.ma.areas, c: { ...first.ma.areas.c, observation: "Coachens text." } }, prefill: { areas: { a: { observation: "ai" as const, level: "ai" as const }, b: { observation: "ai" as const, level: "ai" as const }, c: { level: "ai" as const } } } };
+    const out = applyAiDraft(touched, null, draft({
+      a: { observation: obs("A2."), suggestion: { ...sug, level: 1 } }, b: { observation: obs("B2."), suggestion: null }, c: { observation: obs("C2."), suggestion: { ...sug, level: 3 } },
+    }));
+    expect(out.ma.areas.a).toMatchObject({ level: 1, levelSource: "ai", observation: "A2." });
+    expect(out.ma.areas.b).toMatchObject({ level: 0, levelSource: "auto", observation: "B2." });
+    expect(out.ma.prefill.areas?.b).toEqual({ observation: "ai" });
+    expect(out.ma.areas.c).toMatchObject({ level: 2, levelSource: "ai", observation: "Coachens text." });
+    expect(out.applied.levels).toEqual(["a"]);
+  });
+
+  it("keptPrefill: nivåns märkning står kvar bara när nivån är AI:s och oförändrad – samma nivå vald av coachen är coachens val", () => {
+    const marks = { areas: { a: { level: "ai" as const }, b: { level: "ai" as const }, c: { level: "ai" as const } } };
+    const before = { summary: "", overallStatus: null, plan: null, areas: { a: { observation: "", level: 2 as const, levelSource: "ai" as const }, b: { observation: "", level: 2 as const, levelSource: "ai" as const }, c: { observation: "", level: 2 as const, levelSource: "ai" as const } } };
+    const after = { ...before, areas: { a: before.areas.a, b: { ...before.areas.b, level: 1 as const, levelSource: "coach" as const }, c: { ...before.areas.c, levelSource: "coach" as const } } };
+    expect(keptPrefill(marks, before, after)).toEqual({ areas: { a: { level: "ai" } } });
   });
 
   it("idempotent: samma utkast en gång till ändrar ingenting (ingen ny version, inget att logga)", () => {

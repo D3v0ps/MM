@@ -206,12 +206,18 @@ describe("Ärendevyerna", () => {
     expect(await q(checkInAttendance, { caseId: SC.skyddad, date: "2027-01-29" }, amira())).toBeNull();
   });
 
-  it("månadsbedömningen för Nadia: progressionsnivå 0 automatiskt i varje område och AI-utkast har källor", async () => {
+  it("månadsbedömningen för Nadia: nivå 0 automatiskt där belägg saknas, AI:s förslag ifyllt där det finns, och AI-utkast har källor", async () => {
     const v = await q(assessmentPage, { caseId: SC.nadia, month: "2027-01" }, amira());
     if (v.kind !== "ok") throw new Error("spärrad");
     expect(v.areas).toHaveLength(10);
-    // Karims beslut 2026-10-22: allt är ifyllt – nivå 0 "Automatiskt – inget belägg" tills coachen väljer eller godtar.
-    expect(v.areas.every((a) => a.level === 0 && a.levelSource === "auto")).toBe(true);
+    // Karims beslut 2026-10-22 och 2026-12-02: allt är ifyllt – nivå 0 "Automatiskt – inget belägg" där inget belägg finns, AI:s
+    // kontrollerade förslag (1–3 med citat) där det finns, märkt tills coachen ändrar.
+    for (const a of v.areas) {
+      if (a.aiLevelSuggestion != null) expect([a.key, a.level, a.levelSource, v.assessment?.prefill.areas?.[a.key]?.level]).toEqual([a.key, a.aiLevelSuggestion, "ai", "ai"]);
+      else expect([a.key, a.level, a.levelSource]).toEqual([a.key, 0, "auto"]);
+    }
+    expect(v.areas.some((a) => a.levelSource === "ai")).toBe(true);
+    expect(v.areas.some((a) => a.levelSource === "auto")).toBe(true);
     expect(v.aiOk).toBe(true);
     expect(v.requiredFrom).toBe(1);
     expect(v.areas.some((a) => a.aiObservationDraft?.noEvidence && a.aiLevelSuggestion === null)).toBe(true);

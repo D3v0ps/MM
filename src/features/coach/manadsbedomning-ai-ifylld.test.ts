@@ -56,7 +56,7 @@ const resetToAuto = (caseId = MEHMET) => {
 const draftJob = async (ctx: Ctx = sys(), caseId = MEHMET) => enqueueVoiceJob(ctx, { kind: "draft_monthly", caseId, month: JAN });
 
 describe("AI-utkastet skrivs in automatiskt (Karims beslut 2026-12-02 a)", () => {
-  it("observationen fylls i där belägg finns, med källorna och märkningen – nivån, samlad status och nästa steg rörs inte; loggat utan text", async () => {
+  it("observationen och det kontrollerade nivåförslaget fylls i där belägg finns, med källorna och märkningen – samlad status och nästa steg rörs inte; loggat utan text", async () => {
     resetToAuto();
     const before = structuredClone(maOf(MEHMET));
     const r = await draftJob();
@@ -64,17 +64,25 @@ describe("AI-utkastet skrivs in automatiskt (Karims beslut 2026-12-02 a)", () =>
     const ma = maOf(MEHMET);
     const filled = Object.entries(ma.areas).filter(([, a]) => a.aiObservationDraft && !a.aiObservationDraft.noEvidence);
     expect(filled.length).toBeGreaterThan(0);
+    const levels: string[] = [];
     for (const [k, a] of Object.entries(ma.areas)) {
-      expect([k, a.level, a.levelSource, a.nextStep]).toEqual([k, 0, "auto", before.areas[k].nextStep]);
+      expect([k, a.nextStep]).toEqual([k, before.areas[k].nextStep]);
       if (a.aiObservationDraft && !a.aiObservationDraft.noEvidence) {
         expect(a.observation, k).toBe(a.aiObservationDraft.text);
         expect(a.observationSources, k).toEqual(a.aiObservationDraft.sources);
-        expect(ma.prefill.areas?.[k], k).toEqual({ observation: "ai" });
+        expect(ma.prefill.areas?.[k]?.observation, k).toBe("ai");
       } else {
         expect(a.observation, k).toBe(AUTO_OBSERVATION);
         expect(ma.prefill.areas?.[k], k).toBeUndefined();
       }
+      // Nivån: bara ett förslag med kontrollerat citat (aiLevelEvidence) fylls i – 1–3, märkt; annars 0 automatiskt.
+      if (a.aiLevelSuggestion != null) {
+        expect(a.aiLevelEvidence?.quote.length, k).toBeGreaterThan(0);
+        expect([k, a.level, a.levelSource, ma.prefill.areas?.[k]?.level]).toEqual([k, a.aiLevelSuggestion, "ai", "ai"]);
+        levels.push(k);
+      } else expect([k, a.level, a.levelSource]).toEqual([k, 0, "auto"]);
     }
+    expect(levels.length).toBeGreaterThan(0);
     // Texten hänvisar aldrig till underlaget; källorna står bara i observationSources (internt).
     for (const [, a] of filled) expect(a.observation).not.toMatch(/\(\d+ \w+|enligt (anteckning|avstämning|mötesrapport)|Källa/i);
     expect(ma).toMatchObject({ status: "draft", overallStatus: before.overallStatus, version: before.version + 1 });
@@ -82,8 +90,8 @@ describe("AI-utkastet skrivs in automatiskt (Karims beslut 2026-12-02 a)", () =>
     expect(applied).toHaveLength(1);
     expect(applied[0]).toMatchObject({ entity: "monthly_assessment", entityId: ma.id, contractId: "c-bot", actorId: SYSTEM_ACTOR.userId });
     expect(applied[0].details).toEqual({
-      caseId: MEHMET, month: JAN, aiRunId: r.aiRunId, count: filled.length + (applied[0].details.summary as number) + (applied[0].details.plan as number),
-      observations: filled.map(([k]) => k), summary: expect.any(Number), plan: expect.any(Number), automatic: true,
+      caseId: MEHMET, month: JAN, aiRunId: r.aiRunId, count: filled.length + levels.length + (applied[0].details.summary as number) + (applied[0].details.plan as number),
+      observations: filled.map(([k]) => k), levels, summary: expect.any(Number), plan: expect.any(Number), automatic: true,
     });
     // Bara id:n, nycklar och antal – aldrig texten.
     for (const [, a] of filled) expect(JSON.stringify(applied[0].details)).not.toContain(a.observation);
@@ -113,15 +121,24 @@ describe("AI-utkastet skrivs in automatiskt (Karims beslut 2026-12-02 a)", () =>
     expect(ma.areas[k1]).toMatchObject({ level: 2, levelSource: "coach", observation: "Coachens egen observation." });
     expect(ma.areas[k2].observation).toBe("Coachens text i ett område med nivå 0.");
     expect(ma.prefill.areas?.[k1]).toBeUndefined();
-    expect(ma.prefill.areas?.[k2]).toBeUndefined();
+    expect(ma.prefill.areas?.[k2]?.observation).toBeUndefined();
+    // Coachen ändrar en ifylld nivå: den är coachens val, märkningen försvinner, och nästa AI-utkast rör den inte.
+    const lvlKey = Object.entries(ma.prefill.areas ?? {}).find(([, m]) => m.level === "ai")?.[0];
+    expect(lvlKey).toBeDefined();
+    const other = ma.areas[lvlKey!].level === 1 ? 2 : 1;
+    expect(await run(assessmentSave, { caseId: MEHMET, month: JAN, expectedVersion: ma.version, areas: { [lvlKey!]: { level: other, levelSource: "coach" } } }, amira())).toMatchObject({ ok: true });
+    expect(maOf(MEHMET).prefill.areas?.[lvlKey!]?.level).toBeUndefined();
+    await draftJob();
+    expect(maOf(MEHMET).areas[lvlKey!]).toMatchObject({ level: other, levelSource: "coach" });
+    const ma2 = maOf(MEHMET);
     // Coachen ändrar en ifylld observation: märkningen och källorna försvinner för den – de andra står kvar.
-    const ai = Object.keys(ma.prefill.areas ?? {});
+    const ai = Object.entries(ma2.prefill.areas ?? {}).filter(([, m]) => m.observation === "ai").map(([k]) => k);
     expect(ai.length).toBeGreaterThan(1);
-    expect(await run(assessmentSave, { caseId: MEHMET, month: JAN, expectedVersion: ma.version, areas: { [ai[0]]: { observation: "Omskriven av coachen." } } }, amira())).toMatchObject({ ok: true });
+    expect(await run(assessmentSave, { caseId: MEHMET, month: JAN, expectedVersion: ma2.version, areas: { [ai[0]]: { observation: "Omskriven av coachen." } } }, amira())).toMatchObject({ ok: true });
     const saved = maOf(MEHMET);
-    expect(saved.prefill.areas?.[ai[0]]).toBeUndefined();
+    expect(saved.prefill.areas?.[ai[0]]?.observation).toBeUndefined();
     expect(saved.areas[ai[0]].observationSources ?? null).toBeNull();
-    expect(saved.prefill.areas?.[ai[1]]).toEqual({ observation: "ai" });
+    expect(saved.prefill.areas?.[ai[1]]?.observation).toBe("ai");
   });
 
   it("aldrig i en godkänd bedömning; inget samtycke ger inget utkast och ingenting ifyllt", async () => {
@@ -202,7 +219,9 @@ describe("AI-utkastet skrivs in automatiskt (Karims beslut 2026-12-02 a)", () =>
     expect(await run(assessmentSave, { caseId: MEHMET, month: JAN, approve: true, expectedVersion: maOf(MEHMET).version }, amira())).toMatchObject({ ok: false, error: "not_reviewed" });
     expect(await run(assessmentSave, { caseId: MEHMET, month: JAN, approve: true, reviewed: true, expectedVersion: maOf(MEHMET).version }, amira())).toMatchObject({ ok: true });
     expect(maOf(MEHMET)).toMatchObject({ status: "approved", decidedBy: "u-amira" });
-    expect(log("assessment.approved").at(-1)?.details).toMatchObject({ reviewed: true, aiObservations: filled.length });
+    const aiLevels = v.areas.filter((a) => v.assessment?.prefill.areas?.[a.key]?.level === "ai").length;
+    expect(aiLevels).toBeGreaterThan(0);
+    expect(log("assessment.approved").at(-1)?.details).toMatchObject({ reviewed: true, aiObservations: filled.length, aiLevels, aiAccepted: 0 });
   });
 });
 

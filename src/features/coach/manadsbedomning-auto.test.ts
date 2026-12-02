@@ -1,7 +1,8 @@
 // Automatisk månadsbedömning (Karims beslut 2026-10-22) mot testdatat i minnet (MemoryRuntime, samma hanterare som appen):
 //   * sidan visar förifyllnaden också när raden saknas; januaris utkast i testdatat är ifyllda som jobbet fyller i dem
 //   * godkännandet kräver "Jag har gått igenom bedömningen" (reviewed) och loggar antalen per ursprung
-//   * servern skriver aldrig ett AI-förslag i nivån – bara coachens sparning, och bara med förslagets nivå ("Godta")
+//   * coachens sparning kan aldrig hitta på ett AI-förslag – "ai" bara med förslagets nivå ("Godta"); AI-utkastet fyller själv i
+//     kontrollerade förslag (Karims beslut 2026-12-02, se manadsbedomning-ai-ifylld.test.ts)
 //   * steget i rapportjobbet skapar utkasten och lägger AI-utkastet en gång per ärende och månad (idempotent)
 import { beforeEach, describe, expect, it } from "vitest";
 import type { CommandDef, ParamsOf, QueryDef, ResultOf } from "@/api/contract";
@@ -46,14 +47,14 @@ describe("sidan: allt är ifyllt när coachen öppnar bedömningen", () => {
     const v = await page();
     expect(v.areas.length).toBeGreaterThan(0);
     for (const a of v.areas) {
-      expect(a.levelSource, a.key).toBe("auto");
-      expect(a.level, a.key).toBe(0);
-      // Karims beslut 2026-12-02 a: AI-utkastets observation är ifylld (med källorna, internt) där belägg finns – annars den
-      // automatiska texten.
+      // Karims beslut 2026-12-02 a: AI:s kontrollerade nivåförslag är ifyllt (märkt) – annars nivå 0 automatiskt.
+      if (a.aiLevelSuggestion != null) expect([a.key, a.level, a.levelSource]).toEqual([a.key, a.aiLevelSuggestion, "ai"]);
+      else expect([a.key, a.level, a.levelSource]).toEqual([a.key, 0, "auto"]);
+      // AI-utkastets observation är ifylld (med källorna, internt) där belägg finns – annars den automatiska texten.
       if (a.aiObservationDraft && !a.aiObservationDraft.noEvidence) {
         expect(a.observation, a.key).toBe(a.aiObservationDraft.text);
         expect(a.observationSources, a.key).toEqual(a.aiObservationDraft.sources);
-        expect(v.assessment?.prefill.areas?.[a.key], a.key).toEqual({ observation: "ai" });
+        expect(v.assessment?.prefill.areas?.[a.key]?.observation, a.key).toBe("ai");
       } else {
         expect(a.observation, a.key).toBe(AUTO_OBSERVATION);
         expect(a.observationSources, a.key).toBeNull();
@@ -91,24 +92,28 @@ describe("coachens sparning och godkännandet", () => {
     expect(maOf()).toMatchObject({ status: "draft", version });
   });
 
-  it("godkänd med alla områden automatiska: revisionsloggen har reviewed och antalen per ursprung – bara antal", async () => {
+  it("godkänd som den fylldes i: revisionsloggen har reviewed och antalen per ursprung (automatiska, ifyllda av AI) – bara antal", async () => {
     const res = await run(assessmentSave, { ...base, approve: true, reviewed: true, expectedVersion: maOf().version }, amira());
     expect(res).toMatchObject({ ok: true });
     expect(maOf().status).toBe("approved");
     const log = rows("audit_log").filter((l) => l.action === "assessment.approved" && l.details.caseId === NADIA);
     const n = (await page()).areas.length;
-    const aiObs = Object.keys(maOf().prefill.areas ?? {}).length;
+    const marks = Object.values(maOf().prefill.areas ?? {});
+    const aiObs = marks.filter((m) => m.observation === "ai").length;
+    const aiLevels = marks.filter((m) => m.level === "ai").length;
     expect(aiObs).toBeGreaterThan(0);
-    expect(log.at(-1)?.details).toEqual({ caseId: NADIA, month: JAN, reviewed: true, autoAreas: n, coachAreas: 0, aiAccepted: 0, aiObservations: aiObs });
+    expect(aiLevels).toBeGreaterThan(0);
+    expect(log.at(-1)?.details).toEqual({ caseId: NADIA, month: JAN, reviewed: true, autoAreas: n - aiLevels, coachAreas: 0, aiAccepted: 0, aiLevels, aiObservations: aiObs });
   });
 
-  it("servern skriver aldrig AI-förslaget i nivån: utan coachens val står nivån kvar på 0, och 'ai' med en annan nivå blir coachens val", async () => {
+  it("coachens sparning hittar aldrig på ett AI-förslag: 'ai' med en annan nivå än förslaget, eller utan förslag, blir coachens val", async () => {
     const v = await page();
     const sug = v.areas.find((a) => a.aiLevelSuggestion != null)!;
     const other = v.areas.find((a) => a.aiLevelSuggestion == null)!;
-    // En sparning som inte rör området: nivån är fortfarande 0 och automatisk – förslaget ligger kvar som förslag.
+    // En sparning som inte rör området: den ifyllda nivån och märkningen står kvar (Karims beslut 2026-12-02).
     expect(await run(assessmentSave, { ...base, summary: "Ny text.", expectedVersion: maOf().version }, amira())).toMatchObject({ ok: true });
-    expect(maOf().areas[sug.key]).toMatchObject({ level: 0, levelSource: "auto", aiLevelSuggestion: sug.aiLevelSuggestion });
+    expect(maOf().areas[sug.key]).toMatchObject({ level: sug.aiLevelSuggestion, levelSource: "ai", aiLevelSuggestion: sug.aiLevelSuggestion });
+    expect(maOf().prefill.areas?.[sug.key]?.level).toBe("ai");
     // "ai" med en annan nivå än förslaget, och "ai" i ett område utan förslag: coachens val.
     const wrong = sug.aiLevelSuggestion === 3 ? 1 : 3;
     const r = await run(assessmentSave, {
@@ -117,11 +122,16 @@ describe("coachens sparning och godkännandet", () => {
     }, amira());
     expect(r).toMatchObject({ ok: true });
     expect(maOf().areas[sug.key]).toMatchObject({ level: wrong, levelSource: "coach" });
+    expect(maOf().prefill.areas?.[sug.key]?.level).toBeUndefined();
     expect(maOf().areas[other.key]).toMatchObject({ level: 2, levelSource: "coach" });
     expect(rows("audit_log").filter((l) => l.action === "assessment.ai_accepted")).toEqual([]);
   });
 
   it("Godta: coachens sparning med förslagets nivå blir 'ai' och loggas med antal och områden – utan konkret observation går den inte att godkänna", async () => {
+    // Ett förslag som inte fyllts i (coachen hade valt nivå 0 själv innan utkastet kom): Godta är coachens val.
+    const before = await page();
+    const coach0 = Object.fromEntries(before.areas.filter((a) => a.aiLevelSuggestion != null).map((a) => [a.key, { level: 0 as const, levelSource: "coach" as const }]));
+    expect(await run(assessmentSave, { ...base, areas: coach0, expectedVersion: maOf().version }, amira())).toMatchObject({ ok: true });
     const v = await page();
     const sug = v.areas.filter((a) => a.aiLevelSuggestion != null);
     const areas = Object.fromEntries(sug.map((a) => [a.key, { level: a.aiLevelSuggestion!, levelSource: "ai" as const, observation: AUTO_OBSERVATION }]));
@@ -180,8 +190,11 @@ describe("steget i rapportjobbet: utkasten skapas automatiskt (ensureMonthlyAsse
     expect(created).toHaveLength(first.created.length);
     for (const m of created) {
       expect(m.id).toBe(`ma-${m.caseId}-2027-02`);
-      // Nivån är 0 i varje område – också där AI föreslår något.
-      expect(Object.values(m.areas).every((a) => a.level === 0 && a.levelSource === "auto"), m.caseId).toBe(true);
+      // Nivån är 0 där AI inte har något kontrollerat förslag, och förslaget (märkt "ai") där det finns (Karims beslut 2026-12-02).
+      for (const [k, a] of Object.entries(m.areas)) {
+        if (a.aiLevelSuggestion != null) expect([m.caseId, k, a.level, a.levelSource, m.prefill.areas?.[k]?.level]).toEqual([m.caseId, k, a.aiLevelSuggestion, "ai", "ai"]);
+        else expect([m.caseId, k, a.level, a.levelSource]).toEqual([m.caseId, k, 0, "auto"]);
+      }
     }
     expect(rows("monthly_plans").filter((p) => p.month === "2027-02")).toHaveLength(first.created.length);
     // AI-utkastet: bara ärenden med samtycke, en körning per ärende och månad.

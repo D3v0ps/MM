@@ -12,8 +12,9 @@
 // resultat – därför finns inga sådana fält i schemana (strictObject: ett svar med t.ex. overallStatus underkänns).
 // Undantag (Karims beslut 2026-10-22, automatisk månadsbedömning): utkastet per progressionsområde (monthly_area) får FÖRESLÅ
 // progressionsnivå 1–3 – bara med ett ordagrant citat ur en källa i underlaget (levelSuggestion). Citatet kontrolleras på
-// servern mot underlaget (verifyLevelSuggestion) och förslaget slängs om citatet inte finns där. Förslaget skrivs aldrig i
-// nivån – coachen godtar det själv ("Godta").
+// servern mot underlaget (verifyLevelSuggestion) och förslaget slängs om citatet inte finns där. Sedan Karims beslut 2026-12-02
+// fyller jobbet i ett kontrollerat förslag i nivån automatiskt, märkt och loggat (applyAiDraft i src/core/monthly-prefill.ts) –
+// coachen går igenom, ändrar och godkänner. Modellen sätter själv aldrig något: den svarar bara med förslag i schemat.
 // Belägg = kort citat + tidpunkt i sekunder; saknas belägg: "Framgår inte" (noEvidence). Aldrig AI för skyddade
 // personuppgifter, aldrig coachens inspelning utan samtycke (recordingBlock). Rapporter byggs bara av godkända uppgifter
 // (DraftInput tar bara godkända avstämningar – assertApprovedInput).
