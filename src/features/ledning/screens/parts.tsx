@@ -51,8 +51,9 @@ export function KpiStatusBadge({ status }: { status: string }) {
     </Badge>
   );
 }
+// Kritisk: den röda ikonen på raden är radens enda röda signal – märket är svart (Karims designregel 2026-11-27).
 const SEVERITY: Record<string, { tone: BadgeTone; icon: IconName; label: string }> = {
-  critical: { tone: "red", icon: "alert", label: "Kritisk" },
+  critical: { tone: "dark", icon: "alert", label: "Kritisk" },
   warning: { tone: "grey", icon: "alert-circle", label: "Bevaka" },
   info: { tone: "outline", icon: "info", label: "Information" },
 };
@@ -182,13 +183,7 @@ export function AckModal({ alert, onClose }: { alert: AckTarget; onClose: () => 
         <div className="font-bold">{alert.title}</div>
         <div className="text-text-muted">{alert.text}</div>
       </Stack>
-      <Field
-        label="Kort åtgärdsplan"
-        id="ldg-ack-plan"
-        required
-        error={err}
-        help="Vad görs, av vem och när?"
-      >
+      <Field label="Åtgärdsplan: vad görs, av vem och när?" id="ldg-ack-plan" required error={err}>
         <TextArea
           value={plan}
           rows={3}
@@ -199,7 +194,7 @@ export function AckModal({ alert, onClose }: { alert: AckTarget; onClose: () => 
         />
       </Field>
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className="text-small text-text-muted">Förslag:</span>
+        <span className="text-body text-text-muted">Förslag:</span>
         <Button
           kind="ghost"
           className="justify-start text-left whitespace-normal"
@@ -225,12 +220,12 @@ export function AlertRow({ a, onAck }: { a: AlertView; onAck?: (a: AlertView) =>
       <div className="flex min-w-0 flex-col gap-1">
         <div className="flex flex-wrap items-center gap-1.5">
           <Badge tone={sv.tone}>{sv.label}</Badge>
-          <span className="text-small text-text-muted">{fmtDateTime(a.createdAt)}</span>
+          <span className="text-body text-text-muted">{fmtDateTime(a.createdAt)}</span>
         </div>
         <div className="font-bold">{a.title}</div>
         <div>{a.text}</div>
         {a.ack && (
-          <div className="text-small text-text-muted">
+          <div className="text-body text-text-muted">
             <Icon name="check" /> Kvitterad av {a.ack.byName} {fmtDateTime(a.ack.at)}: {a.ack.plan}
           </div>
         )}
@@ -381,7 +376,7 @@ export function TrendChart({ rows, contract, internal, minN }: { rows: TrendRow[
           ))}
         </Chart>
       </div>
-      <div className="flex flex-wrap gap-x-[18px] gap-y-1.5 text-small text-text-muted">
+      <div className="flex flex-wrap gap-x-[18px] gap-y-1.5 text-body text-text-muted">
         <span className="inline-flex items-center gap-1.5">
           <Swatch kind="bar" />
           Resultatgrad per månad
@@ -419,7 +414,7 @@ export function TrendChart({ rows, contract, internal, minN }: { rows: TrendRow[
               render: (r) => (
                 <>
                   <span className="font-bold">{r.value == null ? "–" : pct(r.value)}</span>
-                  <div className="text-small whitespace-nowrap text-text-muted">
+                  <div className="whitespace-nowrap text-text-muted">
                     {r.num} av {r.den} avslut
                   </div>
                 </>
@@ -436,7 +431,7 @@ export function TrendChart({ rows, contract, internal, minN }: { rows: TrendRow[
                 ) : (
                   <>
                     {pct(r.cumulative)}
-                    <div className="text-small whitespace-nowrap text-text-muted">{r.cumulativeN} avslut</div>
+                    <div className="whitespace-nowrap text-text-muted">{r.cumulativeN} avslut</div>
                   </>
                 ),
             },
@@ -470,7 +465,7 @@ export function Ladder({ ladder, current = null, counts = null, vertical }: { la
             aria-current={cur ? "step" : undefined}
             style={vertical ? undefined : { marginTop: `${(ladder.length - 1 - s.step) * 18}px` }}
             className={cn(
-              "flex min-w-0 flex-col gap-1 rounded-mb border-[1.5px] border-line-strong bg-vit px-2.5 pt-2.5 pb-3 text-small max-[760px]:!mt-0",
+              "flex min-w-0 flex-col gap-1 rounded-mb border-[1.5px] border-line-strong bg-vit px-2.5 pt-2.5 pb-3 text-body max-[760px]:!mt-0",
               cur && "border-antracit bg-antracit text-vit",
               // Röd ram bara när en avvikelse faktiskt ligger på hävningssteget – annars samma grå ram som övriga steg.
               cur && end && "border-2 border-rod",
@@ -478,10 +473,10 @@ export function Ladder({ ladder, current = null, counts = null, vertical }: { la
             )}
           >
             <span className="text-label font-extrabold tracking-[0.08em] uppercase">Steg {s.step}</span>
-            <span className="text-ui font-extrabold">{cap(s.level)}</span>
-            {(!vertical || cur) && <span className={cn("text-small", cur ? "text-vit/85" : "text-text-muted")}>{shortStepText(s.text)}</span>}
-            {counts && <span className="mt-auto text-small font-bold">{n > 0 ? `${n} ${n === 1 ? "öppen" : "öppna"}` : "Inga öppna"}</span>}
-            {cur && !counts && <span className="mt-auto text-small font-bold">Här ligger avvikelsen</span>}
+            <span className="font-extrabold">{cap(s.level)}</span>
+            {(!vertical || cur) && <span className={cn("text-body", cur ? "text-vit/85" : "text-text-muted")}>{shortStepText(s.text)}</span>}
+            {counts && <span className="mt-auto font-bold">{n > 0 ? `${n} ${n === 1 ? "öppen" : "öppna"}` : "Inga öppna"}</span>}
+            {cur && !counts && <span className="mt-auto font-bold">Här ligger avvikelsen</span>}
           </li>
         );
       })}
@@ -496,26 +491,21 @@ export function EarlyCard({ d, onAck }: { d: LedningOverview; onAck: (a: AckTarg
       title="Tidig uppmärksamhet"
       icon="bell"
       actions={
-        // Konturmärke med röd ikon: sidans röda ämne är flaggorna (Min veckas stil, beslut 2026-10-06).
-        <Badge tone="outline" icon={d.escalatedCount ? "alert" : undefined} className={d.escalatedCount ? "[&_svg]:text-rod" : undefined}>
+        // Konturmärke utan rött: sidans röda ämne är flaggorna, och varje eskalerat ärende har sin egen röda ikon (Min veckas stil).
+        <Badge tone="outline" icon={d.escalatedCount ? "alert" : undefined}>
           {d.escalatedCount} ärenden
         </Badge>
       }
     >
       <Stack>
-        <p>
-          Ärenden med {d.escalateAfterWeeks} veckor eller fler i rad utan progression, per coach.
-        </p>
         {d.early.length === 0 ? (
-          <Empty icon="check-circle" title="Inga eskaleringar">
-            Alla ärenden har progression eller bara en vecka utan.
-          </Empty>
+          <Empty icon="check-circle" title="Inga eskaleringar" />
         ) : (
           d.early.map((g) => (
             <div key={g.coachId} className="flex min-w-0 flex-col gap-2.5 rounded-mb border border-ljusgra px-3.5 py-3">
               <Row between>
                 <UserName name={g.coachName} />
-                <span className="text-small text-text-muted">{plural(g.reminders, "påminnelse", "påminnelser")} till coachen denna vecka</span>
+                <span className="text-body text-text-muted">{plural(g.reminders, "påminnelse", "påminnelser")} till coachen denna vecka</span>
               </Row>
               {g.cases.map((w) => (
                 <div key={w.caseId} className="flex flex-wrap items-start gap-x-3 gap-y-2 border-t border-ljusgra pt-2.5 first-of-type:border-t-0 first-of-type:pt-0" data-early-case={w.caseId}>
@@ -534,9 +524,8 @@ export function EarlyCard({ d, onAck }: { d: LedningOverview; onAck: (a: AckTarg
                         </Badge>
                       ))}
                     </Row>
-                    <div className="text-text-muted">Coachen har fått {plural(w.streak, "påminnelse", "påminnelser")} (en per vecka), men ingen notis om eskaleringen.</div>
                     {w.ack && (
-                      <div className="text-small">
+                      <div>
                         <Icon name="check" /> Kvitterad av {w.ack.byName} {fmtDateTime(w.ack.at)}: {w.ack.plan}
                       </div>
                     )}

@@ -4,6 +4,8 @@
 // 2026-10-07: belopp syns bara för rollen ekonom) – prislistan finns under Ekonomi (/ekonomi/prislista). Sidan ligger inte i menyn (beslut 2026-10-06) –
 // systemadministratören når den från Användare och roller. Avtalsväljaren visas bara när det finns fler än ett avtal.
 // Alla värden kommer från contracts.config via frågorna – inget avtalsvärde är hårdkodat här.
+// Karims designregel (2026-11-11, 2026-11-27): ingen överrubrik, ingress, hjälptext eller fotnot. Det som förut stod som
+// fotnot eller underrad (eskaleringstrappans varningar, KPI-flaggorna, progressionens räkneregel) står som rader (KV).
 import { useState, type ReactNode } from "react";
 import { ageGroupsOf, aiProviderText, campaignAt, districtGroups, isUnset, progressionRuleText, pulseCampaigns, pulseScale, unsetHint, type ContractConfig } from "@/core/config";
 import { kr, pct, plural } from "@/core/format";
@@ -14,7 +16,6 @@ import { useCommand, useQuery } from "@/shell/backend";
 import { path, useNav } from "@/shell/nav";
 import type { ScreenProps } from "@/shell/routes";
 import { DemoOnly, ProtoText } from "@/shell/runtime";
-import { useSession } from "@/shell/session";
 import {
   Badge, BuildPhase, Button, Card, Field, Icon, Input, Notice, Page, QueryView, Refreshing, Row, Section, Select, Stack, TabPanel, Table, Tabs, cn, toast, type IconName,
   type TabDef,
@@ -22,7 +23,7 @@ import {
 import { adminContract, adminSetContractManager, adminSetCustomerContact, adminSetIntakeCoach, type ContractFacts, type ContractSummary, type ContractView } from "../api";
 import { cap, DATA_ROLE, findUnset, humanPattern, LANGUAGE, OCCASION, ROLE_WORD, slaRuleText, UNIT, UNSET_INFO, whoDecides, WINDOW } from "../contract-text";
 import { InternalRules } from "./interna";
-import { Details, KV, Masonry, Pre, Small, Unset, Val, YesNo } from "./parts";
+import { Details, KV, Masonry, Pre, Unset, Val, YesNo } from "./parts";
 
 type AvtalTab = "avtal" | "interna";
 // Äldre adresser: ?flik=prislista och ?flik=priser visar avtalet (prislistan finns under Ekonomi, beslut 5). Jämförelsefliken
@@ -32,7 +33,6 @@ const tabOf = (v: string | null): AvtalTab => (TABS.includes(v as AvtalTab) ? (v
 
 export function AvtalScreen({ query }: ScreenProps) {
   const nav = useNav();
-  const { user } = useSession();
   const avtal = query.get("avtal");
   const tab = tabOf(query.get("flik"));
   // Byte av avtal: det visade avtalet står kvar (dämpat) tills nästa har hämtats – väljaren och fokus ligger kvar.
@@ -47,9 +47,7 @@ export function AvtalScreen({ query }: ScreenProps) {
   return (
     <Page
       title="Avtal och konfiguration"
-      eyebrow={`Systemadmin · ${user.name}`}
       crumbs={[{ label: "Användare och roller", to: "/admin/anvandare" }, { label: "Avtal och konfiguration" }]}
-      lead="Mål, svarstider och rapportregler läses härifrån."
     >
       <Tabs id="avtal" ariaLabel="Delar av avtalet" active={tab} onChange={(id) => go({ flik: id })} tabs={tabs} />
       <TabPanel tabsId="avtal" active={tab} className="flex flex-col gap-6">
@@ -92,7 +90,7 @@ function ContractPicker({ contracts, value, onChange }: { contracts: ContractSum
               <Icon name={c.operational ? "building" : "briefcase"} />
               {c.customerName}
             </span>
-            <span className="text-small text-text-muted">
+            <span>
               {c.name} · {c.contractNumber}
             </span>
             <Row gap="sm">
@@ -124,7 +122,6 @@ function UnsetWarnings({ config }: { config: ContractConfig }) {
   return (
     <Notice tone="warn" icon="alert" title={`${plural(list.length, "värde är", "värden är")} inte fastställda – reglerna aktiveras inte`}>
       <Stack gap="sm" className="mt-1">
-        <p>Systemet vägrar aktivera en regel som fortfarande har värdet ATT_FASTSTÄLLA. Värdena är markerade i korten nedan.</p>
         <ul className="m-0 flex list-disc flex-col gap-1 pl-5">
           {list.map((u) => {
             const info = UNSET_INFO[u.path];
@@ -217,7 +214,7 @@ function ManagerCell({ k }: { k: ContractFacts }) {
   }
   return (
     <Stack gap="sm">
-      <Field id="avtal-manager" label="Välj avtalsansvarig" help="Bara kollegor med rollen avtalsansvarig i avtalet. Ge rollen under Användare och roller först.">
+      <Field id="avtal-manager" label="Vem är avtalsansvarig?">
         <Select id="avtal-manager" value={picked} onValueChange={setPicked} options={k.managerOptions.map((o) => ({ value: o.id, label: o.name }))} />
       </Field>
       <Row gap="sm">
@@ -269,10 +266,7 @@ function IntakeCoachCell({ k }: { k: ContractFacts }) {
   }
   return (
     <Stack gap="sm">
-      <Field
-        id="avtal-intake" label="Intagsansvarig – tar emot nya deltagare"
-        help="Personen får en notis när en ny beställning kommer in och bokar första mötet. Byt person vid semester."
-      >
+      <Field id="avtal-intake" label="Vem tar emot nya deltagare?">
         <Select
           id="avtal-intake" value={picked} onValueChange={setPicked}
           options={[{ value: NO_INTAKE, label: "Ingen (samordnaren tar emot)" }, ...k.intakeCoachOptions.map((o) => ({ value: o.id, label: o.name }))]}
@@ -388,7 +382,8 @@ type CardDef = {
   foot?: (c: ContractConfig) => ReactNode;
 };
 
-const Sub = ({ children }: { children?: ReactNode }) => <div className="mt-1 text-small text-text-muted">{children}</div>;
+/** Prototypens eget värde under avtalets (bara i prototypen, ProtoText) – data, ingen förklaring. */
+const Sub = ({ children }: { children?: ReactNode }) => <div className="mt-1">{children}</div>;
 const pctOrUnset = (v: number | string | undefined | null) => (v == null ? "–" : isUnset(v) ? <Unset v={v} /> : pct(v as number, 0));
 
 const CARDS: Record<string, CardDef> = {
@@ -405,15 +400,15 @@ const CARDS: Record<string, CardDef> = {
               "scope" in v && ["Ärenden kommunens användare ser", <><Val v={v.scope} />{v.prototypeScope && <Sub><ProtoText>{`I prototypen: ${scopeWord[v.prototypeScope]}`}</ProtoText></Sub>}</>],
               ["Individrapporter", <YesNo key="v" v={!!v.seesIndividualReports} />],
               ["Coachanteckningar", <YesNo key="v" v={!!v.seesCoachNotes} />],
-              "seesSlaStats" in v && ["SLA-statistik", <><YesNo v={!!v.seesSlaStats} /><div className="text-small text-text-muted">Inte fastställt – beslut i ledningen.</div></>],
+              "seesSlaStats" in v && ["SLA-statistik", <span key="v" className="inline-flex flex-wrap items-center gap-1.5"><YesNo v={!!v.seesSlaStats} /> · inte fastställt</span>],
               c.reportDelivery && ["Rapporter levereras", c.reportDelivery.channel === "portal" ? "I portalen – mottagaren får en notis utan personuppgifter" : c.reportDelivery.channel],
               c.reportDelivery && ["Rapport som bilaga i e-post", <YesNo key="v" v={!!c.reportDelivery.emailAttachmentAllowed} />],
               c.reportDelivery && ["Mejl när veckorapporten om närvaro levereras", <YesNo key="v" v={!!c.reportDelivery.weeklyAttendanceEmail} />],
               c.orderChannels && ["Beställningskanaler", cap(c.orderChannels.map((o) => channelWord[o] ?? o).join(", "))],
               c.thirdCountryProcessing && ["Behandling utanför EU/EES", c.thirdCountryProcessing === "forbidden_without_written_approval" ? "Förbjuden utan kommunens skriftliga förhandsgodkännande" : c.thirdCountryProcessing],
+              d.contract.operational && ["Internt mål", "Visas aldrig för kommunen – bara avtalsmålet"],
             ]}
           />
-          {d.contract.operational && <Small>Det interna målet visas aldrig för kommunen – bara avtalsmålet.</Small>}
         </Stack>
       );
     },
@@ -443,7 +438,12 @@ const CARDS: Record<string, CardDef> = {
               </li>
             ))}
           </ul>
-          {d.stuckCount != null && <Small>Just nu flaggas {plural(d.stuckCount, "ärende", "ärenden")}. Flaggan går till coach och samordnare.</Small>}
+          <KV
+            items={[
+              d.stuckCount != null && ["Flaggas just nu", plural(d.stuckCount, "ärende", "ärenden")],
+              ["Flaggan går till", "Coach och samordnare"],
+            ]}
+          />
         </Stack>
       );
     },
@@ -473,16 +473,16 @@ const CARDS: Record<string, CardDef> = {
                 <li key={k}>{lab(k)}</li>
               ))}
             </ul>
-            {p.optionalAreas.length > 0 && <Small>Valfria områden – inte fastställda med Botkyrka: {p.optionalAreas.map(lab).join(", ")}.</Small>}
           </Stack>
           <KV
             items={[
+              p.optionalAreas.length > 0 && ["Valfria områden – inte fastställda", p.optionalAreas.map(lab).join(", ")],
               ["Observation krävs", `Från nivå ${p.observationRequiredFromLevel}`],
               ["Tydlig progression", rule.clear],
               ["Någon progression", rule.any],
+              ["Räknas på", "Bara de obligatoriska områdena – de valfria räknas aldrig i statistiken till kommunen"],
             ]}
           />
-          <Small>Tydlig och någon progression räknas bara på de obligatoriska områdena. De valfria räknas aldrig i statistiken till kommunen.</Small>
         </Stack>
       );
     },
@@ -509,7 +509,8 @@ const CARDS: Record<string, CardDef> = {
             ["Definition", <><Val v={r.definition} />{r.prototypeDefinition && <Sub><ProtoText>{r.prototypeDefinition}</ProtoText></Sub>}</>],
             ["Räknas som resultat", r.countsAsResult.map((x) => endReasonLabel(x)).join(", ")],
             ["Räknas inte i nämnaren", <><Val v={r.excludedFromDenominator} />{r.prototypeExcluded && <Sub><ProtoText>{`I prototypen: ${r.prototypeExcluded.map((x) => endReasonLabel(x).toLowerCase()).join(", ")}.`}</ProtoText></Sub>}</>],
-            ["Kräver verifiering", <><YesNo v={!!r.requiresVerification} /><div className="text-small text-text-muted">Utan verifiering visas resultatet som preliminärt.</div></>],
+            ["Kräver verifiering", <YesNo key="v" v={!!r.requiresVerification} />],
+            r.requiresVerification && ["Utan verifiering", "Resultatet visas som preliminärt"],
           ]}
         />
       );
@@ -517,18 +518,13 @@ const CARDS: Record<string, CardDef> = {
   },
   kpi: {
     title: "Nyckeltal (KPI:er)", icon: "chart", flush: true, wide: true, has: (c) => !!c.kpis,
-    foot: (c) => {
-      const r = c.kpis!.find((k) => k.notify);
-      return r?.notify ? (
-        <span className="text-small text-text-muted">
-          Flagga under internt mål: {r.notify.belowInternal.map((x) => ROLE_WORD[x] ?? x).join(", ")}. Under avtalsmål: {r.notify.belowContract.map((x) => ROLE_WORD[x] ?? x).join(", ")}.
-        </span>
-      ) : null;
-    },
     body: (c) => {
       const kpis = c.kpis!;
       const withN = kpis.some((k) => k.minN != null);
+      // Vem som flaggas (förut en fotnot under tabellen) står som rader.
+      const r = kpis.find((k) => k.notify);
       return (
+        <>
         <Table
           caption="Nyckeltal och mål"
           rows={kpis.map((k) => ({ ...k, id: k.key }))}
@@ -538,7 +534,7 @@ const CARDS: Record<string, CardDef> = {
               render: (k) => (
                 <>
                   <div className="font-bold">{k.label ?? k.key}</div>
-                  {k.windows && <div className="text-small text-text-muted">{cap(k.windows.map((w) => WINDOW[w] ?? w).join(", "))}</div>}
+                  {k.windows && <div className="text-text-muted">{cap(k.windows.map((w) => WINDOW[w] ?? w).join(", "))}</div>}
                 </>
               ),
             },
@@ -547,6 +543,17 @@ const CARDS: Record<string, CardDef> = {
             ...(withN ? [{ key: "n", label: "Minsta underlag", render: (k: (typeof kpis)[number]) => (k.minN != null ? `${k.minN} avslut` : "–") }] : []),
           ]}
         />
+        {r?.notify && (
+          <div className="border-t border-ljusgra px-[18px] py-3">
+            <KV
+              items={[
+                ["Flagga under internt mål", cap(r.notify.belowInternal.map((x) => ROLE_WORD[x] ?? x).join(", "))],
+                ["Flagga under avtalsmål", cap(r.notify.belowContract.map((x) => ROLE_WORD[x] ?? x).join(", "))],
+              ]}
+            />
+          </div>
+        )}
+        </>
       );
     },
   },
@@ -641,7 +648,7 @@ const CARDS: Record<string, CardDef> = {
           !!c.bonus!.steps?.length && ["Steg", c.bonus!.steps.slice().sort((x, y) => x.step - y.step).map((s) => `${s.step} ${s.label}`).join(" · ")],
           c.bonus!.offset === "never" && ["Avräkning", "Stegen räknas aldrig av mot varandra – de läggs ihop upp till taket per deltagare"],
           // Taket är ett belopp och syns bara för ekonomen (beslut 5) – servern lämnar inte ut det här.
-          c.bonus!.enabled && ["Tak per deltagare", c.bonus!.capOre != null ? kr(c.bonus!.capOre) : "Enligt avtalet – beloppet syns bara för ekonomen."],
+          c.bonus!.enabled && ["Tak per deltagare", c.bonus!.capOre != null ? kr(c.bonus!.capOre) : "Enligt avtalet"],
           c.bonus!.attendanceMinPercent != null && ["Steg 1", `Närvaro minst ${c.bonus!.attendanceMinPercent} % och dokumenterad progression i godkända månadsbedömningar`],
           c.bonus!.speedWeeks != null && ["Snabbt resultat", `Arbete eller studier inom ${plural(c.bonus!.speedWeeks, "vecka", "veckor")} från start`],
           c.bonus!.sustainMonths != null && ["Hållbart resultat", `Arbetet eller studierna kvarstår efter ${plural(c.bonus!.sustainMonths, "månad", "månader")}`],
@@ -668,26 +675,31 @@ const CARDS: Record<string, CardDef> = {
   },
   eskalering: {
     title: "Eskaleringstrappa", icon: "flag", flush: true, wide: true, has: (c) => !!c.escalationLadder,
-    foot: (c) => {
+    body: (c) => {
+      // Varningarna och uppsägningen (förut en fotnot) räknas fram ur konfigurationen och står som rader.
       const w = c.escalationLadder!.filter((x) => /skriftlig varning/i.test(x.text)).map((x) => x.step);
       return (
-        <span className="text-small text-text-muted">
-          {w.length ? `Skriftliga varningar kan ges på steg ${w.length > 1 ? `${Math.min(...w)}–${Math.max(...w)}` : w[0]}. ` : ""}
-          {c.warningsBeforeTermination} varningar kan leda till uppsägning.
-        </span>
+        <>
+          <Table
+            caption="Eskaleringstrappa"
+            rows={c.escalationLadder!.map((s) => ({ ...s, id: String(s.step) }))}
+            columns={[
+              { key: "step", label: "Steg", num: true },
+              { key: "level", label: "Nivå", render: (s) => cap(s.level) },
+              { key: "text", label: "Innebörd" },
+            ]}
+          />
+          <div className="border-t border-ljusgra px-[18px] py-3">
+            <KV
+              items={[
+                w.length > 0 && ["Skriftliga varningar", `Steg ${w.length > 1 ? `${Math.min(...w)}–${Math.max(...w)}` : w[0]}`],
+                ["Uppsägning", `Efter ${c.warningsBeforeTermination} varningar`],
+              ]}
+            />
+          </div>
+        </>
       );
     },
-    body: (c) => (
-      <Table
-        caption="Eskaleringstrappa"
-        rows={c.escalationLadder!.map((s) => ({ ...s, id: String(s.step) }))}
-        columns={[
-          { key: "step", label: "Steg", num: true },
-          { key: "level", label: "Nivå", render: (s) => cap(s.level) },
-          { key: "text", label: "Innebörd" },
-        ]}
-      />
-    ),
   },
   avslut: {
     title: "Avslut och gallring", icon: "database", has: (c) => !!c.termination,
@@ -757,9 +769,7 @@ function ConfigTab({ d }: { d: ContractView }) {
       {d.contract.operational ? (
         <UnsetWarnings config={cfg} />
       ) : (
-        <Notice tone="info" title={`Utkast – avtalet startar ${fmtDate(d.contract.startsOn)}`}>
-          Konfigurationen är inte komplett. Ärenden kan hanteras först när alla regler (faser, fakturering, Puls & kvalitetsmätning med mera) är inlagda.
-        </Notice>
+        <Notice tone="info" title={`Utkast – avtalet startar ${fmtDate(d.contract.startsOn)}. Konfigurationen är inte komplett.`} />
       )}
       <FactsCard k={d.contract} yearShort={d.yearShort} />
       {SECTIONS.map(([title, keys]) => {
@@ -775,9 +785,6 @@ function ConfigTab({ d }: { d: ContractView }) {
         );
       })}
       <Details summary="JSON (contracts.config)">
-        <p className="mb-2.5 text-small text-text-muted">
-          Konfigurationen som den lagras i databasen.
-        </p>
         <Pre text={JSON.stringify(cfg, null, 2)} />
       </Details>
     </Stack>

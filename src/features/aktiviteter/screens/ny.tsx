@@ -10,7 +10,7 @@
 import { useState } from "react";
 import { plural } from "@/core/format";
 import { AREA_MEETING_KIND, areaMeetingName, areaNameOfLabel } from "@/core/audience";
-import { normalizeWeekdays, SERIES_RECOMMENDED_MAX_DAYS, SERIES_WEEKDAY_LABEL, SERIES_WEEKDAYS, seriesScheduleError } from "@/core/group-series";
+import { normalizeWeekdays, SERIES_WEEKDAY_LABEL, SERIES_WEEKDAYS, seriesScheduleError } from "@/core/group-series";
 import { addWorkingDays, dayOf } from "@/core/time";
 import { useCommand } from "@/shell/backend";
 import { leaveWithoutAsking, useUnsavedGuard } from "@/shell/guard";
@@ -20,7 +20,7 @@ import { Button, Card, Check, DateInput, ErrorNotice, Field, Loading, Notice, Pa
 import { groupActivityCreate, groupActivitySeriesCreate, type InviteProblem } from "../api";
 import { EMPTY_CHOICE, InviteParticipants, resolveChoice, type InviteChoice } from "./bjud-in";
 import {
-  ActivityFields, blankForm, formErrors, isUpcoming, notifiedText, NotifyCheck, payloadOf, ProblemList, replacedText, SERIES_NOTIFY_HELP, skippedText, useActivityConfirm,
+  ActivityFields, blankForm, formErrors, isUpcoming, NOTIFY_AUDIENCE_LABEL, notifiedText, NotifyCheck, payloadOf, ProblemList, replacedText, skippedText, useActivityConfirm,
   useActivityFormData, type ActivityFormState,
 } from "./form";
 
@@ -158,25 +158,20 @@ function NyAktivitet({ form, query }: { form: NonNullable<ReturnType<typeof useA
     ? "Skapa den återkommande aktiviteten"
     : `Skapa aktiviteten${resolved.count ? ` med ${plural(resolved.count, "deltagare", "deltagare")}` : ""}`;
   return (
-    <Page title="Ny aktivitet" lead="En aktivitet för flera deltagare. Varje deltagare får aktiviteten i sin närvaro och veckorapport." crumbs={CRUMBS}>
+    <Page title="Ny aktivitet" crumbs={CRUMBS}>
       <Card title="Aktiviteten" icon="calendar">
         <ActivityFields form={form} value={value} onChange={setValue} tried={tried} idPrefix="ny-akt" repeating={repeat} />
       </Card>
       <Card title="Upprepa" icon="refresh">
         <Stack>
-          <Check id="ny-upprepa" checked={repeat} onCheckedChange={toggleRepeat} aria-describedby="ny-upprepa-hjalp">
+          <Check id="ny-upprepa" checked={repeat} onCheckedChange={toggleRepeat}>
             <span className="font-bold">Upprepa varje vecka</span>
-            <span id="ny-upprepa-hjalp" className="block text-body text-text-muted">
-              Till exempel en nivåaktivitet på tisdagar och torsdagar. Tillfällena skapas två veckor i förväg, och helgdagar hoppas över.
-            </span>
           </Check>
           {repeat && (
             <>
-              <fieldset className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0" aria-describedby="ny-dagar-hjalp">
-                <legend className="mb-1 text-ui font-bold">Veckodagar</legend>
-                <p id="ny-dagar-hjalp" className="m-0 text-small text-text-muted">
-                  Välj 1–{SERIES_RECOMMENDED_MAX_DAYS} dagar i veckan. Fler går att välja.
-                </p>
+              <fieldset className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0">
+                {/* Följden före åtgärden står i legenden: seriens dag, tid och längd ändras aldrig efteråt (avsluta och skapa en ny). */}
+                <legend className="mb-1 text-ui font-bold">Veckodagar (dag, tid och längd går inte att ändra efteråt)</legend>
                 <div className="flex flex-wrap gap-x-4">
                   {SERIES_WEEKDAYS.map((d) => (
                     <Check key={d} id={`ny-dag-${d}`} checked={weekdays.includes(d)} onCheckedChange={(on) => toggleDay(d, on)}>
@@ -184,16 +179,10 @@ function NyAktivitet({ form, query }: { form: NonNullable<ReturnType<typeof useA
                     </Check>
                   ))}
                 </div>
-                {weekdays.length > SERIES_RECOMMENDED_MAX_DAYS && (
-                  <p className="m-0 text-body">Du har valt {weekdays.length} dagar. Nivåaktiviteterna brukar vara 1–{SERIES_RECOMMENDED_MAX_DAYS} gånger i veckan.</p>
-                )}
               </fieldset>
-              <Field id="ny-sista" label="Sista dagen (valfritt)" help="Lämna tomt om aktiviteten ska fortsätta tills vidare. Du kan avsluta den när som helst.">
+              <Field id="ny-sista" label="Sista dagen (valfritt)">
                 <DateInput value={endsOn} onValueChange={setEndsOn} />
               </Field>
-              <Notice tone="info" icon="info" title="Dag, tid och längd ändras inte efteråt">
-                Ska tiden ändras avslutar du den återkommande aktiviteten och skapar en ny. Namn, plats, ansvarig och gruppmål kan ändras.
-              </Notice>
             </>
           )}
         </Stack>
@@ -202,16 +191,16 @@ function NyAktivitet({ form, query }: { form: NonNullable<ReturnType<typeof useA
         <Stack>
           <InviteParticipants form={form} day={day} value={choice} onChange={setChoice} idPrefix="ny-bjud" modes={repeat ? ["omrade", "niva"] : undefined} />
           {repeat ? (
-            <NotifyCheck id="ny-meddela-serie" checked={seriesNotify} onChange={setSeriesNotify} label="Meddela deltagarna inför varje tillfälle" upcoming help={SERIES_NOTIFY_HELP} />
+            <NotifyCheck id="ny-meddela-serie" checked={seriesNotify} onChange={setSeriesNotify} label="Meddela deltagarna inför varje tillfälle" upcoming />
           ) : (
             (resolved.count > 0 || resolved.audience) && (
               <NotifyCheck
                 id="ny-meddela"
                 checked={notify}
                 onChange={setNotify}
-                label="Skicka inbjudan till deltagarna"
+                // Med målgrupp gäller valet också dem som tillkommer senare (groupActivityCreate) – det står i etiketten.
+                label={resolved.audience ? NOTIFY_AUDIENCE_LABEL : "Skicka inbjudan till deltagarna"}
                 upcoming={upcoming}
-                help={resolved.audience ? "E-post eller SMS med tid, plats och Miljonbemannings telefonnummer – inga namn. De som tillkommer senare får också inbjudan." : undefined}
               />
             )
           )}

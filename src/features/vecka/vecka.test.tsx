@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// Min vecka för alla MB-roller (beslut 2026-10-06): rätt skärm per roll, samma sidhuvud (MIN VECKA, "Namn · Titel",
-// veckoingressen) – coach, samordnare, avtalsansvarig och ekonom med att göra-listan överst (paket 2), chef och
+// Min vecka för alla MB-roller (beslut 2026-10-06): rätt skärm per roll, samma sidhuvud (MIN VECKA och dagen och veckan –
+// inget ögonbryn och ingen ingress sedan Karims designregel 2026-11-11/2026-11-27) – coach, samordnare, avtalsansvarig och ekonom med att göra-listan överst (paket 2), chef och
 // systemadministratör med fyra rutor – och varje roll anropar bara frågor den redan har (inga nya vägar till data). Hela vägen
 // genom hanterarna i minnesläget med testdatat (demoklockan 1 februari 2027 kl. 09.12).
 import { cleanup, render, screen, within } from "@testing-library/react";
@@ -105,8 +105,11 @@ describe("Min vecka per roll", () => {
     const { keys, user } = setup("samordnare");
     const h = await headings("Att göra");
     expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("Min vecka");
-    expect(screen.getByText(`${user.name} · ${user.title}`)).toBeTruthy();
-    expect(screen.getByText(/^Måndag 1 februari · vecka 5\. Det här behöver du göra/)).toBeTruthy();
+    // Inget ögonbryn och ingen ingress (Karims designregel): bara dagen och veckan som data.
+    expect(screen.queryByText(`${user.name} · ${user.title}`)).toBeNull();
+    expect(screen.getByText("Måndag 1 februari · vecka 5")).toBeTruthy();
+    expect(screen.queryByText(/Det här behöver du göra/)).toBeNull();
+    expect(screen.queryByRole("link", { name: "Öppna avropsinkorgen" })).toBeNull();
     // Inga rutor – listan står överst. Borttaget: Ärenden utan coach (samma som inkorgen), Tilldelning ger notis och tomma block.
     expect(KPI_TILES()).toHaveLength(0);
     expect(h[0]).toBe("Att göra");
@@ -118,6 +121,9 @@ describe("Min vecka per roll", () => {
     const titled = (n: string) => rows.filter((r) => (r.querySelector("a")?.textContent ?? "").includes(n));
     expect(titled("BOT-27-0039")).toHaveLength(1);
     expect(titled("BOT-27-0049")).toHaveLength(1);
+    // Flaggans tid (när den flaggades) står kvar i den sammanslagna raden – flaggor har ingen sista tid, så den är aldrig radens
+    // tid i vänsterkolumnen (granskningen 2026-12-01).
+    expect(titled("BOT-27-0039")[0].textContent).toMatch(/\.\s[^()]*\((i dag|i går|[a-zåäö]{3} \d{1,2} [a-zåäö]{3})( kl\. \d\d\.\d\d)?\)/);
     // Knapparna säger vad de gäller.
     expect(screen.getByRole("button", { name: "Acceptera BOT-27-0048" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Boka första mötet för BOT-27-0039" })).toBeTruthy();
@@ -125,6 +131,11 @@ describe("Min vecka per roll", () => {
     // kom inte", sedan den försenade slutrapporten och avropet som brådskar.
     expect(rows[0].textContent).toContain("BOT-27-0043");
     expect(rows[0].textContent).toContain("Insats att starta");
+    // Första mötets tid är en tidpunkt, inte en sista tid (granskningen 2026-12-01): utan "Senast" i vänsterkolumnen, och
+    // anmärkningen säger vad tiden är – utan att upprepa den.
+    expect(rows[0].textContent).toContain("Fre 29 jan kl. 14.00");
+    expect(rows[0].textContent).not.toContain("Senast");
+    expect(rows[0].textContent).toContain("Första mötet har hållits · coach Erik Sjöberg.");
     expect(screen.getByRole("link", { name: "Deltagaren kom inte BOT-27-0043" }).getAttribute("href")).toContain("uteblev=1");
     expect(rows[1].textContent).toContain("Försenad");
     expect(rows[1].textContent).toContain("Slutrapport");
@@ -178,6 +189,9 @@ describe("Min vecka per roll", () => {
     // Ärendet står en gång – och båda åtgärderna finns i samma rad.
     expect(within(row).getByRole("link", { name: `Starta insatsen ${c.caseNumber}` })).toBeTruthy();
     expect(screen.getAllByRole("button", { name: `Ringt – kallad ${c.caseNumber}` })).toHaveLength(1);
+    // Radens tid är också uppgiftens sista tid ("Senast …"): då står första mötets tid kvar som data i anmärkningen, så att
+    // mötet inte läses som en sista tid (granskningen 2026-12-01).
+    expect(row.textContent).toContain("Första mötet i dag kl. 08.00 har hållits · coach");
   });
 
   it("deltagaren kom inte till första mötet (Karims beslut 2026-11-09): raden blir Boka nytt första möte – samordnaren bokar i dialogen, coachen också med Avsluta", async () => {
@@ -231,11 +245,17 @@ describe("Min vecka per roll", () => {
     // Borttaget för coachen: Rapporter som förfaller (de står i listan) och de tre korten i högerkolumnen.
     for (const t of ["Rapporter som förfaller", "Påminnelser", "Egna flaggor", "Olästa notiser", "Meddelanden från kommunen"]) expect(h, t).not.toContain(t);
     const rows = [...document.querySelectorAll<HTMLElement>('ol[aria-label="Att göra i dag"] > li')];
-    // Närvaron (sista tid i dag 10.00) med regeln om automatisk närvaro i en rad. Sedan Karims beslut 2026-11-11 står alla deltagare i
+    // Närvaron att registrera. Sedan Karims beslut 2026-11-11 står alla deltagare i
     // avtalet i listan, så det som är försenat i kollegornas ärenden (t.ex. ett första möte som har varit) kan stå före.
     const att = rows.find((r) => (r.textContent ?? "").includes("Närvaro att registrera – vecka 4"))!;
     expect(att).toBeTruthy();
-    expect(att.textContent).toContain("registreras automatiskt som närvarande");
+    expect(att.textContent).toContain("6 tillfällen saknar närvaro");
+    // En sista tid, den som har verkan: automatisk närvaro är på i testdatat (kl. 18.00) – inte veckans "Senast i dag kl. 10.00".
+    expect(att.textContent).toContain("Registrera frånvaro senast kl. 18.00 samma dag");
+    expect(att.textContent).not.toContain("Senast i dag kl. 10.00");
+    // Inga regelmeningar under raden (Karims designregel).
+    expect(att.textContent).not.toContain("registreras automatiskt som närvarande");
+    expect(att.textContent).not.toContain("publiceras när dina tillfällen");
     // C17: bara nästa möte har en svart knapp.
     const list = document.querySelector('ol[aria-label="Att göra i dag"]') as HTMLElement;
     const black = [...list.querySelectorAll<HTMLElement>("a, button")].filter((b) => b.classList.contains("bg-antracit"));

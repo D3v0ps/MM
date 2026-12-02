@@ -248,23 +248,38 @@ test("Bjud in en nivå: antalet och vilka visas, servern hoppar över den som ha
   await page.locator("#ny-akt-datum").fill("2027-02-03");
   await page.locator("#ny-akt-tid").fill("13:00");
 
-  // Nivå: Nivå 3 har 17 aktiva deltagare – namnen visas innan man skapar.
+  // Nivå: Nivå 3 har 17 aktiva deltagare – namnen visas innan man skapar. Att nya deltagare bjuds in automatiskt står i etiketten.
   await page.getByRole("tab", { name: "Nivå" }).click();
-  await page.getByRole("combobox", { name: "Nivå", exact: true }).selectOption("grp-c-bot-niva-3");
-  await expect(main(page).getByRole("status").filter({ hasText: "just nu" })).toHaveText("17 deltagare just nu. De som tillkommer bjuds in automatiskt fram till aktiviteten.");
+  await page.getByRole("combobox", { name: "Nivå (nya deltagare bjuds in automatiskt)", exact: true }).selectOption("grp-c-bot-niva-3");
+  await expect(main(page).getByRole("status").filter({ hasText: "just nu" })).toHaveText("17 deltagare just nu.");
   await expect(page.getByTestId("bjud-in-lista")).toContainText("BOT-26-0130");
   await expect(page.getByTestId("bjud-in-lista")).toContainText("BOT-26-0142");
   await expect(page.getByTestId("bjud-in-lista")).toContainText("BOT-26-0163");
-  // Kryssrutan för inbjudan är förvald – också de som tillkommer senare får inbjudan.
+  // Kryssrutan för inbjudan är förvald – etiketten säger vad som skickas, ingen hjälptext under (Karims designregel 2026-11-27).
   const notify = page.locator("#ny-meddela");
   await expect(notify).toBeChecked();
-  await expect(main(page)).toContainText("De som tillkommer senare får också inbjudan.");
+  await expect(notify).toHaveAccessibleName("Skicka inbjudan till deltagarna, också till nya i målgruppen");
+  await expect(main(page)).not.toContainText("De som tillkommer senare får också inbjudan.");
   await btn(page, "Skapa aktiviteten med 17 deltagare").click();
   // BOT-27-0019 har ett eget tillfälle vid samma tid i testdatat – servern hoppar över och säger det.
   await expect(toasts(page)).toContainText("Aktiviteten är skapad med 16 deltagare. 1 deltagare hoppades över: BOT-27-0019 (har en annan aktivitet vid samma tid).");
   await expect.poll(() => currentPath(page, info)).toMatch(/^\/aktiviteter\/[^/]+$/);
   await expect(page.getByTestId("aktivitet-deltagare")).toHaveCount(16);
-  await expect(main(page)).toContainText("Nivå 3 – På väg – de som tillkommer bjuds in automatiskt fram till aktiviteten");
+  await expect(main(page)).toContainText("Nivå 3 – På väg");
+  await expect(page.getByTestId("aktivitet-deltagare").filter({ hasText: "Inbjuden automatiskt" }).first()).toBeVisible();
+  await expect(main(page)).toContainText(/Nya i målgruppen\s*Bjuds in automatiskt fram till aktiviteten/);
+
+  // Ny tid med målgrupp: sidan frågar först – den som bjöds in automatiskt och inte kan vara med tas bort (servern frågar inte).
+  await btn(page, "Ändra").click();
+  const edit = page.getByRole("dialog", { name: "Ändra aktiviteten" });
+  await edit.locator("#andra-akt-tid").fill("14:00");
+  await btn(edit, "Spara").click();
+  const ask = page.getByRole("dialog", { name: "Ändra tiden för målgruppen?" });
+  await expect(ask).toContainText("BOT-26-0130");
+  await btn(ask, "Avbryt").click();
+  await expect(ask).toHaveCount(0);
+  await btn(edit, "Avbryt").click();
+  await expect(edit).toHaveCount(0);
 
   // Aktiviteten har en målgrupp: fler bjuds in en och en (fliken Enskilda).
   await btn(page, "Bjud in deltagare").click();
@@ -298,9 +313,9 @@ test("Upprepa varje vecka: en nivåaktivitet tisdag och torsdag – tillfällena
   // En återkommande aktivitet har alltid en målgrupp: Yrkesområde eller Nivå – inte Enskilda.
   await expect(page.getByRole("tab", { name: "Enskilda" })).toHaveCount(0);
   await page.getByRole("tab", { name: "Nivå" }).click();
-  await page.getByRole("combobox", { name: "Nivå", exact: true }).selectOption("grp-c-bot-niva-3");
+  await page.getByRole("combobox", { name: "Nivå (nya deltagare bjuds in automatiskt)", exact: true }).selectOption("grp-c-bot-niva-3");
   await expect(page.locator("#ny-meddela-serie")).not.toBeChecked();
-  await expect(main(page)).toContainText("Deltagarna får tiderna av sin coach. Slå på om de ska få ett meddelande inför varje tillfälle.");
+  await expect(main(page)).not.toContainText("Deltagarna får tiderna av sin coach.");
   await btn(page, "Skapa den återkommande aktiviteten").click();
   await expect(toasts(page)).toContainText("Den återkommande aktiviteten är skapad. 4 tillfällen de närmaste två veckorna");
   await expect.poll(() => currentPath(page, info)).toMatch(/^\/aktiviteter\/[^/]+$/);
@@ -321,8 +336,10 @@ test("Upprepa varje vecka: en nivåaktivitet tisdag och torsdag – tillfällena
   await expect(more).toBeFocused();
   // Ändra i ett tillfälle gäller bara tillfället – hela serien ändras med Ändra alla kommande tillfällen.
   await btn(page, "Ändra det här tillfället").click();
+  // Dialogens rubrik säger att ändringen gäller tillfället – ingen förklarande mening (Karims designregel 2026-11-27).
   const edit = page.getByRole("dialog", { name: "Ändra det här tillfället" });
-  await expect(edit).toContainText("Ändringen gäller bara det här tillfället");
+  await expect(edit).toBeVisible();
+  await expect(edit).not.toContainText("Ändringen gäller bara det här tillfället");
   await btn(edit, "Avbryt").click();
   await more.click();
   await btn(page, "Ändra alla kommande tillfällen").click();
@@ -335,10 +352,11 @@ test("Upprepa varje vecka: en nivåaktivitet tisdag och torsdag – tillfällena
   await expect(end).toContainText("Studiebesök (tisdag och torsdag 15.00) avslutas 2 feb 2027, den första dagen – den har inte börjat.");
   await btn(end, "Avbryt").click();
   await expect(end).toHaveCount(0);
-  // De som nivån bjöd in kan inte tas bort här – raden säger varför och vad man gör i stället.
-  // Förklaringen står en gång ovanför listan (paket 1, C11).
-  await expect(page.getByTestId("automatisk-hjalp")).toHaveCount(1);
-  await expect(page.getByTestId("automatisk-hjalp")).toContainText("Inbjudna automatiskt via nivån");
+  // De som nivån bjöd in är märkta "Inbjuden automatiskt" och har ingen Ta bort-knapp – ingen förklarande text (designregeln).
+  await expect(page.getByTestId("automatisk-hjalp")).toHaveCount(0);
+  const auto = page.getByTestId("aktivitet-deltagare").filter({ hasText: "Inbjuden automatiskt" });
+  await expect(auto.first()).toBeVisible();
+  await expect(auto.first().getByRole("button", { name: /^Ta bort/ })).toHaveCount(0);
   // Listan: Återkommande med dagarna och tiden.
   await go(page, info, "/aktiviteter");
   const rec = card(page, "Återkommande");

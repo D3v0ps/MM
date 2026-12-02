@@ -13,7 +13,7 @@ import { sessionPing } from "@/features/session/api";
 import { useWeekToday } from "@/features/vecka/today";
 import { useQuery } from "@/shell/backend";
 import { useSession } from "@/shell/session";
-import { BuildPhase, Button, DemoNote, ErrorNotice, Loading, Notice, TodoList, WeekPage, type TodoItem, type TodoStatus } from "@/ui";
+import { BuildPhase, Button, ErrorNotice, Loading, Notice, TodoList, WeekPage, type TodoItem, type TodoStatus } from "@/ui";
 import { ekoStart, type BillingStartView } from "../api";
 import { plural } from "../model";
 import { invoiceTodos, type InvoiceTodoAction } from "../todo";
@@ -50,7 +50,6 @@ function EkonomWeek({ today }: { today: string | null }) {
       }
     >
       {q.error ? <ErrorNotice error={q.error} onRetry={() => void q.refetch()} /> : !q.data || !now ? <Loading /> : <Week v={q.data} now={now} />}
-      <DemoNote>Fortnox, kreditering och statushämtning är simulerade. Allt du gör sparas i revisionsloggen.</DemoNote>
     </WeekPage>
   );
 }
@@ -83,7 +82,6 @@ function Week({ v, now }: { v: BillingStartView; now: string }) {
         summary={`${plural(sum.total, "sak", "saker")}${sum.late ? ` · ${sum.late} försenad${sum.late === 1 ? "" : "e"}` : ""}`}
         items={items}
         empty="Inget att göra – alla fakturor har giltig referens och inga veckor väntar på godkännande."
-        foot="En rad per faktura med alla anmärkningar. Månadsöversikten och historiken finns under Fakturering."
       />
       <UnreadNotices hideEmpty />
       {a.modal}

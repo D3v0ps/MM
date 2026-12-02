@@ -37,8 +37,6 @@ export function GenomgangScreen() {
   return (
     <Page
       title="Genomgång av feedback"
-      eyebrow="För mötet"
-      lead="All feedback som lämnats i prototypen, samlad för genomgång. Ändra status allteftersom ni går igenom punkterna – alla med länken ser samma lista."
       actions={
         <>
           <Button icon="copy" disabled={!items.length} onClick={() => void copy(asMarkdown(f, items))}>

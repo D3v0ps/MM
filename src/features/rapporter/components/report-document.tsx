@@ -51,6 +51,8 @@ const FLUID_TABLE = [
   "max-[620px]:block max-[620px]:[&_thead]:hidden max-[620px]:[&_tbody]:block max-[620px]:[&_tr]:block max-[620px]:[&_tr]:border-t max-[620px]:[&_tr]:border-ljusgra max-[620px]:[&_tr]:py-1.5",
   "max-[620px]:[&_td]:block max-[620px]:[&_td]:!border-0 max-[620px]:[&_td]:!px-0 max-[620px]:[&_td]:!py-1",
   "max-[620px]:[&_td]:before:block max-[620px]:[&_td]:before:text-label max-[620px]:[&_td]:before:font-extrabold max-[620px]:[&_td]:before:tracking-[0.08em] max-[620px]:[&_td]:before:text-text-muted max-[620px]:[&_td]:before:uppercase max-[620px]:[&_td]:before:content-[attr(data-label)]",
+  // Portalen: kolumnens namn över cellen står i 18 px, som tabellrubrikerna (th) på bred skärm.
+  "portal:max-[620px]:[&_td]:before:text-portal",
 ].join(" ");
 function FluidTable({ children }: { children: ReactNode }) {
   return <table className={FLUID_TABLE}>{children}</table>;
@@ -686,7 +688,8 @@ export function ReportDocument({ doc }: { doc: ReportDocView }) {
     }
   })();
   return (
-    <div className="rap-doc [&_h3]:text-body [&_h3]:font-extrabold portal:[&_h2]:text-portal portal:[&_li]:text-portal portal:[&_p]:text-portal portal:[&_td]:text-portal portal:[&_.text-small]:text-body">
+    // Portalen: ingen text under 18 px, också tabellrubrikerna (papperets tabeller har 14 px för MB:s skärmar och PDF:en).
+    <div className="rap-doc [&_h3]:text-body [&_h3]:font-extrabold portal:[&_h2:not([data-paper-title])]:text-portal portal:[&_li]:text-portal portal:[&_p]:text-portal portal:[&_td]:text-portal portal:[&_th]:text-portal portal:[&_.text-small]:text-body">
       {body}
     </div>
   );

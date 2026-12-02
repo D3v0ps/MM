@@ -25,7 +25,7 @@ const itemText = (it: StepItemView) =>
 export function StepItemList({ items, onPick }: { items: readonly StepItemView[]; onPick?: (item: StepItemView) => void }) {
   if (!items.length) return null;
   return (
-    <ul className="m-0 flex list-none flex-col gap-1 p-0 text-small" data-testid="steg-punkter">
+    <ul className="m-0 flex list-none flex-col gap-1 p-0 text-body" data-testid="steg-punkter">
       {items.map((it) => {
         const content = (
           <>
@@ -45,7 +45,7 @@ export function StepItemList({ items, onPick }: { items: readonly StepItemView[]
                 onClick={() => onPick(it)}
                 data-punkt={it.key}
                 className={cn(
-                  "flex min-h-11 w-full cursor-pointer items-start gap-2 rounded-mb border-[1.5px] px-3 py-2.5 text-left text-ui text-antracit",
+                  "flex min-h-11 w-full cursor-pointer items-start gap-2 rounded-mb border-[1.5px] px-3 py-2.5 text-left text-body text-antracit",
                   // Uppfyllt: blå yta med antracit text (aldrig grönt) – texten och ikonen bär läget.
                   it.fulfilled ? "border-bla bg-bla-ton hover:bg-bla-ton2" : "border-line-strong bg-vit hover:bg-antracit-ton",
                 )}
@@ -97,7 +97,7 @@ function BonusCardContent({ v }: { v: Extract<BonusCardView, { on: true }> }) {
         {v.steps.map((s) => (
           <ListItem
             key={s.step}
-            lead={<span className="inline-flex size-9 items-center justify-center rounded-full border-[1.5px] border-antracit font-extrabold" aria-hidden="true">{s.step}</span>}
+            leading={<span className="inline-flex size-9 items-center justify-center rounded-full border-[1.5px] border-antracit font-extrabold" aria-hidden="true">{s.step}</span>}
             title={`Steg ${s.step} · ${s.label}`}
             sub={
               s.status === "none"
@@ -122,7 +122,7 @@ function BonusCardContent({ v }: { v: Extract<BonusCardView, { on: true }> }) {
             </span>
             <StepItemList items={s.items} onPick={v.canTick ? (it) => it.key && setPicking(it.key) : undefined} />
             {s.history.length > 0 && (
-              <span className="text-small text-text-muted">
+              <span className="text-body text-text-muted">
                 Tidigare: {s.history.map((h) => `${h.statusText.toLowerCase()}${h.at ? ` ${fmtDate(h.at)}` : ""}`).join(", ")}
               </span>
             )}

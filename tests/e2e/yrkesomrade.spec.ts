@@ -47,9 +47,10 @@ test("byt yrkesområde: motivering krävs, inbjudningarna följer direkt och kom
   // Före bytet: Nadia är inbjuden till G:s träff av målgruppen, inte till F:s.
   const errors = await open(page, info, `/aktiviteter/${G_MEETING}`, COACH);
   await expect(main(page)).toContainText(NADIA_NO);
-  // Den som yrkesområdet bjöd in tas inte bort här: raden säger varför (byt yrkesområde, eller frånvaro när träffen har börjat).
-  await expect(page.getByTestId("automatisk-hjalp")).toHaveCount(1);
-  await expect(page.getByTestId("automatisk-hjalp")).toContainText("Inbjudna automatiskt via yrkesområdet");
+  // Den som yrkesområdet bjöd in är märkt "Inbjuden automatiskt" och har ingen Ta bort-knapp (ingen förklarande text, designregeln).
+  const nadia = page.getByTestId("aktivitet-deltagare").filter({ hasText: NADIA_NO });
+  await expect(nadia).toContainText("Inbjuden automatiskt");
+  await expect(nadia.getByRole("button", { name: /^Ta bort/ })).toHaveCount(0);
   await go(page, info, `/aktiviteter/${F_MEETING}`);
   await expect(main(page)).toContainText("Yrkesområdesträff: lokalvård");
   await expect(main(page)).not.toContainText(NADIA_NO);
@@ -59,14 +60,17 @@ test("byt yrkesområde: motivering krävs, inbjudningarna följer direkt och kom
   const row = page.locator("[data-grouping-row]");
   await expect(row).toContainText("G – Lager och logistik");
   await expect(page.getByRole("list", { name: "Byten av yrkesområde" })).toHaveCount(0);
-  // Byt yrkesområde finns i dialogen Nivå och yrkesområde (Ändra), vid yrkesområdet.
-  await btn(row, /^Ändra/).click();
+  // Byt yrkesområde finns i dialogen Nivå och yrkesområde (Ändra nivå och yrkesområde under Fler åtgärder), vid yrkesområdet.
+  const actions = page.getByRole("group", { name: "Åtgärder" });
+  await btn(actions, "Fler åtgärder").click();
+  await btn(actions, /^Ändra nivå och yrkesområde/).click();
   const outer = page.getByRole("dialog", { name: "Nivå och yrkesområde" });
-  await expect(outer).toContainText("Byter du yrkesområde bjuds deltagaren in till det nya yrkesområdets träffar direkt.");
+  // Inga hjälptexter i dialogerna (Karims designregel 2026-11-27).
+  await expect(outer).not.toContainText("Gruppen följer deltagarens yrkesområde");
   await btn(outer, "Byt yrkesområde").click();
-  const dialog = page.getByRole("dialog", { name: "Byt yrkesområde" });
-  await expect(dialog).toContainText("Grupp och inbjudningar ändras direkt.");
-  await expect(dialog).toContainText("Fakturan räknas på det nya yrkesområdet från och med mars 2027.");
+  const dialog = page.getByRole("dialog", { name: "Byt yrkesområde", exact: true });
+  await expect(dialog).not.toContainText("Det här händer");
+  await expect(dialog).not.toContainText("Grupp och inbjudningar ändras direkt.");
   // Utan val och motivering: felen står vid fälten och inget sparas.
   await btn(dialog, "Byt yrkesområde").click();
   await expect(dialog).toContainText("Välj det nya yrkesområdet.");
@@ -74,8 +78,13 @@ test("byt yrkesområde: motivering krävs, inbjudningarna följer direkt och kom
   await dialog.getByLabel("Nytt yrkesområde").selectOption("F");
   // Yrkesspåret hör till yrkesområdet: det nya yrkesområdets spår erbjuds, det gamla följer inte med.
   await dialog.getByLabel("Yrkesspår i det nya yrkesområdet").selectOption("Lokalvårdare med certifiering");
-  await dialog.getByLabel("Motivering").fill(WHY);
+  await dialog.getByLabel("Varför byts yrkesområdet?").fill(WHY);
   await btn(dialog, "Byt yrkesområde").click();
+  // Följderna står i bekräftelsen: fakturan, vad kommunen ser och att motiveringen inte kan ändras.
+  const confirm = page.getByRole("dialog", { name: "Byt yrkesområde?", exact: true });
+  await expect(confirm).toContainText("Fakturan räknas på det nya yrkesområdet från och med mars 2027.");
+  await expect(confirm).toContainText("Kommunen ser det nya yrkesområdet i portalen. Motiveringen kan inte ändras efteråt.");
+  await btn(confirm, "Byt yrkesområde").click();
   await expect(toasts(page)).toContainText("Yrkesområdet är bytt. Fakturan räknas på det nya yrkesområdet från och med mars 2027.");
   await expect(toasts(page)).toContainText("Deltagaren är inbjuden till 1 kommande aktivitet för det nya yrkesområdet.");
   await expect(toasts(page)).toContainText("Deltagaren är borttagen ur 1 kommande aktivitet för det förra yrkesområdet.");

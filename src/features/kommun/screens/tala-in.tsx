@@ -3,6 +3,8 @@
 // Handläggaren talar i stället för att skriva. Talet blir text i fältet – handläggaren läser, rättar och skickar själv.
 // Inget ljud sparas: det raderas direkt när det blivit text. Portalens klarspråk: korta meningar, 18 px text (portallayouten).
 // I testmiljön är AI:n simulerad – då står det tydligt att texten är påhittad (beslut 2026-10-07, synpunkt #9).
+// Karims designregel (2026-11-27): ingen förklarande text om knappen – bara att inget ljud sparas och, efteråt, att texten ska läsas.
+// Längsta tiden (avtalets maxMinutes) står i tidtagningen ("Spelar in 00:12 av 05:00"), inte som en rad bredvid knappen.
 import { useState } from "react";
 import { useCommand, useQuery, useQueryRunner } from "@/shell/backend";
 import { AiTag, Button, Icon, Recorder, SimulatedAiNotice, type RecordedAudio } from "@/ui";
@@ -77,13 +79,14 @@ export function TalaIn({ fieldId, caseId, onText }: {
       )}
       {open && (
         <section aria-label="Tala in" className="flex flex-col gap-2.5 rounded-mb border-[1.5px] border-bla bg-bla-ton px-3.5 py-3">
-          <p>Tala in i stället för att skriva. Du kan ändra texten innan du skickar.</p>
-          <p className="text-text-muted">Inget ljud sparas. Ljudet tas bort direkt när det har blivit text.</p>
+          {/* Det enda som står i rutan utöver inspelningen: att inget ljud sparas (CLAUDE.md punkt 7). Ingen förklaring av
+              knappen (Karims designregel). */}
+          <p>Inget ljud sparas.</p>
           {phase === "idle" ? (
             <Recorder
               idPrefix={`${fieldId}-tala`}
               maxSeconds={Math.max(60, o.maxMinutes * 60)}
-              texts={{ start: "Börja tala in", stop: "Klar", maxInfo: "Du kan tala i högst {min} minuter." }}
+              texts={{ start: "Börja tala in", stop: "Klar", maxInfo: "", timerMax: "av {max}" }}
               onRecorded={(a) => void go(a)}
             >
               <div>

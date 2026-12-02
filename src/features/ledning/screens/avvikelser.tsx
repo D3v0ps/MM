@@ -1,6 +1,8 @@
 "use client";
 // Register över avtalsavvikelser, varningar och klagomål (/avtalsavvikelser/:id?, prototypens chef.avvikelser). SPEC §7.16 och §3.
 // Eskaleringstrappa, viten och antal varningar före uppsägning kommer från avtalskonfigurationen via frågorna.
+// Inga hjälptexter (Karims designregel 2026-11-27): etiketter som frågor. Avvikelsetyperna och nivåerna är radioknappar med bara
+// valets namn – avtalets definitioner (CD_TYPES och CD_LEVELS i api.ts, ekonomins ur avtalskonfigurationen) visas inte.
 import { useState, useSyncExternalStore } from "react";
 import { TESTER_HIDDEN_TEXT } from "@/api/tester-access";
 import { plural } from "@/core/format";
@@ -12,9 +14,9 @@ import { Link, useNav } from "@/shell/nav";
 import { pick, useQueryPatch } from "@/shell/url-state";
 import type { ScreenProps } from "@/shell/routes";
 import {
-  Badge, BuildPhase, Button, Card, CaseLink, CellSub, Check, DateInput, Empty, ErrorNotice, ErrorSummary, Field, focusFirstError, FormGrid, Input, Kpi, Kv, List, ListItem, Loading,
-  Modal, ModalCancelButton, Notice,
-  Page, QueryView, Row, Seg, Select, SlaBadge, Split, Stack, TabPanel, Table, Tabs, TextArea, Timeline, useCopy, useDownload, useToast,
+  Badge, BuildPhase, Button, Card, CaseLink, CellSub, Check, cn, DateInput, Empty, ErrorNotice, ErrorSummary, Field, focusFirstError, FormGrid, Icon, Input, Kpi, Kv, List, ListItem,
+  Loading, Modal, ModalCancelButton, Notice,
+  Page, QueryView, Row, Seg, Select, SlaBadge, Split, Stack, TabPanel, Table, Tabs, TextArea, Timeline, useConfirm, useCopy, useDownload, useToast,
   type TimelineItem,
 } from "@/ui";
 import { auditView } from "@/features/session/api";
@@ -33,7 +35,55 @@ const PENALTY_OPTIONS = [
 ];
 const PENALTY_LABEL: Record<string, string> = { deviation: "Vite för avvikelse", information: "Vite för bristfällig information" };
 const monthOptions = (ms: string[]) => ms.map((mk) => ({ value: mk, label: monthName(mk) }));
-const typeHelpOf = (f: CdevForm, type: string) => (type === "ekonomi" ? f.economicHelp : CD_TYPES.find((x) => x.value === type)?.help);
+/** Kommunens sanktioner utöver varningarna (SPEC §3). Finns inte i avtalskonfigurationen – samma lista som stod här före designpasset. */
+const SANCTIONS = "Innehållen betalning, vite, avropsstopp och Miljonbemanning sist i rangordningen";
+/**
+ * Radioknappar för avvikelsetyp och nivå – bara valets namn, ingen rad under (Karims designregel). id sitter på gruppen:
+ * felsammanfattningen och focusFirstError (data-invalid) leder till första knappen.
+ */
+function ChoiceRadios({
+  id, legend, value, onChange, options, error, required,
+}: { id: string; legend: string; value: string; onChange: (v: string) => void; options: { value: string; label: string }[]; error?: string | null; required?: boolean }) {
+  const oid = (v: string) => `${id}-${v.replace(/[^a-zA-Z0-9]/g, "_")}`;
+  return (
+    <fieldset id={id} className="col-span-full m-0 flex min-w-0 flex-col gap-2 border-0 p-0" data-invalid={error ? "" : undefined} aria-describedby={error ? `${id}-error` : undefined}>
+      <legend className="mb-1 p-0 text-ui font-bold">
+        {legend}
+        {required && (
+          <span className="font-extrabold before:ml-0.5 before:text-rod before:content-['*']">
+            <span className="sr-only">(obligatoriskt)</span>
+          </span>
+        )}
+      </legend>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,160px),1fr))] gap-2">
+        {options.map((o) => (
+          <label
+            key={o.value}
+            htmlFor={oid(o.value)}
+            className={cn("flex min-h-11 cursor-pointer items-center gap-2.5 rounded-mb border-[1.5px] border-line-strong px-3 py-2.5", value === o.value && "border-2 border-antracit bg-bla-ton")}
+          >
+            <input
+              type="radio"
+              name={id}
+              id={oid(o.value)}
+              value={o.value}
+              checked={value === o.value}
+              onChange={() => onChange(o.value)}
+              className="m-0 size-5 flex-none accent-antracit"
+            />
+            <span className="min-w-0 font-bold">{o.label}</span>
+          </label>
+        ))}
+      </div>
+      {error && (
+        <div id={`${id}-error`} role="alert" className="flex items-start gap-1.5 text-body font-bold text-antracit">
+          <Icon name="alert-circle" className="mt-px text-rod" />
+          <span>{error}</span>
+        </div>
+      )}
+    </fieldset>
+  );
+}
 
 /** Smal skärm (mobil): registret visas som lista i stället för tabell med fem kolumner. */
 function useNarrow(px = 620): boolean {
@@ -71,8 +121,6 @@ function Register() {
   return (
     <Page
       title="Avtalsavvikelser"
-      eyebrow={`Avvikelser, varningar och klagomål${d ? ` · ${d.customerName}` : ""}`}
-      lead="Avtalsavvikelser, varningar, åtgärdsplaner och klagomål."
       actions={
         <>
           <WrapBtn>
@@ -113,16 +161,16 @@ function RegisterContent({ d }: { d: CdevRegister }) {
           tone={c.open ? "watch" : undefined}
           statusText={c.open ? "Bevaka – öppna avvikelser" : undefined}
         />
-        <Kpi label="Väntar på kommunens godkännande" value={String(c.waiting)} sub="Åtgärdsplaner som kommunen inte har godkänt än" />
+        <Kpi label="Väntar på kommunens godkännande" value={String(c.waiting)} />
+        {/* Vad talet betyder står i etiketten (avtalskonfigurationen: warningsBeforeTermination) – ingen underrad. */}
         <Kpi
-          label="Skriftliga varningar"
+          label={`Skriftliga varningar – ${f.warningsBeforeTermination} kan leda till uppsägning`}
           value={`${c.warnings} av ${f.warningsBeforeTermination}`}
           tone={c.warnings > 0 ? "alert" : undefined}
           statusText={c.warnings > 0 ? `${plural(c.warnings, "varning", "varningar")} från kommunen` : undefined}
-          sub={`${f.warningsBeforeTermination} varningar kan leda till uppsägning`}
         />
         {c.penalties !== undefined ? (
-          <Kpi label="Viten" value={String(c.penalties)} sub={`${c.penalties === 1 ? "Avvikelse" : "Avvikelser"} där kommunen tagit ut vite. Beloppet står i avtalet.`} />
+          <Kpi label="Viten" value={String(c.penalties)} />
         ) : (
           <Kpi label="Viten" value={TESTER_HIDDEN_TEXT} />
         )}
@@ -130,10 +178,8 @@ function RegisterContent({ d }: { d: CdevRegister }) {
       <Card title="Eskaleringstrappan" icon="layers" actions={<BuildPhase fas={2} />}>
         <Stack>
           <Ladder ladder={f.ladder} counts={d.stepCounts} current={d.maxStep} />
-          <div className="text-text-muted">
-            {d.maxStep == null ? "Inga öppna avvikelser." : `Högsta steg bland öppna avvikelser: ${stepLabel(f.ladder, d.maxStep)}.`} Skriftlig varning kan ges på steg {f.warningSteps.min}–
-            {f.warningSteps.max}. Kommunen kan också hålla inne betalning, ta ut vite, besluta om avropsstopp och flytta Miljonbemanning sist i rangordningen vid upprepade fel.
-          </div>
+          {/* Kommunens övriga sanktioner (SPEC §3) som data under trappan – samma uppgift som före designpasset, ingen mening. */}
+          <Kv items={[["Kommunens sanktioner vid upprepade fel", SANCTIONS]]} />
         </Stack>
       </Card>
       <Tabs
@@ -177,7 +223,7 @@ function RegisterContent({ d }: { d: CdevRegister }) {
                         <span className="mt-1 flex flex-wrap items-center gap-2">
                           <CdStatusBadge status={x.statusKey} />
                         </span>
-                        <span className="block text-small text-text-muted">
+                        <span className="block text-body text-text-muted">
                           {x.hasPlan ? (x.customerApprovedAt ? `Åtgärdsplan godkänd av kommunen ${fmtDateShort(x.customerApprovedAt)}` : "Åtgärdsplan inte godkänd av kommunen") : "Åtgärdsplan saknas"}
                         </span>
                       </ListItem>
@@ -303,8 +349,6 @@ function NewDeviationModal({ form, onClose }: { form: CdevForm; onClose: () => v
     });
     setErr((e) => ({ ...e, [k]: null }));
   };
-  const typeHelp = typeHelpOf(form, f.type);
-  const levelHelp = CD_LEVELS.find((x) => x.value === f.level)?.help;
   // Felsammanfattningen överst i dialogen (samma mönster som Lägg till kollega): fält i formulärets ordning.
   const ERR_FIELDS: [keyof NewForm, string][] = [
     ["type", "cd-type"], ["source", "cd-source"], ["raisedOn", "cd-date"], ["level", "cd-level"], ["description", "cd-desc"], ["caseNumber", "cd-case"], ["actionPlanDue", "cd-due"],
@@ -365,45 +409,77 @@ function NewDeviationModal({ form, onClose }: { form: CdevForm; onClose: () => v
       <Stack>
         <ErrorSummary items={errItems} title="Rätta det här innan du registrerar" />
         <FormGrid>
-          <Field full label="Typ" id="cd-type" required help={typeHelp || "Kvalitet, process, avtal, ekonomi eller klagomål."} error={err.type}>
-            <Seg id="cd-type" value={f.type} onValueChange={set("type")} options={CD_TYPES.map((x) => ({ value: x.value, label: x.label }))} />
-          </Field>
-          <Field label="Källa" id="cd-source" required help="Vem påtalade eller upptäckte avvikelsen?" error={err.source}>
+          <ChoiceRadios
+            id="cd-type"
+            legend="Typ"
+            required
+            value={f.type}
+            onChange={set("type")}
+            error={err.type}
+            options={CD_TYPES.map((x) => ({ value: x.value, label: x.label }))}
+          />
+          <Field label="Vem påtalade eller upptäckte avvikelsen?" id="cd-source" required error={err.source}>
             <Select value={f.source} onValueChange={set("source")} placeholder="Välj källa" options={CD_SOURCES.map((x) => ({ value: x.value, label: x.label }))} />
           </Field>
-          <Field label="Datum" id="cd-date" required help="När avvikelsen påtalades eller upptäcktes." error={err.raisedOn}>
+          <Field label="När påtalades eller upptäcktes den?" id="cd-date" required error={err.raisedOn}>
             <DateInput value={f.raisedOn} onValueChange={set("raisedOn")} />
           </Field>
-          <Field label="Nivå" id="cd-level" required help={levelHelp || "Mindre, större eller allvarlig enligt avtalet."} error={err.level}>
-            <Seg id="cd-level" value={f.level} onValueChange={set("level")} options={CD_LEVELS.map((x) => ({ value: x.value, label: x.label }))} />
-          </Field>
-          <Field label="Steg i eskaleringstrappan" id="cd-step" help="Föreslås utifrån nivån. Ändra om kommunen har angett ett annat steg.">
+          <ChoiceRadios
+            id="cd-level"
+            legend="Nivå"
+            required
+            value={f.level}
+            onChange={set("level")}
+            error={err.level}
+            options={CD_LEVELS.map((x) => ({ value: x.value, label: x.label }))}
+          />
+          <Field label="Steg i eskaleringstrappan" id="cd-step">
             <Select value={f.escalationStep} onValueChange={set("escalationStep")} placeholder="Välj steg" options={form.ladder.map((s) => ({ value: String(s.step), label: stepLabel(form.ladder, s.step) }))} />
           </Field>
-          <Field full label="Beskrivning" id="cd-desc" required help="Beskriv vad som hänt. Skriv inga namn eller personnummer – använd ärendenummer." error={err.description}>
+          <Field full label="Vad har hänt?" id="cd-desc" required error={err.description}>
             <TextArea value={f.description} onValueChange={set("description")} rows={3} />
           </Field>
-          <Field label="Ärendenummer (valfritt)" id="cd-case" help={`Om avvikelsen gäller ett visst ärende, till exempel ${form.caseNumberExample}.`} error={err.caseNumber}>
+          <Field label="Ärendenummer (valfritt)" id="cd-case" error={err.caseNumber}>
             <Input value={f.caseNumber} onValueChange={set("caseNumber")} />
           </Field>
           <Field label="Ansvarig hos Miljonbemanning" id="cd-owner">
             <Select value={f.ownerId} onValueChange={set("ownerId")} options={form.owners} />
           </Field>
-          <Field full label="Åtgärdsplan (kan fyllas i senare)" id="cd-plan" help="Vad görs, av vem och när?">
+          <Field full label="Åtgärdsplan: vad görs, av vem och när? (valfritt)" id="cd-plan">
             <TextArea value={f.actionPlan} onValueChange={set("actionPlan")} rows={3} />
           </Field>
           <Field label="Åtgärderna klara senast" id="cd-due" error={err.actionPlanDue}>
             <DateInput value={f.actionPlanDue} onValueChange={set("actionPlanDue")} />
           </Field>
-          <div className="col-span-full flex flex-col gap-2">
-            <span className="text-label font-extrabold tracking-[0.1em] text-text-muted uppercase">Sanktioner från kommunen</span>
-            <Check id="cd-warning" checked={f.warningIssued} disabled={!(step != null && isWarnStep(step)) || !can} onCheckedChange={set("warningIssued")}>
-              Kommunen har gett en skriftlig varning (räknas mot {form.warningsBeforeTermination}). Kan bara ges på steg {ws.min}–{ws.max}.
+          {/* Sanktionerna är en grupp: avsnittsetiketten är legenden. Den som inte får registrera dem ser dem avstängda – skälet står
+              i legenden i vanlig text (16 px) och är en del av gruppens namn, så skärmläsaren läser det med valen i gruppen. */}
+          <fieldset className="col-span-full m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
+            <legend className="mb-1 p-0">
+              <span className="block text-label font-extrabold tracking-[0.1em] text-text-muted uppercase">Sanktioner från kommunen</span>
+              {!can && (
+                <span className="mt-1 block text-body">
+                  Registreras av avtalsansvarig eller chef
+                </span>
+              )}
+            </legend>
+            <Check
+              id="cd-warning"
+              checked={f.warningIssued}
+              disabled={!(step != null && isWarnStep(step)) || !can}
+              onCheckedChange={set("warningIssued")}
+            >
+              Kommunen har gett en skriftlig varning (räknas mot {form.warningsBeforeTermination})
+              {can && !(step != null && isWarnStep(step)) ? ` – bara på steg ${ws.min}–${ws.max}` : ""}
             </Check>
             {/* Vitesvalet saknas för begränsade testare. Beloppet visas aldrig här (beslut 5) – det står i avtalet. */}
             {form.penaltyChoice && (
-              <Field label="Vite" id="cd-penalty" help="Välj om kommunen har tagit ut vite.">
-                <Select value={f.penaltyKind} onValueChange={(v) => set("penaltyKind")(v as Penalty)} disabled={!can} options={PENALTY_OPTIONS} />
+              <Field label="Har kommunen tagit ut vite?" id="cd-penalty">
+                <Select
+                  value={f.penaltyKind}
+                  onValueChange={(v) => set("penaltyKind")(v as Penalty)}
+                  disabled={!can}
+                  options={PENALTY_OPTIONS}
+                />
               </Field>
             )}
             {form.penaltyChoice && f.penaltyKind && (
@@ -414,8 +490,7 @@ function NewDeviationModal({ form, onClose }: { form: CdevForm; onClose: () => v
             <Check id="cd-stop" checked={f.orderStop} disabled={!can} onCheckedChange={set("orderStop")}>
               Kommunen har beslutat om avropsstopp
             </Check>
-            {!can && <span className="text-text-muted">Varningar, viten och avropsstopp registreras av avtalsansvarig eller chef.</span>}
-          </div>
+          </fieldset>
         </FormGrid>
       </Stack>
     </Modal>
@@ -492,7 +567,7 @@ function MonthSummary({ months, initial }: { months: string[]; initial: string }
               <ul>
                 {s.actions.map((x) => (
                   <li key={x.id}>
-                    {x.actionPlan} <span className="text-small text-text-muted">(klart senast {x.actionPlanDue ? fmtDate(x.actionPlanDue) : "datum saknas"})</span>{" "}
+                    {x.actionPlan} <span className="text-text-muted">(klart senast {x.actionPlanDue ? fmtDate(x.actionPlanDue) : "datum saknas"})</span>{" "}
                     <CdStatusBadge status={x.statusKey} />
                   </li>
                 ))}
@@ -500,13 +575,13 @@ function MonthSummary({ months, initial }: { months: string[]; initial: string }
             )}
             <h3>Lärdomar</h3>
             {s.lessons.length === 0 ? (
-              <p className="text-text-muted">Inga lärdomar registrerade ännu. Lärdomar skrivs när en avvikelse markeras som klar.</p>
+              <p className="text-text-muted">Inga lärdomar registrerade ännu.</p>
             ) : (
               <ul>
                 {s.lessons.map((x) => (
                   <li key={x.id}>
                     {x.lessons}{" "}
-                    <span className="text-small text-text-muted">
+                    <span className="text-text-muted">
                       ({cdTypeLabel(x.type).toLowerCase()}, {fmtDate(x.raisedAt)})
                     </span>
                   </li>
@@ -538,9 +613,7 @@ function DetailView({ id }: { id: string }) {
   if (!q.data.found) {
     return (
       <Page title="Avtalsavvikelser" crumbs={crumbs}>
-        <Notice tone="warn" title="Avvikelsen finns inte">
-          Den kan ha tagits bort, eller så stämmer länken inte.
-        </Notice>
+        <Notice tone="warn" title="Avvikelsen finns inte" />
         <div>
           <Button icon="arrow-left" to="/avtalsavvikelser">
             Till registret
@@ -555,6 +628,7 @@ function DetailView({ id }: { id: string }) {
 function Detail({ d }: { d: Extract<CdevDetail, { found: true }> }) {
   const { cd, form } = d;
   const toast = useToast();
+  const confirm = useConfirm();
   const save = useCommand(cdevSave);
   const closeCmd = useCommand(cdevClose);
   const [editPlan, setEditPlan] = useState(false);
@@ -587,12 +661,32 @@ function Detail({ d }: { d: Extract<CdevDetail, { found: true }> }) {
       setPlanErr(e);
       return;
     }
+    // En ändrad plantext tar bort kommunens registrerade godkännande (cdevSave). Fråga först – det går inte att ångra.
+    // Bara texten: ändrat datum eller ansvarig rör inte godkännandet (samma villkor som servern).
+    const dropsApproval = !!cd.customerApprovedAt && planDirty;
+    if (
+      dropsApproval &&
+      !(await confirm({
+        title: "Ta bort kommunens godkännande?",
+        body: `Kommunen godkände planen ${fmtDate(cd.customerApprovedAt ?? "")}. Med ändrad text behöver planen godkännas igen.`,
+        confirmLabel: "Spara och begär nytt godkännande",
+        cancelLabel: "Avbryt",
+      }))
+    ) {
+      return;
+    }
     const res = await save.run({ id: cd.id, data: { actionPlan: plan.actionPlan.trim(), actionPlanDue: plan.actionPlanDue, ownerId: plan.ownerId || null } });
     if (!res.ok) {
       toast("Åtgärdsplanen kunde inte sparas.", "error");
       return;
     }
-    toast(res.sentToCustomer ? "Åtgärdsplanen är sparad. Lämna den till kommunen och registrera godkännandet här." : "Åtgärdsplanen är sparad.");
+    toast(
+      res.sentToCustomer
+        ? dropsApproval
+          ? "Åtgärdsplanen är sparad. Kommunens tidigare godkännande är borttaget – lämna planen till kommunen och registrera det nya godkännandet här."
+          : "Åtgärdsplanen är sparad. Lämna den till kommunen och registrera godkännandet här."
+        : "Åtgärdsplanen är sparad.",
+    );
     setEditPlan(false);
   };
   const saveSanctions = async () => {
@@ -640,15 +734,10 @@ function Detail({ d }: { d: Extract<CdevDetail, { found: true }> }) {
   return (
     <Page
       title={cd.type === "klagomål" ? "Klagomål" : "Avtalsavvikelse"}
-      eyebrow={`Registrerad ${fmtDate(cd.raisedAt)} · ${cdSourceLabel(cd.source)}`}
       crumbs={[{ label: "Avtalsavvikelser", to: "/avtalsavvikelser" }, { label: `${cdTypeLabel(cd.type)} ${fmtDateShort(cd.raisedAt)}` }]}
     >
+      {/* Status en gång här – typ, nivå och källa står i Beskrivning, steget i trappan (ingen dubblering). */}
       <Row gap="sm">
-        <Badge tone="dark">{cdTypeLabel(cd.type)}</Badge>
-        <Badge tone="outline">Nivå: {cdLevelLabel(cd.level).toLowerCase()}</Badge>
-        <Badge tone="outline" icon="layers">
-          {stepLabel(form.ladder, cd.escalationStep)}
-        </Badge>
         <CdStatusBadge status={cd.statusKey} />
         {cd.orderStop && (
           <Badge tone="red" icon="alert">
@@ -688,7 +777,7 @@ function Detail({ d }: { d: Extract<CdevDetail, { found: true }> }) {
           >
             {editPlan ? (
               <Stack>
-                <Field label="Åtgärdsplan" id="cd-edit-plan" required help="Vad görs, av vem och när? En ändrad plan skickas till kommunen för nytt godkännande." error={planErr.actionPlan}>
+                <Field label="Åtgärdsplan: vad görs, av vem och när?" id="cd-edit-plan" required error={planErr.actionPlan}>
                   <TextArea
                     rows={4}
                     value={plan.actionPlan}
@@ -712,9 +801,6 @@ function Detail({ d }: { d: Extract<CdevDetail, { found: true }> }) {
                     <Select value={plan.ownerId} onValueChange={(v) => setPlan({ ...plan, ownerId: v })} options={form.owners} />
                   </Field>
                 </FormGrid>
-                <p className="text-text-muted">
-                  Kommunen godkänner planen utanför Miljonmatch, till exempel på ett möte. Avtalsansvarig registrerar godkännandet här. Ingen får något mejl.
-                </p>
                 <Row>
                   <Button kind="primary" icon="check" pending={save.pending} onClick={() => void savePlan()}>
                     Spara åtgärdsplanen
@@ -760,14 +846,10 @@ function Detail({ d }: { d: Extract<CdevDetail, { found: true }> }) {
                     ],
                   ]}
                 />
-                {!cd.customerApprovedAt && !closed && (d.canRegisterApproval ? <CustomerApprovalForm id={cd.id} /> : (
-                  <p className="text-text-muted">Kommunen godkänner planen utanför Miljonmatch. Avtalsansvarig registrerar godkännandet här.</p>
-                ))}
+                {!cd.customerApprovedAt && !closed && d.canRegisterApproval && <CustomerApprovalForm id={cd.id} />}
               </Stack>
             ) : (
-              <Empty icon="clipboard" title="Ingen åtgärdsplan ännu">
-                Avtalet kräver en åtgärdsplan med tidsplan som kommunen godkänner.
-              </Empty>
+              <Empty icon="clipboard" title="Ingen åtgärdsplan ännu" />
             )}
           </Card>
           {closed ? (
@@ -778,17 +860,9 @@ function Detail({ d }: { d: Extract<CdevDetail, { found: true }> }) {
             <Card title="Markera som klar" icon="check-circle">
               <Stack>
                 {cd.hasPlan && !cd.customerApprovedAt && (
-                  <Notice tone="warn" title="Planen är inte godkänd av kommunen">
-                    Du kan markera avvikelsen som klar, men kommunens godkännande saknas. Det syns i registret.
-                  </Notice>
+                  <Notice tone="warn" title="Planen är inte godkänd av kommunen" />
                 )}
-                <Field
-                  label="Lärdomar"
-                  id="cd-lessons"
-                  required
-                  help="Vad ändrar vi i arbetssättet? Texten kommer med i månadssammanställningen till APT och kvalitetsmötet."
-                  error={lessonsErr}
-                >
+                <Field label="Lärdomar: vad ändrar vi i arbetssättet?" id="cd-lessons" required error={lessonsErr}>
                   <TextArea
                     rows={3}
                     value={lessons}
@@ -825,7 +899,7 @@ function Detail({ d }: { d: Extract<CdevDetail, { found: true }> }) {
           >
             {editSanction ? (
               <Stack>
-                <Field label="Steg i eskaleringstrappan" id="cd-s-step" help={`Skriftlig varning kan ges på steg ${ws.min}–${ws.max}.`}>
+                <Field label="Steg i eskaleringstrappan" id="cd-s-step">
                   <Select
                     value={sanc.escalationStep}
                     onValueChange={(v) => setSanc({ ...sanc, escalationStep: v, warningIssued: isWarnStep(Number(v)) ? sanc.warningIssued : false })}
@@ -834,9 +908,10 @@ function Detail({ d }: { d: Extract<CdevDetail, { found: true }> }) {
                 </Field>
                 <Check id="cd-s-warning" checked={sanc.warningIssued} disabled={!isWarnStep(Number(sanc.escalationStep))} onCheckedChange={(v) => setSanc({ ...sanc, warningIssued: v })}>
                   Skriftlig varning från kommunen (räknas mot {wbt})
+                  {!isWarnStep(Number(sanc.escalationStep)) ? ` – bara på steg ${ws.min}–${ws.max}` : ""}
                 </Check>
                 {form.penaltyChoice && (
-                  <Field label="Vite" id="cd-s-penalty" help="Välj om kommunen har tagit ut vite.">
+                  <Field label="Har kommunen tagit ut vite?" id="cd-s-penalty">
                     <Select value={sanc.penaltyKind} onValueChange={(v) => setSanc({ ...sanc, penaltyKind: v as Penalty })} options={PENALTY_OPTIONS} />
                   </Field>
                 )}
@@ -915,12 +990,11 @@ function CustomerApprovalForm({ id }: { id: string }) {
       <h3 id={`cd-approve-${id}`} className="m-0 font-extrabold">
         Registrera kommunens godkännande
       </h3>
-      <p className="m-0 text-text-muted">Gör det när kommunen har godkänt planen, till exempel på ett möte eller i ett brev.</p>
       <FormGrid>
-        <Field label="Datum" id={`cd-approve-date-${id}`} required help="Dagen då kommunen godkände planen." error={err.approvedOn}>
+        <Field label="När godkände kommunen planen?" id={`cd-approve-date-${id}`} required error={err.approvedOn}>
           <DateInput value={approvedOn} onValueChange={(v) => { setApprovedOn(v); setErr((o) => ({ ...o, approvedOn: undefined })); }} />
         </Field>
-        <Field label="Hur" id={`cd-approve-how-${id}`} required help="Hur kommunen lämnade sitt godkännande." error={err.how}>
+        <Field label="Hur godkände kommunen planen?" id={`cd-approve-how-${id}`} required error={err.how}>
           <Select
             value={how}
             placeholder="Välj"

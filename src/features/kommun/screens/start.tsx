@@ -2,13 +2,14 @@
 // Handläggarens startsida i portalen (/portal) – prototypens kom.start. Uppgifter som väntar på beslut står överst, sedan de
 // tre stora knapparna (huvudhandlingen Beställ ny insats), sedan olästa rapporter och meddelanden. Ingen annan navigering på
 // sidan (portallayouten visar ingen meny här). Beslut 2026-10-09 ("Vi behöver inte visa så mycket till kommunens
-// handläggare"): inga händelser och inga siffror under knapparna.
+// handläggare"): inga händelser och inga siffror under knapparna. Karims designregel (2026-11-11, 2026-11-27): ingen överrubrik,
+// ingress eller text under knapparna, och inget märke "Ny" i listor som redan heter Att göra eller Olästa.
 import { useCommand, useQuery } from "@/shell/backend";
 import { path } from "@/shell/nav";
-import { Badge, BigButton, BigButtons, Button, Card, ErrorNotice, List, ListItem, Loading, Notice, PerspectiveLink, useToast } from "@/ui";
+import { BigButton, BigButtons, Button, Card, ErrorNotice, List, ListItem, Loading, Notice, PerspectiveLink, useToast } from "@/ui";
 import { kommunStart, kommunTaskDone, type KomStart, type KomTask } from "../api";
-import { CONTACT_PHONE, fDT, fullText } from "../texts";
-import { KIND_ICON, KomHead, KomPage, LeadIcon, SubLine, TitleRow, UNREAD_EDGE, reportPath } from "./parts";
+import { fDT, fullText } from "../texts";
+import { KIND_ICON, KomHead, KomPage, LeadIcon, SubLine, reportPath } from "./parts";
 
 /** "Miljonbemanning behöver ditt beslut om BOT-26-0148" */
 export const taskTitle = (t: KomTask): string =>
@@ -43,12 +44,11 @@ function StartContent({ d }: { d: KomStart }) {
   const allUnread = path("/portal/rapporter", { filter: "olasta", flik: d.unreadReports.length === 0 ? "meddelanden" : null });
   return (
     <KomPage>
-      <KomHead eyebrow={d.unit ? `${d.unit} · ${d.customerName}` : d.customerName} title={`Välkommen, ${d.firstName}`} lead="Vad vill du göra i dag?" />
+      <KomHead title={`Välkommen, ${d.firstName}`} />
       {d.profileIncomplete && (
-        <Notice tone="info" title="Fyll i dina uppgifter">
-          <p className="m-0">Vi behöver ditt telefonnummer och din enhet för att kunna kontakta dig om dina beställningar. Fyll i det som saknas under Mina uppgifter.</p>
-          <span className="mt-3 flex">
-            <Button kind="primary" icon="user" to="/portal/mina-uppgifter">
+        <Notice tone="info" title="Ditt telefonnummer eller din enhet saknas">
+          <span className="flex">
+            <Button icon="user" to="/portal/mina-uppgifter">
               Fyll i dina uppgifter
             </Button>
           </span>
@@ -61,18 +61,13 @@ function StartContent({ d }: { d: KomStart }) {
             {d.bonus.map((b) => (
               <ListItem
                 key={b.claimId}
-                lead={<LeadIcon name="award" />}
-                title={
-                  <TitleRow>
-                    <span>Progression och resultat att besluta om – {b.caseNumber}</span>
-                    <Badge tone="dark">Ny</Badge>
-                  </TitleRow>
-                }
+                leading={<LeadIcon name="award" />}
+                title={`Progression och resultat att besluta om – ${b.caseNumber}`}
                 sub={`Steg ${b.step} · ${b.label}`}
               >
-                <SubLine>Från Miljonbemanning{b.sentAt ? ` · ${fDT(b.sentAt)}` : ""}</SubLine>
+                {b.sentAt && <SubLine>{fDT(b.sentAt)}</SubLine>}
                 <span className="mt-2 flex flex-wrap items-center gap-3">
-                  <Button kind="primary" icon="file" to={`/portal/bonus/${encodeURIComponent(b.claimId)}`}>
+                  <Button icon="file" to={`/portal/bonus/${encodeURIComponent(b.claimId)}`}>
                     Läs och besluta <span className="sr-only">om steg {b.step} för {b.caseNumber}</span>
                   </Button>
                 </span>
@@ -81,19 +76,14 @@ function StartContent({ d }: { d: KomStart }) {
             {d.tasks.map((t) => (
               <ListItem
                 key={t.id}
-                lead={<LeadIcon name="flag" />}
-                title={
-                  <TitleRow>
-                    <span>{taskTitle(t)}</span>
-                    <Badge tone="dark">Ny</Badge>
-                  </TitleRow>
-                }
+                leading={<LeadIcon name="flag" />}
+                title={taskTitle(t)}
                 sub={fullText(t.text)}
               >
-                <SubLine>Från Miljonbemanning · {fDT(t.createdAt)}</SubLine>
+                <SubLine>{fDT(t.createdAt)}</SubLine>
                 <span className="mt-2 flex flex-wrap items-center gap-3">
                   {t.caseId && (
-                    <Button kind="primary" icon="message" to={deltagarePath(t.caseId, "meddelanden")}>
+                    <Button icon="message" to={deltagarePath(t.caseId, "meddelanden")}>
                       Läs och svara
                     </Button>
                   )}
@@ -108,7 +98,7 @@ function StartContent({ d }: { d: KomStart }) {
       )}
       {/* Huvudhandlingen direkt efter uppgifterna som väntar på beslut – de olästa kommer efter (beslut D8, C6). */}
       <BigButtons ariaLabel="Vad vill du göra?">
-        <BigButton primary icon="file-plus" title="Beställ ny insats" sub="Tre korta steg och en granskning. Det tar ungefär fem minuter." to="/portal/bestall" />
+        <BigButton primary icon="file-plus" title="Beställ ny insats" to="/portal/bestall" />
         <BigButton icon="users" title="Mina deltagare" to="/portal/deltagare" />
         <BigButton icon="mail" title="Rapporter och meddelanden" to="/portal/rapporter" />
       </BigButtons>
@@ -131,32 +121,18 @@ function StartContent({ d }: { d: KomStart }) {
                 <ListItem
                   key={it.key}
                   to={deltagarePath(it.msg.caseId, "meddelanden")}
-                  className={UNREAD_EDGE}
                   chevron
-                  lead={<LeadIcon name={it.msg.meeting ? "calendar" : "message"} />}
-                  title={
-                    <TitleRow>
-                      <span>
-                        {it.msg.meeting ? "Mötesförfrågan" : "Nytt meddelande"} om {it.msg.caseNumber}
-                      </span>
-                      <Badge tone="dark">Ny</Badge>
-                    </TitleRow>
-                  }
+                  leading={<LeadIcon name={it.msg.meeting ? "calendar" : "message"} />}
+                  title={`${it.msg.meeting ? "Mötesförfrågan" : "Nytt meddelande"} om ${it.msg.caseNumber}`}
                   sub={`Från ${it.msg.senderLabel} · ${fDT(it.msg.createdAt)}`}
                 />
               ) : it.rep ? (
                 <ListItem
                   key={it.key}
                   to={reportPath(it.rep.id, "start")}
-                  className={UNREAD_EDGE}
                   chevron
-                  lead={<LeadIcon name={KIND_ICON[it.rep.kind] ?? "file"} />}
-                  title={
-                    <TitleRow>
-                      <span>{it.rep.title}</span>
-                      <Badge tone="dark">Ny</Badge>
-                    </TitleRow>
-                  }
+                  leading={<LeadIcon name={KIND_ICON[it.rep.kind] ?? "file"} />}
+                  title={it.rep.title}
                   sub={it.rep.sub}
                 >
                   <SubLine>Levererad {fDT(it.rep.deliveredAt)}</SubLine>
@@ -166,16 +142,7 @@ function StartContent({ d }: { d: KomStart }) {
           </List>
         </Card>
       )}
-      {nothing && (
-        <Notice tone="ok" title="Du är uppdaterad">
-          Du har inga uppgifter och inga olästa rapporter eller meddelanden.
-        </Notice>
-      )}
-      {CONTACT_PHONE && (
-        <p className="max-w-[62ch] text-text-muted">
-          Har du frågor kan du ringa oss på {CONTACT_PHONE}.
-        </p>
-      )}
+      {nothing && <Notice tone="ok" title="Du har inga uppgifter och inga olästa rapporter eller meddelanden." />}
       <div className="flex flex-wrap items-center gap-3">
         <PerspectiveLink role="samordnare" to="/min-vecka" label="Se startsidan hos Miljonbemanning" />
       </div>

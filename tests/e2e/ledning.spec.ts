@@ -62,7 +62,7 @@ async function openLedning(page: Page, info: TestInfo, to = "/ledning") {
 }
 const openRegister = async (page: Page, info: TestInfo, as = CHEF, to = "/avtalsavvikelser") => {
   const errors = await open(page, info, to, as);
-  await expect(main(page)).toContainText("Avtalsavvikelser, varningar, åtgärdsplaner och klagomål.");
+  await expect(main(page).getByRole("heading", { level: 1, name: "Avtalsavvikelser" })).toBeVisible();
   return errors;
 };
 
@@ -76,15 +76,18 @@ test("ledningsvyn: resultat, prognos, trend, tidig uppmärksamhet och kundens bi
   expect(t).toMatch(/Prognos/i);
   // Siffror som i den gamla prototypen
   await expect(main(page).locator("div.rounded-card", { hasText: /Resultatgrad, rullande 6 mån/i })).toContainText("33,9 %");
-  await expect(main(page).locator("div.rounded-card", { hasText: /Resultatgrad, rullande 6 mån/i })).toContainText("43 av 127 avslut · minst 10 krävs för flagga");
+  await expect(main(page).locator("div.rounded-card", { hasText: /Resultatgrad, rullande 6 mån/i })).toContainText("43 av 127 avslut");
+  // Inga regler i underraden eller förklarande stycken (Karims designregel 2026-11-27).
+  await expect(main(page)).not.toContainText("krävs för flagga");
+  await expect(main(page)).not.toContainText("Prognosen är ett räkneexempel.");
   await expect(main(page).locator("div.rounded-card", { hasText: /^Prognos/i })).toContainText("45,0 %");
   await expect(main(page).locator("div.rounded-card", { hasText: /Flaggor att hantera/i })).toContainText("11");
   await expect(main(page).locator("div.rounded-card", { hasText: /Flaggor att hantera/i })).toContainText("3 kritiska flaggor");
   expect(t).toMatch(/Resultatdefinitionen är inte fastställd/i);
-  expect(t).toMatch(/vilande/);
+  expect(t).toMatch(/Vilande/);
   expect(await main(page).locator("svg[role=img] rect").count()).toBeGreaterThanOrEqual(3);
   expect(t).toMatch(/Tidig uppmärksamhet/i);
-  expect(t).toMatch(/Coachen har fått \d+ påminnelser \(en per vecka\), men ingen notis om eskaleringen\./);
+  expect(t).not.toMatch(/Coachen har fått \d+ påminnelser/);
   expect(t).toMatch(/0 av 3/);
 
   // "Så ser kommunen resultatet" = den senast lämnade beställarrapporten. Avtalsansvarig lämnar den till kommunen utanför
@@ -207,7 +210,9 @@ test("ledningsvyn: per coach, per avtalsområde och deltagarnas röst", async ({
   expect(t).toMatch(/Aktiva just nu/i);
   expect(t).toMatch(/Aktiva under januari 2027\n134\n/i);
   expect(t).not.toMatch(/^Aktiva deltagare$/im);
-  expect(t).toMatch(/91 just nu och 134 under januari 2027/);
+  // Inga förklarande rutor ("Två sätt att räkna aktiva", "Små grupper") – rutorna visar talen.
+  expect(t).toMatch(/Aktiva just nu\n91\n/i);
+  expect(t).not.toMatch(/Två sätt att räkna aktiva|Små grupper/);
 
   await page.getByRole("tab", { name: /Puls & kvalitetsmätning/ }).click();
   await expect(page).toHaveURL(/flik=puls/);
@@ -259,9 +264,12 @@ test("avtalsavvikelser: registrera, ändra plan, varning och vite (utan belopp),
   await main(page).getByRole("button", { name: "Registrera avvikelse eller klagomål" }).click();
   await dialog(page).getByRole("button", { name: "Registrera", exact: true }).click();
   expect(await dialog(page).locator("[role=alert]").count()).toBeGreaterThanOrEqual(4);
-  await dialog(page).locator("#cd-type").getByRole("button", { name: "Klagomål" }).click();
+  // Typ och nivå är radioknappar med bara valets namn – ingen rad under valet (Karims designregel).
+  await dialog(page).locator("#cd-type").getByRole("radio", { name: "Klagomål", exact: true }).check();
+  await expect(dialog(page).locator("#cd-type")).not.toContainText("reklamation");
+  await expect(dialog(page).locator("#cd-level")).not.toContainText("kärnverksamheten");
   await page.selectOption("#cd-source", "arbetsgivare");
-  await dialog(page).locator("#cd-level").getByRole("button", { name: "Större" }).click();
+  await dialog(page).locator("#cd-level").getByRole("radio", { name: "Större", exact: true }).check();
   await expect(page.locator("#cd-step")).toHaveValue("1");
   await page.fill("#cd-desc", "Arbetsgivaren fick ingen information om ändrade praktiktider vecka 5.");
   await page.fill("#cd-case", "BOT-99-9999");
@@ -279,8 +287,9 @@ test("avtalsavvikelser: registrera, ändra plan, varning och vite (utan belopp),
   await expect(main(page).getByRole("heading", { name: /klagomål/i })).toBeVisible();
   const t = await text(main(page));
   expect(await problems(page)).toEqual([]);
-  expect(t).toMatch(/Nivå: större/);
-  expect(t).toMatch(/Steg 1 · Större/);
+  // Typ, nivå och källa en gång (i Beskrivning), steget i trappan – inga märken som säger samma sak igen.
+  expect(t).toMatch(/Nivå\s*Större/);
+  await expect(card(page, "Eskaleringstrappan").locator('[aria-current="step"]')).toContainText("Steg 1");
   expect(t).toMatch(/Väntar på kommunens godkännande/);
   const desc = card(page, "Beskrivning");
   await expect(desc).toContainText("Arbetsgivare");
@@ -290,7 +299,8 @@ test("avtalsavvikelser: registrera, ändra plan, varning och vite (utan belopp),
   await expect(planCard).toContainText("Väntar på kommunen");
   // Kommunen godkänner planen utanför Miljonmatch – inget mejl (beslut 2026-10-07).
   await planCard.getByRole("button", { name: "Ändra åtgärdsplan" }).click();
-  await expect(planCard).toContainText("Kommunen godkänner planen utanför Miljonmatch, till exempel på ett möte. Avtalsansvarig registrerar godkännandet här. Ingen får något mejl.");
+  // Inga förklaringar vid planen (Karims designregel 2026-11-27).
+  await expect(planCard).not.toContainText("Kommunen godkänner planen utanför Miljonmatch");
   await expect(planCard.getByText("Kommunens chef får:")).toHaveCount(0);
 
   // Uppdatera åtgärdsplanen – skickas för nytt godkännande
@@ -326,7 +336,7 @@ test("avtalsavvikelser: registrera, ändra plan, varning och vite (utan belopp),
 
   // Registret och månadssammanställningen för APT
   await main(page).getByRole("navigation", { name: "Brödsmulor" }).getByRole("link", { name: "Avtalsavvikelser" }).click();
-  await expect(main(page)).toContainText("Avtalsavvikelser, varningar, åtgärdsplaner och klagomål.");
+  await expect(main(page).getByRole("heading", { level: 1, name: "Avtalsavvikelser" })).toBeVisible();
   await expect(main(page).locator("div.rounded-card", { hasText: /Skriftliga varningar/i })).toContainText("1 av 3");
   await page.getByRole("tab", { name: /Månadssammanställning/ }).click();
   await page.selectOption("#ldg-apt-month", "2027-02");
@@ -372,11 +382,18 @@ test("avtalsavvikelser: registrera, ändra plan, varning och vite (utan belopp),
 test("avtalsavvikelser: samordnaren kan registrera men inte sätta varning, vite eller avropsstopp", async ({ page }, info) => {
   const errors = await openRegister(page, info, SAMORDNARE);
   await main(page).getByRole("button", { name: "Registrera avvikelse eller klagomål" }).click();
-  await dialog(page).locator("#cd-level").getByRole("button", { name: "Större" }).click();
+  await dialog(page).locator("#cd-level").getByRole("radio", { name: "Större", exact: true }).check();
   await expect(page.locator("#cd-warning")).toBeDisabled();
   await expect(page.locator("#cd-penalty")).toBeDisabled();
   await expect(page.locator("#cd-stop")).toBeDisabled();
-  await expect(dialog(page)).toContainText("Varningar, viten och avropsstopp registreras av avtalsansvarig eller chef.");
+  // Skälet till att valen är avstängda står i gruppens legend och är en del av gruppens namn (skärmläsaren läser det med valen).
+  // Ingen beskrivning på valen – aria-describedby pekar bara på fel och räknare (vakten mot hjälptexter).
+  const sanctions = dialog(page).getByRole("group", { name: /Sanktioner från kommunen/ });
+  await expect(sanctions).toHaveAccessibleName(/Sanktioner från kommunen\s*Registreras av avtalsansvarig eller chef/);
+  for (const id of ["#cd-warning", "#cd-penalty", "#cd-stop"]) {
+    await expect(sanctions.locator(id)).toBeDisabled();
+    await expect(sanctions.locator(id)).not.toHaveAttribute("aria-describedby", /.+/);
+  }
   await dialog(page).getByRole("button", { name: "Avbryt" }).click();
   await expect(dialog(page)).toHaveCount(0);
   // Detaljvyn: ingen Ändra-knapp för sanktioner
@@ -441,4 +458,21 @@ test("avtalsavvikelser: avtalsansvarig registrerar kommunens godkännande av åt
   await switchUser(page, info, "/avtalsavvikelser/cd-3", CHEF);
   await expect(main(page)).toContainText("Åtgärdsplan godkänd – pågår");
   await expect(main(page)).toContainText("Godkänd av kommunen (registrerat av Johan Berg)");
+
+  // Ändrad text i en godkänd plan tar bort kommunens godkännande – sidan frågar först (avtalet kräver kommunens godkännande).
+  const planCard = card(page, "Åtgärdsplan");
+  await planCard.getByRole("button", { name: "Ändra åtgärdsplan" }).click();
+  await page.fill("#cd-edit-plan", "Samordnaren ringer arbetsgivaren dagen innan varje ändring och bekräftar skriftligt.");
+  await planCard.getByRole("button", { name: "Spara åtgärdsplanen" }).click();
+  const ask = page.getByRole("dialog", { name: "Ta bort kommunens godkännande?" });
+  await expect(ask).toContainText("behöver planen godkännas igen");
+  await ask.getByRole("button", { name: "Avbryt" }).click();
+  await expect(ask).toHaveCount(0);
+  // Avbryt: inget sparat – texten står kvar i formuläret och planen är fortfarande godkänd.
+  await expect(page.locator("#cd-edit-plan")).toHaveValue(/ringer arbetsgivaren/);
+  await expect(main(page)).toContainText("Åtgärdsplan godkänd – pågår");
+  await planCard.getByRole("button", { name: "Spara åtgärdsplanen" }).click();
+  await page.getByRole("dialog", { name: "Ta bort kommunens godkännande?" }).getByRole("button", { name: "Spara och begär nytt godkännande" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Kommunens tidigare godkännande är borttaget" })).toBeVisible();
+  await expect(planCard).toContainText("Väntar på kommunen");
 });

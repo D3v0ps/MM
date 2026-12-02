@@ -9,7 +9,7 @@ import { useCommand, useQuery } from "@/shell/backend";
 import { DemoOnly, useRuntime } from "@/shell/runtime";
 import { useSession } from "@/shell/session";
 import {
-  Badge, Button, Card, CaseLink, Check, DemoNote, Field, Grid, Icon, Input, Kpi, Notice, Page, PerspectiveLink, QueryView, Row, Seg, Select, Stack, TextArea, toast, useDownload,
+  Badge, Button, Card, CaseLink, Check, Field, Grid, Icon, Input, Kpi, Notice, Page, PerspectiveLink, QueryView, Row, Seg, Select, Stack, TextArea, toast, useDownload,
 } from "@/ui";
 import { auditView } from "@/features/session/api";
 import { adminAuditDetail, adminAuditLog, adminLogCheck, type AuditLogView, type AuditRow, type LogCheckView } from "../api";
@@ -18,7 +18,7 @@ import { StackTable } from "./parts";
 export function LoggScreen() {
   const { actor } = useSession();
   // Nyckel per roll: loggkontrollen och filtret beror på rollen.
-  return <LogPage key={actor.role} isChef={actor.role === "chef"} />;
+  return <LogPage key={actor.role} />;
 }
 
 type Filter = { actor: string; action: string; q: string; mine: boolean };
@@ -32,7 +32,7 @@ function filterDesc(d: AuditLogView, f: Filter): string {
   return [f.actor && `aktör ${f.actor === "__null" ? "deltagare" : actorLabel}`, f.action && `åtgärd ${actionLabel}`, f.q.trim() && `ärende ${f.q.trim()}`, f.mine && "bara prototypen"].filter(Boolean).join(", ");
 }
 
-function LogPage({ isChef }: { isChef: boolean }) {
+function LogPage() {
   const q = useQuery(adminAuditLog, {});
   const [f, setF] = useState<Filter>(NO_FILTER);
   const [limit, setLimit] = useState(50);
@@ -43,8 +43,6 @@ function LogPage({ isChef }: { isChef: boolean }) {
   return (
     <Page
       title="Revisionslogg"
-      eyebrow={isChef ? "Chef och controller" : "Systemadmin"}
-      lead="Loggen kan inte ändras eller raderas. Visning av deltagarkort, rapporter och transkript loggas, liksom alla ändringar, exporter och AI-körningar. Loggen innehåller id:n – aldrig namn eller personnummer på deltagare."
       actions={q.data ? <ExportButton d={q.data} f={f} /> : undefined}
     >
       <QueryView query={q}>{(d) => <LogContent d={d} f={f} set={set} limit={limit} setLimit={setLimit} />}</QueryView>
@@ -86,7 +84,7 @@ function LogContent({ d, f, set, limit, setLimit }: { d: AuditLogView; f: Filter
       <Grid cols={4}>
         <Kpi label="Poster i loggen" value={num(d.rows.length)} sub={demo ? "urval från demodatat" : "nyast först"} />
         <Kpi label="Visningar" value={d.views} sub="deltagarkort, personnummer och rapporter" />
-        <Kpi label="Exporter" value={d.exports} sub="loggas alltid" />
+        <Kpi label="Exporter" value={d.exports} />
         <DemoOnly>
           <Kpi label="Gjort av dig" value={d.byTester} sub="i prototypen" />
         </DemoOnly>
@@ -100,8 +98,8 @@ function LogContent({ d, f, set, limit, setLimit }: { d: AuditLogView; f: Filter
           <Field id="log-action" label="Åtgärd">
             <Select value={f.action} onValueChange={(v) => set({ action: v })} placeholder="Alla åtgärder" options={d.actions} />
           </Field>
-          <Field id="log-case" label="Ärende" help="Skriv hela eller en del av ärendenumret.">
-            <Input type="search" value={f.q} onValueChange={(v) => set({ q: v })} placeholder="Till exempel BOT-26-0143" />
+          <Field id="log-case" label="Ärendenummer">
+            <Input type="search" value={f.q} onValueChange={(v) => set({ q: v })} />
           </Field>
           <DemoOnly>
             <Check id="log-mine-only" checked={f.mine} onCheckedChange={(v) => set({ mine: v }, false)}>
@@ -120,7 +118,7 @@ function LogContent({ d, f, set, limit, setLimit }: { d: AuditLogView; f: Filter
               <Button kind="secondary" icon="chevron-down" onClick={() => setLimit(limit + 50)}>
                 Visa 50 till
               </Button>
-              <span className="text-small text-text-muted">
+              <span className="text-text-muted">
                 Visar {limit} av {rows.length}
               </span>
             </>
@@ -157,9 +155,9 @@ function LogContent({ d, f, set, limit, setLimit }: { d: AuditLogView; f: Filter
               </span>,
               <span key="o">
                 <span>{a.entityLabel}</span>
-                <div className="text-small text-text-muted">{a.caseId ? <CaseLink caseId={a.caseId} caseNumber={a.caseNumber} /> : a.entityText}</div>
+                <div className="text-text-muted">{a.caseId ? <CaseLink caseId={a.caseId} caseNumber={a.caseNumber} /> : a.entityText}</div>
               </span>,
-              <span key="d" className="text-small">
+              <span key="d">
                 {a.detailText || "–"}
                 {a.hasFull && <FullDetail id={a.id} />}
               </span>,
@@ -167,7 +165,6 @@ function LogContent({ d, f, set, limit, setLimit }: { d: AuditLogView; f: Filter
           }))}
         />
       </Card>
-      <DemoNote>Loggen innehåller ett urval från demodatat plus allt du gör i prototypen. Exporten loggas som en egen post innan filen skapas.</DemoNote>
     </>
   );
 }
@@ -206,7 +203,7 @@ function LogCheck({ c }: { c: LogCheckView }) {
       <Card title={`Månatlig loggkontroll – ${month}`} icon="check-square" tone="sub">
         <Row between>
           <span className="inline-flex items-start gap-1.5">
-            <Icon name="clock" className="mt-0.5" /> Inte gjord ännu. Chef och controller gör ett stickprov i loggen varje månad.
+            <Icon name="clock" className="mt-0.5" /> Inte gjord ännu.
           </span>
           <DemoOnly>
             <PerspectiveLink role="chef" to="/admin/logg" label="Gör kontrollen som chef" />
@@ -235,23 +232,26 @@ function LogCheck({ c }: { c: LogCheckView }) {
           <Button kind="primary" icon="check" disabled={!allSet} pending={sign.pending} onClick={() => void onSign()}>
             Signera loggkontrollen
           </Button>
-          <span className="text-small text-text-muted">
+          <span className="text-text-muted">
             {Object.keys(verdicts).length} av {c.sample.length} poster bedömda
           </span>
         </>
       }
     >
       <Stack>
-        <p>Stickprov med {plural(c.sample.length, "post", "poster")} från förra månaden, i första hand visningar och exporter. Bedöm om åtkomsten var motiverad av arbetet.</p>
+        {/* Frågan som rubrik i stället för en instruktion (Karims designregel). */}
+        <p className="font-bold">
+          Stickprov: {plural(c.sample.length, "post", "poster")} från förra månaden. Var åtkomsten motiverad av arbetet?
+        </p>
         {c.sample.length === 0 ? (
-          <p className="text-text-muted">Inga poster förra månaden.</p>
+          <p>Inga poster förra månaden.</p>
         ) : (
           <Stack gap="sm">
             {c.sample.map((a) => (
               <Row between key={a.id} className="border-b border-ljusgra py-2">
                 <div className="flex min-w-0 flex-[1_1_240px] flex-col gap-0.5">
                   <span className="font-bold">{a.actionLabel}</span>
-                  <span className="text-small text-text-muted">
+                  <span className="text-text-muted">
                     {fmtDateTime(a.at)} · {a.actorName} · {a.entityLabel}
                     {a.caseNumber ? ` ${a.caseNumber}` : ""}
                   </span>
@@ -269,7 +269,7 @@ function LogCheck({ c }: { c: LogCheckView }) {
             ))}
           </Stack>
         )}
-        <Field id="logcheck-note" label="Anteckning" help="Krävs om du markerat en avvikelse. Skriv vad som hände och vad som ska göras." error={noteErr}>
+        <Field id="logcheck-note" label={anyDev ? "Vad hände, och vad ska göras?" : "Anteckning (valfritt)"} required={anyDev} error={noteErr}>
           <TextArea rows={2} value={note} onValueChange={setNote} />
         </Field>
       </Stack>

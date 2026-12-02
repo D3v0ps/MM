@@ -126,9 +126,10 @@ export function NoShowModal({ card, onClose }: { card: CaseCard; onClose: () => 
 
 /**
  * Rutan på Översikt när det är registrerat för ärendets nuvarande första möte – i stället för "Första mötet har hållits – starta
- * insatsen". Boka nytt första möte (samordnare, avtalsansvarig och coachen) och Avsluta – deltagaren kom aldrig (coachen).
+ * insatsen". Avsluta – deltagaren kom aldrig (coachen). Boka nytt första möte står bland de två första knapparna i huvudet –
+ * samma knapp står inte två gånger (Karims designregel 2026-11-27).
  */
-export function NoShowNotice({ card, onRebook }: { card: CaseCard; onRebook: () => void }) {
+export function NoShowNotice({ card }: { card: CaseCard }) {
   const ns = card.noShow;
   const cur = ns?.current;
   if (!ns || !cur) return null;
@@ -136,18 +137,11 @@ export function NoShowNotice({ card, onRebook }: { card: CaseCard; onRebook: () 
     <Notice tone="warn" icon="x-circle" title={cur.text}>
       <Stack gap="sm">
         {cur.reason && <div>Orsak: {cur.reason}</div>}
-        {(ns.canRebook || ns.canClose) && (
-          <div className="flex flex-wrap gap-2">
-            {ns.canRebook && (
-              <Button kind="primary" icon="calendar" onClick={onRebook}>
-                Boka nytt första möte
-              </Button>
-            )}
-            {ns.canClose && (
-              <Button icon="check-square" to={caseLink("/handelse", card.caseId, { lage: "avslut" })}>
-                Avsluta – deltagaren kom aldrig
-              </Button>
-            )}
+        {ns.canClose && (
+          <div>
+            <Button icon="check-square" to={caseLink("/handelse", card.caseId, { lage: "avslut" })}>
+              Avsluta – deltagaren kom aldrig
+            </Button>
           </div>
         )}
       </Stack>

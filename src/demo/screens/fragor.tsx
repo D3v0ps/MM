@@ -54,7 +54,7 @@ const COLUMNS: Column<Question>[] = [
 export function FragorScreen() {
   const rows = OPEN_QUESTIONS.map(([id, q, who, status, kind]) => ({ id, q, who, status, kind }));
   return (
-    <Page title="Öppna frågor" eyebrow="SPEC §13" lead="Frågor som måste besvaras av Botkyrka eller Miljonbemanning. Där prototypen har gjort ett antagande står det i vyn.">
+    <Page title="Öppna frågor">
       <Card flush>
         <Table caption="Öppna frågor" columns={COLUMNS} rows={rows} rowKey={(r) => String(r.id)} />
       </Card>

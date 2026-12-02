@@ -63,7 +63,8 @@ test("coachen spelar in avstämningen: paus, stopp, transkribering, ljudet rader
   await expect(btn(src, "Spela in mötet")).toHaveAttribute("aria-pressed", "true");
   await expect(btn(src, "Ladda upp ljudfil")).toBeVisible();
   await expect(main(page)).toContainText("Högst 60 minuter.");
-  if (isDemo(info)) await expect(main(page)).toContainText("Webbläsaren i prototypen har ofta ingen mikrofon");
+  // Prototypen: knappen Simulera en inspelning utan förklarande text (Karims designregel).
+  if (isDemo(info)) await expect(btn(page, "Simulera en inspelning")).toBeVisible();
   else await expect(main(page)).not.toContainText("Simulera en inspelning");
   await startRecording(page, info, "Starta inspelning");
   const timer = page.getByRole("timer").filter({ hasText: /^Spelar in \d\d:\d\d$/ });
@@ -96,13 +97,26 @@ test("coachen spelar in avstämningen: paus, stopp, transkribering, ljudet rader
   expect(relevant(errors)).toEqual([]);
 });
 
-test("utan samtycke spelas inget in – förklaring och länk till samtycket (Elif)", async ({ page }, info) => {
+test("utan samtycke spelas inget in – samtycket registreras i rutan (Elif)", async ({ page }, info) => {
   const errors = await open(page, info, "/avstamning/case-270003", COACH);
   await btn(page, "Med AI-stöd").click();
   await expect(page.getByText("Samtycke saknas")).toBeVisible();
-  await expect(main(page).getByRole("link", { name: "deltagarkortet" })).toBeVisible();
+  // Ingen förklarande mening med länk (Karims designregel) – samtycket registreras i rutan.
+  await expect(main(page).getByRole("link", { name: "deltagarkortet" })).toHaveCount(0);
+  await expect(btn(page, "Deltagaren säger ja")).toBeVisible();
   await expect(btn(page, "Starta inspelning")).toHaveCount(0);
   await expect(btn(page, "Simulera en inspelning")).toHaveCount(0);
+  // Ja, sedan återkallat i samma besök: frågan ligger bakom "Deltagaren vill ändra sitt svar" och börjar från en tom kryssruta
+  // (frivilligheten som layout, granskningen 2026-12-01).
+  await page.locator("#cons-informed").check();
+  await btn(page, "Deltagaren säger ja").click();
+  await btn(page, "Deltagaren återkallar").click();
+  await btn(page, "Med AI-stöd").click();
+  await expect(page.getByText("Deltagaren har återkallat sitt samtycke.")).toBeVisible();
+  await expect(btn(page, "Deltagaren säger ja")).toHaveCount(0);
+  await btn(page, "Deltagaren vill ändra sitt svar").click();
+  await expect(page.locator("#cons-informed")).not.toBeChecked();
+  await expect(btn(page, "Deltagaren säger ja")).toBeDisabled();
   expect(relevant(errors)).toEqual([]);
 });
 
@@ -171,7 +185,8 @@ test("coachen skickar inspelningslänk utan personuppgifter och granskar Nadias 
   await btn(voice, "Skicka inspelningslänk till deltagaren").click();
   const dialog = page.getByRole("dialog", { name: "Skicka inspelningslänk" });
   await expect(dialog).toContainText("SMS till deltagarens telefonnummer");
-  await expect(dialog).toContainText("Inga personuppgifter – inget namn och inget ärendenummer.");
+  await expect(dialog).toContainText("Länken gäller");
+  await expect(dialog).toContainText("Inga – inget namn och inget ärendenummer");
   await expect(dialog.locator("#vl-lang")).toHaveValue("so");
   await btn(dialog, "Skicka länken").click();
   await expect(page.getByText(/^Länken är skickad med SMS\. Den gäller till /)).toBeVisible();
@@ -198,10 +213,14 @@ test("kommunen talar in ett meddelande och beställningens bakgrund – inget lj
   const errors = await open(page, info, `/portal/deltagare/${SC.nadia}?flik=meddelanden`, MARIA);
   await btn(page, "Tala in").click();
   const tala = page.getByRole("region", { name: "Tala in" });
-  await expect(tala).toContainText("Tala in i stället för att skriva. Du kan ändra texten innan du skickar.");
+  // Rutan säger bara att inget ljud sparas (CLAUDE.md punkt 7) – ingen förklaring av knappen (Karims designregel 2026-11-27).
   await expect(tala).toContainText("Inget ljud sparas.");
+  await expect(tala).not.toContainText("Tala in i stället för att skriva");
+  // Längsta tiden står i tidtagningen ("Spelar in 00:01 av 05:00"), inte som en rad bredvid knappen.
+  await expect(tala).not.toContainText("högst");
   await startRecording(tala, info, "Börja tala in");
   await expect(tala.getByRole("timer")).toBeVisible();
+  await expect(tala.getByRole("timer")).toContainText(/^Spelar in \d\d:\d\d av \d\d:00$/);
   await page.waitForTimeout(isDemo(info) ? 1000 : 4000);
   await btn(tala, "Klar").click();
   await expect(page.locator("#kom-msg")).toHaveValue(DICTATION, { timeout: 20_000 });
@@ -240,9 +259,9 @@ test("kommunen talar in ett meddelande och beställningens bakgrund – inget lj
 
 test("månadsbedömningen: AI-utkast från mötesrapporter och anteckningar – AI skriver aldrig nivån", async ({ page }, info) => {
   const errors = await open(page, info, `/manadsbedomning/${SC.nadia}?manad=2027-01`, COACH);
-  const draft = card(page, "AI-utkast från mötesrapporter och anteckningar");
-  await expect(draft).toContainText("aldrig råtranskript");
-  await expect(draft).toContainText("aldrig nivå, grupper eller taggar");
+  // Kortet har bara knappen och läget – stycket om underlaget är borta (Karims designregel; reglerna gäller i servern).
+  const draft = card(page, "AI-utkast");
+  await expect(draft).not.toContainText("aldrig råtranskript");
   // Testdatat har redan AI-utkast i områdena – då säger knappen "Skapa nytt AI-utkast" redan från början (fynd B24).
   await btn(draft, /^Skapa (nytt )?AI-utkast/).click();
   await expect(draft).toContainText(/Skapade 1 feb kl\. \d\d\.\d\d/, { timeout: 20_000 });

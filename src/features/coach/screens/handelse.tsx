@@ -6,7 +6,7 @@ import { useState } from "react";
 import { fmtDate } from "@/core/time";
 import { useCommand, useQuery } from "@/shell/backend";
 import type { ScreenProps } from "@/shell/routes";
-import { ProtoText, useRuntime } from "@/shell/runtime";
+import { useRuntime } from "@/shell/runtime";
 import {
   Badge, BuildPhase, Button, Card, CellSub, DateInput, Field, FormGrid, Input, Notice, Page, Row, Seg, SlaBadge, Split, Stack, Table, TextArea, toast, useConfirm,
   type BadgeTone, type IconName,
@@ -23,16 +23,15 @@ const FILE_FOR: Record<string, string> = {
 };
 const fileFor = (x: string | null) => (x && FILE_FOR[x]) || "underlag.pdf";
 
-type Preview = { tone: BadgeTone; icon: IconName; label: string; text: string };
+/** Hur avslutet räknas – märket (text och ikon) i förhandsvisningen och i bekräftelsen. Inga förklarande meningar (Karims designregel). */
+type Preview = { tone: BadgeTone; icon: IconName; label: string };
 function resultPreview(v: Ok, reason: string | null, verified: boolean): Preview | null {
   if (!reason) return null;
   if (v.result.countsAsResult.includes(reason)) {
-    return verified
-      ? { tone: "blue", icon: "check-circle", label: "Resultat – verifierat", text: "Räknas som resultat i resultatgraden." }
-      : { tone: "outline", icon: "clock", label: "Resultat – preliminärt", text: "Räknas som resultat först när verifiering (anställningsbevis eller antagningsbesked) är registrerad." };
+    return verified ? { tone: "blue", icon: "check-circle", label: "Resultat – verifierat" } : { tone: "outline", icon: "clock", label: "Resultat – preliminärt" };
   }
-  if (v.result.excluded.includes(reason)) return { tone: "grey", icon: "minus-circle", label: "Exkluderas ur nämnaren", text: "Räknas varken som resultat eller i nämnaren (preliminär regel)." };
-  return { tone: "outline", icon: "x-circle", label: "Ej resultat", text: "Räknas i nämnaren men inte som resultat." };
+  if (v.result.excluded.includes(reason)) return { tone: "grey", icon: "minus-circle", label: "Exkluderas ur nämnaren" };
+  return { tone: "outline", icon: "x-circle", label: "Ej resultat" };
 }
 
 export function HandelseScreen({ params, query }: ScreenProps) {
@@ -42,7 +41,6 @@ export function HandelseScreen({ params, query }: ScreenProps) {
       <CasePicker
         kind="handelse"
         title={close ? "Avsluta insatsen" : "Registrera händelse"}
-        lead="Välj deltagare."
         basePath="/handelse"
         query={close ? { lage: "avslut" } : undefined}
         actionLabel="Välj"
@@ -141,10 +139,13 @@ function EventForm({ v, mode0 }: { v: Ok; mode0: Mode }) {
     const ok = await confirm({
       title: "Avsluta insatsen?",
       body: (
-        <p>
-          Insatsen för <b>{c.name}</b> ({c.caseNumber}) avslutas {fmtDate(cl.endDate)} med orsaken <b>{endReasonLabel(cl.endReason).toLowerCase()}</b>. Ett utkast till slutrapport
-          skapas automatiskt.
-        </p>
+        <Stack gap="sm">
+          <p>
+            Insatsen för <b>{c.name}</b> ({c.caseNumber}) avslutas {fmtDate(cl.endDate)} med orsaken <b>{endReasonLabel(cl.endReason).toLowerCase()}</b>. Ett utkast till slutrapport
+            skapas automatiskt.
+          </p>
+          {preview && <p>Räknas som: {preview.label.toLowerCase()}.</p>}
+        </Stack>
       ),
       confirmLabel: "Avsluta insatsen",
     });
@@ -181,16 +182,7 @@ function EventForm({ v, mode0 }: { v: Ok; mode0: Mode }) {
     (v.bonusOn ? (
       <Card title="Progression och resultat" icon="award">
         <Stack gap="sm">
-          <Row gap="sm">
-            <Badge tone="blue" icon="award">
-              Aktiv
-            </Badge>
-          </Row>
-          <p className="text-body">
-            Stegen enligt incitamentsmodellen. Arbete eller studier med verifiering blir ett förslag till steg 3 – du granskar och skickar det under Progression och resultat
-            på deltagarkortet. Kommunen beslutar i portalen.
-          </p>
-          <p className="text-body text-text-muted">{bonusText}</p>
+          <p className="text-body">{bonusText}</p>
           <Row>
             <Button kind="secondary" iconRight="arrow-right" to={`/arenden/${encodeURIComponent(v.head.caseId)}?flik=handelser`}>
               Progression och resultat på deltagarkortet
@@ -200,10 +192,10 @@ function EventForm({ v, mode0 }: { v: Ok; mode0: Mode }) {
       </Card>
     ) : (
       <Row gap="sm">
-        <Badge tone="grey" icon="minus-circle" title="Underlaget samlas in redan nu, men inget förslag skapas förrän incitamentsmodellen är beslutad.">
+        <Badge tone="grey" icon="minus-circle">
           Progression och resultat avstängt – modellen ej fastställd
         </Badge>
-        <span className="text-small text-text-muted">{bonusText}</span>
+        <span className="text-body text-text-muted">{bonusText}</span>
       </Row>
     ));
   const isClosed = !!v.closed;
@@ -211,16 +203,7 @@ function EventForm({ v, mode0 }: { v: Ok; mode0: Mode }) {
   const finalRep = v.finalReport;
 
   return (
-    <Page
-      title={mode === "close" ? "Avsluta insatsen" : "Händelser och utfall"}
-      eyebrow={`${c.name} · ${c.caseNumber}`}
-      crumbs={caseCrumbs(c, mode === "close" ? "Avsluta insatsen" : "Händelser")}
-      lead={
-        mode === "close"
-          ? "Arbete och studier räknas som resultat först när verifiering finns."
-          : "Registrera det som hänt i insatsen."
-      }
-    >
+    <Page title={mode === "close" ? "Avsluta insatsen" : "Händelser och utfall"} crumbs={caseCrumbs(c, mode === "close" ? "Avsluta insatsen" : "Händelser")}>
       <Card>
         <CaseHeadView head={c} />
       </Card>
@@ -296,11 +279,10 @@ function EventForm({ v, mode0 }: { v: Ok; mode0: Mode }) {
           <Split>
             <Card title="Utkast till slutrapport" icon="file">
               <Stack gap="sm">
-                <p>Slutrapporten är skapad som utkast och byggs av godkända uppgifter.</p>
                 {finalRep && (
                   <Row gap="sm">
                     {finalRep.sla && finalRep.dueAt && <SlaBadge sla={finalRep.sla} dueAt={finalRep.dueAt} />}
-                    <Badge tone="plan">{v.finalProvisional ? `Förslag ${v.finalDays} arbetsdagar – ej fastställt` : "Enligt avtalet"}</Badge>
+                    {v.finalProvisional && <Badge tone="plan">{`Förslag ${v.finalDays} arbetsdagar – ej fastställt`}</Badge>}
                   </Row>
                 )}
                 {finalRep && (
@@ -335,12 +317,12 @@ function EventForm({ v, mode0 }: { v: Ok; mode0: Mode }) {
                 <Field label="Datum" id="ev-date" required error={evErr.occurredOn}>
                   <DateInput value={ev.occurredOn} onValueChange={(x) => setE("occurredOn", x)} />
                 </Field>
-                <Field label="Aktör" id="ev-actor" required error={evErr.actor} help="Arbetsgivare, skola eller annan aktör.">
+                <Field label="Arbetsgivare, skola eller annan aktör" id="ev-actor" required error={evErr.actor}>
                   <Input value={ev.actor} onValueChange={(x) => setE("actor", x)} maxLength={120} />
                 </Field>
               </FormGrid>
               {v.employers.length > 0 && <Chips label="Arbetsgivare i registret" items={v.employers.map((e) => ({ key: e.name, label: e.name }))} onPick={(x) => setE("actor", x)} />}
-              <Field label="Verifiering" id="ev-ver" help="Vilket underlag som styrker händelsen.">
+              <Field label="Verifiering" id="ev-ver">
                 <Seg id="ev-ver" ariaLabel="Verifiering" value={ev.verificationKind} onValueChange={(x) => setE("verificationKind", x)} options={VERIFICATION} />
               </Field>
               {ev.verificationKind && ev.verificationKind !== "Ingen verifiering ännu" && (
@@ -348,23 +330,23 @@ function EventForm({ v, mode0 }: { v: Ok; mode0: Mode }) {
                   <Button kind="secondary" icon="paperclip" onClick={() => setE("file", fileFor(ev.verificationKind))}>
                     Bifoga fil
                   </Button>
+                  {/* Filens sanna läge, samma ord som i avslutet: ingen fil laddas upp ännu (granskningen 2026-12-01). */}
                   {ev.file && (
-                    <Badge tone="outline" icon="file">
-                      {ev.file}
-                    </Badge>
+                    <>
+                      <Badge tone="outline" icon="file">
+                        {ev.file}
+                      </Badge>
+                      <span className="text-body text-text-muted">{demo ? "Simulerad fil." : "Filen laddas inte upp ännu."}</span>
+                    </>
                   )}
-                  <span className="text-body text-text-muted">{demo ? "Simulerad – ingen fil laddas upp i prototypen." : "Här sparas att underlaget finns."}</span>
                 </Row>
               )}
-              <Field label="Kommentar" id="ev-note" help="Kort och saklig. Till exempel omfattning eller startdatum.">
+              <Field label="Kommentar" id="ev-note">
                 <TextArea rows={2} value={ev.note} onValueChange={(x) => setE("note", x)} maxLength={300} />
               </Field>
               {possibleBonus && (
                 <Notice tone="info" icon="award" title="Möjligt underlag för progression och resultat">
-                  {v.bonusOn
-                    ? "Arbete som påbörjas i anslutning till insatsen markeras automatiskt. Med registrerad verifiering blir det ett förslag till steg 3 som du granskar och skickar under Progression och resultat på deltagarkortet."
-                    : "Arbete som påbörjas i anslutning till insatsen markeras automatiskt. Progression och resultat är avstängt i avtalet."}
-                  {!v.bonusOn && <> <BuildPhase fas={3} off /></>}
+                  {!v.bonusOn ? <BuildPhase fas={3} off /> : undefined}
                 </Notice>
               )}
               <Row>
@@ -380,7 +362,7 @@ function EventForm({ v, mode0 }: { v: Ok; mode0: Mode }) {
         <Split wide>
           <Card title="Avslut" icon="check-square">
             <Stack>
-              <Field label="Avslutsdatum" id="cl-date" required error={clErr.endDate} help="Sista dagen i insatsen.">
+              <Field label="Avslutsdatum" id="cl-date" required error={clErr.endDate}>
                 <DateInput value={cl.endDate} onValueChange={(x) => setC({ endDate: x })} />
               </Field>
               <Field label="Avslutsorsak" id="cl-reason" required error={clErr.endReason}>
@@ -388,7 +370,7 @@ function EventForm({ v, mode0 }: { v: Ok; mode0: Mode }) {
               </Field>
               {needsVer && (
                 <Stack>
-                  <Field label="Finns verifiering?" id="cl-ver" help="Anställningsbevis eller antagningsbesked. Utan verifiering räknas resultatet som preliminärt.">
+                  <Field label="Finns verifiering?" id="cl-ver">
                     <Seg<"yes" | "no">
                       id="cl-ver"
                       ariaLabel="Finns verifiering"
@@ -398,7 +380,7 @@ function EventForm({ v, mode0 }: { v: Ok; mode0: Mode }) {
                     />
                   </Field>
                   {cl.verified === "yes" && (
-                    <Field label="Typ av verifiering" id="cl-vkind" required error={clErr.verificationKind} help="Välj underlag och bifoga filen.">
+                    <Field label="Typ av verifiering" id="cl-vkind" required error={clErr.verificationKind}>
                       <Seg id="cl-vkind" ariaLabel="Typ av verifiering" value={cl.verificationKind} onValueChange={(x) => setC({ verificationKind: x, file: fileFor(x) })} options={VERIFICATION.slice(0, 5)} />
                     </Field>
                   )}
@@ -407,7 +389,7 @@ function EventForm({ v, mode0 }: { v: Ok; mode0: Mode }) {
                       <Badge tone="outline" icon="paperclip">
                         {cl.file}
                       </Badge>
-                      <span className="text-small text-text-muted">{demo ? "Simulerad fil." : "Filen laddas inte upp ännu."}</span>
+                      <span className="text-body text-text-muted">{demo ? "Simulerad fil." : "Filen laddas inte upp ännu."}</span>
                     </Row>
                   )}
                 </Stack>
@@ -419,29 +401,17 @@ function EventForm({ v, mode0 }: { v: Ok; mode0: Mode }) {
               </Row>
             </Stack>
           </Card>
-          <Stack>
-            <Card title="Förhandsvisning av resultatklass" icon="chart">
-              {preview ? (
-                <Stack gap="sm">
-                  <div>
-                    <Badge tone={preview.tone} icon={preview.icon}>
-                      {preview.label}
-                    </Badge>
-                  </div>
-                  <p>{preview.text}</p>
-                </Stack>
-              ) : (
-                <p className="text-text-muted">Välj avslutsorsak för att se hur avslutet räknas.</p>
-              )}
-              <p className="mt-2.5 text-body text-text-muted"><ProtoText>{v.result.definitionText}</ProtoText></p>
-            </Card>
-            <Card title="Vid avslut" icon="info">
-              <ul className="m-0 flex list-disc flex-col gap-2 pl-5">
-                <li>Ett utkast till slutrapport skapas ({v.finalProvisional ? `förslag, ej fastställt: klar inom ${v.finalDays} arbetsdagar` : `klar inom ${v.finalDays} arbetsdagar`}).</li>
-                <li>Kommunen ser avslutet i portalen när slutrapporten är levererad.</li>
-              </ul>
-            </Card>
-          </Stack>
+          <Card title="Resultatklass" icon="chart">
+            {preview ? (
+              <div>
+                <Badge tone={preview.tone} icon={preview.icon}>
+                  {preview.label}
+                </Badge>
+              </div>
+            ) : (
+              <p className="text-text-muted">Ingen avslutsorsak vald.</p>
+            )}
+          </Card>
         </Split>
       )}
     </Page>

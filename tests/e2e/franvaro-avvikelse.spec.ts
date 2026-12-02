@@ -115,7 +115,7 @@ test("mötesrapportens avvikelse vid Röd status: ett personnummer i texten ger 
   await page.locator("#dev-action").fill("Ring arbetsgivaren 0701234567 och boka ett möte.");
   await page.selectOption("#dev-owner", "u-amira");
   await page.getByRole("button", { name: /^Om en vecka/ }).click();
-  await btn(group("Behöver beslut från kommunen"), "Nej").click();
+  await btn(group("Behöver kommunen fatta ett beslut?"), "Nej").click();
   await btn(page, "Spara utkast").click();
   // Felet står vid fältet och i felsammanfattningen – ingen Stopp-ruta om något som saknas.
   await expect(page.locator("#dev-action-error")).toHaveText(PNR_TEXT);

@@ -4,6 +4,8 @@
 // Beslut 2026-10-07 (Karim, synpunkt #13): en faktura per avtal och månad med en rad per ärende. Ekonomen fyller i
 // beställarreferensen (en per faktura), godkänner fakturan och skapar den i Fortnox. Veckor som registreras efter att
 // fakturan skapats kommer på en tilläggsfaktura för samma månad.
+// Karims designregel (2026-11-11, 2026-11-27): ingen överrubrik, ingress, hjälptext eller förklarande fotnot. Reglerna för
+// körningen står som rader (Kv), varje läge sägs en gång (stegen – inte också i rutor) och sidan har högst ett rött ämne.
 import { useEffect, useState, type ReactNode } from "react";
 import { useCommand, useQuery, useQueryRunner } from "@/shell/backend";
 import { useNav } from "@/shell/nav";
@@ -14,7 +16,7 @@ import { fmtDate, fmtDateShort, fmtDateTime, fmtWeekKey, fmtWeekRange, monthName
 import { base64ToBytes } from "@/core/export/base64";
 import { kr, krExact, num } from "@/core/format";
 import {
-  Badge, BuildPhase, Button, Card, Check, cn, DemoNote, Empty, ErrorNotice, Field, focusSection, Icon, Input, Kv, Loading, Modal, Notice, Page, Select, SlaBadge, Table, Tabs, TextArea,
+  Badge, BuildPhase, Button, Card, Check, cn, Empty, ErrorNotice, Field, focusSection, Icon, IconText, Input, Kv, Loading, Modal, Notice, Page, Select, SlaBadge, Table, Tabs, TextArea,
   ModalCancelButton, useConfirm, useDownload, useModalDirty, toast, type Column,
 } from "@/ui";
 import {
@@ -23,7 +25,7 @@ import {
 } from "../api";
 import { BILLED, monthLabel, periodOf, pl, plural, weekText } from "../model";
 import {
-  CHECK, CheckIcons, EkoKpi, EkoKpis, FixBox, InvoicePoForm, InvoiceRefForm, InvStatus, PAGE_SIZE, Pager, Quote, RefBadge, RoleNotice, SectionTitle, SummaryList, WRAP,
+  CHECK, CheckIcons, EkoKpi, EkoKpis, FixBox, InvoicePoForm, InvoiceRefForm, InvStatus, PAGE_SIZE, Pager, Quote, RefBadge, reissueConfirm, RoleNotice, SectionTitle, SummaryList, WRAP,
 } from "./parts";
 
 type Filter = "alla" | "anmarkning" | "godkannande";
@@ -145,10 +147,6 @@ function Korning({ v, crumbs, filter, initialOpen }: { v: RunView & { month: str
             <li>{plural(blocked.length, "stoppad faktura", "stoppade fakturor")} kan inte skapas.</li>
             <li>{plural(notReady, "faktura som inte är godkänd", "fakturor som inte är godkända")} tas inte med.</li>
           </ul>
-          <p className="text-text-muted">
-            {demo ? "I den riktiga tjänsten skickas anropen" : "Anropen skickas"} i takt med Fortnox gräns (25 anrop per 5 sekunder) och varje faktura får
-            idempotensnyckeln avtal + månad + faktura.
-          </p>
         </div>
       ),
     });
@@ -216,17 +214,11 @@ function Korning({ v, crumbs, filter, initialOpen }: { v: RunView & { month: str
   return (
     <Page className={WRAP}
       title={`Fakturakörning ${monthName(mk)}`}
-      eyebrow={`Fakturering · ${v.customerName}`}
       crumbs={crumbs}
-      lead={
-        v.rules.perContract
-          ? `En faktura för avtalet och månaden med en rad per ärende. Fyll i beställarreferensen, granska raderna med anmärkning, godkänn och ${fortnox ? "skapa fakturan i Fortnox" : "markera fakturan som manuellt fakturerad när den är skapad i Fortnox"}.`
-          : `En faktura per ärende och månad. Fyll i beställarreferensen, granska anmärkningarna, godkänn och ${fortnox ? "skapa fakturorna i Fortnox" : "markera fakturorna som manuellt fakturerade när de är skapade i Fortnox"}.`
-      }
       actions={
         monthOptions.length > 1 ? (
           <div className="flex flex-wrap items-center gap-1.5">
-            <label htmlFor="eko-month" className="text-small font-bold">
+            <label htmlFor="eko-month" className="font-bold">
               Månad
             </label>
             <div className="w-[210px] max-w-full">
@@ -236,41 +228,23 @@ function Korning({ v, crumbs, filter, initialOpen }: { v: RunView & { month: str
         ) : undefined
       }
     >
-      <div className="flex flex-wrap items-center gap-1.5">
-        {v.run ? (
-          <Badge tone={v.run.status === "draft" ? "dark" : "outline"} icon={v.run.status === "draft" ? "clock" : "check"}>
-            {v.run.status === "draft" ? "Körningen pågår" : "Körningen är stängd"}
-          </Badge>
-        ) : (
-          <Badge tone="outline">Preliminärt underlag</Badge>
-        )}
+      {/* Läget: körningen och sista tid i Fortnox (internt mål) – text och ikon. Stoppat och att godkänna står i stegen nedan. */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+        <IconText icon={v.run?.status === "closed" ? "check" : "clock"}>
+          {v.run ? (v.run.status === "draft" ? "Körningen pågår" : "Körningen är stängd") : "Preliminärt underlag"}
+        </IconText>
         {v.due && (
-          <>
-            <span className="text-small font-bold">Ska vara i Fortnox:</span>
+          <span className="inline-flex flex-wrap items-center gap-1.5">
+            <span className="font-bold">Ska vara i Fortnox (internt mål):</span>
             <SlaBadge sla={v.due.sla} dueAt={v.due.at} />
-            <span className="text-small text-text-muted">Internt mål – {v.due.days} arbetsdagar efter månadsskiftet.</span>
-          </>
+          </span>
         )}
       </div>
       {!act && <RoleNotice canAct={act} />}
       <EkoKpis>
-        <EkoKpi label="Fakturor" value={num(invoices.length)} sub={`${plural(v.count, "rad", "rader")} · en rad per ärende`} />
+        <EkoKpi label="Fakturor" value={num(invoices.length)} sub={plural(v.count, "rad", "rader")} />
         <EkoKpi label="Belopp exkl. moms" value={kr(v.totalOre)} sub={`Inkl. moms ${kr(v.totalOre + v.vatOre)}`} />
         <EkoKpi label="Veckor" value={num(v.weeks)} sub={`${plural(v.calendarWeeks, "kalendervecka", "kalenderveckor")} i månaden`} />
-        <EkoKpi
-          label="Stoppade"
-          value={num(blocked.length)}
-          tone={blocked.length ? "alert" : null}
-          statusText="Fyll i referensen"
-          sub={blocked.length ? (blockedOther.length ? "Kan inte skapas – se steg 1" : "Kan inte skapas utan giltig beställarreferens") : "Inga stoppade"}
-        />
-        <EkoKpi
-          label="Att godkänna"
-          value={num(pendingZero.length)}
-          tone={pendingZero.length ? "watch" : null}
-          statusText="Granska"
-          sub={`${plural(pendingZero.length, "vecka", "veckor")} utan närvaro · ${plural(withRemarks.length, "rad", "rader")} med anmärkning`}
-        />
       </EkoKpis>
       <MonthRulesCard v={v} />
       <Card
@@ -278,7 +252,7 @@ function Korning({ v, crumbs, filter, initialOpen }: { v: RunView & { month: str
         icon="list"
         foot={
           <>
-            <span className="text-small font-bold">Reservväg:</span>
+            <span className="font-bold">Reservväg:</span>
             <Button kind="secondary" icon="download" className="whitespace-normal" pending={exportXlsxCmd.pending} onClick={() => void exportXlsx()}>
               Exportera underlag (Excel)
             </Button>
@@ -297,8 +271,8 @@ function Korning({ v, crumbs, filter, initialOpen }: { v: RunView & { month: str
                 Markera som manuellt fakturerad
               </Button>
             )}
-            <span className="text-text-muted">{act && monthOpen ? monthOpen : "Registrera för hand i Fortnox eller i kommunens kostnadsfria fakturaportal."}</span>
-            <span className="w-full text-small text-text-muted">Excel-filen har fakturans fält som i Fortnox: en flik med fakturorna, en med raderna och en om hur du använder den.</span>
+            {/* Varför knappen är avstängd (status): månaden är inte slut. */}
+            {act && monthOpen && <IconText icon="clock">{monthOpen}</IconText>}
           </>
         }
       >
@@ -308,8 +282,8 @@ function Korning({ v, crumbs, filter, initialOpen }: { v: RunView & { month: str
               {!blocked.length
                 ? "Alla fakturor har giltig beställarreferens."
                 : blockedOther.length
-                  ? `${plural(blocked.length, "faktura är stoppad", "fakturor är stoppade")} och kan inte skapas. Gör det som står nedan.`
-                  : `${plural(blocked.length, "faktura saknar", "fakturor saknar")} giltig beställarreferens och kan inte skapas. Miljonbemanning fyller i referensen – en per faktura.`}
+                  ? `${plural(blocked.length, "faktura är stoppad", "fakturor är stoppade")}.`
+                  : `${plural(blocked.length, "faktura saknar", "fakturor saknar")} giltig beställarreferens.`}
             </StepText>
             {act &&
               blocked.map((inv) => {
@@ -318,7 +292,7 @@ function Korning({ v, crumbs, filter, initialOpen }: { v: RunView & { month: str
                   <div key={inv.id} className="flex w-full flex-col gap-1.5">
                     {inv.checks.some((c) => c.kind === "buyer_ref") && (
                       <>
-                        <div className="flex flex-wrap items-center gap-1.5 text-small">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <span className="font-bold">{inv.title}</span>
                           <RefBadge value={inv.buyerReference} info={inv.ref} />
                         </div>
@@ -326,7 +300,7 @@ function Korning({ v, crumbs, filter, initialOpen }: { v: RunView & { month: str
                       </>
                     )}
                     {other.length > 0 && (
-                      <div className="w-full text-small">
+                      <div className="w-full">
                         <b>{inv.title}:</b> {other.map((c) => c.text).join(" ")}
                       </div>
                     )}
@@ -337,10 +311,10 @@ function Korning({ v, crumbs, filter, initialOpen }: { v: RunView & { month: str
           <Step n={2} done={step2Done}>
             <StepText title="Granska raderna och godkänn">
               {pendingZero.length ? `${plural(pendingZero.length, "vecka utan närvaro", "veckor utan närvaro")} ska godkännas först. ` : ""}
-              {withRemarks.length ? `${plural(withRemarks.length, "rad", "rader")} har anmärkning – kontrollera dem innan du godkänner. ` : ""}
+              {withRemarks.length ? `${plural(withRemarks.length, "rad", "rader")} har anmärkning. ` : ""}
               {!toApprove.length ? "Inga fakturor väntar på godkännande." : ""}
               {monthOpen && toApprove.length ? (
-                <span className="mt-1 flex items-center gap-1.5 text-small">
+                <span className="mt-1 flex items-center gap-1.5">
                   <Icon name="clock" />
                   {monthOpen}
                 </span>
@@ -404,27 +378,18 @@ function Korning({ v, crumbs, filter, initialOpen }: { v: RunView & { month: str
                   {fresh.length ? `${plural(fresh.length, "godkänd faktura väntar", "godkända fakturor väntar")}.` : "Inga nya godkända fakturor väntar."}{" "}
                   {already.length
                     ? `${plural(already.length, "faktura är redan skapad eller manuellt fakturerad", "fakturor är redan skapade eller manuellt fakturerade")}.`
-                    : ""}{" "}
-                  Stoppade fakturor kan inte skapas.
-                  <span className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-small">
-                    <InvStatus status="fortnox_created" />
-                    <Icon name="arrow-right" />
-                    <InvStatus status="booked" />
-                    <Icon name="arrow-right" />
-                    <InvStatus status="sent" />
-                    <Icon name="arrow-right" />
-                    <InvStatus status="paid" />
-                  </span>
+                    : ""}
                 </>
               ) : (
                 <>
-                  {/* Ingen koppling: inga knappar som ser ut att skicka något. Lugn ruta med text och ikon; reservvägen finns i kortets fot. */}
+                  {/* Ingen koppling (status): inga knappar som ser ut att skicka något. Reservvägen finns i kortets fot. */}
                   {already.length
                     ? `${plural(already.length, "faktura är redan skapad eller manuellt fakturerad", "fakturor är redan skapade eller manuellt fakturerade")}. `
                     : ""}
-                  <Notice tone="info" className="mt-1">
+                  <span className="mt-1 flex items-start gap-1.5">
+                    <Icon name="info" className="mt-1 flex-none" />
                     {FORTNOX_OFF_TEXT}
-                  </Notice>
+                  </span>
                 </>
               )}
             </StepText>
@@ -480,20 +445,15 @@ function Korning({ v, crumbs, filter, initialOpen }: { v: RunView & { month: str
                   {plural(r.skipped, "dubblett hoppades över", "dubbletter hoppades över")}
                 </Badge>
                 {r.blocked > 0 && (
-                  <Badge tone="outline" icon="x-circle" className="[&_svg]:text-rod">
+                  <Badge tone="grey" icon="x-circle">
                     {plural(r.blocked, "stoppad", "stoppade")}
                   </Badge>
                 )}
               </div>
             ))}
-            <div className="text-small text-text-muted">Idempotensnyckel: avtal + månad + faktura. Samma nyckel skapar aldrig en ny faktura.</div>
           </div>
         </Card>
       )}
-      <DemoNote>
-        Fortnox är simulerat. ”Skapa i Fortnox” sätter status ”Skapad i Fortnox (ej bokförd)” och ”Hämta status” flyttar fakturorna ett steg i taget. Priserna är exempel
-        {v.priceSpan ? ` inom prislistans spann (${v.priceSpan} per vecka)` : ""}.
-      </DemoNote>
       {openLineRow && <LineDetail month={mk} caseId={openLineRow.caseId} queue={queue} onClose={() => setOpenId(null)} onOpen={(id) => setOpenId(id)} />}
       {manual && <ManualModal month={mk} invoices={invoices} presetId={manual.presetId} onClose={() => setManual(null)} />}
     </Page>
@@ -525,37 +485,33 @@ function StepText({ title, children }: { title: ReactNode; children: ReactNode }
   );
 }
 
+/** Avtalets regler för körningen som rader (Kv) – inga förklarande stycken (Karims designregel). */
 function MonthRulesCard({ v }: { v: RunView & { month: string } }) {
   return (
     <Card title="Regler för körningen" icon="info">
-      <div className="grid grid-cols-2 gap-4 max-[620px]:grid-cols-1 [&>*]:min-w-0">
-        <div className="flex min-w-0 flex-col gap-2">
-          <div className="font-bold">Veckan faktureras i den månad där torsdagen infaller</div>
-          <div className="flex flex-wrap gap-1.5">
-            {v.rules.weeks.map((k) => (
-              <Badge key={k} tone="outline" icon="calendar">
-                {fmtWeekKey(k)} · {fmtWeekRange(k)}
-              </Badge>
-            ))}
-          </div>
-          {v.rules.notes.map((n) => (
-            <div key={n}>{n}</div>
-          ))}
-          <div className="text-text-muted">Varje vecka faktureras exakt en gång. Debiterbar vecka är varje vecka deltagaren är inskriven, utom pausade veckor.</div>
-        </div>
-        <div className="flex min-w-0 flex-col gap-2">
-          <div className="font-bold">{v.rules.perContract ? "En faktura per månad med en rad per ärende" : "En faktura per ärende och månad"}</div>
-          <div>
-            {v.rules.perContract
-              ? `${v.customerName} får en faktura för avtalet och månaden. Varje ärende är en egen rad med ärendenumret som faktureringsobjekt. Veckor som registreras efter att fakturan skapats kommer på en tilläggsfaktura.`
-              : `Varje ärende får en egen faktura med ärendenumret som faktureringsobjekt.`}
-          </div>
-          <div>
-            Miljonbemanning fyller i beställarreferensen ({v.rules.refLen} siffror), en per faktura. Utan giltig referens kan ingen faktura skapas. Inköpsordernummer används bara om
-            kommunen beställer via sin e-handel ({v.rules.poText}).
-          </div>
-        </div>
-      </div>
+      <Kv
+        items={[
+          ["Veckorna i månaden", v.rules.weeks.map((k) => `${fmtWeekKey(k)} (${fmtWeekRange(k)})`).join(", ") || "–"],
+          ["Debiterbar vecka", "Varje vecka deltagaren är inskriven, utom pausade"],
+          ["Varje vecka faktureras", "Exakt en gång"],
+          ["Veckan hör till", "Månaden där torsdagen infaller"],
+          v.rules.notes.length
+            ? [
+                "Vid månadsskiftet",
+                <span key="n" className="flex flex-col gap-1">
+                  {v.rules.notes.map((n) => (
+                    <span key={n}>{n}</span>
+                  ))}
+                </span>,
+              ]
+            : null,
+          ["Faktura", v.rules.perContract ? "En faktura per månad med en rad per ärende" : "En faktura per ärende och månad"],
+          ["Faktureringsobjekt", "Ärendenumret på varje rad"],
+          v.rules.perContract ? ["Veckor registrerade senare", "Tilläggsfaktura för samma månad"] : null,
+          ["Beställarreferens", `Krävs, en per faktura (${v.rules.refLen} siffror)`],
+          ["Inköpsordernummer", `Bara om kommunen beställer via sin e-handel (${v.rules.poText})`],
+        ]}
+      />
     </Card>
   );
 }
@@ -567,6 +523,7 @@ function InvoiceCard({
   const nav = useNav();
   const demo = useRuntime() === "demo";
   const reissueCmd = useCommand(ekoReissue);
+  const confirm = useConfirm();
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
   const [editRef, setEditRef] = useState(false);
@@ -588,6 +545,7 @@ function InvoiceCard({
   const editable = !inv.created || inv.status === "returned";
   const refProblem = inv.checks.find((c) => c.kind === "buyer_ref");
   const reissue = async () => {
+    if (!(await confirm(reissueConfirm(false)))) return;
     const r = await reissueCmd.run({ month: inv.month, invoiceId: inv.id });
     if (!r.ok) toast(r.message ?? "Rätta beställarreferensen innan du skapar en ny faktura.", "error");
     else if (!r.reissued) toast(`${inv.title} är krediterad. Inga veckor återstår att fakturera, så ingen ny faktura skapades.`);
@@ -600,7 +558,7 @@ function InvoiceCard({
       label: "Område",
       render: (r) => (
         <>
-          <span className="font-bold">{r.areaCode}</span> <span className="text-small text-text-muted">{r.areaTitle}</span>
+          <span className="font-bold">{r.areaCode}</span> <span className="text-text-muted">{r.areaTitle}</span>
         </>
       ),
     },
@@ -608,7 +566,7 @@ function InvoiceCard({
     { key: "quantity", label: "Antal", num: true },
     { key: "price", label: "À-pris", num: true, nowrap: true, render: (r) => kr(r.unitPriceOre) },
     { key: "amount", label: "Belopp", num: true, nowrap: true, render: (r) => <span className="font-bold">{kr(r.amountOre)}</span> },
-    { key: "checks", label: "Kontroller", render: (r) => (r.frozen ? <span className="text-small text-text-muted">Låst</span> : <CheckIcons checks={r.checks} column />) },
+    { key: "checks", label: "Kontroller", render: (r) => (r.frozen ? <span className="text-text-muted">Låst</span> : <CheckIcons checks={r.checks} column />) },
   ];
   return (
     <Card
@@ -625,7 +583,7 @@ function InvoiceCard({
       <div className="flex flex-col gap-3 px-[18px] pt-3.5 pb-1">
         <div className="flex flex-wrap items-center gap-1.5">
           <InvStatus status={inv.status} />
-          <span className="text-small text-text-muted">
+          <span>
             {plural(inv.lines.length, "rad", "rader")} · {plural(inv.quantity, "vecka", "veckor")} · {kr(inv.amountOre)} exkl. moms · {kr(inv.amountOre + inv.vatOre)} inkl. moms
           </span>
         </div>
@@ -642,14 +600,15 @@ function InvoiceCard({
                 )}
               </span>,
             ],
-            ["Inköpsordernummer", inv.purchaseOrderNumber ? <span className="tabular-nums">{inv.purchaseOrderNumber}</span> : "Tomt – kommunen beställer utanför e-handeln"],
+            ["Inköpsordernummer", inv.purchaseOrderNumber ? <span className="tabular-nums">{inv.purchaseOrderNumber}</span> : "Tomt"],
             inv.fortnoxNo ? ["Fakturanummer i Fortnox", inv.fortnoxNo] : null,
             inv.manualInvoiceNo ? ["Manuellt fakturanummer", inv.manualInvoiceNo] : null,
             inv.approved ? ["Godkänd", `${inv.approved.byName} ${fmtDateTime(inv.approved.at)}`] : null,
           ]}
         />
+        {/* Stopp av annat än referensen (priser, inköpsordernummer): grå ruta med ikon – inte rött (ett rött ämne per sida). */}
         {inv.checks.filter((c) => c.kind !== "buyer_ref").map((c) => (
-          <Notice key={c.kind} tone="critical" title={c.label}>
+          <Notice key={c.kind} tone="warn" icon="x-circle" title={c.label}>
             {c.text}
           </Notice>
         ))}
@@ -658,11 +617,9 @@ function InvoiceCard({
         )}
         {act && !inv.created && <InvoicePoForm key={`${inv.id}:${inv.purchaseOrderNumber}`} inv={inv} rules={v.refRules} idSuffix={inv.groupingKey} />}
         {inv.status === "returned" && (
-          <Notice tone={inv.blocked ? "critical" : "warn"} title="Fakturan är returnerad av kommunen">
+          <Notice tone="warn" icon="reply" title="Fakturan är returnerad av kommunen">
             <div className="flex flex-col gap-2">
-              {inv.blocked
-                ? "Fyll i rätt beställarreferens. Sedan krediterar du den returnerade fakturan och skapar en ny. Raderna räknas på nytt från dagens underlag."
-                : "Referensen är rättad. Kreditera den returnerade fakturan och skapa en ny med rätt referens. Raderna räknas på nytt från dagens underlag – en vecka som inte längre är debiterbar faktureras inte igen."}
+              {inv.blocked ? "Beställarreferensen behöver rättas." : "Referensen är rättad."}
               {act && inv.blocked && <InvoiceRefForm inv={inv} rules={v.refRules} canAct={act} idSuffix={`retur-${inv.groupingKey}`} />}
               {act && !inv.blocked && (
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -695,7 +652,7 @@ function InvoiceCard({
           ]}
         />
         <div className="max-w-[460px]">
-          <Field id={`eko-search-${inv.groupingKey}`} label="Sök ärendenummer" help="Till exempel 0143 eller BOT-26-0143. Klicka på en rad för kontroller och åtgärder.">
+          <Field id={`eko-search-${inv.groupingKey}`} label="Sök ärendenummer">
             <Input
               type="search"
               value={search}
@@ -715,7 +672,7 @@ function InvoiceCard({
           rows={shown}
           rowKey="caseId"
           onRowClick={(r) => onOpenLine(r.caseId)}
-          rowTone={(r) => (r.needsApproval ? "alert" : openId === r.caseId ? "selected" : null)}
+          rowTone={(r) => (openId === r.caseId ? "selected" : null)}
           empty={filter === "godkannande" ? "Inga veckor utan närvaro väntar på godkännande." : filter === "anmarkning" ? "Inga rader med anmärkning." : "Inga rader matchar sökningen."}
           footer={
             list.length > 0 && (
@@ -738,17 +695,14 @@ function InvoiceCard({
             type="button"
             key={r.caseId}
             onClick={() => onOpenLine(r.caseId)}
-            className={cn(
-              "flex w-full cursor-pointer items-start gap-3 border-0 border-b border-ljusgra bg-transparent px-[18px] py-3 text-left hover:bg-ljusgra-ton",
-              r.needsApproval && "shadow-[inset_4px_0_0_var(--color-rod)]",
-            )}
+            className="flex w-full cursor-pointer items-start gap-3 border-0 border-b border-ljusgra bg-transparent px-[18px] py-3 text-left hover:bg-ljusgra-ton"
           >
             <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
               <span className="font-bold tabular-nums">{r.caseNumber}</span>
-              <span className="text-small">
+              <span>
                 {r.areaName} · {weekText(r.weeks)}
               </span>
-              <span className="text-small">
+              <span>
                 {r.quantity} × {kr(r.unitPriceOre)} = <b>{kr(r.amountOre)}</b>
               </span>
               {!r.frozen && r.checks.some((x) => x.severity !== "info") && <CheckIcons checks={r.checks} />}
@@ -814,7 +768,7 @@ function LineDetailBody({ d, queue, onClose, onOpen }: { d: LineDetailView; queu
             </Button>
           )}
           {pos >= 0 && (
-            <span className="text-small font-bold tabular-nums">
+            <span className="font-bold tabular-nums">
               {pos + 1} av {queue.length}
             </span>
           )}
@@ -837,8 +791,9 @@ function LineDetailBody({ d, queue, onClose, onOpen }: { d: LineDetailView; queu
     <Modal className={WRAP} wide title={`Rad ${line.caseNumber}`} onClose={onClose} footer={footer}>
       <div className="flex flex-wrap items-center gap-1.5">
         <InvStatus status={d.invoice.status} />
-        <span className="text-small text-text-muted">
-          {d.invoice.title} · en rad per ärende{line.frozen ? " · raden är låst (fakturan är skapad)" : ""}
+        <span>
+          {d.invoice.title}
+          {line.frozen ? " · raden är låst" : ""}
         </span>
       </div>
       <Kv
@@ -847,10 +802,7 @@ function LineDetailBody({ d, queue, onClose, onOpen }: { d: LineDetailView; queu
           [
             "Veckor",
             <>
-              {weekText(line.weeks)}{" "}
-              <span className="text-text-muted">
-                ({fmtDateShort(pStart)}–{fmtDate(pEnd)})
-              </span>
+              {weekText(line.weeks)} ({fmtDateShort(pStart)}–{fmtDate(pEnd)})
             </>,
           ],
           [
@@ -884,7 +836,7 @@ function CheckRow({ d, ch, onOpen }: { d: LineDetailView; ch: InvoiceCheckView; 
   const m = CHECK[ch.severity] ?? CHECK.info;
   return (
     <div className="flex items-start gap-3 border-t border-ljusgra py-3.5 first:border-t-0 first:pt-1">
-      <Icon name={m.icon} size="lg" className={ch.severity === "blocking" ? "text-rod" : undefined} />
+      <Icon name={m.icon} size="lg" />
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="font-bold">{ch.label}</span>
@@ -893,11 +845,7 @@ function CheckRow({ d, ch, onOpen }: { d: LineDetailView; ch: InvoiceCheckView; 
         <div>{ch.text}</div>
         {ch.kind === "zero_week" && <ZeroWeek d={d} ch={ch} />}
         {ch.kind === "overlap" && <OverlapInfo d={d} ch={ch} onOpen={onOpen} />}
-        {ch.kind === "paused" && (
-          <div className="text-text-muted">
-            Fakturan tar bara med de veckor som inte är pausade: {weekText(d.line.weeks)}.
-          </div>
-        )}
+        {ch.kind === "paused" && <div>Veckor på fakturan: {weekText(d.line.weeks)}</div>}
       </div>
     </div>
   );
@@ -914,7 +862,7 @@ function ZeroWeek({ d, ch }: { d: LineDetailView; ch: InvoiceCheckView }) {
   const id = `eko-zero-${line.caseId}-${ch.weekKey}`;
   const err = note.trim().length < 5 ? "Skriv en kort kommentar (minst 5 tecken). Den sparas i revisionsloggen." : null;
   const facts = w ? (
-    <div className="text-small">
+    <div>
       {fmtWeekRange(w.key)}: {plural(w.planned, "planerat tillfälle", "planerade tillfällen")}, {w.registered} {pl(w.registered, "registrerat", "registrerade")}, {w.attended} med
       närvaro. Inskriven {w.enrolledDays} av 7 dagar.
     </div>
@@ -924,7 +872,7 @@ function ZeroWeek({ d, ch }: { d: LineDetailView; ch: InvoiceCheckView }) {
     return (
       <Quote>
         {facts}
-        <span className="text-small">
+        <span>
           <b>Godkänd</b> av {a?.byName ?? "–"} {fmtDateTime(a?.at)}: ”{a?.note}”
         </span>
       </Quote>
@@ -942,10 +890,9 @@ function ZeroWeek({ d, ch }: { d: LineDetailView; ch: InvoiceCheckView }) {
       {facts}
       <Field
         id={id}
-        label="Kommentar till godkännandet"
+        label="Varför ska veckan faktureras?"
         required
         error={tried ? err : undefined}
-        help="Varför ska veckan faktureras? Skriv inga uppgifter om deltagarens hälsa eller frånvaroskäl. Exempel: Kontrollerat med samordnaren – inskriven hela veckan enligt beställningen."
       >
         <TextArea rows={2} value={note} onValueChange={setNote} invalid={tried && !!err} />
       </Field>
@@ -969,13 +916,12 @@ function OverlapInfo({ d, ch, onOpen }: { d: LineDetailView; ch: InvoiceCheckVie
   };
   return (
     <FixBox>
-      <div className="flex flex-wrap items-center gap-1.5 text-small">
+      <div className="flex flex-wrap items-center gap-1.5">
         <span>Det andra ärendet:</span>
         <span className="font-bold tabular-nums">{o.caseNumber}</span>
         {o.status && <InvStatus status={o.status} />}
-        <span className="text-text-muted">{o.endDate ? `avslutat ${fmtDate(o.endDate)}` : `start ${fmtDate(o.startDate)}`}</span>
+        <span>{o.endDate ? `avslutat ${fmtDate(o.endDate)}` : `start ${fmtDate(o.startDate)}`}</span>
       </div>
-      <div>Samma vecka får bara faktureras på en rad. Är du osäker – fråga samordnaren, som ser båda ärendena och kan rätta start- eller slutdatum.</div>
       <div className="flex flex-wrap items-center gap-1.5">
         {o.status && (
           <Button kind="secondary" icon="arrow-right" onClick={() => onOpen(o.caseId)}>
@@ -1036,16 +982,14 @@ function ManualModal({ month, invoices, presetId, onClose }: { month: string; in
         )
       }
     >
-      <p>
-        Använd reservvägen när fakturan har registrerats för hand i Fortnox eller i kommunens kostnadsfria fakturaportal. Fakturanumret sparas och raderna låses, så att
-        samma vecka inte faktureras två gånger.
-      </p>
       {options.length === 0 ? (
         // Inga fält som inte går att fylla i: bara beskedet och Stäng.
-        <Notice tone="info">Ingen faktura kan markeras just nu. Fakturan behöver giltig beställarreferens och godkända veckor utan närvaro.</Notice>
+        <Notice tone="info" title="Ingen faktura kan markeras just nu.">
+          <Kv items={[["Krävs", "Giltig beställarreferens och godkända veckor utan närvaro"]]} />
+        </Notice>
       ) : (
         <>
-          <Field id="eko-manual-invoice" label="Faktura" required help="Stoppade och redan skapade fakturor går inte att välja." error={tried ? errInv : undefined}>
+          <Field id="eko-manual-invoice" label="Vilken faktura gäller det?" required error={tried ? errInv : undefined}>
             <Select
               value={invoiceId}
               onValueChange={setInvoiceId}
@@ -1054,7 +998,7 @@ function ManualModal({ month, invoices, presetId, onClose }: { month: string; in
               options={options.map((o) => ({ value: o.id, label: `${o.title} · ${plural(o.lines.length, "rad", "rader")} · ${kr(o.amountOre)}` }))}
             />
           </Field>
-          <Field id="eko-manual-no" label="Fakturanummer" required help="Numret från Fortnox eller från kommunens fakturaportal." error={tried ? errNo : undefined}>
+          <Field id="eko-manual-no" label="Vilket fakturanummer fick fakturan?" required error={tried ? errNo : undefined}>
             <Input value={no} onValueChange={setNo} inputMode="numeric" maxLength={10} invalid={tried && !!errNo} />
           </Field>
         </>

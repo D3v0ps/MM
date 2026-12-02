@@ -42,14 +42,11 @@ function MonthBasis({ b, card, setTab, onMonth }: Pick<TabProps, "card" | "setTa
       <ProgressMatrix b={b} />
       {b.missingMonth && (
         <Notice tone="warn" title={`${cap(monthText(b.missingMonth))} är inte påbörjad`}>
-          <Stack gap="sm">
-            <div>Månadsbedömningen är underlag för månadsrapporten till kommunen.</div>
-            {b.canAssess && (
-              <div>
-                <Button kind="primary" icon="edit" to={caseLink("/manadsbedomning", card.caseId, { manad: b.missingMonth })}>Påbörja bedömningen</Button>
-              </div>
-            )}
-          </Stack>
+          {b.canAssess && (
+            <div>
+              <Button kind="primary" icon="edit" to={caseLink("/manadsbedomning", card.caseId, { manad: b.missingMonth })}>Påbörja bedömningen</Button>
+            </div>
+          )}
         </Notice>
       )}
       {options.length > 0 && (
@@ -58,11 +55,9 @@ function MonthBasis({ b, card, setTab, onMonth }: Pick<TabProps, "card" | "setTa
         </Field>
       )}
       {b.months.length === 0 ? (
-        <Notice tone="info" title="Insatsen har inte startat än">Månadsunderlaget visas från den månad insatsen startar.</Notice>
+        <Notice tone="info" title="Insatsen har inte startat än" />
       ) : b.beforeStart ? (
-        <Notice tone="info" title={`Insatsen hade inte startat i ${monthWord(b.month)}`}>
-          Insatsen hade inte startat i {monthWord(b.month)}. Välj en annan månad.
-        </Notice>
+        <Notice tone="info" title={`Insatsen hade inte startat i ${monthWord(b.month)}`} />
       ) : b.noReport ? (
         <NoMonthlyReport b={b} n={b.noReport} caseId={card.caseId} />
       ) : b.delivered ? (
@@ -81,15 +76,12 @@ function MonthBasis({ b, card, setTab, onMonth }: Pick<TabProps, "card" | "setTa
         </Card>
       ) : (
         <>
-          <div className="rounded-mb bg-bla px-4 py-3 text-antracit">
-            Underlaget till månadsrapporten. Bara godkända uppgifter kommer med.
-          </div>
           {b.gaps && <Gaps g={b.gaps} b={b} card={card} setTab={setTab} />}
           <div>
             {b.reportId ? (
               canReport && <Button icon="file" to={`/rapporter/${encodeURIComponent(b.reportId)}`}>Öppna rapportutkastet</Button>
             ) : (
-              <p className="m-0 text-text-muted">Rapportutkastet skapas automatiskt när månaden är slut.</p>
+              <p className="m-0 text-text-muted">Inget rapportutkast än.</p>
             )}
           </div>
           {b.doc && <ReportDocument doc={b.doc} />}
@@ -108,8 +100,7 @@ function NoMonthlyReport({ b, n, caseId }: { b: CaseMonthBasis; n: NonNullable<C
     <Notice tone="info" title={`Ingen månadsrapport för ${monthText(b.month)}`}>
       <Stack gap="sm">
         <div>
-          Insatsen har {plural(n.enrolledDays, "inskriven dag", "inskrivna dagar")} i {monthWord(b.month)}. Månadsrapport och månadsbedömning görs för en månad med
-          minst {n.minDays} inskrivna dagar. Dagarna kommer med i veckorapporterna och i slutrapporten.
+          {cap(plural(n.enrolledDays, "inskriven dag", "inskrivna dagar"))} i {monthWord(b.month)} – minst {n.minDays} behövs.
         </div>
         {n.assessment && b.canAssess && (
           <div>
@@ -148,7 +139,6 @@ function ProgressMatrix({ b }: { b: CaseMonthBasis }) {
                 <tr key={r.key}>
                   <th scope="row" className="border-b border-ljusgra px-3 py-2 text-left font-bold">
                     {r.label}
-                    {r.optional && <span className="block text-small font-normal text-text-muted">Valfritt område</span>}
                   </th>
                   {r.levels.map((lv, i) => (
                     <td key={m.months[i]} className="border-b border-ljusgra px-3 py-2 whitespace-nowrap">
@@ -170,12 +160,11 @@ type GapRow = { key: string; kind: "ok" | "warn" | "info"; text: ReactNode; acti
 const GAP_ICON: Record<GapRow["kind"], [IconName, string]> = { ok: ["check-circle", "Klart"], warn: ["alert-circle", "Saknas"], info: ["info", "Information"] };
 
 function Gaps({ g, b, card, setTab }: Pick<TabProps, "card" | "setTab"> & { g: MonthlyGaps; b: CaseMonthBasis }) {
-  const word = monthWord(b.month);
   const rows: GapRow[] = [{ key: "ci", ...checkInsApprovedGap(g) }];
   if (g.checkInsDraft > 0) {
     rows.push({
       key: "ci-draft", kind: "warn",
-      text: g.checkInsDraft === 1 ? "1 mötesrapport är ett utkast och kommer inte med förrän den är godkänd." : `${g.checkInsDraft} mötesrapporter är utkast och kommer inte med förrän de är godkända.`,
+      text: g.checkInsDraft === 1 ? "1 mötesrapport är ett utkast." : `${g.checkInsDraft} mötesrapporter är utkast.`,
       action: <Button kind="ghost" iconRight="arrow-right" onClick={() => setTab("avstamningar")}>Öppna mötena</Button>,
     });
   }
@@ -191,20 +180,12 @@ function Gaps({ g, b, card, setTab }: Pick<TabProps, "card" | "setTab"> & { g: M
     g.assessment === "approved"
       ? { key: "ma", kind: "ok", text: "Månadsbedömningen är godkänd." }
       : {
-          key: "ma", kind: "warn", text: "Månadsbedömningen är inte godkänd. Avsnitt 4, 7 och 8 blir tomma.",
+          key: "ma", kind: "warn", text: "Månadsbedömningen är inte godkänd.",
           action: b.canAssess ? (
             <Button kind="primary" icon="edit" to={caseLink("/manadsbedomning", card.caseId, { manad: b.month })}>Gör månadsbedömningen</Button>
-          ) : (
-            <span className="text-small text-text-muted">Huvudcoachen gör månadsbedömningen.</span>
-          ),
+          ) : undefined,
         },
   );
-  if (g.notes > 0 && g.assessment !== "approved") {
-    rows.push({
-      key: "notes", kind: "info",
-      text: `${g.notes === 1 ? `1 anteckning från ${word} kan` : `${g.notes} anteckningar från ${word} kan`} användas i sammanfattningen. Huvudcoachen lägger till dem i månadsbedömningen.`,
-    });
-  }
   return (
     <Card title="Innan rapporten kan godkännas" icon="clipboard">
       <ul className="m-0 flex list-none flex-col gap-2.5 p-0">

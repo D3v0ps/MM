@@ -1,20 +1,20 @@
 "use client";
 // Förfaller i dag och denna vecka (/forfaller) – port av prototypens vy sam.deadlines (SPEC §7.13). Paket 2 (S7): förvalet
-// "Mitt ansvar" med knappen Alla, regler som inte är fastställda i en fotnot och kort i stället för tabellen på smal skärm.
+// "Mitt ansvar" med knappen Alla och kort i stället för tabellen på smal skärm. Regler som inte är fastställda märks per rad
+// (Ej fastställd med Botkyrka) – ingen fotnot, inga hjälptexter (Karims designregel 2026-11-27). Rött bara i nyckeltalet
+// Försenat och i radernas SLA-klocka – inga röda kort eller radkanter.
 import { Fragment, useState } from "react";
 import { useQuery } from "@/shell/backend";
-import { Badge, Card, CaseLink, CellSub, cn, Empty, ErrorNotice, Grid, Icon, Kpi, Loading, Notice, Page, PerspectiveLink, Seg, SlaBadge, Table, TitleLink, type Column } from "@/ui";
+import { Badge, Card, CaseLink, CellSub, Empty, ErrorNotice, Grid, Icon, Kpi, Loading, Page, PerspectiveLink, Seg, SlaBadge, Table, TitleLink, type Column } from "@/ui";
 import { inboxDeadlines, type DeadlinesView } from "../api";
 import { DL_KIND, dlDesc, groupDeadlines, kindLabel, type DeadlineGroupRow, type DeadlineKindKey } from "../texts";
-import { Caps, ProvBadge } from "./parts";
+import { ProvBadge } from "./parts";
 
 export function ForfallerScreen() {
   const q = useQuery(inboxDeadlines, {});
   return (
     <Page
       title="Förfaller i dag och denna vecka"
-      eyebrow={q.data?.eyebrow}
-      lead="Allt som förfaller inom 7 dagar, räknat i arbetsdagar."
       actions={<PerspectiveLink role="kommun_handlaggare" to="/portal/rapporter" label="Se vad kommunen får levererat" />}
     >
       {q.error ? <ErrorNotice error={q.error} onRetry={() => void q.refetch()} /> : !q.data ? <Loading /> : <Deadlines v={q.data} />}
@@ -22,16 +22,16 @@ export function ForfallerScreen() {
   );
 }
 
-const BUCKETS: [DeadlineGroupRow["bucket"], string, "alert" | "clock" | "calendar", "red" | undefined, string | null][] = [
-  ["overdue", "Försenat", "alert", "red", "Det som passerat sista dag eskaleras: coach → samordnare → chef."],
-  ["today", "I dag", "clock", undefined, null],
-  ["week", "Denna vecka", "calendar", undefined, null],
+const BUCKETS: [DeadlineGroupRow["bucket"], string, "alert" | "clock" | "calendar"][] = [
+  ["overdue", "Försenat", "alert"],
+  ["today", "I dag", "clock"],
+  ["week", "Denna vecka", "calendar"],
 ];
 
 /** Eskaleringsväg: i tid = ägaren; passerad = nästa steg; mer än ett dygn = sista steget. */
-function EscPath({ chain, step, big }: { chain: string[]; step: number; big?: boolean }) {
+function EscPath({ chain, step }: { chain: string[]; step: number }) {
   return (
-    <span className={cn("inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-text-muted", big ? "text-body" : "text-small")} aria-label={`Eskaleringsväg: ${chain.join(", ")}. Ligger nu hos ${chain[step]}.`}>
+    <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-body text-text-muted" aria-label={`Eskaleringsväg: ${chain.join(", ")}. Ligger nu hos ${chain[step]}.`}>
       {chain.map((s, i) => (
         <Fragment key={s}>
           {i > 0 && <span aria-hidden="true">→</span>}
@@ -69,7 +69,7 @@ function DeadlineTable({ rows }: { rows: DeadlineGroupRow[] }) {
             </span>
             {x.aggregate && <span><Badge tone="grey">{x.aggregate.count} ärenden</Badge></span>}
             {desc && <CellSub>{desc}</CellSub>}
-            {x.aggregate && <span className="text-small text-text-muted">{x.aggregate.byCoach}</span>}
+            {x.aggregate && <span className="text-body text-text-muted">{x.aggregate.byCoach}</span>}
             {x.provisional && <span><ProvBadge /></span>}
           </div>
         );
@@ -94,7 +94,6 @@ function DeadlineTable({ rows }: { rows: DeadlineGroupRow[] }) {
       rows={rows}
       columns={columns}
       empty="Inget förfaller här."
-      rowTone={(x) => (x.bucket === "overdue" ? "alert" : null)}
       rowHref={(x) => x.href}
       linkKey={false}
     />
@@ -109,7 +108,7 @@ function DeadlineCards({ rows }: { rows: DeadlineGroupRow[] }) {
       {rows.map((x) => {
         const desc = dlDesc(x.kind, x.label);
         return (
-          <li key={x.id} className={cn("flex min-w-0 flex-col gap-1 border-b border-ljusgra px-4 py-3 last:border-b-0", x.bucket === "overdue" && "shadow-[inset_4px_0_0_var(--color-rod)]")}>
+          <li key={x.id} className="flex min-w-0 flex-col gap-1 border-b border-ljusgra px-4 py-3 last:border-b-0">
             <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-body">
               {x.sla.tone === "ok" ? (
                 <span className="inline-flex items-center gap-1.5 font-bold">
@@ -134,7 +133,7 @@ function DeadlineCards({ rows }: { rows: DeadlineGroupRow[] }) {
               {x.ownerName}
               {x.provisional ? " · ej fastställd med Botkyrka" : ""}
             </span>
-            <EscPath chain={x.chain} step={x.step} big />
+            <EscPath chain={x.chain} step={x.step} />
           </li>
         );
       })}
@@ -152,7 +151,6 @@ function Deadlines({ v }: { v: DeadlinesView }) {
   for (const x of all) counts.set(x.kind, (counts.get(x.kind) ?? 0) + 1);
   const filtered = all.filter((x) => kind === "alla" || x.kind === kind);
   const n = (b: string) => all.filter((x) => x.bucket === b).length;
-  const prov = v.rows.filter((x) => x.provisional).length;
   const options = [
     { value: "alla" as const, label: `Alla typer (${all.length})` },
     ...(Object.keys(DL_KIND) as DeadlineKindKey[]).filter((k) => counts.get(k)).map((k) => ({ value: k, label: `${kindLabel(k)} (${counts.get(k)})` })),
@@ -162,9 +160,7 @@ function Deadlines({ v }: { v: DeadlinesView }) {
     return (
       <>
         <Card>
-          <Empty icon="check-circle" title="Inget förfaller den här veckan">
-            Svar på avrop, första möten, veckorapporter och månadsrapporter dyker upp här sju dagar innan sista dag.
-          </Empty>
+          <Empty icon="check-circle" title="Inget förfaller den här veckan" />
         </Card>
       </>
     );
@@ -172,7 +168,7 @@ function Deadlines({ v }: { v: DeadlinesView }) {
   return (
     <>
       <div className="flex flex-col gap-2">
-        <Caps>Visa</Caps>
+        <span className="text-body font-bold">Visa</span>
         <Seg
           ariaLabel="Visa det som är mitt ansvar eller allt"
           value={scope}
@@ -187,28 +183,28 @@ function Deadlines({ v }: { v: DeadlinesView }) {
         />
       </div>
       <Grid cols={3} className="max-[620px]:grid-cols-3 max-[620px]:gap-2.5">
-        <Kpi className="max-[620px]:p-3" label="Försenat" value={n("overdue")} tone={n("overdue") > 0 ? "alert" : undefined} statusText="Passerat sista dag" sub="Coach → samordnare → chef" />
-        <Kpi className="max-[620px]:p-3" label="I dag" value={n("today")} sub={`Senast ${v.today}`} />
-        <Kpi className="max-[620px]:p-3" label="Denna vecka" value={n("week")} sub="Inom 7 dagar" />
+        <Kpi className="max-[620px]:p-3" label="Försenat" value={n("overdue")} tone={n("overdue") > 0 ? "alert" : undefined} statusText="Passerat sista dag" />
+        <Kpi className="max-[620px]:p-3" label="I dag" value={n("today")} />
+        <Kpi className="max-[620px]:p-3" label="Denna vecka" value={n("week")} />
       </Grid>
       {/* Typfiltret bara när det finns mer än en typ att välja mellan. */}
       {options.length > 2 && (
         <div className="flex flex-col gap-2">
-          <Caps>Visa typ</Caps>
+          <span className="text-body font-bold">Visa typ</span>
           <Seg ariaLabel="Filtrera på typ" value={kind} onValueChange={setKind} options={options} />
         </div>
       )}
       {all.length === 0 && (
-        <Notice tone="info" title="Inget som är ditt ansvar förfaller den här veckan">
-          Tryck på Alla för att se allt som förfaller i avtalet.
-        </Notice>
+        <Card>
+          <Empty icon="check-circle" title="Inget som är ditt ansvar förfaller den här veckan" />
+        </Card>
       )}
       {all.length > 0 &&
-        BUCKETS.map(([b, title, icon, tone, sub]) => {
+        BUCKETS.map(([b, title, icon]) => {
           const inBucket = filtered.filter((x) => x.bucket === b);
           const rows = groupDeadlines(inBucket, v.reportsHref);
           return (
-            <Card key={b} title={`${title} (${inBucket.length})`} icon={icon} tone={rows.length > 0 ? tone : undefined} flush actions={sub && rows.length > 0 ? <span className="text-text-muted max-[760px]:hidden">{sub}</span> : null}>
+            <Card key={b} title={`${title} (${inBucket.length})`} icon={icon} flush>
               <div className="max-[760px]:hidden">
                 <DeadlineTable rows={rows} />
               </div>
@@ -218,14 +214,6 @@ function Deadlines({ v }: { v: DeadlinesView }) {
             </Card>
           );
         })}
-      {/* Fotnot (S7): regler som inte är fastställda med kommunen. */}
-      {v.unsetText && (
-        <p className="m-0 max-w-[80ch] text-body text-text-muted">
-          <Icon name="info" className="mr-1.5 inline align-[-3px]" />
-          Ej fastställd med Botkyrka{prov ? ` (${prov} ${prov === 1 ? "förfallotid" : "förfallotider"})` : ""}: förfallotiden bygger på ett förslag i avtalskonfigurationen tills
-          Botkyrka bekräftat – {v.unsetText}.
-        </p>
-      )}
     </>
   );
 }

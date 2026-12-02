@@ -30,11 +30,11 @@
   /* Textstorlekar (samma som prototypen). Radavståndet ärvs som i prototypen (1,5), rubriker 1,25. */
   --text-label: 0.75rem; /* versala etiketter med spärrning */
   --text-label--line-height: 1.5;
-  --text-meta: 0.8125rem; /* märken, förklaringar i diagram */
+  --text-meta: 0.8125rem; /* små märken och diagrammens förklaringar – aldrig text i innehållet (beslut B2) */
   --text-meta--line-height: 1.5;
-  --text-small: 0.875rem; /* bara metadata, aldrig brödtext */
+  --text-small: 1rem; /* metadata och underrader – innehåll, så minst 16 px (Karims regel 2026-11-27) */
   --text-small--line-height: 1.5;
-  --text-ui: 0.9375rem; /* knappar, tabeller, fältetiketter, menyn */
+  --text-ui: 1rem; /* knappar, tabeller, fältetiketter, menyn – minst 16 px (Karims regel 2026-11-27) */
   --text-ui--line-height: 1.5;
   --text-body: 1rem; /* brödtext för MB-personal (16 px) */
   --text-body--line-height: 1.5;

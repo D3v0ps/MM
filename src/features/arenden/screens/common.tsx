@@ -28,12 +28,12 @@ const KIND: Record<string, [IconName, string]> = {
 };
 export const actLabel = (kind: string) => (KIND[kind] ?? KIND.annat)[1];
 export const actIcon = (kind: string): IconName => (KIND[kind] ?? KIND.annat)[0];
-/** De fyra rätten för en praktikplats. */
-export const FOUR: [key: "uppgift" | "handledning" | "timing" | "uppfoljning", label: string, help: string][] = [
-  ["uppgift", "Arbetsuppgifter", "Kopplade till yrkesspåret."],
-  ["handledning", "Handledning", "Handledare hos arbetsgivaren med mål och ansvar."],
-  ["timing", "Tidpunkt", "Rätt tidpunkt: coachen bedömer att deltagaren är redo för krav, tempo och rutiner."],
-  ["uppfoljning", "Uppföljning", "Planerade datum. Återkopplingen dokumenteras och leder till nästa steg."],
+/** De fyra rätten för en praktikplats – etiketterna utan förklaringar (Karims designregel 2026-11-27). */
+export const FOUR: [key: "uppgift" | "handledning" | "timing" | "uppfoljning", label: string][] = [
+  ["uppgift", "Arbetsuppgifter"],
+  ["handledning", "Handledning"],
+  ["timing", "Tidpunkt"],
+  ["uppfoljning", "Uppföljning"],
 ];
 
 // ---------------------------------------------------------------- Vilka sidor rollen får öppna (rutternas roller)
@@ -72,7 +72,7 @@ export const SEV: Record<string, { tone: BadgeTone; label: string; icon: IconNam
 };
 /** Flaggor som små märken (ärendelistan). */
 export function FlagBadges({ list, className }: { list: readonly CaseFlag[] | null | undefined; className?: string }) {
-  if (!list || !list.length) return <span className="text-small text-text-muted">–</span>;
+  if (!list || !list.length) return <span className="text-body text-text-muted">–</span>;
   return (
     <div className={cn("flex flex-wrap gap-1", className)}>
       {list.map((a) => {
@@ -97,7 +97,7 @@ export function Facts({ items }: { items: readonly ([string, ReactNode] | null |
         .filter((x): x is [string, ReactNode] => !!x)
         .map(([k, v]) => (
           <div key={k} className="min-w-0">
-            <dt className="text-meta leading-[1.3] font-semibold text-text-muted">{k}</dt>
+            <dt className="text-body leading-[1.3] font-semibold text-text-muted [overflow-wrap:anywhere] hyphens-auto">{k}</dt>
             <dd className="m-0 mt-[3px] min-w-0 leading-[1.4] [overflow-wrap:anywhere] hyphens-auto">{v == null || v === "" ? "–" : v}</dd>
           </div>
         ))}
@@ -130,7 +130,7 @@ export const whenText = (s: string, short?: boolean) =>
 
 /** Tillfällen (moment, praktikdagar, möten) som en kort lista. */
 export function ActList({ acts, empty, short }: { acts: readonly { id: string; kind: string; startsAt: string; location: string }[]; empty: string; short?: boolean }) {
-  if (acts.length === 0) return <p className="text-small text-text-muted">{empty}</p>;
+  if (acts.length === 0) return <p className="text-body text-text-muted">{empty}</p>;
   return (
     <MiniList
       items={acts.map((a) => ({
@@ -139,7 +139,7 @@ export function ActList({ acts, empty, short }: { acts: readonly { id: string; k
         children: (
           <>
             <span className="font-bold">{whenText(a.startsAt, short)}</span> · {actLabel(a.kind)}
-            <span className="text-small text-text-muted"> · {a.location}</span>
+            <span className="text-body text-text-muted"> · {a.location}</span>
           </>
         ),
       }))}
@@ -150,11 +150,11 @@ export function ActList({ acts, empty, short }: { acts: readonly { id: string; k
 /** Närvarograd i en tabellcell (prototypens AttCell). */
 export function AttCell({ st }: { st: AttendanceSummary }) {
   const reg = st.planned - st.unregistered;
-  if (reg <= 0) return <span className="text-small text-text-muted">{st.unregistered > 0 ? `${st.unregistered} saknar registrering` : "Inga tillfällen"}</span>;
+  if (reg <= 0) return <span className="text-body text-text-muted">{st.unregistered > 0 ? `${st.unregistered} saknar registrering` : "Inga tillfällen"}</span>;
   return (
     <div>
       <span className="font-bold">{pct0(st.rate)}</span>
-      <div className="text-small text-text-muted">
+      <div className="text-body text-text-muted">
         {st.present + st.late} av {reg}
         {st.unregistered > 0 ? ` · ${st.unregistered} saknas` : ""}
       </div>
@@ -176,7 +176,7 @@ export function MItem({ onClick, children }: { onClick?: (() => void) | null; ch
 }
 export const LiMain = ({ children }: { children: ReactNode }) => <span className="flex min-w-0 flex-1 flex-col gap-[3px] max-[620px]:basis-[calc(100%-44px)]">{children}</span>;
 export const LiTitle = ({ children }: { children: ReactNode }) => <span className="block font-bold">{children}</span>;
-export const LiSub = ({ children }: { children: ReactNode }) => <span className="block text-small text-text-muted">{children}</span>;
+export const LiSub = ({ children }: { children: ReactNode }) => <span className="block text-body text-text-muted">{children}</span>;
 export const LiSide = ({ children }: { children: ReactNode }) => (
   <span className="flex flex-none flex-col items-end gap-1 max-[620px]:w-full max-[620px]:flex-row max-[620px]:flex-wrap max-[620px]:justify-start">{children}</span>
 );
@@ -202,7 +202,7 @@ export function RespTable<R>({
       <div className={cn("hidden", size === "sm" ? "@max-[560px]:block" : "@max-[880px]:block")}>
         {props.rows.length === 0 ? (
           <div className="px-[18px] py-4">
-            <p className="text-small text-text-muted">{props.empty}</p>
+            <p className="text-body text-text-muted">{props.empty}</p>
           </div>
         ) : (
           <div role="list" aria-label={props.caption || "Lista"} className="flex flex-col [&>[role=listitem]+[role=listitem]]:border-t [&>[role=listitem]+[role=listitem]]:border-ljusgra">

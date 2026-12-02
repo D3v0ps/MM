@@ -45,7 +45,8 @@ describe("TestDataReset", () => {
   it("frågar först och läser bara in efter bekräftelse", async () => {
     const reload = vi.fn(() => new Promise<never>(() => undefined));
     renderWith({ isTester: true, environment: "staging", reloadTestData: reload });
-    expect(screen.getByText(/Allt som har testats nollställs för alla testare/)).toBeTruthy();
+    // Konsekvenserna står i bekräftelsen – kortet har bara knappen (Karims designregel).
+    expect(screen.queryByText(/Allt som har testats nollställs/)).toBeNull();
 
     fireEvent.click(screen.getByRole("button", BUTTON));
     expect(await screen.findByRole("dialog", { name: "Läsa in testdatat på nytt?" })).toBeTruthy();
@@ -55,6 +56,7 @@ describe("TestDataReset", () => {
 
     fireEvent.click(screen.getByRole("button", BUTTON));
     const dialog = await screen.findByRole("dialog", { name: "Läsa in testdatat på nytt?" });
+    expect(dialog.textContent).toContain("Allt som har testats nollställs – för alla testare.");
     expect(dialog.textContent).toContain("måndag 1 februari 2027 kl. 09.12");
     expect(dialog.textContent).toContain("Alla som testar just nu får också om testdatat. Synpunkterna finns kvar.");
     const confirmButtons = screen.getAllByRole("button", BUTTON);

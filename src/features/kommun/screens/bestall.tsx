@@ -12,6 +12,8 @@
 //   3. Bakgrundsinformation om deltagaren: har en kartläggning genomförts (ja eller nej), bifoga fil (bara vid ja) och
 //      fritext (med "Tala in"). Yrkesspåret väljer Miljonbemanning.
 //   Granskning: inga belopp – inget ordervärde någonstans (synpunkt #10 och #11).
+// Karims designregel (2026-11-11, 2026-11-27): ingen överrubrik, ingress, "Steg 1 av 3" eller förklarande ruta. Stegvisaren och
+// stegets rubrik säger var man är; det som händer sedan står i kvittot efter Skicka. Rutan om dataminimering är borttagen (B1).
 // Beställningen sparas med arenden.caseCreate (delat kommando), som ger ärendenummer och skickar ordererkännandet.
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { hasPhone } from "@/core/contact";
@@ -25,7 +27,7 @@ import { useCommand, useQuery } from "@/shell/backend";
 import { leaveWithoutAsking, useDraft, useUnsavedGuard } from "@/shell/guard";
 import { path, useNav } from "@/shell/nav";
 import {
-  Button, Card, DemoNote, ErrorNotice, ErrorSummary, Eyebrow, focusFirstError, FormGrid, Icon, Input, Kv, Loading, Notice, PerspectiveLink, Seg, Select, Stack, TextArea,
+  Button, Card, DemoNote, ErrorNotice, ErrorSummary, focusFirstError, FormGrid, Icon, Input, Kv, Loading, Notice, PerspectiveLink, Seg, Select, Stack, TextArea,
   cn, useConfirm, useToast, Field,
 } from "@/ui";
 import { kommunDuplicate, kommunOrderForm, kommunReceipt, type KomDuplicate, type KomOrderForm } from "../api";
@@ -363,7 +365,7 @@ function OrderForm({ m }: { m: KomOrderForm }) {
     nav.replace(stepPath(0));
   };
 
-  if (done) return <OrderDone caseId={done.caseId} customerName={m.customerName} onAgain={again} headRef={headRef as RefObject<HTMLDivElement | null>} />;
+  if (done) return <OrderDone caseId={done.caseId} onAgain={again} headRef={headRef as RefObject<HTMLDivElement | null>} />;
 
   const periodOptions = [
     ...m.periods.months.map((n) => ({ value: String(n), label: `${n} månader` })),
@@ -390,19 +392,16 @@ function OrderForm({ m }: { m: KomOrderForm }) {
             </Field>
           </FormGrid>
         ) : (
-          <Stack gap="sm">
-            <ReviewSection
-              title="Kontaktperson"
-              onEdit={openContact}
-              items={[
-                ["Namn", f.contactName],
-                ["Enhet", f.unit],
-                ["Telefon", f.contactPhone],
-                ["E-post", f.contactEmail],
-              ]}
-            />
-            <p>Uppgifterna kommer från ditt konto. Tryck på Ändra om någon annan ska vara kontaktperson för den här beställningen.</p>
-          </Stack>
+          <ReviewSection
+            title="Kontaktperson"
+            onEdit={openContact}
+            items={[
+              ["Namn", f.contactName],
+              ["Enhet", f.unit],
+              ["Telefon", f.contactPhone],
+              ["E-post", f.contactEmail],
+            ]}
+          />
         )}
         <Field id="kom-o-start" label="Önskat startdatum" required error={E("desiredStart")}>
           <Input type="date" value={f.desiredStart} onValueChange={set("desiredStart")} />
@@ -414,8 +413,7 @@ function OrderForm({ m }: { m: KomOrderForm }) {
           <p className="flex items-start gap-2">
             <Icon name="calendar" className="mt-1 flex-none" />
             <span>
-              Planerat slut: <b>{end ? fD(end) : "–"}</b>. Det räknas från startdatumet. Börjar insatsen ett annat datum räknar vi om
-              slutdatumet från första mötet. Du ser det i orderbekräftelsen.
+              Planerat slut: <b>{end ? fD(end) : "–"}</b>
             </span>
           </p>
         )}
@@ -435,9 +433,6 @@ function OrderForm({ m }: { m: KomOrderForm }) {
   if (step === 1) {
     body = (
       <Stack>
-        <Notice tone="info" title="Lämna bara de uppgifter som behövs">
-          Vi använder uppgifterna för att kalla deltagaren och planera insatsen. Skriv inga diagnoser, inga uppgifter om hälsa och inga uppgifter om brott.
-        </Notice>
         <FormGrid>
           <Field id="kom-o-fn" label="Förnamn" required error={E("firstName")}>
             <Input value={f.firstName} onValueChange={set("firstName")} />
@@ -454,12 +449,12 @@ function OrderForm({ m }: { m: KomOrderForm }) {
         >
           <Input value={f.pnr} inputMode="numeric" maxLength={15} onValueChange={set("pnr")} />
         </Field>
-        {dups.length > 0 && <DupNotice dups={dups} onOpen={(id) => nav.push(`/portal/deltagare/${encodeURIComponent(id)}`)} />}
-        {/* Telefon eller e-post krävs (beslut 2026-10-09): en grupp med en rubrik, så att markeringen för obligatoriskt inte
-            hoppar mellan fälten. Skärmläsaren läser rubriken när fokus kommer in i gruppen. */}
+        {dups.length > 0 && <DupList dups={dups} onOpen={(id) => nav.push(`/portal/deltagare/${encodeURIComponent(id)}`)} />}
+        {/* Telefon eller e-post krävs (beslut 2026-10-09): en grupp med en fråga, så att markeringen för obligatoriskt inte
+            hoppar mellan fälten. Skärmläsaren läser frågan när fokus kommer in i gruppen; att ett av fälten räcker säger felet. */}
         <fieldset className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0">
           <legend className="mb-3 p-0 text-ui font-bold portal:text-h3">
-            Hur når vi deltagaren? Fyll i telefonnummer eller e-postadress
+            Hur når vi deltagaren?
             <span className="font-extrabold before:ml-0.5 before:text-rod before:content-['*']">
               <span className="sr-only">(obligatoriskt)</span>
             </span>
@@ -558,29 +553,19 @@ function OrderForm({ m }: { m: KomOrderForm }) {
             {f.priorAssessment === "yes" && f.attachments.length > 0 && <AttachmentList rows={f.attachments} />}
           </Stack>
         </Card>
-        <Notice tone="info" title="När du skickar">
-          Beställningen får ett ärendenummer och du får ordererkännandet här och i ett mejl. Senast {fDTL(m.answerDue)} får du besked om startdatum och coach.
-        </Notice>
       </Stack>
     );
   }
 
   return (
     <KomPage>
-      <KomHead
-        eyebrow={`${m.customerName} · beställning`}
-        title="Beställ ny insats"
-        lead={step === 0 ? "Fyll i uppgifterna i tre korta steg och granska innan du skickar. Du kan gå tillbaka och ändra." : undefined}
-      />
+      <KomHead title="Beställ ny insats" />
       <KomStepper current={step} />
       <Card>
         <Stack>
-          <Stack gap="sm">
-            <Eyebrow>{step < DATA_STEPS ? `Steg ${step + 1} av ${DATA_STEPS}` : "Granska innan du skickar"}</Eyebrow>
-            <h2 tabIndex={-1} ref={headRef as RefObject<HTMLHeadingElement | null>} className="text-h2 font-extrabold outline-none portal:text-[1.25rem]">
-              {STEPS[step]}
-            </h2>
-          </Stack>
+          <h2 tabIndex={-1} ref={headRef as RefObject<HTMLHeadingElement | null>} className="text-h2 font-extrabold outline-none portal:text-[1.25rem]">
+            {STEPS[step]}
+          </h2>
           {showErr && step < DATA_STEPS && (
             <ErrorSummary
               title="Rätta det här innan du går vidare"
@@ -616,7 +601,8 @@ function OrderForm({ m }: { m: KomOrderForm }) {
           </Button>
         )}
       </div>
-      <DemoNote>Beställningen och filerna sparas bara i den här webbläsaren. Mejlet skickas inte på riktigt – utskicket syns i utskicksloggen hos Miljonbemanning.</DemoNote>
+      {/* Bara i prototypen, som inloggningens: testaren ska inte vänta på ett mejl. */}
+      <DemoNote>Mejlet skickas inte på riktigt.</DemoNote>
       <div className="flex flex-wrap items-center gap-3">
         <PerspectiveLink role="samordnare" to="/inkorg" label="Se hur beställningar tas emot hos Miljonbemanning" />
       </div>
@@ -639,29 +625,30 @@ function ReviewSection({ title, onEdit, items }: { title: string; onEdit: () => 
   );
 }
 
-function DupNotice({ dups, onOpen }: { dups: readonly KomDuplicate[]; onOpen: (caseId: string) => void }) {
+/**
+ * Den pågående insatsen under personnummerfältet. Fältets fel ("Personen har redan en pågående insats.") är sidans enda röda
+ * signal – här står bara vilken insats det gäller och vägen dit (ingen egen röd ruta och ingen förklaring).
+ */
+function DupList({ dups, onOpen }: { dups: readonly KomDuplicate[]; onOpen: (caseId: string) => void }) {
   return (
-    <Notice tone="critical" title="Personen har redan en pågående insats">
-      <Stack gap="sm">
-        <span>En person kan ha flera insatser över tid, men inte två samtidigt.</span>
-        {dups.map((c, i) =>
-          c.caseId && c.caseNumber && c.status ? (
-            <span key={c.caseId} className="flex flex-wrap items-center gap-2.5">
-              <span>
-                Pågående insats: <b>{c.caseNumber}</b> ({statusName(c.status)}).
-              </span>
-              <Button iconRight="arrow-right" onClick={() => onOpen(c.caseId as string)}>
-                Öppna insatsen
-              </Button>
+    <Stack gap="sm">
+      {dups.map((c, i) =>
+        c.caseId && c.caseNumber && c.status ? (
+          <span key={c.caseId} className="flex flex-wrap items-center gap-2.5">
+            <span>
+              Pågående insats: <b>{c.caseNumber}</b> ({statusName(c.status)}).
             </span>
-          ) : (
-            <span key={`annan-${i}`}>
-              Insatsen är beställd av en annan handläggare.{CONTACT_PHONE ? ` Ring oss på ${CONTACT_PHONE} så hjälper vi dig.` : " Hör av dig till oss på Miljonbemanning så hjälper vi dig."}
-            </span>
-          ),
-        )}
-      </Stack>
-    </Notice>
+            <Button iconRight="arrow-right" onClick={() => onOpen(c.caseId as string)}>
+              Öppna insatsen
+            </Button>
+          </span>
+        ) : (
+          <span key={`annan-${i}`}>
+            Insatsen är beställd av en annan handläggare.{CONTACT_PHONE ? ` Ring oss på ${CONTACT_PHONE}.` : " Hör av dig till Miljonbemanning."}
+          </span>
+        ),
+      )}
+    </Stack>
   );
 }
 
@@ -669,7 +656,7 @@ function DupNotice({ dups, onOpen }: { dups: readonly KomDuplicate[]; onOpen: (c
  * Kvittot: ärendenumret och en mening om orderbekräftelsen. Beslut 2026-10-09 ("Vi behöver inte visa så mycket till
  * kommunens handläggare"): inget mejl att visa och ingen tidslinje.
  */
-function OrderDone({ caseId, customerName, onAgain, headRef }: { caseId: string; customerName: string; onAgain: () => void; headRef: RefObject<HTMLDivElement | null> }) {
+function OrderDone({ caseId, onAgain, headRef }: { caseId: string; onAgain: () => void; headRef: RefObject<HTMLDivElement | null> }) {
   const q = useQuery(kommunReceipt, { caseId });
   if (q.error) return <ErrorNotice error={q.error} onRetry={() => void q.refetch()} />;
   if (q.isLoading) return <Loading />;
@@ -685,7 +672,7 @@ function OrderDone({ caseId, customerName, onAgain, headRef }: { caseId: string;
   }
   return (
     <KomPage>
-      <KomHead eyebrow={`${customerName} · beställning`} title="Tack! Beställningen är skickad" />
+      <KomHead title="Tack! Beställningen är skickad" />
       <Card tone="blue">
         <Stack gap="sm">
           <div className="text-body font-extrabold tracking-[0.09em] text-text-muted uppercase">Ärendenummer</div>

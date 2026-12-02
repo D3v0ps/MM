@@ -8,6 +8,8 @@
 // bakgrundsinformation från beställningen. Karims beslut 2026-11-25: ingen närvaro och inga tillfällen eller möten – bara
 // närvarograden per deltagare och vecka i de levererade veckorapporterna under Rapporter (Karims beslut 2026-12-02). Första mötet
 // står kvar i orderbekräftelsen.
+// Karims designregel (2026-11-11, 2026-11-27): ingen överrubrik och ingen ingress. Statusen står en gång i huvudet (märket, med
+// ärendenumret) och stegen i tidslinjen – ingen mening som säger samma sak, och kortet Orderbekräftelse först när den finns.
 import { useEffect, useState } from "react";
 import { messageRead, messageSend } from "@/features/arenden/api";
 import { auditView } from "@/features/session/api";
@@ -19,7 +21,7 @@ import {
   TextArea, Timeline, cn, useAuditView, useToast, type TimelineItem,
 } from "@/ui";
 import { kommunCase, kommunCaseSeen, kommunRevealPnr, type KomCaseDetail, type KomMessage } from "../api";
-import { fD, fDT, fDTL, fullText, looksLikePnr, ORDER_EMAIL, orderPeriodLabel, statusText } from "../texts";
+import { fD, fDT, fDTL, fullText, looksLikePnr, ORDER_EMAIL, orderPeriodLabel } from "../texts";
 import { KOM_TABS, KStatus, KomHead, KomPage, ReportRowItem, reportPath } from "./parts";
 import { taskTitle, useTaskDone } from "./start";
 import { joinText, TalaIn } from "./tala-in";
@@ -50,7 +52,7 @@ export function CaseDetail({ caseId, tab: tab0 }: { caseId: string; tab: string 
     return (
       <KomPage>
         <KomHead title="Deltagaren hittades inte" back={back} />
-        <Notice tone="warn">Vi hittar ingen insats med det ärendenumret. Kontrollera numret.</Notice>
+        <Notice tone="warn" title="Vi hittar ingen insats med det ärendenumret. Kontrollera numret." />
       </KomPage>
     );
   }
@@ -58,9 +60,7 @@ export function CaseDetail({ caseId, tab: tab0 }: { caseId: string; tab: string 
     return (
       <KomPage>
         <KomHead title="Du har inte tillgång" back={back} />
-        <Notice tone="warn" title="Insatsen är beställd av en annan handläggare">
-          Du ser bara de deltagare som du själv har beställt en insats för.
-        </Notice>
+        <Notice tone="warn" title="Insatsen är beställd av en annan handläggare" />
       </KomPage>
     );
   }
@@ -77,12 +77,11 @@ function Detail({ d, tab, back }: { d: KomCaseDetail; tab: Tab; back: { label: s
     <KomPage>
       <KomHead
         back={back}
-        eyebrow={`Ärendenummer ${c.caseNumber}${c.primaryAreaName ? ` · ${c.primaryAreaName}` : ""}`}
         title={c.name}
-        lead={statusText(c)}
         actions={
           <>
             <KStatus c={c} />
+            <span>Ärendenummer {c.caseNumber}</span>
             <PerspectiveLink role="samordnare" to={path(`/arenden/${encodeURIComponent(c.id)}`, { flik: tab })} label="Se samma deltagare hos Miljonbemanning" />
           </>
         }
@@ -121,14 +120,7 @@ function Overview({ d, unreadMsgs, onTab }: { d: KomCaseDetail; unreadMsgs: KomM
 
   const tl: TimelineItem[] = [
     { key: "mottagen", icon: "inbox", title: "Mottagen", filled: true, sub: fDT(c.referredAt), body: <span>Beställningen kom in via {SOURCE_TEXT[c.source] ?? "portalen"}.</span> },
-    {
-      key: "erkand",
-      icon: "mail",
-      title: "Ordererkänd",
-      filled: !!c.acknowledgedAt,
-      sub: c.acknowledgedAt ? fDT(c.acknowledgedAt) : "Väntar",
-      body: c.acknowledgedAt ? <span>Du fick ärendenummer {c.caseNumber}. Det är beställningens nummer.</span> : undefined,
-    },
+    { key: "erkand", icon: "mail", title: "Ordererkänd", filled: !!c.acknowledgedAt, sub: c.acknowledgedAt ? fDT(c.acknowledgedAt) : "Väntar" },
   ];
   if (c.status === "declined") tl.push({ key: "avbojd", icon: "x", title: "Avböjd", filled: true, tone: "red", sub: fDT(c.declinedAt), body: <span>{c.declineReason ?? ""}</span> });
   else {
@@ -138,7 +130,6 @@ function Overview({ d, unreadMsgs, onTab }: { d: KomCaseDetail; unreadMsgs: KomM
       title: "Bekräftad",
       filled: !!c.confirmedAt,
       sub: c.confirmedAt ? fDT(c.confirmedAt) : c.acknowledgedAt ? `Senast ${fDT(c.avropDue)}` : "Efter telefonsamtalet",
-      body: <span>{c.confirmedAt ? "Startdatum och coach är klara." : "Då får du startdatum, ansvarig coach och tid för första mötet."}</span>,
     });
     d.coachChanges.forEach((h, i) =>
       tl.push({ key: `coach-${i}`, icon: "users", title: "Ny ansvarig coach", filled: true, sub: fDT(h.at), body: <span>{h.toName} tog över efter {h.fromName}.</span> }),
@@ -165,7 +156,7 @@ function Overview({ d, unreadMsgs, onTab }: { d: KomCaseDetail; unreadMsgs: KomM
         <Notice key={t.id} tone="critical" icon="flag" title={taskTitle(t)}>
           <Stack gap="sm">
             <span>{fullText(t.text)}</span>
-            <span className="text-body">Från Miljonbemanning, {fDT(t.createdAt)}.</span>
+            <span>{fDT(t.createdAt)}</span>
             <span className="flex flex-wrap items-center gap-3">
               <Button kind="primary" icon="message" onClick={() => onTab("meddelanden")}>
                 Svara i meddelanden
@@ -196,7 +187,7 @@ function Overview({ d, unreadMsgs, onTab }: { d: KomCaseDetail; unreadMsgs: KomM
         <Card title="Mötesförfrågan från coachen" icon="calendar" tone="blue">
           <Stack gap="sm">
             <p>{lastReq.body}</p>
-            <div className="text-body text-text-muted">
+            <div className="text-text-muted">
               {lastReq.senderLabel} · {fDT(lastReq.createdAt)}
             </div>
             <span>
@@ -210,8 +201,9 @@ function Overview({ d, unreadMsgs, onTab }: { d: KomCaseDetail; unreadMsgs: KomM
       <Card title="Så långt har insatsen kommit" icon="list">
         <Timeline items={tl} />
       </Card>
-      <Card title="Orderbekräftelse" icon="check-circle">
-        {c.confirmedAt ? (
+      {/* Orderbekräftelsen när den finns. Innan dess står "Senast …" i tidslinjen (steget Bekräftad) – samma sak sägs inte två gånger. */}
+      {c.confirmedAt && (
+        <Card title="Orderbekräftelse" icon="check-circle">
           <Stack>
             <Kv
               items={[
@@ -219,7 +211,6 @@ function Overview({ d, unreadMsgs, onTab }: { d: KomCaseDetail; unreadMsgs: KomM
                 ["Ansvarig coach", o.coachName ?? "–"],
                 ["Första mötet", c.firstMeetingAt ? `${fDTL(c.firstMeetingAt)}, ${c.location || "Alby"}` : `Bokas senast ${fD(c.firstMeetingDue)}`],
                 ["Omfattning", orderPeriodLabel(c)],
-                ["Bekräftad", fDT(c.confirmedAt)],
               ]}
             />
             {o.ocReportId && (
@@ -230,16 +221,8 @@ function Overview({ d, unreadMsgs, onTab }: { d: KomCaseDetail; unreadMsgs: KomM
               </span>
             )}
           </Stack>
-        ) : c.status === "declined" ? (
-          <p>Beställningen avböjdes. Ingen orderbekräftelse skickas.</p>
-        ) : (
-          <p>
-            {c.acknowledgedAt
-              ? `Du får orderbekräftelsen senast ${fDTL(c.avropDue)}.`
-              : "Miljonbemanning går igenom beställningen och skickar ett ordererkännande till dig."}
-          </p>
-        )}
-      </Card>
+        </Card>
+      )}
       <Card title="Uppgifter om deltagaren" icon="user">
         <Kv
           items={[
@@ -268,7 +251,7 @@ function Overview({ d, unreadMsgs, onTab }: { d: KomCaseDetail; unreadMsgs: KomM
       {c.status !== "closed" && c.status !== "declined" && (
         <p>
           Vill du avbryta insatsen? Mejla{" "}
-          <a className="font-bold underline underline-offset-3 [overflow-wrap:anywhere]" href={`mailto:${ORDER_EMAIL}?subject=${encodeURIComponent(`Avbryta insatsen ${c.caseNumber}`)}`}>
+          <a className="inline-flex min-h-11 items-center font-bold underline underline-offset-3 [overflow-wrap:anywhere]" href={`mailto:${ORDER_EMAIL}?subject=${encodeURIComponent(`Avbryta insatsen ${c.caseNumber}`)}`}>
             {ORDER_EMAIL}
           </a>{" "}
           med ärendenumret {c.caseNumber}.
@@ -307,9 +290,7 @@ function Reports({ d }: { d: KomCaseDetail }) {
     <Stack>
       <Card flush title="Levererade rapporter" icon="file">
         {d.reports.length === 0 ? (
-          <Empty icon="file" title="Inga rapporter än">
-            Rapporterna visas här när Miljonbemanning har levererat dem. Du får ett mejl utan personuppgifter när en ny rapport finns.
-          </Empty>
+          <Empty icon="file" title="Inga rapporter än" />
         ) : (
           <List>
             {d.reports.map((r) => (
@@ -361,7 +342,7 @@ function Messages({ d, messages }: { d: KomCaseDetail; messages: KomMessage[] })
       setText("");
       draft.clear();
       setErr(null);
-      toast("Meddelandet är skickat. Miljonbemanning får en notis utan personuppgifter.");
+      toast("Meddelandet är skickat.");
       // Fältet töms: fokus till det nya meddelandet.
       focusSoon(`kom-meddelande-${res.messageId}`);
     } else toast(res && !res.ok && res.message ? res.message : "Meddelandet kunde inte skickas.", "error");
@@ -372,9 +353,7 @@ function Messages({ d, messages }: { d: KomCaseDetail; messages: KomMessage[] })
       <Card title="Säkra meddelanden" icon="lock">
         <Stack>
           {messages.length === 0 ? (
-            <Empty icon="message" title="Inga meddelanden än">
-              {`Här skriver du och Miljonbemanning till varandra om ärendenummer ${c.caseNumber}.`}
-            </Empty>
+            <Empty icon="message" title="Inga meddelanden än" />
           ) : (
             <div role="log" aria-label="Meddelanden" className="flex flex-col gap-3">
               {messages.map((m) => (
@@ -388,7 +367,7 @@ function Messages({ d, messages }: { d: KomCaseDetail; messages: KomMessage[] })
                     m.meeting && "border-2 border-antracit bg-vit",
                   )}
                 >
-                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-body text-text-muted">
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-text-muted">
                     {m.meeting && (
                       <Badge tone="dark" icon="calendar">
                         Mötesförfrågan
@@ -403,7 +382,7 @@ function Messages({ d, messages }: { d: KomCaseDetail; messages: KomMessage[] })
                     <span>{fDT(m.createdAt)}</span>
                   </div>
                   <div>{m.body}</div>
-                  {m.mine && <div className="text-body text-text-muted">{m.read ? `Läst ${m.readAt ? fDT(m.readAt) : ""}` : "Inte läst än"}</div>}
+                  {m.mine && <div className="text-text-muted">{m.read ? `Läst ${m.readAt ? fDT(m.readAt) : ""}` : "Inte läst än"}</div>}
                 </div>
               ))}
             </div>

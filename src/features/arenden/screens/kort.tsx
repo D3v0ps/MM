@@ -11,9 +11,10 @@ import type { ScreenProps } from "@/shell/routes";
 import { useSession } from "@/shell/session";
 import { firstMeetingBookingProblem } from "@/core/first-meeting";
 import { addWorkingDays, dayOf, fmtDate, fmtDateShort, fmtDateTime, fmtDateTimeLong, fmtTime } from "@/core/time";
+import { CASE_STATUS_LABEL } from "@/core/labels";
 import {
-  Badge, BuildPhase, Button, Card, CaseStatusBadge, Check, DateTimeInput, Empty, ErrorNotice, Field, Icon, Kv, Loading, MaskedPnr, Modal, Notice, Page, PerspectiveLink,
-  anchorTabs, PhaseBar, Select, Stack, Tabs, TabPanel, TextArea, toast, useAuditView, useConfirm, UserName,
+  Button, Card, Check, DateTimeInput, Empty, ErrorNotice, Field, Icon, Kv, Loading, MaskedPnr, Modal, MoreActions, Notice, Page, PerspectiveLink,
+  anchorTabs, PhaseBar, Select, Stack, Tabs, TabPanel, TextArea, toast, useAuditView, useConfirm, UserName, type ButtonKind, type IconName,
 } from "@/ui";
 import { auditView } from "@/features/session/api";
 import { recordingOffered } from "@/features/coach/api";
@@ -24,7 +25,7 @@ import {
 import { cardTabFor, cardTabLabel, cardTabs } from "../card-tabs";
 import { caseGoals } from "@/features/delmal/api";
 import { DelmalCard } from "@/features/delmal/screens/kort-delmal";
-import { canOpen, cap, fd, Facts, Label, MiniList } from "./common";
+import { canOpen, cap, fd, Facts, Label } from "./common";
 import { TabAvstamningar, TabKartlaggning, TabNarvaro, TabOversikt } from "./kort-flikar";
 import { TabManad } from "./kort-manad";
 import { TabTidslinje } from "./kort-tidslinje";
@@ -36,7 +37,8 @@ import { ActivityModal, StartModal, TeamModal } from "./kort-start";
 import { TabHistorik, TabMeddelanden, TabRapporter } from "./kort-kommunikation";
 import { AcceptModal } from "@/features/inkorg/screens/modals";
 import { VoiceNotesRow } from "@/features/rost/screens/coach-parts";
-import { CaseGroupingRow } from "@/features/grupper/screens/grouping-card";
+import { caseGroupingsView } from "@/features/grupper/api";
+import { CaseGroupingRow, GroupingEditButton, LevelRaiseButton } from "@/features/grupper/screens/grouping-card";
 import { CaseStartChange, CaseStartHistory } from "./kort-startdatum";
 import { NoShowModal, noShowAction } from "./kort-uteblev";
 import { CaseAreaChange, CaseAreaHistory } from "./kort-yrkesomrade";
@@ -77,9 +79,7 @@ export function DeltagarkortScreen({ params, query }: ScreenProps) {
     return (
       <Page title="Ärendet hittades inte" crumbs={crumbs}>
         <Card>
-          <Empty icon="search" title="Det finns inget ärende med den länken" action={<Button kind="primary" icon="list" to={crumbs[0].to}>Till ärendelistan</Button>}>
-            Ärendet kan ha tagits bort. Sök i ärendelistan i stället.
-          </Empty>
+          <Empty icon="search" title="Det finns inget ärende med den länken" action={<Button kind="primary" icon="list" to={crumbs[0].to}>Till ärendelistan</Button>} />
         </Card>
       </Page>
     );
@@ -95,16 +95,14 @@ export function DeltagarkortScreen({ params, query }: ScreenProps) {
 
 function NoAccess({ crumbs }: { crumbs: { label: string; to: string }[] }) {
   return (
-    <Page eyebrow="Ärende" title="Åtkomst saknas" crumbs={[...crumbs, { label: "Åtkomst saknas" }]}>
+    <Page title="Åtkomst saknas" crumbs={[...crumbs, { label: "Åtkomst saknas" }]}>
+      {/* Felet och nästa steg på en rad – försöket loggas (case.view_denied) och raden säger det (Karims designregel 2026-11-27). */}
       <Card tone="sub">
         <div className="flex flex-nowrap items-start gap-4">
           <Icon name="lock" size="xl" />
           <Stack gap="sm" className="min-w-0">
             <h2 className="text-h2 font-extrabold">Du saknar åtkomst till det här deltagarkortet</h2>
-            <p>
-              Du ser bara ärenden i avtal där du är medlem. Behöver du arbeta i ärendet? Kontakta samordnaren.
-            </p>
-            <p className="text-text-muted">Försöket att öppna kortet är loggat i revisionsloggen.</p>
+            <p>Kontakta samordnaren om du behöver arbeta i ärendet. Försöket är loggat.</p>
           </Stack>
         </div>
       </Card>
@@ -263,17 +261,16 @@ function CaseView({ card, crumbs, flik, manad, mal, visa, starta, uteblev, boka,
   const props: TabProps = { card, setTab, openTab, openModal: setModal };
 
   return (
+    // Ingen överrubrik och ingen ingress (Karims designregel 2026-11-27): ärendenumret och yrkesområdet står i huvudets statusrad.
     <Page
-      eyebrow={`Deltagarkort · ${card.caseNumber}`}
       title={card.displayName}
       crumbs={[...crumbs, { label: card.caseNumber }]}
-      lead={`${card.areaName}${card.vocationalTrack ? ` · ${card.vocationalTrack}` : ""}`}
       actions={!team && <CustSwitch card={card} tab={tab === "rapporter" || tab === "meddelanden" ? tab : null} label={(who) => `Se ärendet som ${who}`} />}
     >
       {card.readOnly && (
-        // Systemadministratören är i läsläge men får ändra deltagarens kontaktväg (card.contact, 0032) – texten säger det.
+        // Läget och att visningen loggas – en rad. Systemadministratörens Ändra vid kontaktvägen (card.contact, 0032) syns där den står.
         <Notice tone="info" icon="eye" title="Läsläge">
-          {card.contact ? "Du kan bara ändra deltagarens kontaktväg. Visningen loggas." : "Du kan inte ändra något i ärendet. Visningen loggas."}
+          Visningen loggas.
         </Notice>
       )}
       {team && (
@@ -301,9 +298,7 @@ function CaseView({ card, crumbs, flik, manad, mal, visa, starta, uteblev, boka,
           <Notice tone="info" title="Den delen visas inte för din roll" />
         )}
         {mal && tab !== "tidslinje" && (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-mb bg-bla-ton px-3 py-1.5 text-small">
-            <Icon name="info" />
-            <span>Du kom hit från tidslinjen. Raden är markerad.</span>
+          <div>
             <Button kind="ghost" icon="arrow-left" onClick={() => nav.back()}>
               Tillbaka till tidslinjen
             </Button>
@@ -360,8 +355,15 @@ function CaseView({ card, crumbs, flik, manad, mal, visa, starta, uteblev, boka,
 }
 
 // ---------------------------------------------------------------- Huvud (kompakt)
-// Det viktigaste på några rader så att flikarna syns utan att skrolla: status och fas, huvudcoach, start, slut och
-// handläggare, varningar, åtgärder och samtycke. Röstmeddelandena ligger under fliken Meddelanden. Allt annat under "Visa alla uppgifter" – inget har tagits bort.
+// Det viktigaste på några rader så att flikarna syns utan att skrolla (Karims designregel 2026-11-27, Min veckas lugna stil):
+// en textrad med ärendenummer, status, fas, nivå och yrkesområde (text och ikon – inga piller), huvudcoach, start, slut och
+// handläggare, varningar, två åtgärder och Fler åtgärder, och samtyckets läge (U9: bara text utom åtgärdsraden). Samtyckets
+// knappar och uppgifter (datum, vem som informerade, textversion) och allt annat ligger under "Visa alla uppgifter".
+// Röstmeddelandena ligger under fliken Meddelanden.
+const STATUS_ICON: Record<string, IconName> = {
+  received: "inbox", acknowledged: "mail", confirmed: "check", active: "activity", paused: "pause", closed: "check-square", declined: "x-circle",
+};
+
 function CaseSummary({ card: c, openModal }: { card: CaseCard; openModal: (m: ModalKind) => void }) {
   const team = c.access === "team";
   const [all, setAll] = useState(showAllFacts);
@@ -376,37 +378,43 @@ function CaseSummary({ card: c, openModal }: { card: CaseCard; openModal: (m: Mo
       <span className="font-semibold">{value}</span>
     </span>
   );
-  const warn: ReactNode[] = [];
-  if (c.buyer && !c.buyer.reference) warn.push(<Badge key="ref" tone="red" icon="alert-circle">Beställarreferens saknas – krävs för bekräftelse och faktura</Badge>);
-  if (c.buyer?.reference && c.buyer.problem) warn.push(<Badge key="refp" tone="red" icon="alert-circle">Beställarreferensen: {c.buyer.problem}</Badge>);
-  if (c.endDate && c.resultPrelim) warn.push(<Badge key="prel" tone="red" icon="alert-circle">Preliminärt – verifiering saknas</Badge>);
+  // Varningarna som text med röd ikon (en signal per rad) – inte röda piller.
+  const warn: { key: string; text: ReactNode }[] = [];
+  if (c.buyer && !c.buyer.reference) warn.push({ key: "ref", text: "Beställarreferens saknas" });
+  if (c.buyer?.reference && c.buyer.problem) warn.push({ key: "refp", text: <>Beställarreferensen: {c.buyer.problem}</> });
+  if (c.endDate && c.resultPrelim) warn.push({ key: "prel", text: "Preliminärt – verifiering saknas" });
   const row = "flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-ljusgra pt-3";
   // En ruta med kortets utseende men utan egen rubrik (div, inte section): flikarnas och rutornas rubriker står för sig.
   return (
     <div role="group" aria-label="Ärendet i korthet" className="flex min-w-0 flex-col gap-3 rounded-card border border-ljusgra bg-vit px-[18px] py-4">
-      {/* Rad A: status, fas och markeringar */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <span className="flex flex-wrap items-center gap-1.5">
-          <CaseStatusBadge status={c.status} />
-          {/* Fasen står en gång: stapeln och texten "Fas 4 av 5 · …" här intill. Läsläget står i rutan överst på sidan. */}
-          {c.stuck && (
-            // Kvitterad flagga (Min vecka, listan): taggen säger det – annars ser det ut som att kvitteringen inte tog.
-            <Badge tone={c.stuck.acked ? "outline" : "grey"} icon={c.stuck.acked ? "check" : "clock"}>
-              Fastnat: {c.stuck.days} dagar i fas {c.stuck.phase} (gräns {c.stuck.maxDays})
-              {c.stuck.acked ? ` · kvitterad av ${c.stuck.acked.byName} ${fmtDateShort(c.stuck.acked.at)}` : ""}
-            </Badge>
-          )}
+      {/* Rad A: ärendenummer, status, fas, nivå och yrkesområde – en textrad. Fasen står en gång: stapeln är dold för skärmläsare
+          (texten bredvid säger samma sak). Läsläget står i rutan överst på sidan. */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2" data-status-row="">
+        <span className="font-bold tabular-nums">{c.caseNumber}</span>
+        <span className="inline-flex items-center gap-1.5" data-case-status="">
+          <Icon name={STATUS_ICON[c.status] ?? "circle"} />
+          {CASE_STATUS_LABEL[c.status as keyof typeof CASE_STATUS_LABEL] ?? c.status}
         </span>
-        <span className="flex min-w-[min(100%,260px)] flex-1 items-center gap-2.5">
-          <span className="w-24 flex-none [&_[role=img]>div]:h-2">
+        <span className="inline-flex items-center gap-2">
+          <span aria-hidden="true" className="w-16 flex-none [&_[role=img]>div]:h-2">
             <PhaseBar phase={c.phase} total={c.phaseCount} />
           </span>
-          <span className="text-small text-text-muted">
+          <span>
             Fas {c.phase} av {c.phaseCount} · {c.phaseName}
-            {c.phaseSince ? ` · sedan ${fd(c.phaseSince, dayOf(c.now))}` : ""}
-            {c.status === "paused" ? " · pausad" : ""}
+            {c.phaseSince ? ` sedan ${fd(c.phaseSince, dayOf(c.now))}` : ""}
           </span>
         </span>
+        {c.stuck && (
+          // Kvitterad flagga (Min vecka, listan): texten säger det – annars ser det ut som att kvitteringen inte tog.
+          <span className="inline-flex items-center gap-1.5">
+            <Icon name={c.stuck.acked ? "check" : "clock"} />
+            Fastnat: {c.stuck.days} dagar i fas {c.stuck.phase} (gräns {c.stuck.maxDays})
+            {c.stuck.acked ? ` · kvitterad av ${c.stuck.acked.byName} ${fmtDateShort(c.stuck.acked.at)}` : ""}
+          </span>
+        )}
+        {/* Nivå, yrkesområde (deltagarens grupp) och taggar – internt, coachmötet 2026-10-09 och Karims beslut 2026-10-22 – bara som
+            text. Höj nivå och Ändra nivå och yrkesområde står under Fler åtgärder (U9). */}
+        <CaseGroupingRow caseId={c.caseId} className="contents" />
       </div>
       {/* Rad B: de viktigaste uppgifterna. Ändra startdatum (Karims beslut 2026-10-29) står bland åtgärderna – raden här ska
           rymmas på en rad (det kompakta huvudet, tests/e2e/navigering.spec.ts) – och ändringarna under raden. */}
@@ -420,17 +428,23 @@ function CaseSummary({ card: c, openModal }: { card: CaseCard; openModal: (m: Mo
           : fact("Planerat slut", c.plannedEnd ? fmtDate(c.plannedEnd) : "Inte angivet")}
         {fact("Handläggare", k ? k.name : "–")}
       </div>
-      {/* Ändringarna av startdatum (bara när startdatumet har ändrats), med motiveringen */}
+      {/* Ändringarna av startdatum och bytena av yrkesområde (bara när ärendet har sådana), med motiveringen */}
       <CaseStartHistory caseId={c.caseId} changes={c.startChange.changes} />
-      {warn.length > 0 && <div className="flex flex-wrap gap-1.5">{warn}</div>}
-      {/* Rad B2: nivå, yrkesområde (deltagarens grupp) och taggar – internt, coachmötet 2026-10-09 och Karims beslut 2026-10-22 –
-          med Höj nivå och Ändra (dialogen har Byt yrkesområde); under raden bytena av yrkesområde (bara när ärendet har bytt) */}
-      <CaseGroupingRow caseId={c.caseId} className="flex flex-wrap items-center gap-x-3 gap-y-1.5" areaAction={<CaseAreaChange caseId={c.caseId} />} />
       <CaseAreaHistory caseId={c.caseId} />
-      {/* Rad C: åtgärder */}
+      {warn.length > 0 && (
+        <div className="flex flex-wrap gap-x-5 gap-y-1">
+          {warn.map((w) => (
+            <span key={w.key} className="inline-flex items-center gap-1.5 font-bold">
+              <Icon name="alert-circle" className="text-rod" />
+              {w.text}
+            </span>
+          ))}
+        </div>
+      )}
+      {/* Rad C: åtgärder – två knappar och Fler åtgärder */}
       <CaseActions card={c} openModal={openModal} />
-      {/* Rad D: samtycke (inte för teamet) */}
-      {!team && <ConsentRow card={c} onRegister={() => openModal("consent")} className={row} />}
+      {/* Rad D: samtycke (inte för teamet) – bara läget; knapparna och uppgifterna under Visa alla uppgifter (U9) */}
+      {!team && <ConsentRow card={c} className={row} />}
       {/* Rad F: alla uppgifter */}
       <div className={row}>
         <Button kind="ghost" icon={all ? "chevron-up" : "chevron-down"} aria-expanded={all} aria-controls="arende-uppgifter" onClick={toggle}>
@@ -450,25 +464,14 @@ function CaseFacts({ card: c, onRegister, onEditContact, onEditDistrict }: { car
   const team = c.access === "team";
   const insats: ([string, ReactNode] | null)[] = [
     ["Avtalsområde", `${c.areaName}${c.secondaryAreaName ? ` (även ${c.secondaryAreaName})` : ""}`],
-    ["Yrkesspår", c.vocationalTrack || "Väljs i kartläggningen"],
+    ["Yrkesspår", c.vocationalTrack || "Inte valt"],
     ["Beställd", `${fmtDate(c.referredAt)} kl. ${fmtTime(c.referredAt)} via ${c.sourceText}`],
     // Första mötet som gäller – också det flyttade när deltagaren kom före det bokade mötet (Karims beslut 2026-11-09).
     c.firstMeetingAt ? ["Första mötet", fmtDateTimeLong(c.firstMeetingAt)] : null,
     ["Start", c.startDate ? fmtDate(c.startDate) : c.firstMeetingAt ? `Planerad ${fmtDate(c.firstMeetingAt)}` : "Inte bestämd"],
     ["Planerat slut", c.plannedEnd ? fmtDate(c.plannedEnd) : "Inte angivet"],
-    c.endDate
-      ? [
-          "Avslutad",
-          <>
-            {fmtDate(c.endDate)} · {c.endReasonLabel ?? "–"}
-            {c.resultPrelim && (
-              <div className="mt-1">
-                <Badge tone="red" icon="alert-circle">Preliminärt – verifiering saknas</Badge>
-              </div>
-            )}
-          </>,
-        ]
-      : null,
+    // "Preliminärt – verifiering saknas" står en gång – bland varningarna i huvudet.
+    c.endDate ? ["Avslutad", `${fmtDate(c.endDate)} · ${c.endReasonLabel ?? "–"}`] : null,
     c.order
       ? [
           "Beställning",
@@ -525,6 +528,8 @@ function CaseFacts({ card: c, onRegister, onEditContact, onEditDistrict }: { car
       : []),
     ["Språk", c.languageText],
     ["Anpassning", c.accessibilityNeeds],
+    // Samtyckets uppgifter (datum, vem som informerade, textversion) – läget står i huvudet.
+    ...(!team && c.consent ? [["Samtycke till inspelning och AI", <ConsentDetail key="samtycke" card={c} />] as [string, ReactNode]] : []),
   ];
   const k = c.referrer;
   const kommun: ([string, ReactNode] | null)[] = [
@@ -533,7 +538,7 @@ function CaseFacts({ card: c, onRegister, onEditContact, onEditDistrict }: { car
       k ? (
         <>
           {k.name}
-          {(k.title || k.unit) && <div className="text-small text-text-muted">{[k.title, k.unit].filter(Boolean).join(", ")}</div>}
+          {(k.title || k.unit) && <div className="text-body text-text-muted">{[k.title, k.unit].filter(Boolean).join(", ")}</div>}
         </>
       ) : (
         "–"
@@ -542,18 +547,8 @@ function CaseFacts({ card: c, onRegister, onEditContact, onEditDistrict }: { car
     c.buyer
       ? [
           "Beställarreferens",
-          c.buyer.reference ? (
-            <>
-              <span className="tabular-nums">{c.buyer.reference}</span>
-              {c.buyer.problem && (
-                <div className="mt-1">
-                  <Badge tone="red" icon="alert-circle">{c.buyer.problem}</Badge>
-                </div>
-              )}
-            </>
-          ) : (
-            <Badge tone="red" icon="alert-circle">Saknas – krävs för bekräftelse och faktura</Badge>
-          ),
+          // Saknas eller fel står en gång – bland varningarna i huvudet.
+          c.buyer.reference ? <span className="tabular-nums">{c.buyer.reference}</span> : "Saknas",
         ]
       : null,
     c.buyer?.purchaseOrderNumber ? ["Inköpsorder", <span key="po" className="tabular-nums">{c.buyer.purchaseOrderNumber}</span>] : null,
@@ -565,7 +560,7 @@ function CaseFacts({ card: c, onRegister, onEditContact, onEditDistrict }: { car
           {c.team.map((t) => (
             <div key={t.userId}>
               {t.name}
-              <div className="text-small text-text-muted">{t.roleLabel}</div>
+              <div className="text-body text-text-muted">{t.roleLabel}</div>
             </div>
           ))}
         </div>
@@ -592,15 +587,8 @@ function CaseFacts({ card: c, onRegister, onEditContact, onEditDistrict }: { car
           <Facts items={kommun} />
         </div>
       </div>
-      {/* Smal skärm: samtyckets förklaring och knappar ligger här (huvudet visar bara läget) så att flikarna syns utan att skrolla. */}
-      {!team && c.consent && (
-        <div className="flex flex-col gap-2 min-[621px]:hidden">
-          <p className="m-0">
-            <span className="font-bold">Samtycke till inspelning och AI:</span> <ConsentText card={c} />
-          </p>
-          <ConsentButtons card={c} onRegister={onRegister} />
-        </div>
-      )}
+      {/* Samtyckets knappar ligger här på alla skärmar – huvudet visar bara läget (U9: två knappar och Fler åtgärder i huvudet). */}
+      {!team && c.consent && <ConsentButtons card={c} onRegister={onRegister} />}
     </Stack>
   );
 }
@@ -613,8 +601,11 @@ const CONSENT_STATE = {
   not_asked: ["outline", "help", "Inte tillfrågad ännu"],
 } as const;
 
-/** Samtycket på en rad: läge, kort förklaring och knapparna (på smal skärm ligger förklaringen och knapparna under "Visa alla uppgifter"). */
-function ConsentRow({ card, onRegister, className }: { card: CaseCard; onRegister: () => void; className?: string }) {
+/**
+ * Samtycket på en rad: läget som text och ikon. Knapparna (ConsentButtons) och datum, vem som informerade och textversionen
+ * (ConsentDetail) står under "Visa alla uppgifter".
+ */
+function ConsentRow({ card, className }: { card: CaseCard; className?: string }) {
   const cons = card.consent;
   if (!cons) return null;
   const state = CONSENT_STATE[cons.value] ?? CONSENT_STATE.not_asked;
@@ -624,12 +615,10 @@ function ConsentRow({ card, onRegister, className }: { card: CaseCard; onRegiste
         <Icon name="mic" />
         Samtycke till inspelning och AI
       </h2>
-      <Badge tone={state[0]} icon={state[1]}>{state[2]}</Badge>
-      <BuildPhase fas={2} />
-      <span className="max-[620px]:hidden">
-        <ConsentText card={card} />
+      <span className="inline-flex items-center gap-1.5">
+        <Icon name={state[1]} className={cons.value === "revoked" ? "text-rod" : undefined} />
+        {state[2]}
       </span>
-      <ConsentButtons card={card} onRegister={onRegister} className="max-[620px]:hidden" />
     </div>
   );
 }
@@ -682,22 +671,20 @@ function ConsentButtons({ card, onRegister, className }: { card: CaseCard; onReg
   );
 }
 
-/** Vad samtyckets läge betyder (datum, vem som informerade, textversion). */
-function ConsentText({ card }: { card: CaseCard }) {
+/** Samtyckets uppgifter under "Visa alla uppgifter": datum, vem som informerade och textversionen – eller när det återkallades. */
+function ConsentDetail({ card }: { card: CaseCard }) {
   const cons = card.consent;
   if (!cons) return null;
   const v = cons.value;
   if (v === "given" && cons.givenAt)
     return (
-      <span className="text-small text-text-muted">
+      <span>
         Lämnat {fd(cons.givenAt, dayOf(card.now))} · informerad av {cons.informedByName ?? "–"} · <ConsentVersion version={cons.textVersion} />
         {cons.language ? ` på ${cons.language}` : ""}.
       </span>
     );
-  if (v === "revoked" && cons.revokedAt) return <span className="text-text-muted">Återkallat {fmtDateTime(cons.revokedAt)}. Inspelning och AI är avstängt.</span>;
-  if (v === "declined") return <span className="text-text-muted">Mötena dokumenteras manuellt. Deltagaren kan ändra sig.</span>;
-  if (v === "not_asked") return <span className="text-text-muted">Inspelning kan bara startas när samtycke är registrerat.</span>;
-  return null;
+  if (v === "revoked" && cons.revokedAt) return <span>Återkallat {fmtDateTime(cons.revokedAt)}</span>;
+  return <span>{(CONSENT_STATE[v] ?? CONSENT_STATE.not_asked)[2]}</span>;
 }
 
 /** "informationstext version 1.0" – datumet i textversionen ("v1.0 (2026-10-01)") ligger i title-attributet. */
@@ -758,55 +745,80 @@ function ConsentModal({ card, onClose }: { card: CaseCard; onClose: () => void }
 }
 
 // ---------------------------------------------------------------- Åtgärder
-/** Åtgärderna som knappar på en rad (samma villkor som tidigare åtgärdskortet). */
+/**
+ * Åtgärderna (samma villkor som tidigare åtgärdskortet) i en fast prioritetsordning: de två första som knappar och resten under
+ * Fler åtgärder (Karims designregel 2026-11-27, Min veckas stil). Bara nästa steg (ta emot, boka, starta, mötet) kan vara den
+ * svarta knappen, och bara den första. Nästa steg står alltid bland de två första – rutorna på Översikt har därför ingen egen knapp.
+ */
 function CaseActions({ card: c, openModal }: { card: CaseCard; openModal: (m: ModalKind) => void }) {
   const role = useSession().actor.role;
+  // Nivå och yrkesområde (internt): samma fråga som raden i huvudet (CaseGroupingRow) – null för den som inte ser medlemskapen.
+  const g = useQuery(caseGroupingsView, { caseId: c.caseId }).data;
   // Läsläge (chef, systemadministratör): rutan överst säger det – ingen tom åtgärdsrad.
   if (c.readOnly) return null;
   const team = c.access === "team";
   const active = c.status !== "closed" && c.status !== "declined";
   const id = encodeURIComponent(c.caseId);
-  const btns: ReactNode[] = [];
-  // Smal skärm: knapparna staplas lika breda.
-  const btn = "whitespace-normal max-[560px]:w-full";
+  // main = ett nästa steg som får vara den svarta knappen. b(kind) ritar knappen.
+  const acts: { key: string; main?: boolean; b: (kind: ButtonKind, className: string) => ReactNode }[] = [];
+  const add = (key: string, b: (kind: ButtonKind, className: string) => ReactNode, main?: boolean) => acts.push({ key, b, main });
+  // Ta emot (Karims beslut 2026-11-09): avtalets intagsansvarige tar emot beställningen här – samma dialog som inkorgens Acceptera.
+  if (c.canReceive) add("receive", (kind, cls) => <Button key="receive" kind={kind} icon="check" className={cls} onClick={() => openModal("receive")}>Ta emot</Button>, true);
+  if (c.manage && (c.status === "received" || c.status === "acknowledged") && canOpen("sam.inkorg", role)) {
+    add("inbox", (kind, cls) => <Button key="inbox" kind={kind} icon="inbox" className={cls} to={`/inkorg?arende=${id}`}>Hantera avropet i inkorgen</Button>, true);
+  }
   // Deltagaren kom inte till första mötet (Karims beslut 2026-11-09): är det registrerat är nästa steg att boka ett nytt första möte.
   const ns = c.noShow;
-  const rebookFirst = !!ns?.current && ns.canRebook;
-  if (rebookFirst) btns.push(<Button key="rebook" kind="primary" icon="calendar" className={btn} onClick={() => openModal("rebook")}>Boka nytt första möte</Button>);
+  if (ns?.current && ns.canRebook) add("rebook", (kind, cls) => <Button key="rebook" kind={kind} icon="calendar" className={cls} onClick={() => openModal("rebook")}>Boka nytt första möte</Button>, true);
+  if (c.manage && c.status === "confirmed" && !c.firstMeetingAt) add("meet", (kind, cls) => <Button key="meet" kind={kind} icon="calendar" className={cls} onClick={() => openModal("meeting")}>Boka första möte</Button>, true);
   // Starta insatsen (beslut 2026-10-08): det självklara nästa steget när första mötet är bokat. Inte när deltagaren inte kom till
   // det bokade mötet (servern skickar inget start då) – först ett nytt första möte.
-  if (c.start) btns.push(<Button key="start" kind={rebookFirst ? "secondary" : "primary"} icon="play" className={btn} onClick={() => openModal("start")}>Starta insatsen</Button>);
-  if (ns?.canRegister) btns.push(<Button key="noshow" icon="x-circle" className={btn} onClick={() => openModal("noshow")}>{noShowAction(ns.kinds)}</Button>);
-  if (c.manage && c.status === "confirmed" && !c.firstMeetingAt) btns.push(<Button key="meet" kind="primary" icon="calendar" className={btn} onClick={() => openModal("meeting")}>Boka första möte</Button>);
-  // Ta emot (Karims beslut 2026-11-09): avtalets intagsansvarige tar emot beställningen här – samma dialog som inkorgens Acceptera.
-  if (c.canReceive) btns.push(<Button key="receive" kind="primary" icon="check" className={btn} onClick={() => openModal("receive")}>Ta emot</Button>);
-  if (c.manage && (c.status === "received" || c.status === "acknowledged") && canOpen("sam.inkorg", role)) btns.push(<Button key="inbox" kind="primary" icon="inbox" className={btn} to={`/inkorg?arende=${id}`}>Hantera avropet i inkorgen</Button>);
+  if (c.start) add("start", (kind, cls) => <Button key="start" kind={kind} icon="play" className={cls} onClick={() => openModal("start")}>Starta insatsen</Button>, true);
+  if (ns?.canRegister) add("noshow", (kind, cls) => <Button key="noshow" kind={kind} icon="x-circle" className={cls} onClick={() => openModal("noshow")}>{noShowAction(ns.kinds)}</Button>);
   // Mötet (beslut 2026-10-09): "Spela in mötet" är coachens huvudväg – inspelning, AI-utkast till mötesrapport, granskning och godkännande på samma skärm.
   // Har deltagaren sagt nej eller återkallat samtycket erbjuds ingen inspelning: huvudknappen är "Nytt möte" (manuell dokumentation).
   if (c.edit && c.status === "active" && canOpen("coach.avstamning", role)) {
     if (recordingOffered(c.consent?.value)) {
-      btns.push(<Button key="rec" kind="primary" icon="mic" className={btn} to={`/avstamning/${id}?spela=1`}>Spela in mötet</Button>);
-      btns.push(<Button key="ci" kind="secondary" icon="edit" className={btn} to={`/avstamning/${id}`}>Nytt möte utan inspelning</Button>);
+      add("rec", (kind, cls) => <Button key="rec" kind={kind} icon="mic" className={cls} to={`/avstamning/${id}?spela=1`}>Spela in mötet</Button>, true);
+      add("ci", (kind, cls) => <Button key="ci" kind={kind} icon="edit" className={cls} to={`/avstamning/${id}`}>Nytt möte utan inspelning</Button>);
     } else {
-      btns.push(<Button key="ci" kind="primary" icon="edit" className={btn} to={`/avstamning/${id}`}>Nytt möte</Button>);
+      add("ci", (kind, cls) => <Button key="ci" kind={kind} icon="edit" className={cls} to={`/avstamning/${id}`}>Nytt möte</Button>, true);
     }
   }
-  if ((c.edit || team) && c.status === "active" && canOpen("coach.narvaro", role)) btns.push(<Button key="att" icon="calendar" className={btn} to={`/narvaro?arende=${encodeURIComponent(c.caseId)}`}>Registrera närvaro</Button>);
-  if (c.edit && (c.status === "active" || c.status === "closed") && canOpen("coach.handelse", role)) btns.push(<Button key="ev" icon="award" className={btn} to={`/handelse/${id}`}>Registrera händelse</Button>);
+  if ((c.edit || team) && c.status === "active" && canOpen("coach.narvaro", role)) {
+    add("att", (kind, cls) => <Button key="att" kind={kind} icon="calendar" className={cls} to={`/narvaro?arende=${encodeURIComponent(c.caseId)}`}>Registrera närvaro</Button>);
+  }
+  if (c.edit && (c.status === "active" || c.status === "closed") && canOpen("coach.handelse", role)) {
+    add("ev", (kind, cls) => <Button key="ev" kind={kind} icon="award" className={cls} to={`/handelse/${id}`}>Registrera händelse</Button>);
+  }
   // Ändra startdatum (Karims beslut 2026-10-29): coach, samordnare och avtalsansvarig i en pågående eller pausad insats.
-  if (c.startChange.canChange) btns.push(<CaseStartChange key="startdate" card={c} className={btn} />);
+  if (c.startChange.canChange) add("startdate", (kind, cls) => <CaseStartChange key="startdate" card={c} kind={kind} className={cls} />);
   // Ändra veckoplan (Karims beslut 2026-11-11: lätt att hitta) – den som får ändra i en pågående eller pausad insats (card.weekPlan).
-  if (c.weekPlan) btns.push(<Button key="plan" icon="calendar" className={btn} onClick={() => openModal("plan")}>Ändra veckoplan</Button>);
-  if (c.manage && active && c.leadCoach) btns.push(<Button key="coach" icon="users" className={btn} onClick={() => openModal("coach")}>Byt huvudcoach</Button>);
-  if (c.manage && active && c.teamOptions) btns.push(<Button key="team" icon="users" className={btn} onClick={() => openModal("team")}>Ändra team</Button>);
+  if (c.weekPlan) add("plan", (kind, cls) => <Button key="plan" kind={kind} icon="calendar" className={cls} onClick={() => openModal("plan")}>Ändra veckoplan</Button>);
+  if (c.manage && active && c.leadCoach) add("coach", (kind, cls) => <Button key="coach" kind={kind} icon="users" className={cls} onClick={() => openModal("coach")}>Byt huvudcoach</Button>);
+  if (c.manage && active && c.teamOptions) add("team", (kind, cls) => <Button key="team" kind={kind} icon="users" className={cls} onClick={() => openModal("team")}>Ändra team</Button>);
+  // Höj nivå och Ändra nivå och yrkesområde (dialogen har Byt yrkesområde) står alltid under Fler åtgärder – aldrig bland de två
+  // första – så att statusraden är bara text (U9, Karims designregel 2026-11-27).
+  const grouping: typeof acts = [];
+  if (g?.canEdit && g.current.level && g.nextLevel) grouping.push({ key: "raise", b: (kind, cls) => <LevelRaiseButton key="raise" v={g} kind={kind} className={cls} /> });
+  if (g?.canEdit) {
+    grouping.push({
+      key: "grouping",
+      b: (kind, cls) => <GroupingEditButton key="grouping" caseId={c.caseId} areaAction={<CaseAreaChange caseId={c.caseId} />} kind={kind} className={cls} />,
+    });
+  }
+  if (acts.length === 0 && grouping.length === 0) return null;
+  // Smal skärm: de två knapparna staplas lika breda.
+  const btn = "whitespace-normal max-[560px]:w-full";
+  const shown = acts.length > 2 ? acts.slice(0, 2) : acts;
+  const more = [...acts.slice(shown.length), ...grouping];
   return (
     <div role="group" aria-label="Åtgärder" className="flex flex-wrap items-center gap-2">
-      {btns.length > 0 ? (
-        btns
-      ) : (
-        <p className="text-text-muted">
-          {team ? "Du registrerar närvaro och praktik via Närvaro och Arbetsgivare och praktik." : "Inga åtgärder för din roll just nu."}
-        </p>
+      {shown.map((a, i) => a.b(i === 0 && a.main ? "primary" : "secondary", btn))}
+      {more.length > 0 && (
+        <MoreActions label="Fler åtgärder" className="max-[560px]:w-full max-[560px]:[&>button]:w-full">
+          {more.map((a) => a.b("ghost", ""))}
+        </MoreActions>
       )}
     </div>
   );
@@ -845,10 +857,9 @@ function CoachModal({ card: c, onClose }: { card: CaseCard; onClose: () => void 
         </>
       }
     >
+      {/* Avtalets krav – den enda raden som står kvar i dialogen (Karims designregel 2026-11-27). */}
       {c.keyPersonnelChangeRequiresApproval && (
-        <Notice tone="warn" title="Kommunen ska godkänna bytet">
-          Avtalet kräver kommunens godkännande vid byte av nyckelpersonal. Stäm av med {k ? k.name : "handläggaren"} innan du sparar, till exempel med ett säkert meddelande i ärendet.
-        </Notice>
+        <Notice tone="warn" title="Avtalet kräver kommunens godkännande vid byte av nyckelpersonal." />
       )}
       <Kv items={[["Ärende", <span key="n" className="font-bold tabular-nums">{c.caseNumber}</span>], ["Nuvarande huvudcoach", c.leadCoach?.name ?? "–"]]} />
       <Field label="Ny huvudcoach" id="arn-coach-to" required error={err.to}>
@@ -862,7 +873,7 @@ function CoachModal({ card: c, onClose }: { card: CaseCard; onClose: () => void 
           options={c.coachOptions.map((u) => ({ value: u.id, label: `${u.name} – ${u.active} aktiva ärenden` }))}
         />
       </Field>
-      <Field label="Orsak till bytet" id="arn-coach-reason" required error={err.reason} help="Orsaken syns i ärendets historik.">
+      <Field label="Varför byts huvudcoachen?" id="arn-coach-reason" required error={err.reason}>
         <TextArea
           value={reason}
           onValueChange={(v) => {
@@ -872,18 +883,6 @@ function CoachModal({ card: c, onClose }: { card: CaseCard; onClose: () => void 
           rows={3}
         />
       </Field>
-      <Card tone="sub">
-        <Stack gap="sm">
-          <Label className="m-0">Det här händer när du sparar</Label>
-          <MiniList
-            items={[
-              { key: "coach", icon: "bell", children: <><b>Nya coachen</b> får en notis i appen och ett mejl utan personuppgifter: ”Du har fått ett nytt ärende i Miljonmatch: {c.caseNumber}. Logga in för att se detaljerna.”</> },
-              { key: "k", icon: "mail", children: <><b>{kName}</b> får ett mejl: ”Ärende {c.caseNumber} har fått ny huvudcoach. Logga in i portalen för att se vem.”</> },
-              { key: "log", icon: "book", children: "Bytet sparas i historiken med orsak, tidpunkt och vem som gjorde det." },
-            ]}
-          />
-        </Stack>
-      </Card>
     </Modal>
   );
 }
@@ -950,11 +949,7 @@ function MeetingModal({ card: c, onClose, rebook }: { card: CaseCard; onClose: (
           }}
         />
       </Field>
-      {c.contactMissing && (
-        <Notice tone="warn" title="Kallelsen når inte fram">
-          Deltagaren saknar telefonnummer och e-postadress. Kontakta handläggaren och be om en kontaktuppgift.
-        </Notice>
-      )}
+      {c.contactMissing && <Notice tone="warn" title="Kallelsen når inte fram: deltagaren saknar telefonnummer och e-postadress." />}
     </Modal>
   );
 }

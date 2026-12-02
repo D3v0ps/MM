@@ -51,7 +51,7 @@ export function Kpi({
   );
   const body = (
     <>
-      <div className="text-label font-extrabold tracking-[0.08em] text-text-muted uppercase portal:text-body">{label}</div>
+      <div className="text-body font-bold text-text-muted portal:text-portal">{label}</div>
       <div className="text-[2rem] leading-[1.1] font-extrabold tabular-nums">{value}</div>
       {(tone === "alert" || tone === "watch") && (
         <div data-tile-state="" className="inline-flex items-center gap-1.5 text-small font-extrabold portal:text-body [&_svg]:size-4">
@@ -59,7 +59,7 @@ export function Kpi({
           {statusText ?? (tone === "alert" ? "Kräver åtgärd" : "Bevaka")}
         </div>
       )}
-      {sub && <div className="text-small text-text-muted portal:text-portal">{sub}</div>}
+      {sub && <div className="text-body text-text-muted portal:text-portal">{sub}</div>}
       {children}
       {action && actionHint && (
         <span className="mt-auto inline-flex items-center gap-1 pt-1 text-small font-bold underline underline-offset-3">

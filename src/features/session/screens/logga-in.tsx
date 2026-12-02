@@ -3,13 +3,15 @@
 // Samma formulärstil som portalens inloggning (/portal/logga-in). Inloggningen sköts av AuthPort (useAuth):
 //   riktiga appen = Supabase Auth via /api/auth/*, prototypen och utvecklingsläget = simulerad kod.
 // Svaret på "skicka kod" avslöjar aldrig om adressen finns. Microsoft-inloggning (Entra) kommer senare.
+// Karims designregel (2026-11-11, 2026-11-27): ingen överrubrik, ingress, stegvisare eller hjälptext vid fälten – etiketterna
+// säger vad som ska skrivas och felen resten. Det neutrala svaret efter Skicka kod (kodens giltighet och försök) står kvar.
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ROLE_LABEL } from "@/api/roles";
 import { safeReturnPath } from "@/core/return-path";
 import { Link, useNav } from "@/shell/nav";
 import type { ScreenProps } from "@/shell/routes";
 import { isAuthenticated, useAuth, useSession } from "@/shell/session";
-import { Button, Card, DemoNote, Dot, Eyebrow, Field, IconText, Input, Notice, Stack, Stepper } from "@/ui";
+import { Button, Card, DemoNote, Dot, Field, IconText, Input, Notice, Stack } from "@/ui";
 
 /** Samma värden som i Supabase Auth (docs/DRIFT.md) och SPEC §4. */
 const CODE = { digits: 6, minutes: 10, attempts: 5, idleMinutes: 60, maxHours: 12 } as const;
@@ -132,13 +134,12 @@ export function LoggaInScreen({ query }: ScreenProps) {
           {backAfter ? ` ${BACK_AFTER_LOGIN}` : ""}
         </Notice>
       )}
-      <Stepper steps={["E-postadress", "Kod från mejlet"]} current={step} />
       <Card>
         {!auth ? (
-          <Notice tone="warn">Inloggning med kod finns inte här. Välj testperson i fältet överst på sidan.</Notice>
+          <Notice tone="warn" title="Inloggning med kod finns inte här. Välj testperson i fältet överst på sidan." />
         ) : step === 0 ? (
           <form className="flex flex-col gap-4" onSubmit={send} noValidate>
-            <Field id="login-email" label="Din e-postadress" required error={emailErr ?? undefined} help="Använd din e-postadress på jobbet. Vi skickar en kod med sex siffror dit.">
+            <Field id="login-email" label="Din e-postadress på jobbet" required error={emailErr ?? undefined}>
               <Input
                 type="email"
                 value={email}
@@ -160,15 +161,9 @@ export function LoggaInScreen({ query }: ScreenProps) {
               Om adressen <b className="[overflow-wrap:anywhere]">{email.trim().toLowerCase()}</b> finns hos oss har vi skickat en kod dit. Koden gäller i {CODE.minutes} minuter.
               Du har {CODE.attempts} försök.
             </Notice>
-            {resent && <Notice tone="ok">Vi har skickat en ny kod. Den gamla koden gäller inte längre.</Notice>}
+            {resent && <Notice tone="ok" title="Vi har skickat en ny kod. Den gamla koden gäller inte längre." />}
             <div ref={codeRef}>
-              <Field
-                id="login-code"
-                label="Kod"
-                required
-                error={codeErr ?? undefined}
-                help="Sex siffror. Koden står i mejlet från Miljonbemanning. Titta i skräpposten om mejlet inte har kommit."
-              >
+              <Field id="login-code" label="Koden från mejlet" required error={codeErr ?? undefined}>
                 <Input
                   value={code}
                   inputMode="numeric"
@@ -208,24 +203,14 @@ export function LoggaInScreen({ query }: ScreenProps) {
           </Notice>
         )}
       </Card>
-      <Stack gap="sm" as="ul" className="m-0 list-none p-0 text-text-muted">
-        <li>
-          <IconText icon="key">Du loggar in med en kod som vi mejlar till dig.</IconText>
-        </li>
-        <li>
-          <IconText icon="clock">
-            Du loggas ut automatiskt efter {CODE.idleMinutes} minuter utan aktivitet, och alltid efter {CODE.maxHours} timmar.
-          </IconText>
-        </li>
-        <li>
-          <IconText icon="building">
-            Arbetar du på en kommun?{" "}
-            <Link to="/portal/logga-in" className="inline-flex min-h-11 items-center underline">
-              Logga in i portalen för beställare
-            </Link>
-          </IconText>
-        </li>
-      </Stack>
+      {/* Vägen till kommunens inloggning (navigering, ingen förklaring). */}
+      <IconText icon="building">
+        Arbetar du på en kommun?{" "}
+        <Link to="/portal/logga-in" className="inline-flex min-h-11 items-center underline">
+          Logga in i portalen för beställare
+        </Link>
+      </IconText>
+      {/* Bara i prototypen: hur man loggar in utan mejl (testarna behöver det). */}
       <DemoNote>Inget mejl skickas. Alla sex siffror fungerar som kod, och e-postadressen väljer testperson.</DemoNote>
     </Stack>
   );
@@ -233,13 +218,9 @@ export function LoggaInScreen({ query }: ScreenProps) {
 
 function Heading() {
   return (
-    <div className="flex flex-col gap-1.5">
-      <Eyebrow>Inloggning för personal</Eyebrow>
-      <h1 tabIndex={-1} data-page-title="" className="flex items-center gap-2.5 text-h1 font-extrabold tracking-[0.03em] uppercase">
-        Logga in
-        <Dot />
-      </h1>
-      <p className="text-text-muted">För dig som arbetar på Miljonbemanning. Vi mejlar en kod med sex siffror till dig.</p>
-    </div>
+    <h1 tabIndex={-1} data-page-title="" className="flex items-center gap-2.5 text-h1 font-extrabold tracking-[0.03em] uppercase">
+      Logga in
+      <Dot />
+    </h1>
   );
 }

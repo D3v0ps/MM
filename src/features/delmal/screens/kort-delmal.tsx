@@ -39,7 +39,7 @@ function DelmalContent({ v }: { v: View }) {
       <Stack gap="sm">
         {v.areas.map((a) => (
           <section key={a.key} aria-labelledby={`delmal-${a.key}`} className="flex flex-col">
-            <h3 id={`delmal-${a.key}`} className="m-0 px-[18px] pt-3 text-small font-extrabold tracking-[0.08em] text-text-muted uppercase">
+            <h3 id={`delmal-${a.key}`} className="m-0 px-[18px] pt-3 text-label font-extrabold tracking-[0.08em] text-text-muted uppercase">
               {a.label}
             </h3>
             <List>
@@ -47,7 +47,7 @@ function DelmalContent({ v }: { v: View }) {
                 <ListItem key={g.goalId} title={g.label} data-delmal={g.goalId}>
                   <span className="flex flex-wrap items-center gap-2">
                     <GoalStateBadge g={g} />
-                    {g.evidenceLabel && <span className="text-small" data-delmal-underlag>{g.evidenceLabel}</span>}
+                    {g.evidenceLabel && <span className="text-body" data-delmal-underlag>{g.evidenceLabel}</span>}
                     {v.canEdit && g.state !== "achieved" && !(g.inactive && g.state === "none") && (
                       <Button kind="secondary" icon="check" onClick={() => setAchieving(g)}>
                         Markera uppnått<span className="sr-only"> – {g.label}</span>

@@ -98,7 +98,8 @@ test("en ny beställning går till avtalets intagsansvarige: notis, rad på Min 
   // Min vecka: en rad per beställning som väntar på svar, med knappen Ta emot.
   await switchTo(page, info, "/min-vecka", AMIRA);
   for (const no of ["BOT-27-0048", WAITING_NO, "BOT-27-0050", NEW_NO]) await expect(m, no).toContainText(`Ny beställning att ta emot – ${no}`);
-  await expect(m).toContainText("Boka första mötet och tryck på Ta emot. Kommunen får orderbekräftelsen och samordnarna en notis.");
+  // Ingen förklarande mening på raderna (Karims designregel) – knappen Ta emot säger vad som ska göras.
+  await expect(m).not.toContainText("Boka första mötet och tryck på Ta emot");
   // Inga belopp på raderna.
   expect(await m.innerText()).not.toMatch(/\d\s?kr\b|kronor/i);
 
@@ -107,8 +108,9 @@ test("en ny beställning går till avtalets intagsansvarige: notis, rad på Min 
   const d = dialog(page, `Ta emot ${NEW_NO}`);
   await expect(d).toBeVisible();
   await expect(d.locator("#ink-coach-u-amira")).toBeChecked();
-  await expect(d).toContainText("Du är förvald – välj en annan coach om någon annan ska ha deltagaren.");
-  await expect(d).toContainText("Samordnarna får en notis i appen om att deltagaren är mottagen.");
+  // Inga förklaringar i dialogen (Karims designregel 2026-11-27) – kvittensen efteråt säger vad som hände.
+  await expect(d).not.toContainText("Du är förvald");
+  await expect(d).not.toContainText("När du tar emot");
   await expect(d).not.toContainText(/Acceptera/);
   // Första mötet krävs.
   await d.locator("#ink-fm-date").fill("2027-02-08");
@@ -123,7 +125,7 @@ test("en ny beställning går till avtalets intagsansvarige: notis, rad på Min 
   // Kvittensen står kvar tills hon stänger den – också när listan bakom har räknats om och beställningen inte längre väntar.
   await expect(m).not.toContainText(`Ny beställning att ta emot – ${NEW_NO}`);
   await expect(done).toBeVisible();
-  await expect(page.getByText("Beställningen kan inte tas emot här")).toHaveCount(0);
+  await expect(page.getByText(`${NEW_NO} är redan besvarad`)).toHaveCount(0);
   await btn(done, "Klart").click();
   await expect(done).toHaveCount(0);
   // Beställningen är besvarad: raden är borta, de andra står kvar.
@@ -172,7 +174,7 @@ test("en ny beställning går till avtalets intagsansvarige: notis, rad på Min 
   // Kommunen har skickat en komplettering till den här beställningen som samordnaren inte har fört in än (em-103 i testdatat):
   // den intagsansvarige får veta att den väntar – ingenting ur mejlet – och kan inte ta emot förrän den är införd.
   await expect(waiting).toContainText("En komplettering väntar i inkorgen");
-  await expect(waiting).toContainText("Kommunen har skickat en komplettering som väntar i inkorgen. Be samordnaren föra in den innan du tar emot.");
+  await expect(waiting).toContainText("Samordnaren för in den innan du kan ta emot.");
   await expect(waiting.getByRole("button", { name: "Ta emot", exact: true })).toHaveCount(0);
   await expect(waiting).not.toContainText("55102938");
   await btn(waiting, "Stäng").click();
@@ -216,7 +218,9 @@ test("systemadministratören byter intagsansvarig på avtalssidan: den nya perso
   await expect(m).toContainText("Avtalsfakta");
   expect(await m.innerText()).toMatch(/Intagsansvarig – tar emot nya deltagare\s*Amira Haddad/);
   await btn(m, "Ändra intagsansvarig").click();
-  await expect(m).toContainText("Personen får en notis när en ny beställning kommer in och bokar första mötet. Byt person vid semester.");
+  // Etiketten är en fråga – ingen hjälptext under (Karims designregel).
+  await expect(page.getByLabel("Vem tar emot nya deltagare?")).toBeVisible();
+  await expect(m).not.toContainText("Byt person vid semester");
   // Listan: Ingen och avtalets coacher – aldrig samordnaren, ekonomen eller kommunens handläggare.
   const options = await page.locator("#avtal-intake option").allInnerTexts();
   expect(options[0]).toBe("Ingen (samordnaren tar emot)");

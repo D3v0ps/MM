@@ -7,11 +7,11 @@ Den här lathunden visar hur du skapar ett konto, loggar in och beställer insat
 Du skapar ditt konto själv. Det fungerar om du har en e-postadress i en kommun som har avtal med Miljonbemanning, till exempel en adress som slutar på @botkyrka.se.
 
 1. Gå till **www.miljonmatch.se/portal**.
-2. Skriv din e-postadress på jobbet under **Din e-postadress**.
+2. Skriv din e-postadress på jobbet under **Din e-postadress på jobbet**.
 3. Tryck på **Skicka kod**.
 4. Öppna mejlet från Miljonbemanning. Där står en kod med sex siffror. Titta i skräpposten om mejlet inte har kommit.
-5. Skriv koden i fältet **Kod** och tryck på **Logga in**.
-6. Första gången du loggar in skapas ditt konto. Du kommer till sidan **Välkommen till Miljonmatch**. Fyll i **Ditt namn**, **Ditt telefonnummer** och **Enhet** och tryck på **Spara**.
+5. Skriv koden i fältet **Koden från mejlet** och tryck på **Logga in**.
+6. Första gången du loggar in skapas ditt konto. Du kommer till sidan **Välkommen till Miljonmatch**. Svara på frågorna om ditt namn, ditt telefonnummer och din enhet och tryck på **Spara**.
 
 Klart. Nu kan du beställa insatser.
 
@@ -88,7 +88,7 @@ När en orderbekräftelse, månadsrapport eller slutrapport finns i portalen få
 
 1. Tryck på **Mina deltagare** på startsidan.
 2. Du ser bara de deltagare som du själv har beställt insatser för. Välj **Pågår** eller **Alla** överst i listan.
-3. Tryck på en deltagare för att se **Så långt har insatsen kommit**, **Orderbekräftelse**, **Levererade rapporter** och **Säkra meddelanden**. Deltagarens närvarograd finns i veckorapporterna under **Rapporter och meddelanden**.
+3. Tryck på en deltagare för att se **Så långt har insatsen kommit**, **Orderbekräftelse** (när beställningen är bekräftad), **Levererade rapporter** och **Säkra meddelanden**. Deltagarens närvarograd finns i veckorapporterna under **Rapporter och meddelanden**.
 4. Yrkesområdet och kommundelen står under deltagarens uppgifter. Är kommundelen fel? Skriv till coachen under **Säkra meddelanden**.
 5. Vill du skriva till coachen: tryck på **Nytt meddelande** under Säkra meddelanden. Skriv aldrig personnummer i ett meddelande. Ärendenumret räcker.
 
@@ -118,7 +118,11 @@ Under **Mina deltagare** ser du deltagarens underlag om progression och resultat
 
 ## Mina uppgifter
 
-Under **Mina uppgifter** i menyn ändrar du ditt namn, ditt telefonnummer och din enhet. E-postadressen är din inloggning och går inte att ändra där. Behöver du byta den, hör av dig till din kontakt på Miljonbemanning.
+Under **Mina uppgifter** i menyn ändrar du ditt namn, ditt telefonnummer och din enhet. E-postadressen är din inloggning och går inte att ändra där. Behöver du byta den, ring Miljonbemanning på 08-400 22 750.
+
+## Frågor
+
+Har du frågor kan du ringa Miljonbemanning på 08-400 22 750. Numret står längst ner på varje sida i portalen, bredvid **Hjälp**.
 
 ## Beställa via mejl
 

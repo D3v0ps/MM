@@ -16,7 +16,7 @@ import { CaseBackgroundCard } from "./attachments";
 import { ParticipantFilesCard } from "./participant-files";
 import { NoteDialog } from "./kort-tidslinje";
 import { LatestNotesCard } from "./kort-anteckningar";
-import { NoShowNotice, noShowAction } from "./kort-uteblev";
+import { NoShowNotice } from "./kort-uteblev";
 import { ActivityModal } from "./kort-start";
 import { fmtDuration } from "@/core/format";
 import { recordingOffered } from "@/features/coach/api";
@@ -24,7 +24,7 @@ import type { TabProps } from "./kort";
 
 
 // ---------------------------------------------------------------- Översikt
-export function TabOversikt({ card, setTab, openModal }: TabProps) {
+export function TabOversikt({ card, setTab }: TabProps) {
   const q = useQuery(caseOverview, { caseId: card.caseId });
   // "Skriv anteckning" (UX-genomgången, paket 1, C15): samma dialog som Tidslinje, förvald Samtal med deltagaren och dagens datum.
   const [writing, setWriting] = useState(false);
@@ -44,66 +44,29 @@ export function TabOversikt({ card, setTab, openModal }: TabProps) {
         return (
           <Stack>
             {o.canWriteNotes && (
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <div>
                 <Button kind="secondary" icon="edit" onClick={() => setWriting(true)}>
                   Skriv anteckning
                 </Button>
-                <span className="text-body text-text-muted">Anteckningen hamnar i Tidslinje.</span>
               </div>
             )}
             {writing && <NoteDialog card={card} note={null} presetKind="conversation" onClose={() => setWriting(false)} />}
+            {/* Nästa steg som status (Karims designregel 2026-11-27): rutorna har ingen egen knapp – Ta emot, Boka första möte, Starta
+                insatsen och Deltagaren kom inte står alltid bland de två första knapparna i huvudet (CaseActions). */}
             {/* Ta emot (Karims beslut 2026-11-09): beställningen väntar på avtalets intagsansvarige – underlaget står i Bakgrund från beställningen. */}
-            {card.canReceive && (
-              <Notice tone="info" icon="inbox" title="Ny beställning att ta emot">
-                <Stack gap="sm">
-                  <div>
-                    Läs underlaget från handläggaren under Bakgrund från beställningen. Boka första mötet och tryck på Ta emot – kommunen får orderbekräftelsen
-                    och samordnarna en notis.
-                  </div>
-                  <div>
-                    <Button kind="primary" icon="check" onClick={() => openModal("receive")}>
-                      Ta emot
-                    </Button>
-                  </div>
-                </Stack>
-              </Notice>
-            )}
+            {card.canReceive && <Notice tone="info" icon="inbox" title="Ny beställning att ta emot" />}
             {needsMeeting && (
               <Notice tone="critical" title="Första mötet är inte bokat">
-                <Stack gap="sm">
-                  <div>
-                    Mötet ska hållas {card.firstMeeting.withinText}. {card.firstMeeting.sla && <SlaBadge sla={card.firstMeeting.sla} dueAt={card.firstMeeting.dueAt} />}
-                  </div>
-                  {card.manage && (
-                    <div>
-                      {/* Sekundär här: den primära "Boka första möte" ligger i åtgärdsraden i huvudet. */}
-                      <Button kind="secondary" icon="calendar" onClick={() => openModal("meeting")}>
-                        Boka första möte
-                      </Button>
-                    </div>
-                  )}
-                </Stack>
+                {card.firstMeeting.sla && <SlaBadge sla={card.firstMeeting.sla} dueAt={card.firstMeeting.dueAt} />}
               </Notice>
             )}
-            {/* Deltagaren kom inte till första mötet (Karims beslut 2026-11-09): rutan ersätter "starta insatsen" – med Boka nytt första
-                möte och Avsluta – deltagaren kom aldrig. */}
+            {/* Deltagaren kom inte till första mötet (Karims beslut 2026-11-09): rutan ersätter "starta insatsen" – med Avsluta – deltagaren
+                kom aldrig (Boka nytt första möte står i huvudet). */}
             {card.noShow?.current ? (
-              <NoShowNotice card={card} onRebook={() => openModal("rebook")} />
+              <NoShowNotice card={card} />
             ) : card.start && (
               <Notice tone="info" icon="play" title={card.start.firstMeetingAt <= now ? "Första mötet har hållits – starta insatsen" : "Nästa steg efter första mötet: starta insatsen"}>
-                <Stack gap="sm">
-                  <div>Första mötet {fmtDateTimeLong(card.start.firstMeetingAt)}.</div>
-                  <div className="flex flex-wrap gap-2">
-                    <Button kind="primary" icon="play" onClick={() => openModal("start")}>
-                      Starta insatsen
-                    </Button>
-                    {card.noShow?.canRegister && (
-                      <Button icon="x-circle" onClick={() => openModal("noshow")}>
-                        {noShowAction(card.noShow.kinds)}
-                      </Button>
-                    )}
-                  </div>
-                </Stack>
+                Första mötet {fmtDateTimeLong(card.start.firstMeetingAt)}.
               </Notice>
             )}
             <Grid>
@@ -111,7 +74,7 @@ export function TabOversikt({ card, setTab, openModal }: TabProps) {
                 {nm ? (
                   <Stack gap="sm">
                     <div className="text-h3 font-bold">{dayOf(nm.startsAt) === today ? `I dag kl. ${fmtTime(nm.startsAt)}` : cap(fmtDateTimeLong(nm.startsAt))}</div>
-                    <div className="text-small text-text-muted">
+                    <div className="text-body text-text-muted">
                       {relative(nm.startsAt, now)} · {nm.first ? "Första mötet" : "Coachmöte"} · {nm.location}
                     </div>
                   </Stack>
@@ -126,15 +89,15 @@ export function TabOversikt({ card, setTab, openModal }: TabProps) {
                       <div className="flex flex-wrap items-center gap-1.5">
                         <Status value={lc.overallStatus} />
                       </div>
-                      <div className="text-small text-text-muted">
+                      <div className="text-body text-text-muted">
                         {cap(fmtWeekday(lc.heldAt))} · {lc.mode ? MODE[lc.mode] || lc.mode : "–"} · veckomål: {(lc.goalStatus && GOAL[lc.goalStatus]) || "Ej angivet"}
                       </div>
                       {lc.nextGoal && (
                         <div>
-                          <span className="text-small text-text-muted">Nästa mål:</span> {lc.nextGoal}
+                          <span className="text-body text-text-muted">Nästa mål:</span> {lc.nextGoal}
                         </div>
                       )}
-                      {lc.note && <div className="text-small">{clip(lc.note, 140)}</div>}
+                      {lc.note && <div className="text-body">{clip(lc.note, 140)}</div>}
                     </Stack>
                   ) : (
                     <p className="text-text-muted">Ingen godkänd mötesrapport ännu.</p>
@@ -152,7 +115,7 @@ export function TabOversikt({ card, setTab, openModal }: TabProps) {
                   <Stack gap="sm">
                     <div className="text-[1.75rem] leading-[1.1] font-extrabold tabular-nums">{pct0(ast.rate)}</div>
                     <Meter value={ast.rate || 0} max={1} label={`Närvarograd ${pct0(ast.rate)}`} />
-                    <div className="text-small text-text-muted">
+                    <div className="text-body text-text-muted">
                       {ast.present + ast.late} av {ast.planned - ast.unregistered} tillfällen · {ast.absentInvalid} ogiltig frånvaro
                       {ast.unregistered > 0 ? ` · ${ast.unregistered} saknar registrering` : ""}
                     </div>
@@ -172,7 +135,7 @@ export function TabOversikt({ card, setTab, openModal }: TabProps) {
                 <Card title="Flaggor för ärendet" icon="flag" flush>
                   {alerts.length === 0 ? (
                     <div className="px-[18px] py-4">
-                      <p className="text-text-muted">Inga flaggor för din roll just nu.</p>
+                      <p className="text-text-muted">Inga flaggor.</p>
                     </div>
                   ) : (
                     <List>
@@ -191,7 +154,7 @@ export function TabOversikt({ card, setTab, openModal }: TabProps) {
                               <Badge tone={s.tone} icon={s.icon}>{s.label}</Badge>
                               <span className="font-bold">{a.title}</span>
                             </span>
-                            <span className="text-small">{a.text}</span>
+                            <span className="text-body">{a.text}</span>
                           </ListItem>
                         );
                       })}
@@ -201,7 +164,7 @@ export function TabOversikt({ card, setTab, openModal }: TabProps) {
               )}
               <Card title={team ? "Kommande moment och praktikdagar" : "Kommande 14 dagar"} icon="clock">
                 <ActList acts={o.upcoming.slice(0, 8)} empty="Inga planerade tillfällen de närmaste två veckorna." />
-                {o.upcoming.length > 8 && <p className="mt-2 text-small text-text-muted">och {o.upcoming.length - 8} till.</p>}
+                {o.upcoming.length > 8 && <p className="mt-2 text-body text-text-muted">och {o.upcoming.length - 8} till.</p>}
               </Card>
             </div>
             {pl && (
@@ -216,7 +179,7 @@ export function TabOversikt({ card, setTab, openModal }: TabProps) {
               >
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="font-bold">{pl.employerName ?? "Arbetsgivare"}</span>
-                  <span className="text-small text-text-muted">
+                  <span className="text-body text-text-muted">
                     {fd(pl.startsOn, today)} – {fd(pl.endsOn, today)} · handledare {pl.supervisorName}
                   </span>
                 </div>
@@ -243,7 +206,7 @@ export function TabKartlaggning({ card }: TabProps) {
   const can = canOpen("coach.kartlaggning", role);
   return (
     <TabQuery q={q}>
-      {({ intake: ia, stuck }) => {
+      {({ intake: ia }) => {
         const link = can && (
           <Button kind={ia && ia.approved ? "secondary" : "primary"} iconRight="arrow-right" to={caseLink("/kartlaggning", card.caseId)}>
             {!ia ? "Påbörja kartläggningen" : ia.approved || !card.edit ? "Öppna kartläggningen" : "Fortsätt kartläggningen"}
@@ -252,30 +215,21 @@ export function TabKartlaggning({ card }: TabProps) {
         if (!ia) {
           return (
             <Card>
-              <Empty icon="clipboard" title="Kartläggningen är inte påbörjad" action={card.edit && link}>
-                Kartläggningen görs vecka 1. Den dokumenterar den reella kompetensen och är underlag för validering, matchning och CV.
-              </Empty>
+              <Empty icon="clipboard" title="Kartläggningen är inte påbörjad" action={card.edit && link} />
             </Card>
           );
         }
         const v = (x: string) => x || "Framgår inte";
-        const inPhase1 = stuck && stuck.phase === 1;
+        // Läget står en gång – märket Utkast eller Godkänd (Fastnat i fas 1 står i huvudet).
         return (
           <Stack>
-            {!ia.approved && (
-              <Notice tone={inPhase1 ? "warn" : "info"} title="Kartläggningen är inte godkänd">
-                {inPhase1 ? `Ärendet har varit i fas 1 i ${stuck.days} dagar (gräns ${stuck.maxDays}). ` : ""}Uppgifterna används i rapporter först när kartläggningen är godkänd.
-              </Notice>
-            )}
             <Card
               title="Kartläggning vecka 1"
               icon="clipboard"
               actions={ia.approved ? <Badge tone="blue" icon="check">Godkänd</Badge> : <Badge tone="outline" icon="edit">Utkast</Badge>}
               foot={
                 <>
-                  <span className="text-small text-text-muted">
-                    {ia.approved ? `Godkänd ${fmtDateTime(ia.approvedAt)} av ${ia.approvedByName ?? "–"}` : "Sparad som utkast"}
-                  </span>
+                  {ia.approved && <span className="text-text-muted">Godkänd {fmtDateTime(ia.approvedAt)} av {ia.approvedByName ?? "–"}</span>}
                   <Spacer />
                   {link}
                 </>
@@ -289,7 +243,6 @@ export function TabKartlaggning({ card }: TabProps) {
                 ]}
               />
             </Card>
-            <p className="text-text-muted">Behov av anpassning beskrivs funktionellt – vad som behövs i vardagen – aldrig som diagnos.</p>
           </Stack>
         );
       }}
@@ -307,25 +260,22 @@ export function TabAvstamningar({ card }: TabProps) {
   return (
     <TabQuery q={q}>
       {({ checkIns: list }) => {
-        const drafts = list.filter((x) => !x.approved);
         const cols: Column<CaseCheckInRow>[] = [
-          { key: "heldAt", label: "Datum", nowrap: true, render: (x) => <><span className="font-bold">{fd(x.heldAt, today)}</span><div className="text-small text-text-muted">{fmtWeek(x.heldAt)} · kl. {fmtTime(x.heldAt)}</div></> },
+          { key: "heldAt", label: "Datum", nowrap: true, render: (x) => <><span className="font-bold">{fd(x.heldAt, today)}</span><div className="text-body text-text-muted">{fmtWeek(x.heldAt)} · kl. {fmtTime(x.heldAt)}</div></> },
           { key: "mode", label: "Form", render: (x) => (x.mode ? MODE[x.mode] : "–") || "–" },
           { key: "goal", label: "Veckomål", render: (x) => (x.approved ? (x.goalStatus && GOAL[x.goalStatus]) || "–" : "–") },
           { key: "phase", label: "Fas", nowrap: true, render: (x) => (x.approved && x.phase ? `Fas ${x.phase}` : "–") },
           { key: "overall", label: "Samlad status", render: (x) => (x.approved ? <Status value={x.overallStatus} short /> : <Status value={null} />) },
           { key: "obst", label: "Hinder", render: (x) => (x.obstacles.length ? x.obstacles.join(", ") : "–") },
-          { key: "note", label: "Anteckning", render: (x) => (x.approved ? <span className="text-small">{clip(x.note, 80) || "–"}</span> : <span className="text-small text-text-muted">Granskas av coachen</span>) },
+          { key: "note", label: "Anteckning", render: (x) => (x.approved ? clip(x.note, 80) || "–" : "–") },
           { key: "st", label: "Status", render: (x) => <StatusCell x={x} /> },
         ];
         const open = can ? (x: CaseCheckInRow) => path(`/avstamning/${encodeURIComponent(card.caseId)}`, { avstamning: x.id }) : null;
+        const drafts = list.filter((x) => !x.approved).length;
         return (
           <Stack>
-            {drafts.length > 0 && (
-              <Notice tone="info" title={`${plural(drafts.length, "utkast", "utkast")} väntar på granskning`}>
-                Utkast används inte i rapporter. Rapporter byggs bara av godkända mötesrapporter. AI-förslag sätter aldrig samlad status – coachen väljer.
-              </Notice>
-            )}
+            {/* Läget som en statusrad – ingen förklaring (Karims designregel 2026-11-27). */}
+            {drafts > 0 && <Notice tone="info" title={`${plural(drafts, "utkast", "utkast")} väntar på granskning`} />}
             <Card
               flush
               title={`Möten (${list.length})`}
@@ -343,7 +293,7 @@ export function TabAvstamningar({ card }: TabProps) {
               foot={
                 list.length > n && (
                   <>
-                    <span className="text-small text-text-muted">Visar {n} av {list.length}</span>
+                    <span className="text-body text-text-muted">Visar {n} av {list.length}</span>
                     <Spacer />
                     <Button icon="chevron-down" onClick={() => setN(list.length)}>Visa alla</Button>
                   </>
@@ -365,8 +315,8 @@ export function TabAvstamningar({ card }: TabProps) {
                         {fmtWeek(x.heldAt)} · kl. {fmtTime(x.heldAt)}
                         {x.approved ? ` · veckomål ${String((x.goalStatus && GOAL[x.goalStatus]) || "–").toLowerCase()}${x.phase ? ` · fas ${x.phase}` : ""}` : ""}
                       </LiSub>
-                      {x.obstacles.length > 0 && <span className="text-small">Hinder: {x.obstacles.join(", ")}</span>}
-                      <span>{x.approved ? <span className="text-small">{clip(x.note, 80) || "–"}</span> : <span className="text-small text-text-muted">Granskas av coachen</span>}</span>
+                      {x.obstacles.length > 0 && <span className="text-body">Hinder: {x.obstacles.join(", ")}</span>}
+                      {x.approved && x.note && <span>{clip(x.note, 80)}</span>}
                       <StatusCell x={x} />
                     </LiMain>
                     <LiSide>{x.approved ? <Status value={x.overallStatus} short /> : <Status value={null} />}</LiSide>
@@ -407,33 +357,21 @@ export function TabNarvaro({ card, setTab, openModal }: TabProps) {
         if (!a.started) {
           return (
             <Card>
-              <Empty
-                icon="calendar"
-                title="Insatsen har inte startat"
-                action={card.start ? <Button kind="primary" icon="play" onClick={() => openModal("start")}>Starta insatsen</Button> : undefined}
-              >
-                {card.start
-                  ? "Starta insatsen efter första mötet – då skapas tillfällena enligt veckoplanen och närvaron kan registreras."
-                  : card.noShow?.current
-                    ? "Deltagaren kom inte till första mötet. Insatsen startas när ett nytt första möte är bokat och hållet."
-                    : card.status === "confirmed"
-                      ? "Insatsen startas när första mötet är bokat och hållet."
-                      : "Närvaro registreras från första mötet."}
-              </Empty>
+              <Empty icon="calendar" title="Insatsen har inte startat" />
             </Card>
           );
         }
         const total = a.total;
         const s4 = a.last4;
         const cols: Column<CaseAttendanceWeek>[] = [
-          { key: "w", label: "Vecka", nowrap: true, render: (w) => <><span className="font-bold">{fmtWeekKey(w.key)}</span><div className="text-small text-text-muted">{fmtWeekRange(w.key)}</div></> },
-          { key: "p", label: "Tillfällen", num: true, render: (w) => (w.paused ? <Badge tone="grey" icon="pause">Pausad</Badge> : <>{w.stats.planned}{w.future > 0 && <div className="text-small text-text-muted">+{w.future} kommande</div>}</>) },
+          { key: "w", label: "Vecka", nowrap: true, render: (w) => <><span className="font-bold">{fmtWeekKey(w.key)}</span><div className="text-body text-text-muted">{fmtWeekRange(w.key)}</div></> },
+          { key: "p", label: "Tillfällen", num: true, render: (w) => (w.paused ? <Badge tone="grey" icon="pause">Pausad – debiteras inte</Badge> : <>{w.stats.planned}{w.future > 0 && <div className="text-text-muted">+{w.future} kommande</div>}</>) },
           { key: "n", label: "Närvarande", num: true, render: (w) => (w.paused ? "–" : w.stats.present) },
           { key: "l", label: "Sen", num: true, render: (w) => (w.paused ? "–" : w.stats.late) },
           { key: "g", label: "Giltig frånvaro", num: true, render: (w) => (w.paused ? "–" : w.stats.absentValid) },
           { key: "o", label: "Ogiltig frånvaro", num: true, render: (w) => (w.paused ? "–" : w.stats.absentInvalid > 0 ? <span className="font-bold">{w.stats.absentInvalid}</span> : 0) },
           { key: "u", label: "Saknar registrering", num: true, render: (w) => (w.paused ? "–" : w.stats.unregistered > 0 ? <Badge tone="outline" icon="help">{w.stats.unregistered}</Badge> : 0) },
-          { key: "r", label: "Närvarograd", num: true, render: (w) => (w.paused ? <span className="text-small text-text-muted">Debiteras inte</span> : w.stats.rate == null ? "–" : <span className="font-bold">{pct0(w.stats.rate)}</span>) },
+          { key: "r", label: "Närvarograd", num: true, render: (w) => (w.paused || w.stats.rate == null ? "–" : <span className="font-bold">{pct0(w.stats.rate)}</span>) },
         ];
         return (
           <Stack>
@@ -441,8 +379,7 @@ export function TabNarvaro({ card, setTab, openModal }: TabProps) {
               <Notice tone="critical" title="Upprepad ogiltig frånvaro">
                 <Stack gap="sm">
                   <div>
-                    {a.repeated.dates.length} ogiltiga frånvarotillfällen inom {a.repeated.withinDays} dagar ({a.repeated.dates.map((x) => fd(x, today)).join(", ")}). Avtalets regel:{" "}
-                    {a.repeated.absentInvalid} tillfällen inom {a.repeated.withinDays} dagar. Förslag: åtgärdsplan och uppföljningsmöte med handläggaren.
+                    {a.repeated.dates.length} ogiltiga frånvarotillfällen inom {a.repeated.withinDays} dagar ({a.repeated.dates.map((x) => fd(x, today)).join(", ")}).
                   </div>
                   {!team && (
                     <div>
@@ -455,11 +392,11 @@ export function TabNarvaro({ card, setTab, openModal }: TabProps) {
             <KpiRow>
               <Kpi label="Närvarograd hela insatsen" value={pct0(total.rate)} sub={`${total.present + total.late} av ${total.planned - total.unregistered} registrerade tillfällen`} />
               <Kpi label={`Närvarograd ${a.weeksLabel}`} value={pct0(s4.rate)} sub={`${s4.present + s4.late} av ${s4.planned - s4.unregistered} tillfällen`} />
-              <Kpi label="Ogiltig frånvaro" value={total.absentInvalid} sub="tillfällen under insatsen" tone={a.repeated ? "alert" : undefined} />
+              <Kpi label="Ogiltig frånvaro" value={total.absentInvalid} tone={a.repeated ? "alert" : undefined} />
               <Kpi
                 label="Saknar registrering"
                 value={total.unregistered}
-                sub={total.unregistered > 0 ? (a.registerBy ? `registrera senast ${a.registerBy}` : "registrera så snart som möjligt") : "allt är registrerat"}
+                sub={total.unregistered > 0 && a.registerBy ? `registrera senast ${a.registerBy}` : undefined}
                 tone={total.unregistered > 0 ? "watch" : undefined}
               />
             </KpiRow>
@@ -497,7 +434,7 @@ export function TabNarvaro({ card, setTab, openModal }: TabProps) {
                         <span><Badge tone="grey" icon="pause">Pausad – debiteras inte</Badge></span>
                       ) : (
                         <>
-                          <span className="text-small">
+                          <span className="text-body">
                             {plural(w.stats.planned, "tillfälle", "tillfällen")}
                             {w.future > 0 ? ` (+${w.future} kommande)` : ""} · närvarande {w.stats.present} · sen {w.stats.late} · giltig frånvaro {w.stats.absentValid}
                           </span>
@@ -514,7 +451,7 @@ export function TabNarvaro({ card, setTab, openModal }: TabProps) {
                       {!w.paused && w.stats.rate != null && (
                         <>
                           <span className="font-bold">{pct0(w.stats.rate)}</span>
-                          <span className="text-small text-text-muted">närvaro</span>
+                          <span className="text-body text-text-muted">närvaro</span>
                         </>
                       )}
                     </LiSide>
@@ -529,8 +466,8 @@ export function TabNarvaro({ card, setTab, openModal }: TabProps) {
                 empty="Inga tillfällen ännu."
                 rows={a.past}
                 columns={[
-                  { key: "d", label: "Tid", nowrap: true, render: (x) => <>{cap(fmtWeekday(x.startsAt))}<div className="text-small text-text-muted">kl. {fmtTime(x.startsAt)}</div></> },
-                  { key: "k", label: "Tillfälle", render: (x) => <><span className="inline-flex items-center gap-1.5"><Icon name={actIcon(x.kind)} />{actLabel(x.kind)}</span><div className="text-small text-text-muted">{x.location}</div></> },
+                  { key: "d", label: "Tid", nowrap: true, render: (x) => <>{cap(fmtWeekday(x.startsAt))}<div className="text-body text-text-muted">kl. {fmtTime(x.startsAt)}</div></> },
+                  { key: "k", label: "Tillfälle", render: (x) => <><span className="inline-flex items-center gap-1.5"><Icon name={actIcon(x.kind)} />{actLabel(x.kind)}</span><div className="text-body text-text-muted">{x.location}</div></> },
                   { key: "s", label: "Närvaro", render: (x) => <AttBadge status={x.attendance?.status} /> },
                   { key: "r", label: "Skäl", render: (x) => x.attendance?.reason || "–" },
                 ]}
@@ -541,7 +478,7 @@ export function TabNarvaro({ card, setTab, openModal }: TabProps) {
                       <LiTitle>{cap(fmtWeekday(x.startsAt))} kl. {fmtTime(x.startsAt)}</LiTitle>
                       <LiSub>{actLabel(x.kind)} · {x.location}</LiSub>
                       <span><AttBadge status={x.attendance?.status} /></span>
-                      {x.attendance?.reason && <span className="text-small">Skäl: {x.attendance.reason}</span>}
+                      {x.attendance?.reason && <span className="text-body">Skäl: {x.attendance.reason}</span>}
                     </LiMain>
                   </MItem>
                 )}
@@ -566,7 +503,7 @@ function UpcomingList({ rows, canEdit, card }: { rows: CaseAttendance["upcoming"
   const onRemove = async (a: CaseAttendance["upcoming"][number]) => {
     const ok = await confirm({
       title: "Ta bort tillfället?",
-      body: `${actLabel(a.kind)} ${fmtDateTimeLong(a.startsAt)} tas bort. Bara tillfällen utan registrerad närvaro kan tas bort.`,
+      body: `${actLabel(a.kind)} ${fmtDateTimeLong(a.startsAt)} tas bort.`,
       confirmLabel: "Ta bort",
       cancelLabel: "Avbryt",
       tone: "danger",

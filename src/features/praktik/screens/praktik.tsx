@@ -1,6 +1,7 @@
 "use client";
 // Arbetsgivare och praktik (/praktik/:employerId?, prototypens praktik.arbetsgivare): det gemensamma arbetsgivarregistret
 // och praktikplatserna med de fyra rätten (SPEC §7.9, byggs i fas 3). Deltagarnas namn visas bara för ärenden man har åtkomst till.
+// Inga ögonbryn, ingresser eller hjälptexter vid fälten (Karims designregel 2026-11-27). De fyra rättens rader står kvar – raden är valet.
 import { useState } from "react";
 import { fmtDate, fmtDateShort, fmtWeekday } from "@/core/time";
 import { useCommand, useQuery } from "@/shell/backend";
@@ -9,7 +10,7 @@ import { Link, useNav } from "@/shell/nav";
 import type { ScreenProps } from "@/shell/routes";
 import { DemoOnly } from "@/shell/runtime";
 import {
-  Badge, BuildPhase, Button, Card, CaseLink, CellSub, Check, DateInput, DemoNote, Empty, Field, FormGrid, Grid, Icon, Input, Kpi, List, ListItem, Modal, Notice, Page,
+  Badge, BuildPhase, Button, Card, CaseLink, CellSub, Check, DateInput, Empty, Field, FormGrid, Grid, Icon, Input, Kpi, List, ListItem, Modal, Notice, Page,
   PerspectiveLink, QueryView, Row, Section, Seg, Select, Stack, Table, cn, toast,
 } from "@/ui";
 import { emailValid } from "@/core/validation";
@@ -32,11 +33,6 @@ const RightsBadge = ({ n }: { n: number }) => (
     {n} av 4 rätt
   </Badge>
 );
-const Eyebrow = ({ children }: { children: string }) => (
-  <span className="inline-flex flex-wrap items-center gap-1.5">
-    {children} <BuildPhase fas={3} />
-  </span>
-);
 
 export function PraktikScreen({ params }: ScreenProps) {
   return params.employerId ? <EmployerDetail id={params.employerId} /> : <EmployerList />;
@@ -49,10 +45,10 @@ function EmployerList() {
   return (
     <Page
       title="Arbetsgivare och praktik"
-      eyebrow={<Eyebrow>Gemensamt register för alla coacher</Eyebrow>}
-      lead="Arbetsgivare som tar emot praktikanter och de fyra rätten för varje praktikplats. Deltagarnas namn visas bara för ärenden du har åtkomst till."
       actions={
         <>
+          {/* Utvecklingsfasen (bara prototypen) – status, inte ett ögonbryn. */}
+          <BuildPhase fas={3} />
           {q.data?.demoCaseId && (
             <DemoOnly>
               <PerspectiveLink role="kommun_handlaggare" to={`/portal/deltagare/${q.data.demoCaseId}`} label="Se praktiken från kundens håll" />
@@ -80,7 +76,7 @@ function ListContent({ d }: { d: EmployerListView }) {
   return (
     <>
       <Grid cols={4} className="max-[620px]:grid-cols-2 max-[620px]:gap-2.5">
-        <Kpi label="Arbetsgivare" value={d.kpis.employers} sub="i registret" />
+        <Kpi label="Arbetsgivare" value={d.kpis.employers} />
         <Kpi label="Pågående praktik" value={d.kpis.ongoing} sub={`${d.kpis.total} praktikplatser totalt`} />
         <Kpi label="Uppföljningar" value={d.kpis.upcoming} sub={d.mineOnly ? "i dina ärenden de närmaste 7 dagarna" : "de närmaste 7 dagarna"} />
         <Kpi label="Alla fyra rätt" value={`${d.kpis.full} av ${d.kpis.ongoing}`} sub="pågående praktikplatser" tone={d.kpis.full < d.kpis.ongoing ? "watch" : null} />
@@ -103,8 +99,8 @@ function ListContent({ d }: { d: EmployerListView }) {
       )}
       <Row className="items-end">
         <div className="flex-[1_1_260px]">
-          <Field id="emp-q" label="Sök arbetsgivare">
-            <Input type="search" value={search} onValueChange={setSearch} placeholder="Företag eller kontaktperson" />
+          <Field id="emp-q" label="Sök på företag eller kontaktperson">
+            <Input type="search" value={search} onValueChange={setSearch} />
           </Field>
         </div>
         <div className="flex-[1_1_220px]">
@@ -117,7 +113,7 @@ function ListContent({ d }: { d: EmployerListView }) {
         <Table
           caption="Arbetsgivarregister"
           rows={rows}
-          empty={search.trim() || area ? "Inga arbetsgivare matchar sökningen." : "Inga arbetsgivare ännu. Lägg till den första med knappen Lägg till arbetsgivare."}
+          empty={search.trim() || area ? "Inga arbetsgivare matchar sökningen." : "Inga arbetsgivare ännu."}
           rowHref={(r) => `/praktik/${encodeURIComponent(r.id)}`}
           linkKey={false}
           columns={[
@@ -149,7 +145,6 @@ function ListContent({ d }: { d: EmployerListView }) {
           ]}
         />
       </Card>
-      <DemoNote>Arbetsgivarregistret och praktikplatserna med de fyra rätten byggs i utvecklingsfas 3. Arbetsgivarkontakter räknas redan i fas 1 i statistiken och i veckoavstämningen.</DemoNote>
     </>
   );
 }
@@ -194,26 +189,25 @@ function AddEmployer({ areas, onClose }: { areas: EmployerListView["areas"]; onC
       }
     >
       <Stack>
-        <p className="text-text-muted">Registret delas av alla coacher och arbetsgivarmatchare. Skriv inga uppgifter om deltagare här.</p>
         {serverErr && <Notice tone="critical">{serverErr}</Notice>}
         <FormGrid>
-          <Field id="emp-name" label="Företag" required help="Företagets namn som det står i avtal och på fakturor." error={show("name")}>
+          <Field id="emp-name" label="Företag" required error={show("name")}>
             <Input value={f.name} onValueChange={set("name")} />
           </Field>
-          <Field id="emp-org" label="Organisationsnummer" help="Tio siffror med bindestreck." error={show("orgNr")}>
-            <Input value={f.orgNr} onValueChange={set("orgNr")} inputMode="numeric" maxLength={11} placeholder="556123-4567" />
+          <Field id="emp-org" label="Organisationsnummer (valfritt)" error={show("orgNr")}>
+            <Input value={f.orgNr} onValueChange={set("orgNr")} inputMode="numeric" maxLength={11} />
           </Field>
-          <Field id="emp-contact" label="Kontaktperson" help="Den som tar emot praktikanter, ofta handledaren.">
+          <Field id="emp-contact" label="Kontaktperson">
             <Input value={f.contactName} onValueChange={set("contactName")} />
           </Field>
-          <Field id="emp-phone" label="Telefon" help="Kontaktpersonens telefon i arbetet.">
+          <Field id="emp-phone" label="Kontaktpersonens telefon">
             <Input type="tel" value={f.phone} onValueChange={set("phone")} />
           </Field>
-          <Field id="emp-email" label="E-post" help="Kontaktpersonens e-post i arbetet." error={show("email")} full>
+          <Field id="emp-email" label="Kontaktpersonens e-post" error={show("email")} full>
             <Input type="email" value={f.email} onValueChange={set("email")} />
           </Field>
         </FormGrid>
-        <Group id="emp-areas" legend="Avtalsområden" help="Vilka yrkesområden arbetsgivaren kan ta emot praktikanter inom." error={show("areas")}>
+        <Group id="emp-areas" legend="Inom vilka avtalsområden kan arbetsgivaren ta emot praktikanter?" error={show("areas")}>
           <div className="grid grid-cols-2 gap-x-4 max-[620px]:grid-cols-1">
             {areas.map((a) => (
               <Check
@@ -244,7 +238,7 @@ function EmployerDetail({ id }: { id: string }) {
   }
   const name = q.data?.found ? q.data.employer.name : "Arbetsgivare";
   return (
-    <Page title={name} eyebrow={<Eyebrow>Arbetsgivare</Eyebrow>} crumbs={[{ label: "Arbetsgivare och praktik", to: "/praktik" }, { label: name }]}>
+    <Page title={name} actions={<BuildPhase fas={3} />} crumbs={[{ label: "Arbetsgivare och praktik", to: "/praktik" }, { label: name }]}>
       <QueryView query={q}>{(d) => (d.found ? <DetailContent d={d} /> : null)}</QueryView>
     </Page>
   );
@@ -290,13 +284,10 @@ function DetailContent({ d }: { d: Found }) {
           onValueChange={(v) => { setShow(v); setLimit(6); }}
           options={[{ value: "ongoing", label: `Pågående (${d.ongoingCount})` }, { value: "done", label: `Avslutade (${d.doneCount})` }]}
         />
-        <span className="text-text-muted">Ofullständiga fyra rätt visas först.</span>
       </Row>
       {count === 0 && (
         <Card>
-          <Empty icon="briefcase" title={show === "ongoing" ? "Ingen pågående praktik" : "Inga avslutade praktikplatser"}>
-            Praktikplatser läggs till från deltagarens ärende.
-          </Empty>
+          <Empty icon="briefcase" title={show === "ongoing" ? "Ingen pågående praktik" : "Inga avslutade praktikplatser"} />
         </Card>
       )}
       {group.mine.length > 0 && (
@@ -317,7 +308,7 @@ function DetailContent({ d }: { d: Found }) {
       )}
       {group.others.length > 0 && (
         <Section title={`Praktikplatser i andra team (${group.others.length})`}>
-          <Card flush foot={<span className="text-text-muted">Deltagarnas namn och ärendenummer visas bara för teamet i ärendet.</span>}>
+          <Card flush>
             <Table
               caption="Praktikplatser i andra team"
               rows={group.others}
@@ -354,7 +345,6 @@ function PlacementCard({ pl, today }: { pl: PlacementCardView; today: string }) 
     <Card
       title={pl.who}
       icon="user"
-      tone={pl.status === "ongoing" && pl.rightsDone < 4 ? "red" : undefined}
       actions={
         <>
           <RightsBadge n={pl.rightsDone} />
@@ -370,7 +360,7 @@ function PlacementCard({ pl, today }: { pl: PlacementCardView; today: string }) 
       }
     >
       <Stack>
-        <Row gap="sm" className="text-small text-text-muted">
+        <Row gap="sm" className="text-body text-text-muted">
           <CaseLink caseId={pl.caseId} caseNumber={pl.caseNumber} />
           <span aria-hidden="true">·</span>
           <span>
@@ -380,14 +370,15 @@ function PlacementCard({ pl, today }: { pl: PlacementCardView; today: string }) 
           <span>Handledare {pl.supervisorName || "–"}</span>
         </Row>
         <KV items={[["Arbetsuppgifter", pl.tasks], ["Mål", pl.goals || "–"]]} />
-        <Group id={`fr-${pl.id}`} legend={`De fyra rätten – ${pl.rightsDone} av 4 uppfyllda`} help={pl.canEdit ? "Bocka i när kravet är uppfyllt. Ändringen loggas." : "Bara teamet i ärendet kan ändra."}>
+        {/* Den som inte får ändra ser rutorna avstängda – skälet står i rubriken (ingen hjälptext). */}
+        <Group id={`fr-${pl.id}`} legend={`De fyra rätten – ${pl.rightsDone} av 4 uppfyllda${pl.canEdit ? "" : " (ändras av teamet i ärendet)"}`}>
           <div className="grid grid-cols-2 gap-x-5 max-[620px]:grid-cols-1">
             {RIGHTS.map(([k, label, help]) => (
               <Check key={k} id={`fr-${pl.id}-${k}`} checked={!!pl.fourRights[k]} disabled={!pl.canEdit} onCheckedChange={(v) => void onRight(k, v)}>
                 <span>
                   <span className="font-bold">{label}</span>
                   <br />
-                  <span className="text-small text-text-muted">{help}</span>
+                  <span className="text-text-muted">{help}</span>
                 </span>
               </Check>
             ))}
@@ -397,7 +388,7 @@ function PlacementCard({ pl, today }: { pl: PlacementCardView; today: string }) 
           <Row gap="sm">
             <span className="text-label font-bold tracking-[0.09em] text-text-muted uppercase">Uppföljning</span>
             {pl.followUpDates.length === 0 ? (
-              <span className="text-small text-text-muted">Inga datum planerade</span>
+              <span className="text-body text-text-muted">Inga datum planerade</span>
             ) : (
               pl.followUpDates.map((x) => (
                 <Badge key={x} tone={x < today ? "grey" : x === today ? "dark" : "outline"} icon={x < today ? "check" : "calendar"}>

@@ -92,8 +92,8 @@ export function List({ className, as: As = "div", ...rest }: ComponentPropsWitho
 export type ListItemProps = {
   /** Ikon till vänster (valfri). */
   icon?: IconName;
-  /** Innehåll före huvuddelen (t.ex. en SlaBadge eller Avatar). */
-  lead?: ReactNode;
+  /** Innehåll före huvuddelen (t.ex. en SlaBadge, Avatar eller ikon). Hette lead – bytt namn så att lead= aldrig betyder ingress. */
+  leading?: ReactNode;
   title?: ReactNode;
   sub?: ReactNode;
   /** Högerkolumnen (status, knappar). */
@@ -120,16 +120,16 @@ const LI = "flex min-w-0 items-start gap-3 border-b border-ljusgra px-[18px] py-
 const LI_CLICK =
   "w-full cursor-pointer border-x-0 border-t-0 bg-transparent text-left text-inherit no-underline [font:inherit] hover:bg-ljusgra-ton portal:min-h-[68px] portal:items-center";
 
-/** Rad i en lista: titel (fet), underrad (liten, dämpad) och högerkolumn. Klickbar med onClick eller to. */
-export function ListItem({ icon, lead, title, sub, side, onClick, to, chevron, marked, className, children, ...aria }: ListItemProps) {
+/** Rad i en lista: titel (fet), underrad (dämpad, 16 px) och högerkolumn. Klickbar med onClick eller to. */
+export function ListItem({ icon, leading, title, sub, side, onClick, to, chevron, marked, className, children, ...aria }: ListItemProps) {
   const inner = (
     <>
       {icon && <Icon name={icon} className="mt-0.5" />}
-      {lead}
+      {leading}
       {/* span i stället för div: raden kan vara en <button> eller <a>. */}
       <span className={cn("flex min-w-0 flex-1 flex-col gap-[3px]", side !== undefined && "max-[620px]:basis-[calc(100%-44px)]")}>
         {title !== undefined && <span className="block font-bold">{title}</span>}
-        {sub !== undefined && <span className="block text-small text-text-muted portal:text-portal">{sub}</span>}
+        {sub !== undefined && <span className="block text-body text-text-muted portal:text-portal">{sub}</span>}
         {children}
       </span>
       {side !== undefined && (

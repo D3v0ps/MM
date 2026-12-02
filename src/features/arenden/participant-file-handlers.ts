@@ -18,7 +18,7 @@ import { fail, ok } from "@/api/contract";
 import { ApiError, handleCommand, type Ctx } from "@/api/server";
 import { caseAccessIn } from "@/core/access";
 import {
-  ATTACHMENT_ACCEPT, ATTACHMENT_MAX_BYTES, ATTACHMENT_TYPES_TEXT, fileSizeText, groupParticipantFiles, PARTICIPANT_FILE_CATEGORY_LABEL, PARTICIPANT_FILE_HELP,
+  ATTACHMENT_ACCEPT, ATTACHMENT_MAX_BYTES, ATTACHMENT_TYPES_TEXT, fileSizeText, groupParticipantFiles, PARTICIPANT_FILE_CATEGORY_LABEL,
   PARTICIPANT_FILE_MAX_FILES, PARTICIPANT_FILE_ROLES, participantFileSlots, participantFileUploadBlocked,
 } from "@/core/attachments";
 import { base64ToBytes } from "@/core/export/base64";
@@ -76,7 +76,6 @@ export async function participantFilesFor(ctx: Ctx, c: Case, access: string): Pr
     accept: ATTACHMENT_ACCEPT,
     typesText: ATTACHMENT_TYPES_TEXT,
     maxBytes: ATTACHMENT_MAX_BYTES,
-    help: PARTICIPANT_FILE_HELP,
   };
 }
 

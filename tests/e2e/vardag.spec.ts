@@ -172,7 +172,8 @@ test("ett sparat utkast som inte öppnas: att skriva i det tomma formuläret ska
   await expect(autosave(page)).toHaveText(SAVED, { timeout: 6000 });
   await reload(page, info);
   await expect(page.getByText("Det finns ett sparat utkast")).toBeVisible();
-  await expect(main(page)).toContainText("Det du skriver här sparas inte automatiskt förrän du har öppnat utkastet eller sparat det här som ett nytt utkast.");
+  // Rutan förklarar inte autosparningen i förväg (Karims designregel) – statusraden säger det när coachen skriver.
+  await expect(main(page)).not.toContainText("Det du skriver här sparas inte automatiskt förrän");
   // Skriver i det tomma formuläret utan att öppna utkastet: autosparningen stoppar och säger varför.
   await page.locator("#ci-note").fill("Text i det tomma formuläret.");
   await expect(autosave(page)).toHaveText("Sparas inte automatiskt – det finns redan ett sparat utkast. Öppna utkastet, eller spara det här som ett nytt med Spara utkast.", { timeout: 6000 });

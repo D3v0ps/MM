@@ -56,14 +56,17 @@ test("filer på deltagarkortet: ladda upp ett CV med typ, hämta det och ta bort
   await expect(card.getByRole("list", { name: "Betyg och intyg", exact: true })).toContainText("Intyg truckkort A och B.pdf");
   await expect(card.getByRole("list", { name: "Betyg och intyg", exact: true })).toContainText("av Sara Lindqvist");
   await expect(card.getByRole("list", { name: "Övrigt", exact: true })).toHaveCount(0);
-  await expect(card).toContainText("Filerna syns bara för Miljonbemanning – aldrig för kommunen.");
+  // Ingen förklarande rad i kortet (Karims designregel 2026-11-27) – vem som ser filen står i uppladdningens dialog.
+  await expect(card).not.toContainText("Filerna syns bara för Miljonbemanning");
   // Beställningens bilagor ligger kvar i kortet Bakgrund från beställningen – deltagarfilerna står inte där.
   await expect(main(page).getByRole("list", { name: "Bilagor" })).toHaveCount(0);
 
-  // Ladda upp: typen och filen krävs, hjälptexten står vid fältet.
+  // Ladda upp: typen och filen krävs – ingen hjälptext vid fälten; felet säger filtyp och storlek.
   await btn(card, "Ladda upp fil").click();
   const dialog = page.getByRole("dialog", { name: "Ladda upp fil" });
-  await expect(dialog).toContainText("PDF, Word eller bild, högst 10 MB. Filerna syns bara för Miljonbemanning – aldrig för kommunen.");
+  // Vem som ser filen står som en rad i dialogens uppgifter (aldrig kommunen).
+  await expect(dialog.locator('dt:text-is("Vem ser filen?") + dd')).toHaveText("Bara Miljonbemanning");
+  await expect(dialog).not.toContainText("PDF, Word eller bild, högst 10 MB.");
   await btn(dialog, "Ladda upp").click();
   await expect(dialog).toContainText("Välj vilken typ av fil det är.");
   await expect(dialog).toContainText("Välj en fil.");
@@ -121,7 +124,7 @@ test("filer på deltagarkortet: tomt läge, och ingen uppladdning innan beställ
   const errors = await open(page, info, `/arenden/${YUSUF}`, COACH);
   const card = filesCard(page);
   await expect(card).toContainText("Inga filer ännu");
-  await expect(card).toContainText("Här sparar ni deltagarens CV, personliga brev, betyg och intyg.");
+  await expect(card).not.toContainText("Här sparar ni deltagarens CV");
   await expect(btn(card, "Ladda upp fil")).toBeVisible();
   // Tangentbordet: knappen nås och öppnar dialogen; Esc stänger och fokus går tillbaka till knappen.
   await btn(card, "Ladda upp fil").focus();
@@ -130,7 +133,7 @@ test("filer på deltagarkortet: tomt läge, och ingen uppladdning innan beställ
   await expect(dialog).toBeVisible();
   await expect(dialog.locator("#deltagarfil-typ")).toBeFocused();
   // Etiketterna hör till fälten (skärmläsare).
-  await expect(dialog.getByLabel("Typ av fil")).toHaveAttribute("id", "deltagarfil-typ");
+  await expect(dialog.getByLabel("Vilken typ av fil är det?")).toHaveAttribute("id", "deltagarfil-typ");
   await expect(dialog.locator("label[for=deltagarfil-fil]")).toContainText("Fil");
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);

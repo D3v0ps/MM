@@ -7,9 +7,9 @@ Miljonmatch är Miljonbemannings plattform för arbetsmarknadsinsatser. Här st�
 Du har inget lösenord. Du loggar in med din e-postadress på jobbet och en kod som skickas med mejl.
 
 1. Gå till **www.miljonmatch.se**.
-2. Skriv din e-postadress på jobbet under **Din e-postadress** och tryck på **Skicka kod**.
+2. Skriv din e-postadress på jobbet under **Din e-postadress på jobbet** och tryck på **Skicka kod**.
 3. Öppna mejlet från Miljonbemanning. Där står en kod med sex siffror. Titta i skräpposten om mejlet inte har kommit.
-4. Skriv koden i fältet **Kod** och tryck på **Logga in**.
+4. Skriv koden i fältet **Koden från mejlet** och tryck på **Logga in**.
 
 Bra att veta:
 
@@ -121,7 +121,7 @@ Det här gäller dig som är avtalets **intagsansvarige**. Systemadministratöre
 2. Tryck på **Ta emot**. Samma knapp finns på deltagarkortet.
 3. Läs underlaget från handläggaren i dialogen.
 4. Välj **Avtalsområde**. Har kommunen angett ett yrkesområde är det redan ifyllt.
-5. Välj **Huvudcoach**. Du är förvald. Välj en annan coach om någon annan ska ha deltagaren.
+5. Under **Vem blir huvudcoach?** är du förvald. Välj en annan coach om någon annan ska ha deltagaren.
 6. Kontrollera **Första möte – datum** och **Första möte – tid**. Datumet är redan ifyllt med kommunens önskade start om den dagen går att boka. Ändra om det behövs.
 7. Tryck på **Ta emot**.
 
@@ -148,7 +148,7 @@ Bra att veta:
 
 ### Ändra veckoplan
 
-Ska deltagaren ha andra dagar eller tider varje vecka efter starten? Tryck på **Ändra veckoplan** överst på deltagarkortet. Knappen finns också i **Närvaro** när listan visar en deltagare.
+Ska deltagaren ha andra dagar eller tider varje vecka efter starten? Tryck på **Ändra veckoplan** bland knapparna överst på deltagarkortet – under **Fler åtgärder** om den inte står framme. Knappen finns också i **Närvaro** när listan visar en deltagare.
 
 1. Planen är ifylld med deltagarens egna tillfällen den här veckan – också dagarna som har varit. Gruppaktiviteter, nivåaktiviteter, tillfällen du lagt till med **Lägg till tillfälle** och praktikdagar står inte i planen.
 2. Ändra dag, typ, tid, längd eller plats och spara.
@@ -204,10 +204,10 @@ Hela vägen för en deltagare, från beställning till avslut, står i **Rutin f
 
 Började deltagaren en annan dag än den som registrerades? Huvudcoachen, de andra coacherna, samordnaren och avtalsansvarig kan ändra startdatumet i en pågående eller pausad insats.
 
-1. Tryck på **Ändra startdatum** bland knapparna i deltagarkortets huvud.
+1. Tryck på **Ändra startdatum** bland knapparna i deltagarkortets huvud – under **Fler åtgärder** om den inte står framme.
 2. Välj **Nytt startdatum**. Det kan vara tidigast första mötets dag och senast planerat slut.
-3. Skriv en kort **Motivering**, 10–300 tecken. Räknaren under fältet visar hur många tecken du har skrivit. Skriv inga personnummer. Motiveringen sparas som en anteckning i deltagarkortet och kan inte ändras eller tas bort efteråt. Kommunen ser den aldrig.
-4. Tryck på **Ändra startdatum**.
+3. Svara kort på **Varför ändras startdatumet?**, 10–300 tecken. Räknaren under fältet visar hur många tecken du har skrivit. Skriv inga personnummer. Motiveringen sparas som en anteckning i deltagarkortet och kan inte ändras eller tas bort efteråt. Kommunen ser den aldrig.
+4. Tryck på **Ändra startdatum** och bekräfta. Bekräftelsen säger vad som händer med tillfällena före det nya datumet.
 
 Det här händer:
 
@@ -256,7 +256,7 @@ Står det till exempel **Mer: Kartläggning** är du på fliken Kartläggning. E
 Spara deltagarens CV, personliga brev, betyg och intyg i kortet **Filer** på deltagarkortets **Översikt**. Filerna syns bara för Miljonbemanning. Kommunen ser dem aldrig.
 
 1. Tryck på **Ladda upp fil** i kortet **Filer**.
-2. Välj **Typ av fil**: **CV**, **Personligt brev**, **Betyg och intyg** eller **Övrigt**.
+2. Svara på **Vilken typ av fil är det?**: **CV**, **Personligt brev**, **Betyg och intyg** eller **Övrigt**.
 3. Välj filen. Den ska vara en PDF, ett Word-dokument eller en bild och högst 10 MB.
 4. Tryck på **Ladda upp**. Filen hamnar under sin typ, med den senaste filen först.
 
@@ -292,17 +292,17 @@ Den som kartlägger väljer deltagarens nivå och taggar i kortet **Nivå och yr
 3. Valen sparas direkt. Deltagaren bjuds in automatiskt till nivåns aktiviteter.
 4. Vill du skriva något till coacherna? Tryck på **Skriv anteckning** på deltagarkortets **Översikt**. **Samtal med deltagaren** och dagens datum är förvalda. Anteckningen hamnar under fliken **Anteckningar** och i **Tidslinje** under **Mer**.
 
-Går deltagaren framåt? I deltagarkortets huvud står nivån, yrkesområdet och taggarna. Tryck på **Höj nivå** för att flytta deltagaren till nästa nivå. Tryck på **Ändra** för att byta till en annan nivå. Där ser du också nivåhistoriken. Deltagaren tas bort ur den förra nivåns kommande aktiviteter och bjuds in till den nya nivåns.
+Går deltagaren framåt? I deltagarkortets huvud står nivån, yrkesområdet och taggarna. Tryck på **Fler åtgärder** och sedan på **Höj nivå** för att flytta deltagaren till nästa nivå. Tryck på **Ändra nivå och yrkesområde** under **Fler åtgärder** för att byta till en annan nivå. Där ser du också nivåhistoriken. Deltagaren tas bort ur den förra nivåns kommande aktiviteter och bjuds in till den nya nivåns.
 
 ### Byt yrkesområde
 
 Ska deltagaren arbeta mot ett annat yrkesområde? Huvudcoachen, samordnaren och avtalsansvarig kan byta det i deltagarkortet.
 
-1. Tryck på **Ändra** vid nivån och yrkesområdet i deltagarkortets huvud och sedan på **Byt yrkesområde**. Tidigare byten står under raden i huvudet, med motiveringen.
+1. Tryck på **Fler åtgärder** i deltagarkortets huvud, sedan på **Ändra nivå och yrkesområde** och **Byt yrkesområde**. Tidigare byten står under raden i huvudet, med motiveringen.
 2. Välj **Nytt yrkesområde**.
 3. Välj **Yrkesspår i det nya yrkesområdet** om ni redan vet det. Annars väljer coachen det i kartläggningen, och valet förs över till deltagarkortet. Det gamla yrkesspåret följer inte med.
-4. Skriv en kort **Motivering**, 10–300 tecken. Skriv inga personnummer. Motiveringen sparas som en anteckning i deltagarkortet och kan inte ändras eller tas bort efteråt.
-5. Tryck på **Byt yrkesområde**.
+4. Svara kort på **Varför byts yrkesområdet?**, 10–300 tecken. Skriv inga personnummer. Motiveringen sparas som en anteckning i deltagarkortet och kan inte ändras eller tas bort efteråt.
+5. Tryck på **Byt yrkesområde**. Bekräfta bytet – bekräftelsen säger från vilken månad fakturan räknas på det nya yrkesområdet.
 
 Deltagaren bjuds direkt in till det nya yrkesområdets kommande träffar och tas bort ur det gamlas. Den som du har bjudit in själv och den som har närvaro registrerad ligger kvar. Fakturan räknas på det nya yrkesområdet från och med månaden efter bytet. Kommunen ser det nya yrkesområdet i portalen. Rapporterna och fakturan för månaderna före det visar det gamla yrkesområdet och yrkesspåret.
 
@@ -488,7 +488,7 @@ Fliken **Ekonomi** har **Fakturering**, **Fakturakörning** för förra månaden
 
 På Min vecka står en rad per faktura med allt som behöver göras – till exempel att beställarreferensen saknas, att veckor utan närvaro ska godkännas eller att veckor snart preskriberas – och en knapp. Dina uppgifter står på egna rader.
 
-1. Öppna **Fakturering**. Där ser du fakturakörningar per månad, stoppade fakturor och öppna uppgifter.
+1. Öppna **Fakturering**. Där står **Att åtgärda** – samma rader som på Min vecka, en per faktura – och fakturakörningarna per månad.
 2. Öppna månadens fakturakörning. Det blir en faktura per avtal och månad, med ett ärende per rad.
 3. Fyll i beställarreferensen under **Fyll i beställarreferensen** (8–10 siffror). Utan referens kan fakturan inte skapas.
 4. Under **Granska raderna och godkänn** kontrollerar du debiterbara veckor och godkänner.
@@ -546,9 +546,9 @@ Fliken **Administratör** har **Användare och roller**, **Underbiträden och in
 ### Lägga till en kollega
 
 1. Öppna **Användare och roller**.
-2. Tryck på **Lägg till kollega**. Fyll i **Namn**, **E-postadress** (måste vara en adress på Miljonbemannings domän), **Titel** och **Roller**.
+2. Tryck på **Lägg till kollega**. Fyll i **För- och efternamn**, **E-postadress på jobbet** (måste vara en adress på Miljonbemannings domän) och **Titel (valfritt)**, och svara på **Vilka roller ska kollegan ha?**.
 3. Tryck på **Lägg till kollega** i dialogen. Kollegan får ett mejl med en länk till appen och till den här lathunden. Inga personuppgifter i mejlet.
-4. Ändra roller senare under **Roller** och tryck på **Spara roller**.
+4. Ändra roller senare med **Ändra roller** på kollegans rad och tryck på **Spara roller**.
 
 ### Välja intagsansvarig
 

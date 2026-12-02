@@ -3,8 +3,12 @@
 //   1. Läs underlaget (?steg saknas): vad Miljonbemanning begär och redovisningsunderlaget – också som PDF
 //   2. Ditt beslut (?steg=beslut): Godkänn eller Avslå, med frivillig motivering
 //   3. Bekräfta (?steg=bekrafta): en mening om vad som händer, Bekräfta beslutet
-// Klarspråk, 18 px text, hjälptext vid varje fält och klickytor minst 44 × 44 px (portalens layout). Inga belopp och inga dokument:
-// intygen skickas på annat sätt. Visningen av underlaget loggas en gång per sidbesök.
+// Klarspråk, 18 px text (också i underlaget) och klickytor minst 44 × 44 px (portalens layout). Karims designregel (2026-11-11,
+// 2026-11-27): ingen överrubrik, ingress eller hjälptext – frågan är etiketten, ett personnummer i motiveringen stoppas av
+// servern med ett fel, och vad som händer står i bekräftelsen före beslutet. Underlagets avsnitt 1 har steget, deltagaren,
+// ärendenumret och när det skickades, så de står inte en gång till ovanför. Beslutssteget har ärendenumret i rubriken, och
+// det beslutade läget (utan underlaget) har deltagaren och ärendenumret som uppgifter under beskedet. Inga belopp och inga
+// dokument: intygen skickas på annat sätt. Visningen av underlaget loggas en gång per sidbesök.
 import { useState } from "react";
 import { useCommand, useQuery } from "@/shell/backend";
 import { pick, useQueryPatch } from "@/shell/url-state";
@@ -18,6 +22,13 @@ import { bonusDecide, bonusPortal, bonusUnderlag, type BonusPortalView } from ".
 import { BonusStatusBadge } from "./kort-bonus";
 import { UnderlagPaper, UnderlagPdfButton } from "./underlag";
 
+/**
+ * Underlaget i portalens 18 px (U31): papperet har 13–15 px för MB:s skärmar och PDF:en. Bara här, utan att ändra papperet eller
+ * underlaget – `!` behövs eftersom papperets egna regler för tabeller och text har samma vikt.
+ */
+const PAPER_PORTAL =
+  "[&_article]:text-portal! [&_table]:text-portal! [&_p]:text-portal! [&_.text-meta]:text-portal! [&_.text-small]:text-portal! [&_h2:not([data-paper-title])]:text-body!";
+
 const STEPS = ["lasa", "beslut", "bekrafta"] as const;
 type Decision = "approved" | "rejected";
 
@@ -29,7 +40,7 @@ export function PortalBonusScreen({ params, query }: ScreenProps) {
     return (
       <KomPage narrow>
         <KomHead title="Progression och resultat" back={{ label: "Till startsidan", to: "/portal" }} />
-        <Notice tone="info" title="Anspråket finns inte">Anspråket finns inte, eller så har du inte behörighet att se det.</Notice>
+        <Notice tone="info" title="Anspråket finns inte, eller så har du inte behörighet att se det." />
       </KomPage>
     );
   }
@@ -49,14 +60,13 @@ function Content({ v, step }: { v: BonusPortalView; step: (typeof STEPS)[number]
   useUnsavedGuard(!done && (decision !== null || note.trim() !== ""));
   const title = `Steg ${v.step} · ${v.label}`;
   const back = { label: "Till startsidan", to: "/portal" };
-  const eyebrow = `${v.participantName} · ${v.caseNumber}`;
   const self = `/portal/bonus/${encodeURIComponent(v.claimId)}`;
 
   if (done || v.decision) {
     const d = done ?? v.decision?.decision;
     return (
       <KomPage narrow>
-        <KomHead eyebrow={eyebrow} title={title} back={back} />
+        <KomHead title={title} back={back} />
         {/* Just nu beslutat av handläggaren: "Du har …". Annars neutralt – en kollega kan ha beslutat, eller Miljonbemanning
             registrerat ett beslut som kom med mejl. */}
         <Notice
@@ -68,8 +78,9 @@ function Content({ v, step }: { v: BonusPortalView; step: (typeof STEPS)[number]
           }
         >
           {done ? "Beslutet är sparat. Miljonbemanning får veta beslutet." : v.decision?.via === "mejl" ? "Beslut via mejl, registrerat av Miljonbemanning." : "Beslut i portalen."}
-          {v.decision?.note && !done ? ` Motivering: ${v.decision.note}` : ""}
         </Notice>
+        {/* Utan underlaget på sidan: vem beslutet gäller står här (överrubriken är borttagen, uppgifterna flyttade hit). */}
+        <Kv items={[["Deltagare", v.participantName], ["Ärendenummer", v.caseNumber], !done && v.decision?.note ? ["Motivering", v.decision.note] : null]} />
         <Row>
           <UnderlagPdfButton claimId={v.claimId} />
           <Button kind="ghost" icon="arrow-right" to={`/portal/deltagare/${encodeURIComponent(v.caseId)}`}>Till deltagaren</Button>
@@ -81,13 +92,13 @@ function Content({ v, step }: { v: BonusPortalView; step: (typeof STEPS)[number]
   if (step === "beslut" && v.canDecide) {
     return (
       <KomPage narrow>
-        <KomHead eyebrow={eyebrow} title="Ditt beslut" lead={`Steg ${v.step} · ${v.label}`} back={{ label: "Tillbaka till underlaget", to: self }} />
+        <KomHead title={`Ditt beslut om steg ${v.step} för ${v.caseNumber}`} back={{ label: "Tillbaka till underlaget", to: self }} />
         <Card>
           <Stack>
-            <Field label="Godkänner du underlaget om progression och resultat?" help="Godkänn om underlaget visar att steget är uppfyllt. Avslå om det inte gör det." id="bonus-beslut">
+            <Field label="Godkänner du underlaget om progression och resultat?" id="bonus-beslut">
               <Seg ariaLabel="Godkänner du underlaget om progression och resultat?" value={decision ?? ""} onValueChange={(x) => setDecision(x as Decision)} options={[{ value: "approved", label: "Godkänn" }, { value: "rejected", label: "Avslå" }]} />
             </Field>
-            <Field label="Motivering (frivillig)" help="Skriv gärna varför, särskilt om du avslår. Högst 1 000 tecken. Skriv inga personnummer." id="bonus-motivering">
+            <Field label="Vill du skriva varför? (frivilligt)" id="bonus-motivering">
               <TextArea value={note} maxLength={1000} rows={3} onValueChange={setNote} />
             </Field>
             <Row>
@@ -111,7 +122,7 @@ function Content({ v, step }: { v: BonusPortalView; step: (typeof STEPS)[number]
     };
     return (
       <KomPage narrow>
-        <KomHead eyebrow={eyebrow} title="Bekräfta beslutet" back={{ label: "Ändra beslutet", to: `${self}?steg=beslut` }} />
+        <KomHead title="Bekräfta beslutet" back={{ label: "Ändra beslutet", to: `${self}?steg=beslut` }} />
         <Card>
           <Stack>
             <p className="m-0">
@@ -121,10 +132,10 @@ function Content({ v, step }: { v: BonusPortalView; step: (typeof STEPS)[number]
             {note.trim() && <Kv items={[["Din motivering", note.trim()]]} />}
             {error && <Notice tone="critical" title="Det gick inte">{error}</Notice>}
             <Row>
+              {/* Ändra beslutet finns överst (tillbakaknappen) – ingen andra knapp för samma sak. */}
               <Button kind="primary" icon="check" pending={decide.pending} onClick={() => void onConfirm()}>
                 Bekräfta beslutet
               </Button>
-              <Button kind="ghost" onClick={() => patch({ steg: "beslut" })}>Ändra</Button>
             </Row>
           </Stack>
         </Card>
@@ -134,26 +145,20 @@ function Content({ v, step }: { v: BonusPortalView; step: (typeof STEPS)[number]
 
   return (
     <KomPage>
-      <KomHead eyebrow={eyebrow} title={title} back={back} lead="Miljonbemanning redovisar progression och resultat enligt incitamentsmodellen. Läs underlaget och besluta." actions={<BonusStatusBadge status={v.status} text={v.statusText} icon={v.icon} />} />
-      <Card>
-        <Stack>
-          <Kv items={[["Deltagare", v.participantName], ["Ärendenummer", v.caseNumber], ["Steg", `${v.step} · ${v.label}`], ["Skickat", v.sentAt ? fmtDateFull(v.sentAt) : "–"]]} />
-          <p className="m-0">Intyg och andra dokument finns inte i portalen. Miljonbemanning skickar dem till dig på annat sätt om du behöver dem.</p>
-          {v.waitingForStep3 && <Notice tone="info" title="Beslutas efter steg 3">Steg {v.step} bygger på steg 3. Det kan beslutas när steg 3 är godkänt.</Notice>}
-          {v.status === "submitted" && !v.waitingForStep3 && !v.canDecide && (
-            <Notice tone="info" title="Handläggaren som beställde beslutar">Bara handläggaren som beställde insatsen kan besluta om underlaget om progression och resultat.</Notice>
-          )}
-          <Row>
-            <UnderlagPdfButton claimId={v.claimId} />
-            {v.canDecide && (
-              <Button kind="primary" iconRight="arrow-right" onClick={() => patch({ steg: "beslut" })}>
-                Gå vidare till beslut
-              </Button>
-            )}
-          </Row>
-        </Stack>
-      </Card>
-      <UnderlagPaper u={v.underlag} participantName={v.participantName} />
+      <KomHead title={title} back={back} actions={<BonusStatusBadge status={v.status} text={v.statusText} icon={v.icon} />} />
+      {v.waitingForStep3 && <Notice tone="info" icon="clock" title="Beslutas när steg 3 är godkänt" />}
+      {v.status === "submitted" && !v.waitingForStep3 && !v.canDecide && <Notice tone="info" title="Bara handläggaren som beställde insatsen kan besluta" />}
+      <Row>
+        {v.canDecide && (
+          <Button kind="primary" iconRight="arrow-right" onClick={() => patch({ steg: "beslut" })}>
+            Gå vidare till beslut
+          </Button>
+        )}
+        <UnderlagPdfButton claimId={v.claimId} />
+      </Row>
+      <div className={PAPER_PORTAL}>
+        <UnderlagPaper u={v.underlag} participantName={v.participantName} />
+      </div>
     </KomPage>
   );
 }
