@@ -7,8 +7,9 @@
 -- Före beslutet (0036) var case_area_changes.effective_month alltid månaden efter bytet. Nu står regeln i avtalet
 -- (contracts.config billing.areaChangeFrom, zod i src/core/config.ts): "change_month" = bytesmånaden, "next_month" = månaden efter.
 -- Saknas nyckeln gäller bytesmånaden (DEFAULT_AREA_CHANGE_FROM) – samma standard här som i appen, så att appen och databasen aldrig
--- räknar olika. Produktionens Botkyrkaavtal har inte nyckeln och får därmed bytesmånaden utan att avtalets konfiguration ändras
--- (den äldre koden validerar konfigurationen strikt och känner inte nyckeln – den får inte skrivas före koden).
+-- räknar olika. Produktionens Botkyrkaavtal har inte nyckeln när 0049 körs och får därmed bytesmånaden av standarden. Nyckeln
+-- skrivs i avtalet efter koden med supabase/manual/2026-12-yrkesomrade-bytesmanaden-botkyrka.sql (den äldre koden validerar
+-- konfigurationen strikt och känner inte nyckeln – den får inte skrivas före koden).
 --
 -- Ändringarna:
 --   1. mm.area_change_effective_month(avtal, tid): månaden ('YYYY-MM') som avtalets regel ger för bytestiden (Stockholmstid) –

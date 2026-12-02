@@ -1161,7 +1161,8 @@ export const BOTKYRKA_CONFIG: OperationalConfig = /*#__PURE__*/ deepFreeze(
       // supabase/manual/2026-11-fakturera-fran-planerad-start-botkyrka.sql.
       billFromPlannedStart: true,
       // Karims beslut 2026-12-02: ett byte av yrkesområde gäller fakturan och kommunens rapporter från bytesmånaden – också de byten
-      // som redan är gjorda (migration 0049 räknar om dem). Produktionen behöver ingen ändring: standarden är densamma.
+      // som redan är gjorda (migration 0049 räknar om dem). Produktionen: supabase/manual/2026-12-yrkesomrade-bytesmanaden-botkyrka.sql
+      // efter koden (fram till dess ger standarden samma regel).
       areaChangeFrom: "change_month",
     },
     // Incitamentsmodellen (beslut 2026-11-04, Botkyrka har godtagit modellen): fem bonussteg som läggs ihop utan avräkning upp
