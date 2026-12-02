@@ -421,6 +421,14 @@ test("3. beställning i tre steg och en granskning: omfattning i månader, yrkes
   // Avbrott görs med mejl (beslut 2026-10-09) – adressen och ärendenumret står på sidan.
   expect(t).toMatch(/Vill du avbryta insatsen\? Mejla avrop@miljonbemanning\.se med ärendenumret BOT-27-0051\./);
   await expect(main(page).getByRole("link", { name: "avrop@miljonbemanning.se" })).toHaveAttribute("href", "mailto:avrop@miljonbemanning.se?subject=Avbryta%20insatsen%20BOT-27-0051");
+  // Mejllänken är en klickyta på minst 44 px – också på mobil (400 px) och utan horisontell scroll.
+  for (const width of [400, 1280]) {
+    await page.setViewportSize({ width, height: width === 400 ? 860 : 900 });
+    await page.waitForTimeout(80);
+    const box = await main(page).getByRole("link", { name: "avrop@miljonbemanning.se" }).boundingBox();
+    expect(box?.height ?? 0, `mejllänken är minst 44 px hög på ${width} px`).toBeGreaterThanOrEqual(44);
+  }
+  await noHScroll(page, "Deltagarens sida med mejllänken");
   // … och hos Miljonbemanning: omfattningen och bakgrunden med filen på deltagarkortet
   await go(page, info, `/arenden/${newId}`, SARA);
   await expect(main(page)).toContainText("Bakgrund från beställningen");

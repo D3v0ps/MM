@@ -147,6 +147,8 @@ test("Tillbaka efter flikbyte: tillbaka till listan med samma filter och samma s
 // ------------------------------------------------------------ 4. Sidbyte via sidopanelen
 test("sidbyte i sidopanelen: samma meny, fokus på sidans rubrik, rätt titel och inget serveranrop för sidan", async ({ page }, info) => {
   const errors = await open(page, info, "/arenden", SARA);
+  // Rollen under namnet i sidopanelen är den synliga rollen, inte en underrad: 16 px som menyn.
+  await expect(page.locator("aside").getByText("Operativ samordnare", { exact: true })).toHaveCSS("font-size", "16px");
   await page.evaluate(() => {
     (window as unknown as { __aside: Element | null }).__aside = document.querySelector("aside");
   });
