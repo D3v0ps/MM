@@ -139,7 +139,8 @@ const WRITES: Record<string, string[]> = {
   "arenden.caseClose": ["cases", "reports", "pulse_invites", "activities", "outbound_messages", "tasks", AUDIT_CASE, AUDIT], "arenden.messageSend": ["messages", "user_notifications", "outbound_messages", AUDIT_CASE, AUDIT],
   // Starta insatsen, veckoplan, tillfällen och team (beslut 2026-10-08).
   // Starten före det bokade första mötet flyttar mötet: en ny version av orderbekräftelsen och mejlet till kommunen.
-  "arenden.caseStart": ["cases", "activities", "case_status_history", "reports", "outbound_messages", "tasks", AUDIT_CASE, AUDIT], "arenden.caseScheduleChange": ["cases", "activities", AUDIT_CASE, AUDIT],
+  // Delmålen vid start (Karims beslut 2026-12-02): Uppnått automatiskt – och förslaget om Progression och resultat prövas direkt.
+  "arenden.caseStart": ["cases", "activities", "case_status_history", "reports", "outbound_messages", "tasks", "case_progress_goals", "bonus_claims", AUDIT_CASE, AUDIT], "arenden.caseScheduleChange": ["cases", "activities", AUDIT_CASE, AUDIT],
   "arenden.activityAdd": ["activities", AUDIT_CASE, AUDIT], "arenden.activityRemove": ["activities", AUDIT_CASE, AUDIT],
   // Ändra tid (Karims beslut 2026-11-11): tillfället, meddelandet till deltagaren och samordnarens uppgift att ringa (stängd eller ny).
   "arenden.activityMove": ["activities", "outbound_messages", "tasks", "case_progress_goals", AUDIT_CASE, AUDIT],
@@ -214,8 +215,10 @@ const WRITES: Record<string, string[]> = {
   // Ändra startdatum (Karims beslut 2026-10-29): anteckningen, ändringen och ärendet, tillfällena och den automatiska närvaron före det
   // nya datumet, utkasten till månadsrapport, månadsbedömning och plan för en månad som blir utan månadsrapport (och den förifyllda
   // bedömningens närvaro), uppgiften att rätta lämnade rapporter, uppgifterna om inbjudan och inbjudningarna (syncAudienceInvites).
+  // Delmålen som sattes vid start följer det nya startdatumet (Karims beslut 2026-12-02) – en uppskjuten start sätter dem.
   "arenden.andraStartdatum": [
-    "case_notes", "case_start_changes", "cases", "activities", "attendance", "reports", "monthly_assessments", "monthly_plans", "outbound_messages", "tasks", "deviations", AUDIT_CASE, AUDIT,
+    "case_notes", "case_start_changes", "cases", "activities", "attendance", "reports", "monthly_assessments", "monthly_plans", "outbound_messages", "tasks", "deviations",
+    "case_progress_goals", "bonus_claims", AUDIT_CASE, AUDIT,
   ],
   // Bonusstegen (Karims beslut 2026-11-04): anspråket, kommunens beslut (som ändrar anspråket i samma transaktion), mejlet till
   // handläggaren och notisen till huvudcoachen.

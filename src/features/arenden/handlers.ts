@@ -79,7 +79,7 @@ import "./contact-handlers";
 import "./district-handlers";
 import { participantFilesFor } from "./participant-file-handlers";
 import { caseBackground } from "./background";
-import { caseHasGoals, goalTagsCheck, ownGoalTags, setOwnGoalTags } from "../_shared/progress-goals";
+import { caseHasGoals, goalTagsCheck, ownGoalTags, setOwnGoalTags, startStartGoals } from "../_shared/progress-goals";
 import { GOAL_READERS } from "../delmal/api";
 import { addCaseHistory, createOrder, homeDistrictFrom, orderPeriodFrom, SOURCE_TEXT, UNIT_PNR } from "./order";
 import {
@@ -664,6 +664,9 @@ handleCommand(caseStart, { roles: START_ROLES }, async (ctx, p) => {
   }
   await addHistory(ctx, { caseId: c.id, fromStatus: c.status, toStatus: "active", toCoach: c.leadCoachId, reason: "Insatsen startad" });
   await ctx.audit({ action: "case.started", entity: "case", entityId: c.id, contractId: c.contractId, details: { startDate: p.startDate, plannedEnd: end, activities: rows.length, plan: planKeys(plan) } });
+  // Avtalets delmål vid start blir Uppnått automatiskt (Karims beslut 2026-12-02: det som gås igenom på första mötet) – systemsteget,
+  // bästa försök; ett startdatum efter i dag skjuts upp till dagen (startStartGoals i src/features/_shared/progress-goals.ts).
+  await startStartGoals(ctx, c.id);
   // Insatsen pågår: deltagaren bjuds in till kommande aktiviteter för sin nivå och sitt yrkesområde (Karims beslut 2026-10-22).
   await syncAudienceInvites(ctx, { contractId: c.contractId, caseIds: [c.id] });
   return ok({ activities: rows.length, firstActivityAt: rows[0]?.startsAt ?? null, movedMeetingAt: move?.at ?? null, plannedEnd: end, confirmationUpdated: !!previous });

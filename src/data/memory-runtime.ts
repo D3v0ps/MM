@@ -31,6 +31,7 @@ import { ensureReports, type ReportScheduleState } from "@/features/rapporter/en
 import { autoAttendanceTime, runAutoAttendance } from "@/features/_shared/auto-attendance";
 import { ensureGroupActivities } from "@/features/aktiviteter/audience-sync";
 import { closeExpiredContactTasks } from "@/features/_shared/participant-notify";
+import { ensureStartGoals } from "@/features/_shared/progress-goals";
 import { finishStartChanges } from "@/features/arenden/start-finish";
 import { ensureBonusClaims } from "@/features/bonus/ensure";
 import { nextDayEnd } from "@/core/auto-attendance";
@@ -201,6 +202,13 @@ export function createMemoryRuntime(opts: {
           await closeExpiredContactTasks(ctxFor(SYSTEM_ACTOR));
         } catch (e) {
           console.error("uppgifter som har passerat: kunde inte stängas", e instanceof Error ? e.name : typeof e);
+        }
+        try {
+          // Delmålen vid start vars startdatum har kommit (Karims beslut 2026-12-02) – samma steg som jobbet, en gång per dag här
+          // (dagen styr: en uppskjuten start eller en flytt till ett nytt startdatum). Testdatat har inga sådana ärenden.
+          await ensureStartGoals(ctxFor(SYSTEM_ACTOR));
+        } catch (e) {
+          console.error("delmålen vid start: kunde inte göras klart", e instanceof Error ? e.name : typeof e);
         }
         groupsCheckedDay = now.slice(0, 10);
       }

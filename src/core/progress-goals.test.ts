@@ -3,10 +3,10 @@
 import { describe, expect, it } from "vitest";
 import type { CaseProgressGoal, GroupActivity } from "@/data/schema";
 import { STEP1_ITEMS, STEP2_ITEMS, STEP_ITEMS } from "@/data/schema";
-import { BOTKYRKA_CONFIG, bonusModel, ContractConfigSchema } from "./config";
+import { BOTKYRKA_CONFIG, bonusModel, ContractConfigSchema, goalsAchievedAtStart, OperationalConfigSchema } from "./config";
 import {
-  achievedOnProblem, caseGoalId, DEFAULT_PROGRESS_GOALS, defaultGoalId, defaultProgressGoals, goalLabelProblem, goalStateText, goalTagsProblem, isStepItem, sortGoals, step1ItemsMet,
-  step2ReachedOn, STEP_ITEM_LABEL, stepItemMin, stepItemsOf, stepItemStatuses, stepOfItem, trainingRowsToAdd,
+  achievedOnProblem, caseGoalId, DEFAULT_PROGRESS_GOALS, defaultGoalId, defaultProgressGoals, goalLabelProblem, goalStateText, goalTagsProblem, isStepItem, sortGoals, startGoalPlan,
+  step1ItemsMet, step2ReachedOn, STEP_ITEM_LABEL, stepItemMin, stepItemsOf, stepItemStatuses, stepOfItem, trainingRowsToAdd,
 } from "./progress-goals";
 import { mkActivity, mkAttendance } from "./test-data";
 
@@ -174,6 +174,9 @@ describe("läget, namnen och taggarna", () => {
     expect(goalStateText(row("c1", 1, "training", null, "auto"))).toBe("Tränar (automatiskt)");
     expect(goalStateText(row("c1", 1, "training"))).toBe("Tränar");
     expect(goalStateText(row("c1", 1, "achieved", "2027-01-12"))).toMatch(/^Uppnått 12 jan/);
+    // Uppnått när insatsen startade (Karims beslut 2026-12-02): märkt automatiskt, som Tränar (automatiskt).
+    expect(goalStateText(row("c1", 1, "achieved", "2027-02-01", "auto"))).toBe("Uppnått 1 feb 2027 (automatiskt)");
+    expect(goalStateText(row("c1", 1, "achieved", "2027-02-01"))).toBe("Uppnått 1 feb 2027");
   });
   it("namnet: 1–120 tecken", () => {
     expect(goalLabelProblem("  ")).toBe("Skriv delmålet.");
@@ -193,5 +196,54 @@ describe("läget, namnen och taggarna", () => {
   it("katalogen i ordning: områdets ordning, sedan sortOrder", () => {
     const sorted = sortGoals([...GOALS].reverse(), BOTKYRKA_CONFIG.progression!.areas);
     expect(sorted.map((g) => g.id)).toEqual(GOALS.map((g) => g.id));
+  });
+});
+
+describe("delmålen vid start (Karims beslut 2026-12-02)", () => {
+  const plan = (x: Partial<Parameters<typeof startGoalPlan>[0]> = {}) =>
+    startGoalPlan({ configured: [G(10), G(20), G(21)], goals: GOALS, rows: [], contractId: "c-bot", startDate: "2027-02-01", apply: true, ...x });
+
+  it("avtalets delmål utan läge får nya rader; Tränar blir Uppnått; Uppnått – manuellt eller automatiskt – rörs aldrig", () => {
+    expect(plan()).toEqual({ insert: [G(10), G(20), G(21)], upgrade: [], kept: [], skipped: [], move: [] });
+    const rows = [row("c1", 10, "training", null, "auto"), row("c1", 20, "achieved", "2027-02-01"), row("c1", 21, "training")];
+    expect(plan({ rows })).toEqual({ insert: [], upgrade: [{ id: caseGoalId("c1", G(10)), goalId: G(10) }, { id: caseGoalId("c1", G(21)), goalId: G(21) }], kept: [G(20)], skipped: [], move: [] });
+    // Ett manuellt Uppnått med ett annat datum än startdatumet flyttas aldrig.
+    expect(plan({ rows: [row("c1", 20, "achieved", "2027-01-15")] })).toMatchObject({ kept: [G(20)], move: [] });
+  });
+
+  it("okända id:n, id:n i ett annat avtal och inaktiverade delmål hoppas över; dubbletter räknas en gång", () => {
+    const goals = [...GOALS.map((g) => (g.id === G(21) ? { ...g, active: false } : g)), ...defaultProgressGoals("c-x", "2026-11-11T18:00")];
+    expect(plan({ goals, configured: [G(10), "pg-okant", defaultGoalId("c-x", 20), G(21), G(10)] })).toEqual({
+      insert: [G(10)], upgrade: [], kept: [], skipped: [{ goalId: "pg-okant", why: "unknown" }, { goalId: defaultGoalId("c-x", 20), why: "unknown" }, { goalId: G(21), why: "inactive" }], move: [],
+    });
+  });
+
+  it("raderna som sattes vid start (Uppnått + auto) flyttas till startdatumet – också utan apply; Tränar och manuellt aldrig", () => {
+    const rows = [row("c1", 10, "achieved", "2027-02-01", "auto"), row("c1", 20, "achieved", "2027-02-01", "auto"), row("c1", 21, "training"), row("c1", 4, "achieved", "2027-02-01")];
+    expect(plan({ rows, startDate: "2027-02-03", apply: false })).toEqual({
+      insert: [], upgrade: [], kept: [], skipped: [], move: [{ id: caseGoalId("c1", G(10)), goalId: G(10), from: "2027-02-01" }, { id: caseGoalId("c1", G(20)), goalId: G(20), from: "2027-02-01" }],
+    });
+    // Samma datum: ingenting att flytta (idempotent).
+    expect(plan({ rows, apply: false }).move).toEqual([]);
+    // Utan apply sätts inget nytt – ett ångrat delmål (ingen rad, eller Tränar av coachen) kommer aldrig tillbaka.
+    expect(plan({ rows: [], apply: false })).toEqual({ insert: [], upgrade: [], kept: [], skipped: [], move: [] });
+  });
+
+  it("avtalskonfigurationen: progression.goalsAchievedAtStart är valfri, unik och högst 20 – Botkyrkas testdata har individuell plan, CV och brev", () => {
+    expect(goalsAchievedAtStart(BOTKYRKA_CONFIG)).toEqual([G(10), G(20), G(21)]);
+    expect(BOTKYRKA_CONFIG.progression.goalsAchievedAtStart!.map((id) => GOALS.find((g) => g.id === id)?.stepItems)).toEqual([["individuell_plan"], ["ansokningshandlingar"], ["ansokningshandlingar"]]);
+    const { goalsAchievedAtStart: _drop, ...without } = BOTKYRKA_CONFIG.progression;
+    void _drop;
+    const cfg = (progression: object) => ({ ...BOTKYRKA_CONFIG, progression });
+    // Utan nyckeln: inga delmål vid start, och avtalet är driftklart som förut.
+    expect(OperationalConfigSchema.safeParse(cfg(without)).success).toBe(true);
+    expect(goalsAchievedAtStart(cfg(without) as typeof BOTKYRKA_CONFIG)).toEqual([]);
+    expect(goalsAchievedAtStart({})).toEqual([]);
+    expect(OperationalConfigSchema.safeParse(cfg({ ...without, goalsAchievedAtStart: [] })).success).toBe(true);
+    expect(OperationalConfigSchema.safeParse(cfg({ ...without, goalsAchievedAtStart: [G(1), G(1)] })).success).toBe(false);
+    expect(OperationalConfigSchema.safeParse(cfg({ ...without, goalsAchievedAtStart: [""] })).success).toBe(false);
+    expect(OperationalConfigSchema.safeParse(cfg({ ...without, goalsAchievedAtStart: Array.from({ length: 21 }, (_, i) => `pg-${i}`) })).success).toBe(false);
+    expect(OperationalConfigSchema.safeParse(cfg({ ...without, goalsAchievedAtStart: G(1) })).success).toBe(false);
+    expect(ContractConfigSchema.safeParse(BOTKYRKA_CONFIG).success).toBe(true);
   });
 });
