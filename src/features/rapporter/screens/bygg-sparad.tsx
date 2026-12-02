@@ -72,7 +72,7 @@ function Saved({ s, justSaved, lockedStep }: { s: Saved; justSaved: boolean; loc
     try {
       const r = await shareCmd.run({ savedReportId: s.id, visibility });
       if (!r.ok) setActionError(r.message ?? "Delningen kunde inte ändras.");
-      else if (visibility !== s.visibility) toast(visibility === "mb" ? "Rapporten är delad med alla på Miljonbemanning i avtalet." : "Rapporten syns bara för dig.");
+      else if (visibility !== s.visibility) toast(visibility === "mb" ? "Rapporten är delad med samordnare, avtalsansvarig och chef." : "Rapporten syns bara för dig.");
       setSharing(false);
     } catch {
       setActionError("Delningen kunde inte ändras. Försök igen om en stund.");
