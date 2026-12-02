@@ -1,6 +1,7 @@
 // Starta insatsen, veckoplan, praktik och team (beslut 2026-10-08, skarp drift). Hela kedjan som i skarp drift saknades:
-// acceptera avropet → coachens Min vecka visar Insatser att starta → Starta insatsen (veckoplan) → tillfällen i Närvaro →
-// registrera närvaro → dagens tillfälle på Min vecka → veckan i ekonomens underlag. Samma test mot prototypen (projekt "demo")
+// acceptera avropet → coachens Min vecka visar Insatser att starta → Starta insatsen (veckoplan) → delmålen vid start står som
+// Uppnått (automatiskt) (Karims beslut 2026-12-02) → tillfällen i Närvaro → registrera närvaro → dagens tillfälle på Min vecka →
+// veckan i ekonomens underlag → kommunen ser inga delmål. Samma test mot prototypen (projekt "demo")
 // och appen (projekt "app"). Demoklockan: måndag 1 februari 2027 kl. 09.12 – första mötet bokas i dag 10.00 (accept tar bara en tid
 // som inte har passerat), och veckoplanens coachträff läggs kl. 09.00 så att dagens tillfälle har hållits och får närvaro.
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
@@ -12,6 +13,7 @@ const AMIRA: Who = { userId: "u-amira", role: "coach" };
 /** Petra Ek – coach sedan rollen handledare togs bort (Karims beslut 2026-10-09). */
 const PETRA: Who = { userId: "u-petra", role: "coach" };
 const LARS: Who = { userId: "u-lars", role: "ekonom" };
+const MARIA: Who = { userId: "k-maria", role: "kommun_handlaggare" };
 /** Marias avrop em-101 (Word-mallen) blir BOT-27-0050 när det accepteras; Diego Morales är deltagaren i testdatat. */
 const CASE = "case-270050";
 const CASE_NO = "BOT-27-0050";
@@ -85,6 +87,23 @@ test("acceptera → Insatser att starta → Starta insatsen → tillfällen i N�
   await expect(main(page).getByText("Pågår", { exact: true }).first()).toBeVisible();
   await expect(main(page).getByRole("button", { name: "Starta insatsen" })).toHaveCount(0);
 
+  // 3b. Delmålen vid start (Karims beslut 2026-12-02): avtalets individuell plan, CV och personligt brev står som Uppnått med
+  //     startdatumet, märkta automatiskt – och coachen kan ångra dem. Punkterna i steg 1 som de fyller är uppfyllda.
+  await page.getByRole("tab", { name: /^Delmål/ }).click();
+  const goals = main(page).locator("section").filter({ has: page.getByRole("heading", { name: "Delmål", exact: true }) }).first();
+  for (const g of ["Följer sin individuella plan", "Har ett uppdaterat CV", "Har ett personligt brev"]) {
+    const row = goals.locator("[data-delmal]").filter({ hasText: g });
+    await expect(row).toContainText("Uppnått 1 feb 2027 (automatiskt)");
+    await expect(row.getByRole("button", { name: `Ångra – ${g}` })).toBeVisible();
+  }
+  await expect(goals.locator("[data-delmal]").filter({ hasText: "Genomfört branschintroduktion" })).toContainText("Inte påbörjat");
+  await page.getByRole("tab", { name: /^Progression och resultat/ }).click();
+  const punkter = main(page).getByTestId("steg-punkter").first();
+  await expect(punkter).toContainText("Genomförd individuell plan: Uppfyllt");
+  await expect(punkter).toContainText("Förbättrade ansökningshandlingar: Uppfyllt");
+  await expect(punkter).toContainText("Genomförd branschintroduktion: Inte uppfyllt");
+  expect(await main(page).innerText()).not.toMatch(/undefined|NaN|\[object Object\]/);
+
   // 4. Fliken Närvaro: kommande tillfällen (kan tas bort) och knapparna Ändra veckoplan och Lägg till tillfälle.
   await page.getByRole("tab", { name: /^Närvaro/ }).click();
   const upcoming = main(page).locator("section").filter({ has: page.locator("h2", { hasText: "Kommande tillfällen" }) });
@@ -146,6 +165,12 @@ test("acceptera → Insatser att starta → Starta insatsen → tillfällen i N�
   const weeks = page.getByRole("table", { name: "Alla veckor" });
   await expect(weeks).toContainText("v. 5 2027");
   await expect(weeks).toContainText("1 av 1 tillfälle");
+
+  // 9. Kommunen (Maria beställde): deltagarens sida i portalen har inga delmål – inte heller de som sattes vid start.
+  await switchTo(page, info, `/portal/deltagare/${CASE}`, MARIA);
+  await expect(main(page)).toContainText(CASE_NO);
+  const portal = await main(page).innerText();
+  expect(portal).not.toMatch(/Delmål|automatiskt\)|Följer sin individuella plan|Har ett uppdaterat CV|Har ett personligt brev/);
   expect(errors).toEqual([]);
 });
 
