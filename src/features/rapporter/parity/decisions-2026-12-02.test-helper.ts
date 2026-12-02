@@ -2,10 +2,8 @@
 // om månadsrapporten. Jämförelserna i model.test.ts och handlers.test.ts kontrollerar det nya för sig och lägger tillbaka
 // prototypens innehåll – så att resten av modellen fortfarande jämförs med facit.
 import { expect } from "vitest";
-import { BOTKYRKA_CONFIG } from "@/core/config";
 import type { MonthlyPlan } from "@/data/schema";
-import { parseLevel } from "../facts";
-import { PLAN_LABELS_BEFORE_2026_12_02, type FinalModel, type Kv, type MonthlyModel } from "../model";
+import { PLAN_LABELS_BEFORE_2026_12_02, type Kv, type MonthlyModel } from "../model";
 import { dFull } from "../report-helpers";
 
 /**
@@ -24,37 +22,4 @@ export function withPrototypePlan<M extends Pick<MonthlyModel, "caseId" | "month
     [meeting, p.nextCustomerMeeting ? dFull(p.nextCustomerMeeting) : "Inte bokad"],
   ];
   return { ...m, plan: [...m.plan, ...old] };
-}
-
-/** Avsnitt 3 visar inte dokumentationen (docTextHidden). Texten finns kvar i modellen och jämförs med facit. */
-export function withPrototypeDocText<M extends Pick<MonthlyModel | FinalModel, "caseId" | "docTextHidden">>(m: M): Omit<M, "docTextHidden"> {
-  const { docTextHidden, ...rest } = m;
-  expect(docTextHidden, `${m.caseId}: docTextHidden`).toBe(true);
-  return rest;
-}
-
-/**
- * Avsnitt 4 visar bara områdena med progressionsnivå 1–3 (progression.shown). Kontrollerar att shown är exakt de raderna (från
- * avtalets gräns för någon progression, Botkyrka 1) i avtalets ordning, och tar bort fältet. Raderna jämförs med facit som förut.
- */
-export function withPrototypeProgression<M extends Pick<MonthlyModel, "caseId" | "month" | "progression">>(m: M): M {
-  if (!m.progression) return m;
-  const { shown, ...rest } = m.progression;
-  const from = BOTKYRKA_CONFIG.progression.anyFromLevel;
-  const want = m.progression.rows.filter((r) => {
-    const level = parseLevel(r.level);
-    return level != null && level >= from;
-  }).map((r) => r.key);
-  expect(shown, `${m.caseId} ${m.month}: progression.shown`).toEqual(want);
-  return { ...m, progression: rest };
-}
-
-/** Månads- eller slutrapportens modell som prototypen byggde den (alla avvikelser från Karims beslut 2026-12-02). */
-export function asPrototypeDocument(m: MonthlyModel | FinalModel, plans: readonly MonthlyPlan[]): unknown {
-  return m.kind === "monthly" ? withPrototypeDocText(withPrototypeProgression(withPrototypePlan(m, plans))) : withPrototypeDocText(m);
-}
-
-/** Modellen som den frystes i en ögonblicksbild före Karims beslut 2026-12-02 (för tester av levererade rapporter). */
-export function beforeDecision<M extends MonthlyModel | FinalModel>(m: M, plans: readonly MonthlyPlan[]): M {
-  return asPrototypeDocument(m, plans) as M;
 }

@@ -12,13 +12,12 @@
 //   DENIED[reason]       rubrik och text när rapporten inte får visas
 // Datum skrivs utan förkortningar ("1 februari 2027") eftersom dokumenten också visas i kommunportalen.
 import { deviationKindRows } from "@/core/deviations";
-import { AUTO_OBSERVATION } from "@/core/monthly-prefill";
 import { num, pct } from "@/core/format";
 import { reportKindLabel, reportStatusLabel } from "@/core/labels";
 import { addDays, fmtDateFull, fmtDateTimeFull, MONTHS, monthEnd, monthKey, monthName, weekday, weekMonday, WEEKDAYS, type MonthKey, type WeekKey } from "@/core/time";
 import type { BadgeTone, IconName } from "@/ui";
 import type { Report, ReportKind, ReportStatus } from "@/data/schema";
-import type { AttStats, MonthlyProgression, ProgressionRow, RateModel, SummaryModel } from "./model";
+import type { AttStats, RateModel, SummaryModel } from "./model";
 import type { StatRowKind, Statistics } from "@/core/statistics";
 
 /** Fälten i en rapport som hjälparna behöver (vy-modellerna skickar bara dessa). */
@@ -67,19 +66,6 @@ export function goalSentence(g: { yes: number; partly: number; no: number }): st
 }
 /** Förkortningar skrivs ut (dokumenten visas i kommunportalen): "Praktik/APL" → "Praktik (arbetsplatsförlagt lärande)". */
 export const plain = (t: string | null | undefined): string => String(t == null ? "" : t).replace(/\/APL\b/i, " (arbetsplatsförlagt lärande)");
-
-/** Avsnitt 4 i månadsrapporten när inget område har progressionsnivå 1–3 (Karims beslut 2026-12-02) – samma mening som den automatiska observationen. */
-export const NO_PROGRESSION_TEXT = AUTO_OBSERVATION;
-/**
- * Raderna som avsnitt 4 i månadsrapporten visar (Karims beslut 2026-12-02): bara områdena i shown (progressionsnivå 1–3), i
- * avtalets ordning. En ögonblicksbild från före beslutet (utan shown) visar alla rader. Tom lista: NO_PROGRESSION_TEXT i stället
- * för tabellen. Samma regel i HTML-pappret och PDF:en.
- */
-export function progressionRowsShown(p: Pick<MonthlyProgression, "rows" | "shown">): ProgressionRow[] {
-  if (!p.shown) return p.rows;
-  const shown = new Set(p.shown);
-  return p.rows.filter((r) => shown.has(r.key));
-}
 
 /**
  * Antal för kommunen: 1 till minN − 1 skrivs "färre än 5" (små grupper redovisas inte). Används inte längre i

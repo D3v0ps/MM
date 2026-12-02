@@ -473,18 +473,18 @@ SPEC beslutet 2026-12-02 och §7.6: kommunens roller får veckorapporten om när
 - Återställning: driftsätt den förra versionen av koden. Inget i databasen behöver ändras.
 - Kvar i databasen (SPEC §13 fråga 41): beslutet gäller bara i appen. Kommunens behörighet till `reports` är oförändrad, och `reports.snapshot` har hela veckorapporten – varje tillfälle med tid, närvaro och frånvaroorsak – som månads- och slutrapportens ögonblicksbild har närvaron per vecka och månad sedan 2026-11-25. Handläggaren som fick rapporten kan läsa den med sin egen inloggning direkt mot databasens API. Förslaget till spärr (en vy som `bonus_claims_public`, 0039) står i SPEC under beslutet 2026-12-02 punkt 6 och byggs först efter Karims OK.
 
-### Månadsrapportens innehåll (Karims beslut 2026-12-02) – ingen migration, bara koden
+### Planen för nästa månad (Karims beslut 2026-12-02, månadsrapporten) – ingen migration, bara koden
 
-SPEC beslutet 2026-12-02 (månadsrapporten): planen för nästa månad har bara Mål 1, Mål 2 och Planerade aktiviteter, avsnitt 3 Genomförda aktiviteter visar bara kryssen (månads- och slutrapporten) och avsnitt 4 Progression bara områdena på progressionsnivå 1–3. Ingen migration – kolumnerna `monthly_plans.planned_employer_contact`, `planned_adaptation` och `next_customer_meeting` ligger kvar vilande. En levererad rapport visas från sin ögonblicksbild (`reports.snapshot`) och ändras inte.
+SPEC beslutet 2026-12-02 (månadsrapporten): planen för nästa månad har bara Mål 1, Mål 2 och Planerade aktiviteter – i månadsrapporten och i coachens formulär i månadsbedömningen. Ingen migration – kolumnerna `monthly_plans.planned_employer_contact`, `planned_adaptation` och `next_customer_meeting` ligger kvar vilande. En levererad rapport visas från sin ögonblicksbild (`reports.snapshot`) och ändras inte.
 
-- **Före driftsättningen – i den här ordningen:** en levererad månads- eller slutrapport som saknar ögonblicksbild byggs med den nya koden och fryses så första gången den öppnas. Kontrollera i SQL-redigeraren (läser bara):
+- **Före driftsättningen:** en levererad månadsrapport som saknar ögonblicksbild byggs med den nya koden och fryses så första gången den öppnas. Kontrollera i SQL-redigeraren (läser bara):
   ```sql
-  select id, kind, month, delivered_at from public.reports
-  where kind in ('monthly', 'final') and delivered_at is not null and snapshot is null;
+  select id, month, delivered_at from public.reports
+  where kind = 'monthly' and delivered_at is not null and snapshot is null;
   ```
   Ger frågan rader: öppna varje rapport i appen som samordnare, med den version som är i drift nu – rapporten fryses när den öppnas – och kör frågan igen. Driftsätt först när den ger 0 rader.
-- Prova i appen: en ny eller ej levererad månadsrapport har tre rader i avsnitt 7, inga "Dokumentation:" i avsnitt 3 och bara områdena på nivå 1–3 i avsnitt 4 (annars "Ingen förändring noterad denna månad."), också i PDF:en. Månadsbedömningens plan har tre fält. En rapport som levererades före driftsättningen ser ut som förut.
-- Återställning: driftsätt den förra versionen av koden. Inget i databasen behöver ändras. Rapporter som frystes med den nya koden visas då med dokumentationen och alla områden (den förra koden läser inte `docTextHidden` och `progression.shown`), och planen med tre rader.
+- Prova i appen: en ny eller ej levererad månadsrapport har tre rader i avsnitt 7 (Mål 1, Mål 2, Planerade aktiviteter), också i PDF:en. Månadsbedömningens plan har tre fält. En rapport som levererades före driftsättningen ser ut som förut.
+- Återställning: driftsätt den förra versionen av koden. Inget i databasen behöver ändras. Rapporter som frystes med den nya koden visas då fortfarande med tre rader i planen, och för Miljonbemanning står "Underlaget har ändrats efter leveransen" på dem (den förra koden bygger planen med sex rader). Rätta inga rapporter för det.
 
 ### Så läggs kollegor till (ingen SQL)
 

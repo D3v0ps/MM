@@ -438,7 +438,7 @@ Månadsbedömningen är redan ifylld när du öppnar den. Du går igenom den och
 6. Kryssa i **Jag har gått igenom bedömningen** och tryck på **Godkänn bedömningen**. Båda ligger längst ned på skärmen och följer med när du skrollar. Har du glömt kryssrutan står det vid rutan. Månadsrapporten till kommunen byggs av den.
 7. Tryck på **Öppna rapportutkastet**, sedan på **Godkänn** och **Leverera till kommunen**.
 
-I månadsrapporten står bara de områden som har progressionsnivå 1–3. Har inget område det står det **Ingen förändring noterad denna månad.** Planen för nästa månad har **Mål 1**, **Mål 2** och **Planerade aktiviteter**.
+Planen för nästa månad har **Mål 1**, **Mål 2** och **Planerade aktiviteter**.
 
 Händelser och avslut registrerar du på fliken **Progression och resultat** med **Registrera händelse** respektive **Avsluta insatsen**. Bara coachen kan avsluta en insats.
 
