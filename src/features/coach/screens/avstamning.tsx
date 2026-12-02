@@ -33,10 +33,11 @@ import { VoiceNotesForCheckIn } from "@/features/rost/screens/coach-parts";
 import { consentSet } from "@/features/arenden/api";
 import { auditView } from "@/features/session/api";
 import {
-  AI_FIELDS, AI_OFF_TEXT, aiRun, aiRunInfo, checkInAttendance, checkInPage, checkInReceipt, checkinSave, deviationCallCustomer, recordingFinish, recordingState, type AiField,
+  AI_FIELDS, AI_OFF_TEXT, aiRun, aiRunInfo, checkInAttendance, checkinDiscard, checkInPage, checkInReceipt, checkinSave, deviationCallCustomer, recordingFinish, recordingState, type AiField,
   type AiFieldSuggestion, type AiSource, type CheckInPage, type CheckInReceipt, type CheckInSuggestions, type CheckInView, type RecordingState,
 } from "../api";
 import { cap, CaseHeadView, caseCrumbs, CasePicker, ChipButton, Chips, customerPerspective, GateView, lc, PageState, Persp, useCaseView } from "./shared";
+import { MeetingCancel } from "./avbryt";
 
 type Ok = Extract<CheckInPage, { kind: "ok" }>;
 type Goal = "yes" | "partly" | "no";
@@ -196,6 +197,7 @@ function suggestionsOf(ci: CheckInView | null): CheckInSuggestions | null {
 function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela: boolean }) {
   const { user } = useSession();
   const save = useCommand(checkinSave);
+  const discard = useCommand(checkinDiscard);
   // Automatisk utkastsparning räknar bara om utkastlistor och kortet – inte sidan själv och inte sidopanelens räknare.
   const draftSave = useCommand(checkinSave, { invalidate: AUTOSAVE_CHECKIN });
   const [editSession] = useState(newEditSession);
@@ -1016,6 +1018,29 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
             <Button kind="secondary" icon="file" pending={save.pending} onClick={() => void doSave(false)}>
               Spara utkast
             </Button>
+            {/* Avbryt (Karims beslut 2026-12-02): sparar det osparade och frågar Behåll utkastet / Ta bort utkastet. */}
+            <MeetingCancel
+              caseId={c.caseId}
+              title="Avbryt mötesrapporten?"
+              flush={() => autosave.flush()}
+              hasDraft={() => !!ciIdRef.current}
+              // Röd samlad status har en avvikelse (kommunen kan ha fått en uppgift) – servern tar inte bort ett sådant utkast.
+              canDiscard={() => form.overallStatus !== "red"}
+              savedAt={autosave.savedAt}
+              discard={async () => {
+                const id = ciIdRef.current;
+                if (!id) return false;
+                const res = await discard.run({ caseId: c.caseId, checkInId: id }).catch(() => null);
+                if (!res || !res.ok) {
+                  toast(res && !res.ok && res.message ? res.message : "Utkastet kunde inte tas bort.", "error");
+                  return false;
+                }
+                toast("Utkastet är borttaget.");
+                return true;
+              }}
+              forget={forgetDraft}
+              pending={save.pending}
+            />
           </div>
           <AutosaveStatus state={autosave.state} savedAt={autosave.savedAt} invalidText={autosave.invalidText} />
         </div>

@@ -27,6 +27,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "deviation.auto_created": "Skapade avvikelse automatiskt (ogiltig frånvaro)",
   "assessment.saved": "Sparade månadsbedömning", "assessment.approved": "Godkände månadsbedömning",
   "assessment.prefilled": "Fyllde i månadsbedömningen automatiskt", "assessment.ai_accepted": "Godtog AI-förslag till progressionsnivå", "intake.saved": "Sparade kartläggning", "intake.approved": "Godkände kartläggning",
+  "check_in.discarded": "Tog bort utkast till mötesrapport", "intake.discarded": "Tog bort utkast till kartläggning",
   "event.added": "Registrerade händelse", "result.verified": "Verifierade resultat", "message.sent": "Skickade meddelande", "alert.acknowledged": "Kvitterade flagga",
   "consent.given": "Registrerade samtycke", "consent.declined": "Registrerade nej till samtycke", "consent.revoked": "Återkallade samtycke",
   "ai.run": "AI-körning", "audio.deleted": "Raderade ljudfil", "transcript.deleted": "Raderade råtranskript",

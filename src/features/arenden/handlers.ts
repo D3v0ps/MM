@@ -1994,6 +1994,7 @@ const AUDIT_TEXT: Record<string, string> = {
   "check_in.saved": "Avstämning sparades som utkast", "check_in.approved": "Avstämning godkändes", "assessment.saved": "Månadsbedömning sparades", "assessment.approved": "Månadsbedömning godkändes",
   "assessment.prefilled": "Månadsbedömningen fylldes i automatiskt", "assessment.ai_accepted": "AI-förslag till nivå godtogs",
   "intake.saved": "Kartläggning sparades", "intake.approved": "Kartläggning godkändes", "event.added": "Händelse registrerades", "result.verified": "Resultat verifierades",
+  "check_in.discarded": "Utkast till mötesrapport togs bort", "intake.discarded": "Utkast till kartläggning togs bort",
   "attendance.registered": "Närvaro registrerades", "attendance.registered_all": "Närvaro registrerades för flera tillfällen samma dag", "report.approved": "Rapport godkändes", "report.delivered": "Rapport levererades", "report.corrected": "Rapport rättades", "report.view": "Rapport öppnades", "report.published": "Rapport publicerades",
   "transcript.deleted": "Råtranskript raderades", "ai.run": "AI-körning", "audio.deleted": "Ljudfil raderades", "notify.email": "E-post skickades",
   "voice_note.view": "Visade röstmeddelanden",

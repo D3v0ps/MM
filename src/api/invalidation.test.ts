@@ -155,7 +155,10 @@ const WRITES: Record<string, string[]> = {
   // SMS att skicka (Karims beslut 2026-11-11): raden i utskicksloggen och samordnarens uppgift att ringa deltagaren.
   "coach.smsMarkSent": ["outbound_messages", "tasks", AUDIT_CASE, AUDIT],
   "coach.attendanceSetAll": ["attendance", "reports", "outbound_messages", "case_progress_goals", "deviations", AUDIT_CASE, AUDIT],
-  "coach.checkinSave": ["check_ins", "cases", "ai_field_decisions", "ai_runs", "deviations", "tasks", "monthly_assessments", "monthly_plans", AUDIT_CASE, AUDIT],
+  // bonus_claims: en godkänd mötesrapport prövar Progression och resultat direkt (ensureBonusClaims, Karims beslut 2026-12-02).
+  "coach.checkinSave": ["check_ins", "cases", "ai_field_decisions", "ai_runs", "deviations", "tasks", "monthly_assessments", "monthly_plans", "bonus_claims", AUDIT_CASE, AUDIT],
+  // Avbryt → Ta bort utkastet (Karims beslut 2026-12-02, 0055).
+  "coach.checkinDiscard": ["check_ins", "ai_runs", AUDIT_CASE, AUDIT], "coach.intakeDiscard": ["intake_assessments", AUDIT_CASE, AUDIT],
   "coach.deviationSave": ["deviations", "tasks", AUDIT_CASE, AUDIT], "coach.deviationCallCustomer": ["deviations", "messages", "outbound_messages", AUDIT_CASE, AUDIT],
   "coach.assessmentSave": ["monthly_assessments", "monthly_plans", "reports", AUDIT_CASE, AUDIT], "coach.intakeSave": ["intake_assessments", "cases", AUDIT_CASE, AUDIT],
   "coach.eventAdd": ["outcome_events", "audit_log:event", AUDIT_CASE, AUDIT], "coach.resultVerify": ["cases", "outcome_events", AUDIT_CASE, AUDIT],

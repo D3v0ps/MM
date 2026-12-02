@@ -278,6 +278,26 @@ export const intakeSave = command("coach.intakeSave", z.object({
   ...AutosaveFields,
 }), { invalidates: [COACH, CASES, "kommun.deltagare", "kommun.deltagareLista", REPORTS, MGMT, GRUPPER, ...LOG] }).returns<Result<{ intakeId: string } & SavedInfo, "not_found" | "forbidden" | "invalid" | "conflict" | "level" | "track">>();
 
+/**
+ * Avbryt → Ta bort utkastet (Karims beslut 2026-12-02: "lägg in avbryt ruta under möten"). Tar bort ett utkast till mötesrapport som
+ * aldrig har godkänts – villkorat på att det fortfarande är ett utkast (removeIf, RLS check_ins_delete från 0055), så att ett
+ * godkännande samtidigt alltid vinner (approved). Ett utkast med en avvikelse (röd samlad status – kommunen kan redan ha fått en
+ * uppgift) tas aldrig bort (deviation). Råtranskriptet i AI-körningen raderas (som vid godkännandet). Revisionsloggen: id:n.
+ */
+// Samma omräkning som coach.checkinSave – samma tabeller (check_ins, ai_runs, revisionsloggen).
+export const checkinDiscard = command("coach.checkinDiscard", z.object({ caseId: IdSchema, checkInId: IdSchema }), {
+  invalidates: ["coach.minVecka", "coach.smsAttSkicka", "coach.casePicker", "coach.checkInPage", "coach.checkInReceipt", "coach.assessmentPage", "coach.intakePage", CASES, PORTAL, REPORTS, MGMT, ...START, "notiser.", ...CASE_STATS, NAV, GRUPPER, BONUS, ...LOG],
+}).returns<Result<{ removed: true }, "not_found" | "forbidden" | "approved" | "deviation">>();
+
+/**
+ * Avbryt → Ta bort utkastet i kartläggningen: tar bort ärendets kartläggning när den är ett utkast som aldrig har godkänts (removeIf,
+ * RLS intake_assessments_delete från 0055). Nivån och yrkesområdet (kortet Nivå och yrkesområde) sparas för sig och rörs inte.
+ */
+// Samma omräkning som coach.intakeSave.
+export const intakeDiscard = command("coach.intakeDiscard", z.object({ caseId: IdSchema }), {
+  invalidates: [COACH, CASES, "kommun.deltagare", "kommun.deltagareLista", REPORTS, MGMT, GRUPPER, ...LOG],
+}).returns<Result<{ removed: boolean }, "not_found" | "forbidden" | "approved">>();
+
 /** Registrera en händelse/ett utfall (prototypens event.add). Arbete påbörjat markeras som möjligt bonusunderlag. */
 export const eventAdd = command("coach.eventAdd", z.object({
   caseId: IdSchema,

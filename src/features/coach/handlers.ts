@@ -19,7 +19,8 @@ import { blankArea, newAssessment, newCheckIn, newIntake, newPlan } from "../_sh
 import { assessmentNotNeededText, loadPrefill, prefillAssessmentId, prefilledPlan, prefillPlanId, refreshMonthlyPrefill, refreshPrefillAfterAttendance } from "../_shared/monthly-prefill";
 import { approvalCounts, keptPrefill, levelSourceOf, missingAreas, nextLevelSource, withAutoAreas } from "@/core/monthly-prefill";
 import {
-  aiRun, assessmentSave, attendanceSet, attendanceSetAll, checkinSave, deviationCallCustomer, deviationSave, eventAdd, intakeSave, NOT_REVIEWED_TEXT, resultVerify,
+  aiRun, assessmentSave, attendanceSet, attendanceSetAll, checkinDiscard, checkinSave, deviationCallCustomer, deviationSave, eventAdd, intakeDiscard, intakeSave, NOT_REVIEWED_TEXT,
+  resultVerify,
 } from "./api";
 import { publishWeeklyIfComplete, type WeeklyPublished } from "../_shared/weekly";
 import { trainFromAttendance } from "../_shared/progress-goals";
@@ -348,6 +349,46 @@ handleCommand(checkinSave, { roles: ["coach"] }, async (ctx, p) => {
   return ok({ checkInId: ci.id, deviationId, rawTranscriptDeletedAt: ci.ai?.rawTranscriptDeletedAt ?? null, savedAt: now, version: ci.version });
 });
 
+// ---------------------------------------------------------------- Avbryt → Ta bort utkastet (Karims beslut 2026-12-02)
+const DRAFT_APPROVED = "Mötesrapporten är godkänd och tas inte bort.";
+const DRAFT_DEVIATION = "Utkastet har en avvikelse och tas inte bort. Behåll utkastet och godkänn eller ändra det.";
+handleCommand(checkinDiscard, { roles: ["coach"] }, async (ctx, p) => {
+  const c = await ctx.repo.table("cases").get(p.caseId);
+  if (!c) return fail("not_found", NOT_FOUND);
+  if (!(await canEditCase(ctx, c))) return fail("forbidden", NO_EDIT);
+  const table = ctx.repo.table("check_ins");
+  const ci = await table.get(p.checkInId);
+  if (!ci || ci.caseId !== c.id) return fail("not_found", "Mötet finns inte.");
+  if (ci.status !== "draft") return fail("approved", DRAFT_APPROVED);
+  // Röd samlad status: avvikelsen hör till utkastet och kommunen kan redan ha fått en uppgift – utkastet ligger kvar.
+  if (await ctx.repo.table("deviations").first({ checkInId: ci.id })) return fail("deviation", DRAFT_DEVIATION);
+  // Villkorat: ett godkännande samtidigt (en annan flik) vinner – då tas ingenting bort.
+  if (!(await table.removeIf(ci.id, { status: "draft" }))) return fail("approved", DRAFT_APPROVED);
+  // Råtranskriptet behövs inte längre – raderas som vid godkännandet (CLAUDE.md punkt 7).
+  if (ci.aiRunId) {
+    const run = await ctx.repo.table("ai_runs").get(ci.aiRunId);
+    const out = run?.output as CheckInAiOutput | null | undefined;
+    if (run && out?.transcript?.length) {
+      await ctx.repo.table("ai_runs").update(run.id, { output: { ...out, transcript: [] } });
+      await ctx.audit({ action: "transcript.deleted", entity: "check_in", entityId: ci.id, contractId: c.contractId, details: { reason: "Utkastet togs bort" } });
+    }
+  }
+  await ctx.audit({ action: "check_in.discarded", entity: "check_in", entityId: ci.id, contractId: c.contractId, details: { caseId: c.id, aiRunId: ci.aiRunId } });
+  return ok({ removed: true as const });
+});
+
+handleCommand(intakeDiscard, { roles: ["coach"] }, async (ctx, p) => {
+  const c = await ctx.repo.table("cases").get(p.caseId);
+  if (!c) return fail("not_found", NOT_FOUND);
+  if (!(await canEditCase(ctx, c))) return fail("forbidden", NO_EDIT);
+  const table = ctx.repo.table("intake_assessments");
+  const ia = await table.first({ caseId: c.id });
+  if (!ia) return ok({ removed: false });
+  if (ia.status !== "draft" || !(await table.removeIf(ia.id, { status: "draft" }))) return fail("approved", "Kartläggningen är godkänd och tas inte bort.");
+  await ctx.audit({ action: "intake.discarded", entity: "intake_assessment", entityId: ia.id, contractId: c.contractId, details: { caseId: c.id } });
+  return ok({ removed: true });
+});
+
 // ---------------------------------------------------------------- deviation.save
 handleCommand(deviationSave, { roles: CASE_EDITORS }, async (ctx, p) => {
   const c = await ctx.repo.table("cases").get(p.caseId);
@@ -544,6 +585,9 @@ handleCommand(intakeSave, { roles: ["coach"] }, async (ctx, p) => {
   const table = ctx.repo.table("intake_assessments");
   const existing = await table.first({ caseId: c.id });
   if (versionMismatch(existing, p.expectedVersion)) return fail("conflict", CONFLICT);
+  // Raden som skärmen såg (expectedVersion 1 eller mer) finns inte längre – utkastet togs bort (Avbryt → Ta bort utkastet) i en annan
+  // flik: skapas inte på nytt av en autosparning eller ett utkastminne (som assessmentSave).
+  if (!existing && (p.expectedVersion ?? 0) > 0) return fail("conflict", CONFLICT);
   // Nivån sätts i kartläggningen och krävs innan den godkänns (Karims beslut 2026-10-22: "Nivåerna bestäms efter kartläggningen").
   // En människa väljer nivån i kortet Nivå och yrkesområde – AI sätter den aldrig.
   if (p.approve && !(await ctx.repo.table("grouping_members").first({ caseId: c.id, kind: "level", removedAt: { isNull: true } }))) {

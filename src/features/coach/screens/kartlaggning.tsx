@@ -19,7 +19,8 @@ import { AutosaveStatus, Badge, Button, Card, ErrorSummary, Field, focusErrorSum
 import { LEVEL_REQUIRED_TEXT } from "@/core/groupings";
 import { caseGroupingsView } from "@/features/grupper/api";
 import { GroupingCard } from "@/features/grupper/screens/grouping-card";
-import { intakePage, intakeSave, type IntakePage } from "../api";
+import { intakeDiscard, intakePage, intakeSave, type IntakePage } from "../api";
+import { MeetingCancel } from "./avbryt";
 import { CaseHeadView, caseCrumbs, CasePicker, Chips, customerPerspective, GateView, PageState, Persp, useCaseView } from "./shared";
 
 type Ok = Extract<IntakePage, { kind: "ok" }>;
@@ -67,6 +68,7 @@ const trimmed = (f: F): F => Object.fromEntries(Object.entries(f).map(([k, x]) =
 
 function IntakeForm({ v }: { v: Ok }) {
   const save = useCommand(intakeSave);
+  const discard = useCommand(intakeDiscard);
   // Nivån (kortet Nivå och yrkesområde) – krävs innan godkännandet. Samma fråga som kortet, så valet syns här direkt.
   const levels = useQuery(caseGroupingsView, { caseId: v.head.caseId });
   // Automatisk utkastsparning räknar bara om deltagarlistan och kortet – inte sidan själv.
@@ -320,6 +322,27 @@ function IntakeForm({ v }: { v: Ok }) {
             </Button>
           </>
         )}
+        {/* Avbryt (Karims beslut 2026-12-02): sparar det osparade och frågar Behåll utkastet / Ta bort utkastet – en godkänd
+            kartläggning tas aldrig bort (bara vaktens fråga om något inte är sparat). */}
+        <MeetingCancel
+          caseId={c.caseId}
+          title="Avbryt kartläggningen?"
+          flush={() => autosave.flush()}
+          hasDraft={() => !approved && (!!ia || versionRef.current != null)}
+          canDiscard={() => !approved}
+          savedAt={autosave.savedAt}
+          discard={async () => {
+            const res = await discard.run({ caseId: c.caseId }).catch(() => null);
+            if (!res || !res.ok) {
+              toast(res && !res.ok && res.message ? res.message : "Utkastet kunde inte tas bort.", "error");
+              return false;
+            }
+            toast("Utkastet är borttaget.");
+            return true;
+          }}
+          forget={forgetDraft}
+          pending={save.pending}
+        />
         {!approved && <AutosaveStatus state={autosave.state} savedAt={autosave.savedAt} invalidText={autosave.invalidText} />}
       </Row>
     </Page>
