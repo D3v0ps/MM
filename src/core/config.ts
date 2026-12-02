@@ -418,7 +418,8 @@ const StatLabelSchema = z.string().min(1).max(STAT_LABEL_MAX).refine((s) => s.tr
 /**
  * Kommunens indelning i kommundelar (Karims beslut 2026-11-25): områdena (regions, t.ex. norra och södra Botkyrka) i den ordning
  * de visas, och kommundelarna (items) med sitt område. Kommunen väljer kommundel i beställningen (cases.home_district = nyckeln);
- * statistiken räknar delsummor per område i den här ordningen. Inget område eller ingen kommundel hårdkodas – bara "Uppgift
+ * den interna månadsrapportens statistik räknar delsummor per område i den här ordningen (beställarrapporten har ingen kommundel,
+ * Karims beslut 2026-12-02). Inget område eller ingen kommundel hårdkodas – bara "Uppgift
  * saknas" finns i koden. Ett avtal utan avsnittet frågar inte efter kommundel och visar ingen tabell för den.
  */
 const DistrictsSchema = z

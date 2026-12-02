@@ -1,7 +1,8 @@
 "use client";
-// Statistiktabellerna (Karims beslut 2026-11-25): kön, ålder, kommundel och anvisande enhet – i beställarrapporten (pappret) och
-// den interna månadsrapporten. Samma text som PDF:en (statisticsTables i report-helpers.ts). Tabellens beskrivning läses bara av
-// skärmläsare; den första kolumnens rubrik är tabellens namn. Områdena och Totalt i fetstil, kommundelarna under ett område indragna.
+// Statistiktabellerna (Karims beslut 2026-11-25): kön, ålder, kommundel och anvisande enhet – i beställarrapporten (pappret, utan
+// kommundel sedan Karims beslut 2026-12-02 – tabellerna som modellen har) och den interna månadsrapporten. Samma text som PDF:en
+// (statisticsTables i report-helpers.ts). Tabellens beskrivning läses bara av skärmläsare; den första kolumnens rubrik är tabellens
+// namn. Områdena och Totalt i fetstil, kommundelarna under ett område indragna.
 import { cn } from "@/ui";
 import type { StatTableView } from "../report-helpers";
 
