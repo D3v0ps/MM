@@ -141,9 +141,11 @@ describe("avtalskonfigurationen – samma värden som den gamla prototypen", () 
     expect(billFromPlannedStart).toBe(true);
     expect(areaChangeFrom).toBe("change_month");
     expect({ ...billingRest, invoicePer: "case_and_month", collectiveInvoiceAllowed: false }).toStrictEqual(protoBilling);
-    const { clearFromLevel, anyFromLevel, ...prog } = progression;
+    const { clearFromLevel, anyFromLevel, goalsAchievedAtStart, ...prog } = progression;
     const { statDefinition, ...protoProg } = protoProgression as { statDefinition: { clear: string; any: string } };
     expect(prog).toStrictEqual(protoProg);
+    // Delmålen vid start (Karims beslut 2026-12-02) finns inte i prototypen: testdatats individuella plan, CV och personligt brev.
+    expect(goalsAchievedAtStart).toEqual(["pg-c-bot-10", "pg-c-bot-20", "pg-c-bot-21"]);
     // Samma gränser som prototypens text ("minst ett område på nivå >= 2" / ">= 1").
     expect(statDefinition).toStrictEqual({ clear: "minst ett område på nivå >= 2", any: "minst ett område på nivå >= 1" });
     expect([clearFromLevel, anyFromLevel]).toEqual([2, 1]);

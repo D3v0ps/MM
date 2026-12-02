@@ -10,7 +10,7 @@ import {
   adminAuditLog, adminContract, adminIntegrations, adminInviteCustomer, adminInviteStaff, adminLogCheck, adminOrgRules, adminRunJob, adminSaveTemplate,
   adminSetContractManager, adminSetCustomerActive, adminSetOrgRule, adminSetStaffActive, adminSetStaffRoles, adminTemplates, adminUsers,
 } from "./api";
-import { detailText, type AuditLookups } from "./audit-text";
+import { actionLabel, detailText, type AuditLookups } from "./audit-text";
 import { findUnset } from "./contract-text";
 import { fillExample, templateCheck } from "./templates";
 import { linkMessageText } from "@/features/rost/texts";
@@ -547,6 +547,20 @@ describe("revisionslogg och loggkontroll", () => {
     const t = detailText({ action: "progress_goal.updated", entity: "progress_goal", entityId: "pg-c-bot-27", details: { fields: ["stepItems"], stepItems: ["teknisk_kompetens"], decision: "2026-12-01" } }, l, { full: true });
     expect(t).toContain("Genomförd teknisk kompetensutveckling");
     expect(t).not.toContain("teknisk_kompetens");
+  });
+
+  it("revisionsloggen: raderna från den manuella filen för delmålen vid start (Karims beslut 2026-12-02) i klarspråk – bara id:n och datum", () => {
+    const l: AuditLookups = { userName: () => null, caseNumber: () => "BOT-26-0019", kpiLabel: () => null, templateLabel: (k) => k };
+    // Samma rader som supabase/manual/2026-12-delmal-vid-start-botkyrka.sql skriver.
+    const achieved = detailText({
+      action: "case_progress_goal.achieved", entity: "case_progress_goal", entityId: "cpg-case-260019-pg-c-bot-26",
+      details: { caseId: "case-260019", goalId: "pg-c-bot-26", achievedOn: "2026-11-02", source: "auto", reason: "start", from: "none", decision: "2026-12-02", backfill: true },
+    }, l, { full: true });
+    expect(achieved).toContain("Källa: automatiskt (regeln)");
+    expect(achieved).toContain("Orsak: insatsen startade");
+    expect(achieved).toContain("Ifyllt i efterhand: Ja");
+    expect(achieved).not.toMatch(/backfill|reason|source/);
+    expect(actionLabel("case_progress_goal.start_pending")).toBe("Delmålen vid start ska sättas automatiskt");
   });
 
   it("chefens stickprov är samma poster som i den gamla prototypen – plus testdatats ändring av startdatum – och kräver anteckning vid avvikelse", async () => {

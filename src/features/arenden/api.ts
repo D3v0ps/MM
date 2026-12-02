@@ -289,13 +289,14 @@ export const WeekPlanSchema = z.array(WeekPlanRowSchema).min(1).max(10);
  * confirmation om det inte går). Loggen får afterNoShow. Svaret confirmationUpdated: kommunen fick en ny version.
  */
 // Omräkning brett med flit: statusen och tillfällena syns i listor, Min vecka, närvaro, portal, rapporter, KPI:er och fakturering.
+// Delmålen vid start (Karims beslut 2026-12-02) blir Uppnått automatiskt – fliken Delmål och punkterna räknas om (DELMAL, BONUS).
 export const caseStart = command("arenden.caseStart", z.object({
   caseId: IdSchema,
   startDate: LocalDateSchema,
   plan: WeekPlanSchema,
   /** Klockslaget för första mötet när startdatumet ligger före det bokade mötet (TT:MM). Läses bara då. */
   meetingTime: TimeSchema.optional(),
-}), { invalidates: [CASES, COACH, PORTAL, INBOX, REPORTS, MGMT, BILLING, "praktik.", ...CASE_STATS, NAV, AKTIVITETER, GRUPPER, BONUS, ...LOG] }).returns<
+}), { invalidates: [CASES, COACH, PORTAL, INBOX, REPORTS, MGMT, BILLING, "praktik.", ...CASE_STATS, NAV, AKTIVITETER, GRUPPER, BONUS, DELMAL, ...LOG] }).returns<
   Result<
     { activities: number; firstActivityAt: string | null; movedMeetingAt: string | null; plannedEnd: string | null; confirmationUpdated: boolean },
     | "not_found" | "forbidden" | "wrong_status" | "no_meeting" | "no_show" | "registered" | "start_date" | "before_order" | "not_working_day" | "invoiced" | "order_period"

@@ -19,6 +19,8 @@ import {
   ATTENDANCE_RATE_RULE, BUYER_REFERENCE_LATER, customerSummaryContent, dayMonth, DENIED, dFull, dtFull, isDraftDoc, monthRangeText, NO_PNR, PRINCIPLE, plain, statisticsTables,
   summarySections, ucfirst, weekRange, weekText, type SummaryTable,
 } from "../report-helpers";
+// Beställarrapportens märke på förslaget i utkastet (egen rad – importen ovan delas med månads- och slutrapporten).
+import { AUTO_SUMMARY_MARK } from "../report-helpers";
 import { StatTables } from "./stat-tables";
 
 // ---------------------------------------------------------------- Byggstenar
@@ -659,6 +661,12 @@ function CustomerSummaryDoc({ doc }: { doc: Extract<ReportDocView, { kind: "cust
               Godkänd av {doc.approver}
               {doc.approvedAt ? `, ${dFull(doc.approvedAt)}` : ""}.
             </Small>
+          </>
+        ) : m.autoSummary ? (
+          // Utkastet utan sparad sammanfattning: förslaget ur rapportens siffror, märkt som automatiskt (bara Miljonbemanning ser utkast).
+          <>
+            <Watermark>{AUTO_SUMMARY_MARK}</Watermark>
+            <p>{m.autoSummary}</p>
           </>
         ) : (
           <p>–</p>

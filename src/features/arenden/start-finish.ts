@@ -21,6 +21,10 @@
 //   e. revisionsloggen case.start_date_changed (id:n och datum – aldrig motiveringen). Avbryts ett steg loggas det som hann göras
 //      ändå (failed, felkoden – samma mönster som den automatiska närvaron) och svaret har incomplete.
 //   f. inbjudningarna till kommande gruppaktiviteter med målgrupp (syncAudienceInvites).
+//   g. (före e) delmålen som blev Uppnått automatiskt när insatsen startade (Karims beslut 2026-12-02) flyttas till det nya
+//      startdatumet (syncStartGoals i src/features/_shared/progress-goals.ts – bara Uppnått med källan auto, aldrig det som
+//      coachen ändrat). Ett nytt startdatum efter i dag: flytten väntar till dagen (jobbet ensureStartGoals). En uppskjuten start
+//      som ännu inte satt avtalets delmål sätter dem när det nya datumet har kommit. En startad insats blir aldrig ostartad (0038).
 // En ändring är klar när den har en loggrad utan failed (startChangeLogged). Ärendets senaste ändring som inte är klar görs klar
 // av nästa ändring i ärendet (vem som helst som får ändra) och av rapportjobbet (finishStartChanges).
 import { SYSTEM_ACTOR } from "@/api/roles";
@@ -37,6 +41,7 @@ import { removeParticipantRow, syncAudienceInvites } from "../aktiviteter/audien
 import { supersedeTasks } from "../aktiviteter/notify-all";
 import { refreshPrefillAfterAttendance } from "../_shared/monthly-prefill";
 import { checkAbsenceDeviations } from "../_shared/absence-deviation";
+import { syncStartGoals, type StartGoalsRun } from "../_shared/progress-goals";
 
 /** Felets kod eller namn till loggen – aldrig meddelandet (det kan innehålla värden). */
 const errorCode = (e: unknown): string => {
@@ -120,6 +125,7 @@ export async function finishStartChange(ctx: Ctx, c: Case, change: CaseStartChan
   let dropped: MonthKey[] = [];
   let corrections: StartChangeCorrection[] = [];
   let task: { taskId: string | null; closedTaskIds: string[] } = { taskId: null, closedTaskIds: [] };
+  let startGoals: StartGoalsRun | null = null;
   let error: unknown = null;
   try {
     // a. Tillfällena före det nya startdatumet: de utan närvaro och de med bara automatisk närvaro tas bort. Ett tillfälle som fått
@@ -186,6 +192,9 @@ export async function finishStartChange(ctx: Ctx, c: Case, change: CaseStartChan
     const changes = await ctx.system.table("case_start_changes").list({ caseId: c.id });
     corrections = startChangeCorrections(c, change.toDate, changes, reports.reports);
     task = await correctionTask(ctx, c, change, corrections);
+    // g. Delmålen som blev Uppnått automatiskt när insatsen startade (Karims beslut 2026-12-02) följer det nya startdatumet – ett
+    //    delmål som coachen ändrat flyttas aldrig. Ligger det nya datumet efter i dag väntar flytten till dagen (jobbet).
+    startGoals = await syncStartGoals(ctx, c.id);
   } catch (e) {
     error = e;
   }
@@ -205,6 +214,9 @@ export async function finishStartChange(ctx: Ctx, c: Case, change: CaseStartChan
           : {}),
         ...(corrections.length ? { correctionReportIds: corrections.map((x) => x.reportId), ...(task.taskId ? { taskId: task.taskId } : {}) } : {}),
         ...(task.closedTaskIds.length ? { closedTaskIds: task.closedTaskIds } : {}),
+        ...(startGoals?.moved.length ? { movedGoalIds: [...startGoals.moved].sort() } : {}),
+        ...(startGoals?.achieved.length ? { achievedGoalIds: [...startGoals.achieved].sort() } : {}),
+        ...(startGoals?.state === "deferred" ? { goalsDeferred: true } : {}),
         ...(ctx.actor.userId !== change.changedBy ? { finishedBy: ctx.actor.userId } : {}),
         ...(error ? { failed: true, error: errorCode(error) } : {}),
       },

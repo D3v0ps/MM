@@ -199,7 +199,8 @@ describe("progression", () => {
         ],
         case_progress_goals: [
           { id: "r1", caseId: "a", goalId: "g1", status: "achieved", source: "manual", achievedOn: "2027-01-20" },
-          // Uppnått före månaden, Tränar och en rad som inte satts av en människa räknas inte som uppnådda i januari.
+          // Uppnått före månaden, Tränar och en rad som inte satts av en människa räknas inte som uppnådda i januari – också r4,
+          // som är som delmålen vid start (Karims beslut 2026-12-02: Uppnått med källan auto; regeln i §7.11 l är oförändrad).
           { id: "r2", caseId: "b", goalId: "g1", status: "achieved", source: "manual", achievedOn: "2026-12-20" },
           { id: "r3", caseId: "b", goalId: "g2", status: "training", source: "auto", achievedOn: null },
           { id: "r4", caseId: "e", goalId: "g2", status: "achieved", source: "auto", achievedOn: "2027-01-22" },
