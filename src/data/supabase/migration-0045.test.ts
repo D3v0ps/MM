@@ -16,7 +16,9 @@ let db: PGlite;
 let failure: string | null = null;
 type Row = { id: string; kind: string };
 const kinds = async (): Promise<Row[]> => (await db.query<Row>("select id, kind from public.deviations order by id")).rows;
-const policies = async () => (await db.query("select policyname, cmd, qual, with_check from pg_policies where schemaname = 'public' and tablename = 'deviations' order by policyname")).rows;
+// Select, insert och update – deviations_delete kommer i 0055 (en avvikelse som bara hör till ett utkast, granskningen 2026-12-02).
+const policies = async () =>
+  (await db.query("select policyname, cmd, qual, with_check from pg_policies where schemaname = 'public' and tablename = 'deviations' and cmd <> 'DELETE' order by policyname")).rows;
 let beforeCount = 0;
 let beforePolicies: unknown[] = [];
 let checkInId = "";

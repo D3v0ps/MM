@@ -642,7 +642,9 @@ describe("avvikelsens typ (0045, Karims beslut 2026-11-25): policyerna oföränd
 
   it("policyerna för avvikelserna: Miljonbemanning med full eller team, aldrig ekonomen – oförändrade sedan 0005", async () => {
     const r = await db.query<{ policyname: string; qual: string | null; with_check: string | null }>("select policyname, qual, with_check from pg_policies where tablename = 'deviations' order by policyname");
-    expect(r.rows.map((x) => x.policyname)).toEqual(["deviations_insert", "deviations_select", "deviations_update"]);
+    // deviations_delete (0055, granskningen 2026-12-02): bara en avvikelse som hör till ett utkast – se blocket "mötesrapporten: Annat
+    // hinder och Ta bort utkastet".
+    expect(r.rows.map((x) => x.policyname)).toEqual(["deviations_delete", "deviations_insert", "deviations_select", "deviations_update"]);
     const sel = r.rows.find((x) => x.policyname === "deviations_select")!;
     expect(sel.qual).toContain("{full,team}");
     expect(sel.qual).toContain("ekonom");
