@@ -22,7 +22,7 @@ import { ekoCase } from "@/features/ekonomi/api";
 import { monthlyPreview, reportFacts, reportModel, type ReportDb, type ReportEnv, type SummaryModel } from "@/features/rapporter/model";
 import { monthEnd } from "@/core/time";
 import { newReport } from "@/features/_shared/rows";
-import { caseAreaView, caseChangeArea, caseNoteRemove, caseNoteSave, caseTimeline } from "./api";
+import { caseAreaView, caseChangeArea, caseHistory, caseNoteRemove, caseNoteSave, caseTimeline } from "./api";
 
 const SEED: MemoryData<Tables> = createSeed();
 let rt: MemoryRuntime;
@@ -293,6 +293,26 @@ describe("Byt yrkesområde: samtidiga byten och motiveringen (granskningen)", ()
     expect(linnea.kind === "ok" && linnea.notes.map((n) => n.id)).not.toContain("note-byte-linnea");
     const saved = await rt.run("command", assessmentSave.key, { caseId: NADIA, month: "2027-02", summary: "Sammanfattning.", usedNoteIds: [res.noteId] }, amira());
     expect(saved).toMatchObject({ ok: false, error: "bad_note" });
+  });
+});
+
+describe("Historik efter omräkningen (Karims beslut 2026-12-02, migration 0049)", () => {
+  it("bytets rad visar månaden som den står på bytet nu, och omräkningen står som en egen rad med månaderna", async () => {
+    const res = await change({ caseId: NADIA, toArea: "C", motivation: WHY }, amira());
+    if (!res.ok) throw new Error(res.message);
+    // Som om bytet gjordes med regeln före beslutet (månaden efter) och 0049 sedan räknade om det: bytet har bytesmånaden, och
+    // loggraden från bytet har kvar den gamla månaden (revisionsloggen ändras aldrig).
+    const log = rt.raw().all("audit_log").find((l) => l.action === "case.area_changed" && l.details?.changeId === res.changeId)!;
+    rt.store.updateRow("audit_log", log.id, { details: { ...log.details, effectiveMonth: "2027-03" } });
+    rt.store.insertRow("audit_log", {
+      id: "log-0049-t", occurredAt: "2027-02-01T09:30", actorId: "system", action: "case.area_change_recomputed", entity: "case", entityId: NADIA, contractId: "c-bot",
+      details: { caseId: NADIA, changeId: res.changeId, seq: 1, previousEffectiveMonth: "2027-03", effectiveMonth: "2027-02", decision: "Karim 2026-12-02" },
+    });
+    const h = (await q(caseHistory, { caseId: NADIA }, karin()))!;
+    const changed = h.log.find((x) => x.text === "Yrkesområdet byttes")!;
+    expect(changed.sub).toBe("G → C, fakturan från februari 2027");
+    const recomputed = h.log.find((x) => x.text === "Månaden för bytet av yrkesområde räknades om")!;
+    expect(recomputed.sub).toBe("Fakturan från februari 2027 i stället för mars 2027");
   });
 });
 
