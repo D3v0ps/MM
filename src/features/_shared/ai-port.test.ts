@@ -285,7 +285,7 @@ describe("draft: coachernas anteckningar som underlag (Karims beslut 4, 2026-10-
     // Bara anteckningar: ett utkast med anteckningarna som källa (inte "Framgår inte").
     const only = simulatedDraft({ caseId: "case-1", month: "2027-01", checkIns: [], attendance: [], notes: draftNotes(notes, "2027-01") }, "monthly_summary");
     expect(only).toMatchObject({ noEvidence: false, sources: ["Anteckning 12 jan", "Anteckning 29 jan"] });
-    // Observationerna per område och planen påverkas inte (AI sätter aldrig nivåer).
+    // Observationerna per område och planen påverkas inte (planen har inga nivåförslag).
     expect(simulatedDraft({ ...input, notes: draftNotes(notes, "2027-01") }, "monthly_plan")).toEqual(simulatedDraft(input, "monthly_plan"));
   });
 });

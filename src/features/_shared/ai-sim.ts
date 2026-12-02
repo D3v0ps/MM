@@ -5,7 +5,7 @@
 //      samma svar. Transkripten är påhittade (src/data/seed/voice-texts.ts) – extract och draft arbetar däremot på det
 //      verkliga underlaget (transkriptets meningar, godkända avstämningar och närvaro) och hittar aldrig på något.
 //
-// AI föreslår – människan bedömer (CLAUDE.md punkt 5): samlad status föreslås aldrig. Varje förslag har belägg
+// AI fyller i – människan godkänner (CLAUDE.md punkt 5): samlad status föreslås aldrig. Varje förslag har belägg
 // (citat + tidpunkt i sekunder). Det som inte framgår av underlaget blir "Framgår inte" utan förslag (noEvidence).
 import { fmtDateShort, MONTHS } from "@/core/time";
 import { uniq } from "@/core/util";

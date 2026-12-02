@@ -155,7 +155,7 @@ export function draftInstructions(templateKey: DraftTemplateKey, opts: DraftOpti
   const scale = (["1", "2", "3"] as const).filter((k) => opts.levelScale?.[k]).map((k) => `${k} = ${opts.levelScale?.[k]}`).join(", ");
   const levelRules = area
     ? [
-        "Nivån sätter coachen. Du får bara FÖRESLÅ progressionsnivå 1, 2 eller 3 i levelSuggestion – och bara när ett citat ur en godkänd avstämning eller en anteckning tydligt visar förändringen på den nivån jämfört med föregående månad.",
+        "Du får bara FÖRESLÅ progressionsnivå 1, 2 eller 3 i levelSuggestion – och bara när ett citat ur en godkänd avstämning eller en anteckning tydligt visar förändringen på den nivån jämfört med föregående månad. Appen kontrollerar citatet och fyller i förslaget märkt som AI; coachen går igenom, ändrar och godkänner.",
         ...(scale ? [`Skalan: ${scale}.`] : []),
         `levelSuggestion.quote: ordagrant citat ur en iakttagelse – mötesrapportens anteckning eller anteckningens text (${LEVEL_QUOTE_MIN}–${LEVEL_QUOTE_MAX} tecken, minst ${LEVEL_QUOTE_MIN_WORDS} ord), utan omskrivning, och citatet ska handla om just det här området. levelSuggestion.sourceId: källans id i underlaget. Nästa veckas mål är en plan och aldrig belägg. Närvarosiffror och kryssrutornas värden (aktiviteter, hinder, typ av arbetsgivarkontakt) räcker inte heller som belägg för en nivå. Kartläggningen är aldrig belägg för en nivå – citera den aldrig i levelSuggestion.`,
         "Finns inget sådant citat: levelSuggestion null. Nivå 0 föreslås aldrig – den är standard. Gissa aldrig och bedöm aldrig motivation eller personlighet.",
@@ -173,7 +173,7 @@ export function draftInstructions(templateKey: DraftTemplateKey, opts: DraftOpti
         ]
       : ["Kartläggningen (erfarenhet, utbildning, språk, digital vana, körkort, mål, valt yrkesspår, anpassningar och mål för första veckan) är bakgrund för texten. Anpassningar och hälsa återges bara funktionellt."]),
     "Texten går ordagrant in i kommunens månadsrapport. Skriv saklig svenska utan hänvisningar till underlaget: inga datum för anteckningar eller mötesrapporter, inga parenteser med datum som \"(9 nov)\" eller \"(18 nov: …)\", inga fraser som \"enligt anteckningen\", \"enligt avstämningen den 24 november\" eller \"av kartläggningen framgår\", och citera aldrig coachernas anteckningar ordagrant. Källorna anger du bara i sourceIds, usedAttendance och usedIntake.",
-    "Sätt aldrig nivå, samlad status, avslutsorsak eller resultat, och skriv inga omdömen om personen.",
+    "Sätt aldrig samlad status, avslutsorsak eller resultat, placera aldrig deltagaren i en nivå och skriv inga omdömen om personen.",
     task,
     ...levelRules,
     "sourceIds: id för de avstämningar och anteckningar som texten bygger på (bara id som finns i underlaget). usedAttendance: true om texten bygger på närvaron. usedIntake: true om texten bygger på kartläggningen.",

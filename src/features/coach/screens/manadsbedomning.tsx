@@ -361,6 +361,16 @@ function ManadForm({ v }: { v: Ok }) {
     forgetDraft();
     versionRef.current = ma0?.version ?? null;
   };
+  // Raden ändrades på servern medan sidan var öppen (AI-utkastet fylldes i – Skapa nytt AI-utkast eller jobbet – eller förifyllnaden
+  // uppdaterades) och formuläret har inga osparade ändringar: serverns värden och version gäller, så att det ifyllda syns och nästa
+  // sparning inte får "ändrats i en annan flik". Med osparade ändringar står formuläret kvar och sparningen säger till.
+  const serverVersion = ma0?.version ?? null;
+  useEffect(() => {
+    if (approved || dirty || serverVersion == null) return;
+    if (versionRef.current == null || serverVersion > versionRef.current) restartDraft();
+    // Bara när serverns version ändras.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [serverVersion]);
 
   const doSave = async (approve: boolean) => {
     // Godkänn kräver att coachen kryssat "Jag har gått igenom bedömningen": felet står vid kryssrutan och den får fokus.

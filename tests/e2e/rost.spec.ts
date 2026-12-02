@@ -257,30 +257,82 @@ test("kommunen talar in ett meddelande och beställningens bakgrund – inget lj
   expect(relevant(errors)).toEqual([]);
 });
 
-test("månadsbedömningen: AI-utkast från mötesrapporter och anteckningar – ifyllt och märkt, nivån bara med citat", async ({ page }, info) => {
-  const errors = await open(page, info, `/manadsbedomning/${SC.nadia}?manad=2027-01`, COACH);
+// CLAUDE.md punkt 5 "AI fyller i – människan godkänner" (Karims beslut 2026-12-02: "Ja, text och nivå") som coachen ser den.
+test("månadsbedömningen: AI fyller i text och nivå – nivån bara med citat ur mötesrapport eller anteckning, aldrig över coachens val, coachen godkänner", async ({ page }, info) => {
+  const url = `/manadsbedomning/${SC.nadia}?manad=2027-01`;
+  const errors = await open(page, info, url, COACH);
+  const AI_MARK = "Ifyllt automatiskt från AI-utkastet – kontrollera";
   // Kortet har bara knappen och läget – stycket om underlaget är borta (Karims designregel; reglerna gäller i servern).
   const draft = card(page, "AI-utkast");
   await expect(draft).not.toContainText("aldrig råtranskript");
+  const table = page.getByTestId("progressionsomraden");
+  const rows = table.locator("tbody tr");
+  const isFilled = async (i: number) => (await rows.nth(i).getByTestId("omrade-lage").getByText(AI_MARK).count()) > 0;
+  // Nivån 1–3 bara där ett kontrollerat citat ur en mötesrapport eller anteckning finns (märkt och med källan) – aldrig ur
+  // kartläggningen; annars den automatiska 0:an. Källorna för texten står under området (internt).
+  const checkLevels = async () => {
+    const filled: number[] = [];
+    for (let i = 0; i < 10; i++) {
+      const value = await rows.nth(i).locator("select").inputValue();
+      if (await isFilled(i)) {
+        filled.push(i);
+        expect(value).toMatch(/^[123]$/);
+        const ev = rows.nth(i).getByTestId("ai-nivaforslag");
+        await expect(ev).toContainText(/Källa: (Mötesrapport|Anteckning) \d+ \w+/);
+        await expect(ev).not.toContainText("Kartläggning");
+      } else if (!(await rows.nth(i).getByTestId("omrade-lage").getByText("Ditt val", { exact: true }).count())) expect(value).toBe("0");
+    }
+    return filled;
+  };
+  const filled = await checkLevels();
+  expect(filled.length).toBeGreaterThan(0);
+  await expect(table.getByTestId("omrade-kallor").first()).toContainText("Närvaroregistrering");
+  // Samlad status kommer från coachens mötesrapport – aldrig från AI.
+  await expect(main(page)).toContainText(/Från mötesrapporten \d+ \w+/);
+
+  // Coachen väljer en annan nivå i ett ifyllt område och skriver egen text i ett annat ifyllt område, och sparar.
+  const lvl = filled[0];
+  const chosen = (await rows.nth(lvl).locator("select").inputValue()) === "1" ? "2" : "1";
+  await rows.nth(lvl).locator("select").selectOption(chosen);
+  await expect(rows.nth(lvl).getByTestId("omrade-lage")).toHaveText("Ditt val");
+  let txt = -1;
+  for (let i = 9; i >= 0 && txt < 0; i--) if (i !== lvl && (await rows.nth(i).getByTestId("omrade-ai-ifyllt").count())) txt = i;
+  expect(txt).toBeGreaterThanOrEqual(0);
+  const OWN = "Coachens egen observation om januari.";
+  await rows.nth(txt).locator("textarea").fill(OWN);
+  await expect(rows.nth(txt).getByTestId("omrade-ai-ifyllt")).toHaveCount(0);
+  await btn(page, "Spara utkast").click();
+  await expect(page.getByText("Utkastet är sparat.").first()).toBeVisible();
+
+  // Ett nytt AI-utkast skriver aldrig över det coachen valt eller skrivit – också efter att sidan laddats om (serverns värden).
   // Testdatat har redan AI-utkast i områdena – då säger knappen "Skapa nytt AI-utkast" redan från början (fynd B24).
   await btn(draft, /^Skapa (nytt )?AI-utkast/).click();
+  await expect(page.getByText(/^AI-utkasten är ifyllda\. |^AI skriver utkasten/).first()).toBeVisible({ timeout: 20_000 });
   await expect(draft).toContainText(/Skapade 1 feb kl\. \d\d\.\d\d/, { timeout: 20_000 });
   await expect(btn(draft, "Skapa nytt AI-utkast")).toBeVisible();
-  // Karims beslut 2026-12-02: AI-utkastet fylls i automatiskt – nivån 1–3 bara där ett kontrollerat citat finns (märkt
-  // "Ifyllt automatiskt från AI-utkastet – kontrollera"), annars den automatiska 0:an. Källorna står under området (internt).
-  const rows = page.getByTestId("progressionsomraden").locator("tbody tr");
-  let filled = 0;
-  for (let i = 0; i < 10; i++) {
-    const mark = await rows.nth(i).getByTestId("omrade-lage").getByText("Ifyllt automatiskt från AI-utkastet – kontrollera").count();
-    const value = await rows.nth(i).locator("select").inputValue();
-    if (mark) {
-      filled++;
-      expect(value).toMatch(/^[123]$/);
-      await expect(rows.nth(i).getByTestId("ai-nivaforslag")).toContainText(/Källa: (Mötesrapport|Anteckning) \d+ \w+/);
-    } else expect(value).toBe("0");
-  }
-  expect(filled).toBeGreaterThan(0);
-  await expect(page.getByTestId("progressionsomraden").getByTestId("omrade-kallor").first()).toContainText("Närvaroregistrering");
+  await page.reload();
+  await expect(rows.nth(lvl).locator("select")).toHaveValue(chosen);
+  await expect(rows.nth(lvl).getByTestId("omrade-lage")).toHaveText("Ditt val");
+  await expect(rows.nth(txt).locator("textarea")).toHaveValue(OWN);
+  await expect(rows.nth(txt).getByTestId("omrade-ai-ifyllt")).toHaveCount(0);
+  expect((await checkLevels()).includes(lvl)).toBe(false);
+
+  // AI godkänner aldrig: Godkänn utan "Jag har gått igenom bedömningen" stoppas vid kryssrutan.
+  await btn(page, "Godkänn bedömningen").click();
+  await expect(page.getByRole("checkbox", { name: "Jag har gått igenom bedömningen" })).toHaveAttribute("aria-invalid", "true");
+  await expect(main(page)).toContainText("Kryssa i att du har gått igenom bedömningen innan du godkänner.");
+  await expect(page.getByText("Bedömningen är godkänd", { exact: true })).toHaveCount(0);
+
+  // Utan samtycke till AI fylls ingenting i (Yusuf har sagt nej).
+  await go(page, info, "/manadsbedomning/case-260148?manad=2027-01");
+  await expect(main(page)).toContainText("AI-stöd används inte – deltagaren har inte samtyckt.");
+  await expect(main(page).getByText(AI_MARK)).toHaveCount(0);
+  await expect(btn(page, /^Skapa (nytt )?AI-utkast/)).toHaveCount(0);
+  // En godkänd månad (Nadias december) är låst – inget AI-utkast och ingenting ifyllt.
+  await go(page, info, `/manadsbedomning/${SC.nadia}?manad=2026-12`);
+  await expect(main(page)).toContainText(/Godkänd \d+ \w+/);
+  await expect(btn(page, /^Skapa (nytt )?AI-utkast/)).toHaveCount(0);
+  await expect(main(page).getByText(AI_MARK)).toHaveCount(0);
   expect(relevant(errors)).toEqual([]);
 });
 

@@ -8,8 +8,9 @@
 // Varje anrop returnerar { value, run }: run är det som sparas i ai_runs (leverantör, modell, tid, token, kostnad).
 // Varje körning sparas i ai_runs (aiRunRow nedan) och varje beslut i ai_field_decisions – av hanteraren eller jobbet.
 //
-// Regler (CLAUDE.md punkt 5–8): AI föreslår – människan bedömer. AI sätter aldrig nivå, samlad status, avslutsorsak eller
-// resultat – därför finns inga sådana fält i schemana (strictObject: ett svar med t.ex. overallStatus underkänns).
+// Regler (CLAUDE.md punkt 5–8): AI fyller i – människan godkänner. AI sätter aldrig samlad status, avslutsorsak eller resultat,
+// placerar aldrig någon i en nivå och godkänner aldrig – därför finns inga sådana fält i schemana (strictObject: ett svar med t.ex.
+// overallStatus underkänns).
 // Undantag (Karims beslut 2026-10-22, automatisk månadsbedömning): utkastet per progressionsområde (monthly_area) får FÖRESLÅ
 // progressionsnivå 1–3 – bara med ett ordagrant citat ur en källa i underlaget (levelSuggestion). Citatet kontrolleras på
 // servern mot underlaget (verifyLevelSuggestion) och förslaget slängs om citatet inte finns där. Sedan Karims beslut 2026-12-02

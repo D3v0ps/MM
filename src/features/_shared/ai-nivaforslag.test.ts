@@ -133,7 +133,8 @@ describe("den riktiga leverantören (Vertex AI): svaret valideras, förslaget ko
     const area = draftInstructions("monthly_area:yrkesfardigheter", { levelScale: { 1: "Liten förändring", 2: "Tydlig förändring", 3: "Uppnått delmål" } });
     expect(area).toContain("FÖRESLÅ progressionsnivå 1, 2 eller 3");
     expect(area).toContain("Skalan: 1 = Liten förändring, 2 = Tydlig förändring, 3 = Uppnått delmål.");
-    expect(area).toContain("Sätt aldrig nivå, samlad status");
+    expect(area).toContain("Sätt aldrig samlad status, avslutsorsak eller resultat");
+    expect(area).toContain("Appen kontrollerar citatet och fyller i förslaget märkt som AI; coachen går igenom, ändrar och godkänner.");
     expect(draftInstructions("monthly_summary")).toContain("levelSuggestion: alltid null.");
     expect((DRAFT_RESPONSE_SCHEMA.properties as Record<string, { nullable?: boolean }>).levelSuggestion?.nullable).toBe(true);
   });
