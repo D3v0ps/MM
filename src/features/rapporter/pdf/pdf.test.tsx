@@ -15,11 +15,11 @@ import { decodeTestPnr } from "@/data/seed/pnr";
 import { SEED_ABSENCE_CASE } from "@/data/seed/decisions-2026-11-25";
 import { pct } from "@/core/format";
 import { reportDocument, reportSnapshot, type ReportDocResult, type ReportDocView } from "../api";
-import { AUTO_SUMMARY_MARK } from "../report-helpers";
 import { customerFinalModel, customerMonthlyModel, customerWeeklyModel, customerWeeklySection, type WeeklyModel } from "../model";
 import { ReportDocument } from "../components/report-document";
 import { metaTitle, ReportPdf } from "./documents";
 import { pdfMultiUnicodeMappings, pdfPages, pdfText as renderedText, type PdfPage } from "./pdf-text";
+import { AUTO_SUMMARY_MARK } from "../report-helpers";
 import { DRAFT_WATERMARK, P, PdfDocument, Table } from "./primitives";
 import { registerPdfFonts } from "./theme";
 

@@ -16,9 +16,11 @@ import { Empty, ErrorNotice, Kv, Loading, Paper, PaperFixedText, Status, XBox } 
 import { reportDocument, type ReportDocView } from "../api";
 import type { ActivityModel, AttStats, DeviationModel, EventRow, ProgressionRow } from "../model";
 import {
-  ATTENDANCE_RATE_RULE, AUTO_SUMMARY_MARK, BUYER_REFERENCE_LATER, customerSummaryContent, dayMonth, DENIED, dFull, dtFull, isDraftDoc, monthRangeText, NO_PNR, PRINCIPLE, plain,
-  statisticsTables, summarySections, ucfirst, weekRange, weekText, type SummaryTable,
+  ATTENDANCE_RATE_RULE, BUYER_REFERENCE_LATER, customerSummaryContent, dayMonth, DENIED, dFull, dtFull, isDraftDoc, monthRangeText, NO_PNR, PRINCIPLE, plain, statisticsTables,
+  summarySections, ucfirst, weekRange, weekText, type SummaryTable,
 } from "../report-helpers";
+// Beställarrapportens märke på förslaget i utkastet (egen rad – importen ovan delas med månads- och slutrapporten).
+import { AUTO_SUMMARY_MARK } from "../report-helpers";
 import { StatTables } from "./stat-tables";
 
 // ---------------------------------------------------------------- Byggstenar

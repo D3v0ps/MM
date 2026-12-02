@@ -22,7 +22,7 @@ import { useLazySnapshot } from "../components/use-snapshot";
 import { PdfDownloadButton } from "../components/pdf-button";
 import { ReportDocument } from "../components/report-document";
 import { CustomerPerspective, MailNote, ReportStatusBadge } from "../components/parts";
-import { DENIED, effStatus, LIFECYCLE } from "../report-helpers";
+import { AUTO_SUMMARY_MARK, DENIED, effStatus, LIFECYCLE } from "../report-helpers";
 
 /**
  * "Sista dagen är inte fastställd med X. Tills vidare gäller Y." → "Förslag: Y – inte fastställt med X." (kortare i tabellen;
@@ -496,7 +496,8 @@ function SummaryApprovalCard({ v, s }: { v: ReportView; s: NonNullable<ReportVie
         {(!s.canApprove || !isSuggestion(text)) && (
           <AiBox>
             <Row gap="sm">
-              <AiTag />
+              {/* Samma märke som förslaget i utkastet (pappret och PDF:en) – förslaget räknas ur siffrorna, inte med AI. */}
+              <AiTag>{AUTO_SUMMARY_MARK}</AiTag>
               {/* Källan till förslaget (AI föreslår – människan bedömer): rapportens siffror. */}
               <span>Från rapportens siffror (avsnitt 1–6)</span>
             </Row>

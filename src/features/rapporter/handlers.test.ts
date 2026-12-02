@@ -20,7 +20,7 @@ import type { AppRepo, Db, Report, TableName, Tables } from "@/data/schema";
 import { ensureFacts } from "./freeze";
 import { parseDocText } from "./facts";
 import { goalSentence } from "./report-helpers";
-import { summaryFromNumbers, type SummaryModel } from "./model";
+import { summaryFromNumbers } from "./model";
 import { orderPeriodText } from "@/core/cases";
 import { BOTKYRKA_CONFIG } from "@/core/config";
 import { assessmentSave, attendanceSet } from "@/features/coach/api";
@@ -427,7 +427,10 @@ describe("6. beställarrapport januari", () => {
     expect(rows("outbound_messages").slice(out0)).toEqual([]);
     expect(rows("audit_log").filter((l) => l.action === "report.delivered" && l.entityId === CS_JAN).pop()).toMatchObject({ details: { kind: "customer_summary", channel: "outside_portal" } });
     // Frysningen vid leveransen: den sparade sammanfattningen, inget förslag och ingen kommundel (Karims beslut 2026-12-02).
-    const frozen = row("reports", CS_JAN)!.snapshot!.model as SummaryModel;
+    expect(row("reports", CS_JAN)!.snapshot?.reportId).toBe(CS_JAN);
+    const after = await okDoc(CS_JAN, johan());
+    if (after.doc.kind !== "customer_summary") throw new Error(after.doc.kind);
+    const frozen = after.doc.m;
     expect(frozen.summary).toBe(v.summary!.suggestion);
     expect(frozen).not.toHaveProperty("autoSummary");
     expect(frozen.statistics?.tables.map((x) => x.key)).toEqual(["gender", "age", "unit"]);
