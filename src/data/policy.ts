@@ -69,7 +69,8 @@
 //   Yrkes-        byten av yrkesområde (case_area_changes, 0036, Karims beslut 2026-10-22): läses av Miljonbemanning i avtalet,
 //   område        också ekonomen (fakturan räknas på yrkesområdet per månad – raden har ingen fritext) · skapas av coach,
 //                 samordnare och avtalsansvarig med full åtkomst, i eget namn · stämmer med ärendet, avtalets yrkesområden,
-//                 anteckningen med motiveringen och tiden (månaden efter) · numreras i tur och ordning per ärende (seq) · för
+//                 anteckningen med motiveringen och tiden (månaden enligt avtalets billing.areaChangeFrom – bytesmånaden,
+//                 Karims beslut 2026-12-02, 0049) · numreras i tur och ordning per ärende (seq) · för
 //                 inloggade dessutom i kedjan: utgår från ärendets nuvarande yrkesområde, yrkesspår och alternativ och det förra
 //                 bytets nya, inte äldre än det förra, registrerat med aktuell tid, motiveringen en ny egen anteckning · en ny
 //                 rad ändrar ärendet i samma steg (afterInsert – bytet och ärendet skrivs alltid tillsammans) · ändras och
@@ -142,6 +143,7 @@ import type { Cascade, Policies, RawAccess, RowPolicy } from "./memory";
 import { PolicyError } from "./repo";
 import { GROUPING_MEMBER_WRITERS, GROUPING_READERS, GROUPING_WRITERS, slotOf } from "@/core/groupings";
 import { AREA_CHANGE_READERS, AREA_CHANGE_STATUSES, AREA_CHANGERS, effectiveMonthOf } from "@/core/area-changes";
+import { areaChangeFrom } from "@/core/config";
 import { PARTICIPANT_FILE_ROLES } from "@/core/attachments";
 import {
   phaseSinceAfter, START_CHANGE_READERS, START_CHANGE_STATUSES, START_CHANGERS, startChangeLock, startChangeMinDays, startChangeMonths, startChangeReportLock,
@@ -690,13 +692,14 @@ type CaseAreaChangeRow = Tables["case_area_changes"];
  * Raden stämmer med ärendet (triggern case_area_changes_check, de främmande nycklarna och de unika nycklarna, 0036 – gäller
  * också systemet där): ärendets avtal, båda yrkesområdena finns i avtalet, det nya är aktivt och skiljer sig från det gamla,
  * anteckningen hör till ärendet och är motivering till bara det här bytet, yrkesspåret är högst 200 tecken och effectiveMonth
- * är månaden efter changedAt.
+ * är månaden som avtalets regel ger för changedAt (billing.areaChangeFrom: bytesmånaden – Karims beslut 2026-12-02 och
+ * standarden – eller månaden efter; mm.area_change_effective_month i 0049).
  */
 function caseAreaChangeConsistent(x: CaseAreaChangeRow, raw: Raw): boolean {
   if (raw.get("cases", x.caseId)?.contractId !== x.contractId || x.fromArea === x.toArea) return false;
   const areas = raw.all("contract_areas").filter((a) => a.contractId === x.contractId);
   if (!areas.some((a) => a.code === x.fromArea) || !areas.some((a) => a.code === x.toArea && a.active)) return false;
-  if (!(raw.get("case_notes", x.noteId)?.caseId === x.caseId && /^\d{4}-(0[1-9]|1[0-2])$/.test(x.effectiveMonth) && x.effectiveMonth === effectiveMonthOf(x.changedAt))) return false;
+  if (!(raw.get("case_notes", x.noteId)?.caseId === x.caseId && /^\d{4}-(0[1-9]|1[0-2])$/.test(x.effectiveMonth) && x.effectiveMonth === effectiveMonthOf(x.changedAt, areaChangeFrom(raw.get("contracts", x.contractId)?.config)))) return false;
   if (raw.all("case_area_changes").some((y) => y.noteId === x.noteId && y.id !== x.id) || x.toTrack.length > 200) return false;
   // seq: ärendets nästa nummer (1, 2, 3 …).
   return x.seq === priorAreaChange(x, raw).seq + 1;

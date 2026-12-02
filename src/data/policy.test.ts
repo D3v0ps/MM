@@ -660,9 +660,10 @@ describe("byt yrkesområde (case_area_changes, 0036, Karims beslut 2026-10-22)",
     id, contractId: "c-bot", caseId, authorId, occurredOn: "2027-02-01", kind: "other", audience: "team", body: "Byte av yrkesområde: motivering.",
     createdAt, updatedAt: null, removedAt: null, removedBy: null,
   });
-  // Nadia har G och yrkesspåret Truckförare A+B, inget alternativ.
+  // Nadia har G och yrkesspåret Truckförare A+B, inget alternativ. Bytet den 1 februari gäller fakturan från februari (bytesmånaden –
+  // avtalets billing.areaChangeFrom, Karims beslut 2026-12-02).
   const change = (patch: Partial<Tables["case_area_changes"]> = {}): Tables["case_area_changes"] => ({
-    id: "cac-x", contractId: "c-bot", caseId: NADIA, fromArea: "G", toArea: "C", effectiveMonth: "2027-03", changedBy: "u-amira", changedAt: "2027-02-01T09:31",
+    id: "cac-x", contractId: "c-bot", caseId: NADIA, fromArea: "G", toArea: "C", effectiveMonth: "2027-02", changedBy: "u-amira", changedAt: "2027-02-01T09:31",
     noteId: "note-cac", seq: 1, fromTrack: "Truckförare A+B", toTrack: "", fromSecondaryArea: null, ...patch,
   });
 
@@ -689,7 +690,7 @@ describe("byt yrkesområde (case_area_changes, 0036, Karims beslut 2026-10-22)",
     const t2 = (a: Actor) => repoFor(a, s2).table("case_area_changes");
     const bad: Partial<Tables["case_area_changes"]>[] = [
       { id: "cac-1", changedBy: "u-sara" }, { id: "cac-2", contractId: "c-ny" }, { id: "cac-3", toArea: "Z" }, { id: "cac-4", toArea: "G" },
-      { id: "cac-5", effectiveMonth: "2027-02" }, { id: "cac-6", noteId: "note-mehmet-handledare" }, { id: "cac-7", fromTrack: "Lagerarbetare – plock och pack" },
+      { id: "cac-5", effectiveMonth: "2027-03" }, { id: "cac-5b", effectiveMonth: "2027-01" }, { id: "cac-6", noteId: "note-mehmet-handledare" }, { id: "cac-7", fromTrack: "Lagerarbetare – plock och pack" },
       { id: "cac-8", fromSecondaryArea: "D" }, { id: "cac-9", toTrack: "x".repeat(201) },
     ];
     for (const patch of bad) await expect(t2(AMIRA).insert(change(patch)), patch.id).rejects.toBeInstanceOf(PolicyError);
@@ -766,16 +767,32 @@ describe("byt yrkesområde (case_area_changes, 0036, Karims beslut 2026-10-22)",
     await expect(t(AMIRA).insert(change({ id: "cac-2", fromArea: "C", toArea: "D", seq: 1, noteId: "note-cac2", fromTrack: "" }))).rejects.toThrow();
     // Från det gamla yrkesområdet i stället för det förra bytets nya, eller äldre än det förra bytet.
     await expect(t(AMIRA).insert(change({ id: "cac-3", fromArea: "G", toArea: "D", seq: 2, noteId: "note-cac2", fromTrack: "" }))).rejects.toBeInstanceOf(PolicyError);
-    await expect(t(AMIRA).insert(change({ id: "cac-4", fromArea: "C", toArea: "D", seq: 2, noteId: "note-cac3", fromTrack: "", changedAt: "2027-02-01T09:29", effectiveMonth: "2027-03" }))).rejects.toBeInstanceOf(PolicyError);
+    await expect(t(AMIRA).insert(change({ id: "cac-4", fromArea: "C", toArea: "D", seq: 2, noteId: "note-cac3", fromTrack: "", changedAt: "2027-02-01T09:29", effectiveMonth: "2027-02" }))).rejects.toBeInstanceOf(PolicyError);
     await expect(t(AMIRA).insert(change({ id: "cac-5", fromArea: "C", toArea: "D", seq: 2, noteId: "note-cac4", fromTrack: "", changedAt: "2027-02-01T09:32" }))).resolves.toBeTruthy();
     // Med klocka (minnesläget): bytet registreras med aktuell tid – högst 10 minuter ifrån.
     const c = fresh();
     c.insertRow("case_notes", note("note-cac", "u-amira", NADIA, "2027-02-01T09:12"));
     c.clock = () => "2027-02-01T09:12";
     const tc = repoFor(AMIRA, c).table("case_area_changes");
-    await expect(tc.insert(change({ id: "cac-gammal", changedAt: "2026-11-03T10:00", effectiveMonth: "2026-12" }))).rejects.toBeInstanceOf(PolicyError);
+    await expect(tc.insert(change({ id: "cac-gammal", changedAt: "2026-11-03T10:00", effectiveMonth: "2026-11" }))).rejects.toBeInstanceOf(PolicyError);
     await expect(tc.insert(change({ id: "cac-sen", changedAt: "2027-02-01T09:31" }))).rejects.toBeInstanceOf(PolicyError);
     await expect(tc.insert(change({ id: "cac-nu", changedAt: "2027-02-01T09:12" }))).resolves.toBeTruthy();
+  });
+
+  it("månaden följer avtalets regel (billing.areaChangeFrom, Karims beslut 2026-12-02): next_month kräver månaden efter, utan nyckeln bytesmånaden", async () => {
+    const withRule = (rule: "next_month" | null) => {
+      const s = fresh();
+      s.insertRow("case_notes", note("note-cac"));
+      const k = s.rows("contracts").find((x) => x.id === "c-bot")!;
+      const { areaChangeFrom: _drop, ...billing } = k.config.billing!;
+      void _drop;
+      k.config = { ...k.config, billing: rule ? { ...billing, areaChangeFrom: rule } : billing };
+      return repoFor(AMIRA, s).table("case_area_changes");
+    };
+    await expect(withRule("next_month").insert(change({ effectiveMonth: "2027-02" }))).rejects.toBeInstanceOf(PolicyError);
+    await expect(withRule("next_month").insert(change({ effectiveMonth: "2027-03" }))).resolves.toBeTruthy();
+    await expect(withRule(null).insert(change({ effectiveMonth: "2027-03" }))).rejects.toBeInstanceOf(PolicyError);
+    await expect(withRule(null).insert(change({ effectiveMonth: "2027-02" }))).resolves.toBeTruthy();
   });
 
   it("ett byte ändras och raderas aldrig – inte heller av den som gjorde det", async () => {

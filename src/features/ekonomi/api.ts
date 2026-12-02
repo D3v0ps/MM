@@ -333,7 +333,7 @@ export type CaseBillingView = {
   caseNumber: string;
   /** Visningsnamn: alltid "–" för ekonomen (inga namn). */
   name: string;
-  /** Yrkesområdet som priset gäller (månaden för startdatumet – ett byte gäller från månaden efter bytet). */
+  /** Yrkesområdet som priset gäller (månaden för startdatumet – ett byte gäller från bytets månad, bytesmånaden sedan 2026-12-02). */
   areaName: string;
   articleNo: string;
   priceOre: number;

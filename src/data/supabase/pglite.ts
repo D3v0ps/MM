@@ -74,7 +74,21 @@ export async function databaseFromSnapshot(snapshot: DatabaseSnapshot): Promise<
  * – som produktionen före supabase/manual/2026-12-teknisk-kompetens-botkyrka.sql. Kontrollen från 0043 tar inte emot punkten, så
  * migrationstesterna som läser in testdatat före 0048 (migration-0045.test.ts, migration-0048.test.ts) läser in den här.
  */
-export const seedBefore0048 = (sql: string = readFileSync(SEED_FILE, "utf8")): string => sql.replaceAll("array['teknisk_kompetens']::text[]", "'{}'::text[]");
+export const seedBefore0048 = (sql: string = readFileSync(SEED_FILE, "utf8")): string => seedBefore0049(sql.replaceAll("array['teknisk_kompetens']::text[]", "'{}'::text[]"));
+
+/**
+ * seed.sql för en databas från före 0049 (Karims beslut 2026-12-02): testdatats byte av yrkesområde (Linnea, 27 januari 2027) har
+ * månaden efter bytet, februari – som före beslutet, när kontrollen från 0036 krävde den. Avtalets konfiguration har inte nyckeln
+ * billing.areaChangeFrom (som produktionen före koden). Migrationstesterna som läser in testdatat före 0049 läser in den här
+ * (seedBefore0048 gör det också), och migration-0049.test.ts räknar om bytet.
+ */
+export const seedBefore0049 = (sql: string = readFileSync(SEED_FILE, "utf8")): string => {
+  const out = sql
+    .replace("('cac-seed-linnea', 'c-bot', 'case-260163', 'G', 'D', '2027-01', ", "('cac-seed-linnea', 'c-bot', 'case-260163', 'G', 'D', '2027-02', ")
+    .replaceAll(',"areaChangeFrom":"change_month"', "");
+  if (!out.includes("('cac-seed-linnea', 'c-bot', 'case-260163', 'G', 'D', '2027-02', ")) throw new Error("seedBefore0049: hittar inte testdatats byte av yrkesområde i seed.sql");
+  return out;
+};
 
 export async function loadSeed(db: PGlite, sql: string = readFileSync(SEED_FILE, "utf8")): Promise<void> {
   await db.exec(sql);
