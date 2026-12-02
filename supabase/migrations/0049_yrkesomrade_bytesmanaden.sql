@@ -35,9 +35,10 @@
 -- Idempotent (or replace, och omräkningen rör bara rader vars månad skiljer sig från regeln – en andra körning ändrar ingenting och
 -- skriver inga nya rader i revisionsloggen). Med psql alltid -1.
 --
--- Lås: omräkningen låser bara de rader som ändras (ett tiotal). Väntar en sats längre än 5 sekunder på ett lås avbryts körningen
--- (felkod 55P03) i stället för att andra frågor köar bakom den – kör då filen igen. Inställningen gäller bara den här körningen
--- (återställs sist i filen).
+-- Lås: inga tabeller eller triggrar skapas om (create or replace function tar inget lås på tabellerna), och omräkningen låser
+-- bara de rader som ändras (ett tiotal). Väntar en sats längre än 5 sekunder på ett lås avbryts körningen (felkod 55P03) i stället
+-- för att andra frågor köar bakom den – kör då filen igen. Inställningen gäller bara den här körningen (återställs sist i filen).
+-- 0036 får inte köras igen efter 0049: den skriver tillbaka kontrollen med månaden efter bytet (kör då 0049 igen).
 set lock_timeout = '5s';
 set statement_timeout = '60s';
 
@@ -112,10 +113,8 @@ begin
   return new;
 end
 $$;
--- Triggern finns sedan 0036 (before insert or update) – skapas om så att filen också fungerar på en databas där den saknas.
-drop trigger if exists case_area_changes_check on public.case_area_changes;
-create trigger case_area_changes_check before insert or update on public.case_area_changes
-for each row execute function mm.check_case_area_change();
+-- Triggern case_area_changes_check (before insert or update) finns sedan 0036 och anropar funktionen ovan – den skapas inte om
+-- (det skulle ta ett lås på hela tabellen).
 
 -- ---------------------------------------------------------------- 3. Befintliga byten räknas om
 -- Bara rader vars månad skiljer sig från regeln. Raderna läses och låses först (gammal och ny månad), ändras sedan och loggas med
