@@ -22,6 +22,8 @@ import { by, groupBy, sum, uniq } from "@/core/util";
 import type { AttendanceStatus, Case, Db, MonthlyAssessment, MonthlyPlan, Person, Report, ReportKind, TrafficLight } from "@/data/schema";
 import { buildStatistics, type Statistics } from "@/core/statistics";
 import { dayMonth, dFull, dtFull, goalSentence, isDelivered, joinSv, lcfirst, plain, smallN, ucfirst, wdFull } from "./report-helpers";
+// Beställarrapportens förslag i utkastet (egen rad – importen ovan delas med månads- och slutrapporten).
+import { isDraftDoc } from "./report-helpers";
 import { FACTS_VERSION, parseFacts, type FinalFacts, type MonthlyFacts, type ReportFacts } from "./facts";
 export { smallN };
 
@@ -136,7 +138,8 @@ export type SummaryModel = {
   /**
    * Förslaget till sammanfattning ur rapportens siffror (summaryFromNumbers) – bara i ett utkast där avtalsansvarig inte har sparat
    * någon sammanfattning (Karims fråga 2026-12-02: sammanfattningen var tom i novembers utkast). Pappret och PDF:en visar det märkt
-   * "Automatiskt förslag"; summary är fortfarande null. Aldrig i en levererad eller fryst rapport – där gäller summary, som förut.
+   * "Automatiskt förslag"; summary är fortfarande null. Aldrig i en godkänd, levererad eller fryst rapport – där gäller summary, som
+   * förut (godkännandet kräver en sparad sammanfattning, reportApprove).
    */
   autoSummary?: string;
   /**
@@ -778,8 +781,9 @@ function buildSummary(src: Src, env: ReportEnv, r: Report, frozen: boolean): Sum
   };
   // Sammanfattningen är avtalsansvarigs godkända text. En levererad rapport utan sparad text (seedade) får texten fryst vid leveransen.
   m.summary = r.summary || (frozen ? summaryFromNumbers(m) : null);
-  // Utkastet utan sparad text visar förslaget ur siffrorna, märkt som automatiskt – aldrig i en fryst rapport.
-  if (!frozen && !r.summary) m.autoSummary = summaryFromNumbers(m);
+  // Utkastet utan sparad text visar förslaget ur siffrorna, märkt som automatiskt – bara i utkast (inte i en godkänd rapport) och
+  // aldrig i en fryst rapport.
+  if (!frozen && !r.summary && isDraftDoc(r.status)) m.autoSummary = summaryFromNumbers(m);
   return m;
 }
 

@@ -225,6 +225,15 @@ describe("beställarrapporten utan kommundel och med förslaget till sammanfattn
     }
   });
 
+  it("förslaget bara i utkast: en godkänd rapport utan sparad text har inget autoSummary (granskningen 2026-12-02)", () => {
+    // Servern godkänner inte utan sparad text (reportApprove), men raden kan finnas sedan tidigare – då visas "–", som förut.
+    const m = reportModel(db, { ...jan, summary: null, status: "approved", approvedBy: "u-johan", approvedAt: "2027-02-08T10:00" }, env) as SummaryModel;
+    expect(m.summary).toBeNull();
+    expect(m).not.toHaveProperty("autoSummary");
+    // Granskad (reviewed) är fortfarande ett utkast.
+    expect((reportModel(db, { ...jan, summary: null, status: "reviewed" }, env) as SummaryModel).autoSummary).toBe(summaryFromNumbers(m));
+  });
+
   it("vid leveransen och frysningen: den sparade texten, som förut – aldrig autoSummary", () => {
     const saved = frozenModel(db, { ...dec, summary: OWN }, env) as SummaryModel;
     expect(saved.summary).toBe(OWN);

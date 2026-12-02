@@ -17,10 +17,13 @@ import type { DeniedReason } from "./report-helpers";
 // orderbekräftelse och veckorapport av samordnare/avtalsansvarig, beställarrapporten av avtalsansvarig.
 // Leverans och rättelse: huvudcoachen (egna ärenden), samordnare och avtalsansvarig; beställarrapporten bara de två senare.
 
-/** Godkänn en rapport (prototypens report.approve). Bara utkast eller granskad rapport som inte är ersatt. */
+/**
+ * Godkänn en rapport (prototypens report.approve). Bara utkast eller granskad rapport som inte är ersatt. Beställarrapporten
+ * godkänns bara med en sparad sammanfattning (summary) – förslaget i utkastet räcker inte.
+ */
 export const reportApprove = command("rapporter.reportApprove", z.object({
   reportId: IdSchema,
-}), { invalidates: [REPORTS, CASES, PORTAL, INBOX, COACH, MGMT, NAV, ...LOG] }).returns<Result<object, "not_found" | "forbidden" | "wrong_status">>();
+}), { invalidates: [REPORTS, CASES, PORTAL, INBOX, COACH, MGMT, NAV, ...LOG] }).returns<Result<object, "not_found" | "forbidden" | "wrong_status" | "summary">>();
 
 /**
  * Leverera i portalen (prototypens report.deliver): mottagaren får ett mejl utan personuppgifter ("… finns i portalen –

@@ -1032,6 +1032,25 @@ describe("beställarrapportens sammanfattning: utkastet visar förslaget ur siff
     expect(squash(rendered)).toContain(squash(text));
   }, 30_000);
 
+  it("en godkänd rapport utan sparad text (äldre rad – servern godkänner inte längre utan text) visar \"–\" utan märket, som förut", async () => {
+    const id = "rep-16699";
+    const row = rt.store.getRow("reports", id)!;
+    const saved = { status: row.status, approvedBy: row.approvedBy, approvedAt: row.approvedAt, summary: row.summary };
+    rt.store.updateRow("reports", id, { status: "approved", approvedBy: "u-johan", approvedAt: "2027-02-08T10:00", summary: null });
+    try {
+      const doc = await summaryDoc(id);
+      expect(doc.status).toBe("approved");
+      expect([doc.m.summary, doc.m]).toEqual([null, expect.not.objectContaining({ autoSummary: expect.anything() })]);
+      const sec = htmlSection(doc, "8.");
+      expect([...sec.querySelectorAll("p")].map((p) => p.textContent?.trim())).toEqual(["–"]);
+      expect(sec.textContent).not.toMatch(MARK);
+      expect(pdfSummary(doc).slice(1)).toEqual(["–"]);
+      expect(renderedText(await render(doc))).not.toMatch(MARK);
+    } finally {
+      rt.store.updateRow("reports", id, saved);
+    }
+  }, 30_000);
+
   it("en sparad sammanfattning gäller – inget märke; den levererade rapporten visar den godkända texten som förut", async () => {
     const draft = await summaryDoc("rep-16699");
     const own = withM(draft, { summary: "Egen sammanfattning.", autoSummary: undefined });

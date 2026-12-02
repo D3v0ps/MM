@@ -412,6 +412,14 @@ describe("6. beställarrapport januari", () => {
     expect(await run(reportSaveSummary, { reportId: CS_JAN, summary: "Vi når 35 procent.", aiUsed: false }, johan())).toMatchObject({ ok: false, error: "internal_target" });
     expect(rt.clock.now()).toBe(t);
     expect(row("reports", CS_JAN)!.status).toBe("draft");
+    // Godkännandet kräver en sparad sammanfattning – förslaget i utkastet räcker inte, också vid ett direkt anrop (granskningen
+    // 2026-12-02). Samordnaren godkänner aldrig beställarrapporten.
+    const audit0 = rows("audit_log").length;
+    expect(await run(reportApprove, { reportId: CS_JAN }, sara())).toMatchObject({ ok: false, error: "forbidden" });
+    expect(await run(reportApprove, { reportId: CS_JAN }, johan())).toMatchObject({ ok: false, error: "summary" });
+    expect(row("reports", CS_JAN)).toMatchObject({ status: "draft", summary: null });
+    expect(row("reports", CS_JAN)!.approvedBy ?? null).toBeNull();
+    expect(rows("audit_log").slice(audit0).filter((l) => l.action === "report.approved")).toEqual([]);
     expect(await run(reportSaveSummary, { reportId: CS_JAN, summary: v.summary!.suggestion, aiUsed: true }, johan())).toMatchObject({ ok: true });
     expect(rows("audit_log").pop()).toMatchObject({ action: "report.summary_saved", details: { aiUsed: true } });
     // Den sparade texten gäller – förslaget visas inte längre som automatiskt.
