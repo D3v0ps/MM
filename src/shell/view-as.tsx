@@ -6,7 +6,8 @@
 //                SessionProvider. I kommunens vy är sessionens actor och user kommunanvändarens (från servern, kommunvy.oppna) och
 //                varje anrop bär hens id (viewAsBackend) – servern prövar behörigheten vid varje anrop och nekar varje kommando
 //                utom visningsloggen (src/api/view-as.ts). En egen frågecache för vyn (BackendProvider med egen nyckel).
-//                Tillståndet finns bara i minnet: aldrig i adressen eller webblagringen, och en omladdning avslutar vyn.
+//                Tillståndet finns bara i minnet: aldrig i adressen eller webblagringen, och en omladdning avslutar vyn –
+//                portalens sidor leder då till valet (VIEW_AS_PATH, src/shell/app.tsx), inte till sidan om behörighet.
 //   ViewAsBar    raden överst: "Kommunens vy: <namn>" och Avsluta. Ingen hjälptext (Karims designregel).
 //   useReadOnly  portalens skärmar döljer allt som skriver (knappar, formulär) och kör inga kvittenser i vyn.
 import { useCallback, useMemo, useState, type ReactNode } from "react";

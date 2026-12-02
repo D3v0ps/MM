@@ -2,7 +2,7 @@
 // Appens skal: väljer rutt, kontrollerar roll och renderar skärmen i rätt layout.
 // Används av både Next.js (src/app/client-root.tsx) och prototypen (src/demo/main.tsx).
 import { Component, useEffect, type ErrorInfo, type ReactNode } from "react";
-import { ROLE_LABEL, ROLES } from "@/api/roles";
+import { mayViewAs, ROLE_LABEL, ROLES } from "@/api/roles";
 import { Button, Empty, Page, PerspectiveLink } from "@/ui";
 import { useNav } from "./nav";
 import { isAuthenticated, useSession } from "./session";
@@ -12,6 +12,7 @@ import { loginPathFor, resolveRoute, startPathFor, titleOf, type RouteDef, type 
 import { LayoutFor } from "./layouts";
 import { usePageEffects, usePageTitleOverride } from "./page-effects";
 import { useRuntime } from "./runtime";
+import { VIEW_AS_PATH } from "./view-as";
 
 /** Vilken sida som visas: rutt + parametrar (keepMounted: bara rutten). Samma nyckel = samma skärm, bara query ändras. */
 export const pageKeyOf = (m: RouteMatch): string => m.route.path + (m.route.keepMounted ? "" : JSON.stringify(m.params));
@@ -25,16 +26,20 @@ export function App({ routes }: { routes: readonly RouteDef[] }) {
   const match = resolveRoute(routes, nav.path);
   // Inte inloggad: bara publika sidor. Allt annat leder till rätt inloggning (portalen eller MB).
   const mustLogin = !signedIn && !(match && match.route.public);
+  // Kommunens vy (Karims beslut 2026-12-02): utanför vyn leder portalens sidor systemadministratören och avtalsansvarig till
+  // valet av kommunanvändare – t.ex. efter en omladdning, som avslutar vyn (vem som visas finns bara i minnet).
+  const toViewAs = signedIn && !session.viewAs && mayViewAs(actor) && !!match && !match.route.public && match.route.area === "portal" && !match.route.roles.includes(actor.role);
 
   // Utloggad under besöket: inloggningssidan får orsaken (samma koder som src/proxy.ts sätter vid en omladdning).
   const loggedOut = signedIn ? undefined : session.loggedOut;
   useEffect(() => {
     if (nav.path === "/" || nav.path === "") nav.replace(start);
+    else if (toViewAs) nav.replace(VIEW_AS_PATH);
     else if (mustLogin) {
       const reason = loggedOut === "idle" ? "inaktiv" : loggedOut === "max" ? "maxtid" : loggedOut === "session" ? "session" : null;
       nav.replace(`${loginPathFor(nav.path)}?till=${encodeURIComponent(nav.path)}${reason ? `&utloggad=${reason}` : ""}`);
     }
-  }, [nav, start, mustLogin, loggedOut]);
+  }, [nav, start, mustLogin, loggedOut, toViewAs]);
 
   const hiddenForTester = signedIn && !!session.hidesCommercial && isTesterHiddenPath(nav.path);
   const title = hiddenForTester ? TESTER_HIDDEN_TEXT : match ? titleOf(match, nav.query) : "Sidan finns inte";
@@ -46,7 +51,7 @@ export function App({ routes }: { routes: readonly RouteDef[] }) {
 
   // Skroll, fokus och uppläsning vid sidbyte (och återställd skroll vid tillbaka/framåt).
   const runtime = useRuntime();
-  const redirecting = nav.path === "/" || nav.path === "" || mustLogin;
+  const redirecting = nav.path === "/" || nav.path === "" || mustLogin || toViewAs;
   const pageKey = redirecting ? "" : match ? pageKeyOf(match) : `notfound:${nav.path}`;
   usePageEffects(nav, pageKey, title, runtime === "app");
 

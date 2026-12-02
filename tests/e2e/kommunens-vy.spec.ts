@@ -1,6 +1,7 @@
 // Kommunens vy och Kommunens enhetschef (Karims beslut 2026-12-02). Samma test mot prototypen och appen.
 //   1. Systemadministratören öppnar kommunens vy som en handläggare: portalen som hon ser den, raden "Kommunens vy: <namn>" med
-//      Avsluta, och inget som skriver (ingen beställning, inget meddelandefält, ingen utloggning). Avsluta leder tillbaka.
+//      Avsluta, och inget som skriver (ingen beställning, inget meddelandefält, ingen utloggning). Avsluta leder tillbaka, och
+//      efter en omladdning leder portalens sida till valet.
 //   2. Kommunens enhetschef (påhittad testperson) väljer "Visa" – alla handläggare eller en – och ser en annan handläggares
 //      beställning utan något som skriver. Hon beställer och skriver i sina egna (servern och databasen prövar det,
 //      src/data/supabase/rls-parity.test.ts och src/api/view-as.test.ts).
@@ -60,18 +61,21 @@ test("1. systemadministratören ser portalen som en handläggare – bara läsni
   await expect(page.getByRole("heading", { level: 1, name: "Kommunens vy" })).toBeVisible();
   await expect(bar(page)).toHaveCount(0);
 
-  // En omladdning avslutar vyen (vem som visas finns bara i minnet): systemadministratören är sig själv igen och portalen är
-  // stängd för hen – sidan om behörighet med länken till startsidan, inget fel.
+  // En omladdning avslutar vyen (vem som visas finns bara i minnet): systemadministratören är sig själv igen, och portalens
+  // sida leder till valet av kommunanvändare – ingen sida om behörighet, inget fel. Öppna fungerar igen därifrån.
   await page.getByRole("button", { name: "Öppna kommunens vy som Maria Ekdahl" }).click();
   await expect(bar(page)).toContainText("Kommunens vy: Maria Ekdahl");
+  await main(page).getByRole("link", { name: "Mina deltagare" }).click();
+  await settle(page);
   await page.reload();
   await settle(page);
   await expect(bar(page)).toHaveCount(0);
-  await expect(page.getByRole("heading", { level: 1, name: /Välkommen, Maria/i })).toHaveCount(0);
-  await expect(page.getByRole("heading", { level: 1, name: "Du har inte behörighet till den här sidan" })).toBeVisible();
-  await main(page).getByRole("link", { name: "Till startsidan" }).click();
-  await settle(page);
-  await expect(page.getByRole("link", { name: "Kommunens vy" })).toHaveCount(1);
+  await expect(page.getByRole("heading", { level: 1, name: "Kommunens vy" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Du har inte behörighet till den här sidan" })).toHaveCount(0);
+  await expect(page).toHaveURL(/kommunens-vy/);
+  await page.getByRole("button", { name: "Öppna kommunens vy som Ahmed Yusuf" }).click();
+  await expect(bar(page)).toContainText("Kommunens vy: Ahmed Yusuf");
+  await expect(page.getByRole("heading", { level: 1, name: /Välkommen, Ahmed/i })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -116,6 +120,8 @@ test("3. kommunens enhetschef: Visa alla handläggare eller en – andra handlä
   await expect(page.getByRole("heading", { level: 1, name: /Välkommen, Sanna/i })).toBeVisible();
   await expect(main(page).getByRole("link", { name: "Beställ ny insats" })).toHaveCount(1);
   await expect(page.getByLabel("Visa", { exact: true })).toBeVisible();
+  // Att göra har bara det som är hennes att göra: Marias anspråk (BOT-26-0027) står inte där (granskningen 2026-12-02).
+  await expect(main(page)).not.toContainText("att besluta om");
   expect(errors).toEqual([]);
 });
 
