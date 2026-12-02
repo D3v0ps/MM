@@ -4,7 +4,9 @@
 // personuppgifter och bara när AI-stödet är kopplat. Utkastet skrivs in som vanligt (applyAiDraft i src/core/monthly-prefill.ts):
 //   - aiObservationDraft, aiLevelSuggestion och aiLevelEvidence ersätts med det nya utkastets
 //   - en observation som fortfarande är exakt förra AI-utkastets text (coachen har inte ändrat den) får den nya texten; coachens
-//     egen text och coachens val rörs aldrig
+//     egen text, coachens val och texten under en nivå som coachen valt eller godtagit rörs aldrig
+//   - nivån: AI:s kontrollerade nivåförslag 1–3 skrivs in där både nivån och observationen fortfarande är AI:s; en AI-nivå som står
+//     kvar behåller sitt förslag och citat
 //   - en godkänd bedömning rörs aldrig
 // Id:na bestäms av ärendet, månaden och körningens etikett (payload.run): en ny ai_runs-rad som aldrig krockar med det automatiska
 // utkastets fasta id (ai-auto-<ärende>-<månad>), och ett jobb som körs om (nytt försök) lägger aldrig två utkast för samma ärende.

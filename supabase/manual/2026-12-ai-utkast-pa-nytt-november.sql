@@ -16,8 +16,13 @@
 -- Vad jobben gör i varje bedömning som inte är godkänd:
 --   - AI:s utkast (observation per område, sammanfattning, plan, nivåförslag med citat) ersätts med det nya.
 --   - En observation som fortfarande är den automatiska texten, tom eller exakt förra AI-utkastets text får den nya texten, märkt
---     "Ifyllt automatiskt från AI-utkastet – kontrollera" och med källorna (internt). Coachens egen text, coachens val, samlad status,
---     nästa steg och godkända bedömningar rörs aldrig.
+--     "Ifyllt automatiskt från AI-utkastet – kontrollera" och med källorna (internt).
+--   - NIVÅN: AI:s nivåförslag 1–3 med kontrollerat citat skrivs in i nivån (levelSource "ai", märkt) där både nivån och observationen
+--     fortfarande är AI:s (nivån automatisk 0 eller ett tidigare ifyllt förslag, observationen inte coachens text); utan förslag blir en
+--     sådan nivå automatisk 0 igen. Coachens egen text, coachens val, ett förslag som coachen godtog själv, texten under en nivå som
+--     coachen valt, samlad status, nästa steg och godkända bedömningar rörs aldrig.
+--   - Andra månader med gamla utkast som inte är godkända: kör filen med en annan månad (docs/DRIFT.md).
+--   - Återställning: supabase/manual/2026-12-ai-ifyllt-aterstall.sql FÖRE den förra koden (docs/DRIFT.md).
 --   - Revisionsloggen: assessment.ai_redraft (en rad per avtal: ärendenas id och antal) och assessment.ai_applied (per bedömning: områdenas
 --     nycklar och antal) – aldrig text.
 --
