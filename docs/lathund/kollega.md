@@ -306,7 +306,7 @@ Ska deltagaren arbeta mot ett annat yrkesområde? Huvudcoachen, samordnaren och 
 4. Svara kort på **Varför byts yrkesområdet?**, 10–300 tecken. Skriv inga personnummer. Motiveringen sparas som en anteckning i deltagarkortet och kan inte ändras eller tas bort efteråt.
 5. Tryck på **Byt yrkesområde**. Bekräfta bytet – bekräftelsen säger från vilken månad fakturan räknas på det nya yrkesområdet.
 
-Deltagaren bjuds direkt in till det nya yrkesområdets kommande träffar och tas bort ur det gamlas. Den som du har bjudit in själv och den som har närvaro registrerad ligger kvar. Fakturan räknas på det nya yrkesområdet från och med månaden efter bytet. Kommunen ser det nya yrkesområdet i portalen. Rapporterna och fakturan för månaderna före det visar det gamla yrkesområdet och yrkesspåret.
+Deltagaren bjuds direkt in till det nya yrkesområdets kommande träffar och tas bort ur det gamlas. Den som du har bjudit in själv och den som har närvaro registrerad ligger kvar. Fakturan och kommunens rapporter räknas på det nya yrkesområdet från och med månaden då du byter. Kommunen ser det nya yrkesområdet i portalen. Rapporterna och fakturan för månaderna före visar det gamla yrkesområdet och yrkesspåret.
 
 ### Grupper och nivåer
 
