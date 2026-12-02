@@ -36,7 +36,7 @@ export function StepItemList({ items, onPick }: { items: readonly StepItemView[]
             <span>
               <b className="font-bold">{it.label}</b>
               {`: ${itemText(it)}`}
-              {it.missingActivity && <span className="block">{it.missingActivity}</span>}
+              {it.missingActivity && <span className="block">{` ${it.missingActivity}`}</span>}
             </span>
           </>
         );

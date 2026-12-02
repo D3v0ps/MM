@@ -98,3 +98,51 @@ test("bonussteg 3: coachen skickar, kommunen godkänner i portalen och ekonomen 
   await expect(main(page)).toContainText(AMOUNT);
   expect(relevant(errors)).toEqual([]);
 });
+
+// ------------------------------------------------------------ Aktiviteter före progressionsersättning (Karims beslut 2026-12-02)
+// BOT-26-0130 (Mehmet, huvudcoach Amira): ingen godkänd mötesrapport har Praktik/APL ikryssad. Delmålet Påbörjat praktik eller
+// arbetsträning ger inget förslag – punkten visar aktiviteten som saknas. En godkänd mötesrapport med Praktik/APL ger förslaget
+// till steg 2 direkt, och granskningen har inget aktivitetsfel.
+test("steg 2: inget förslag förrän Praktik/APL är ikryssad i en godkänd mötesrapport – sedan förslaget direkt", async ({ page }, info) => {
+  const AMIRA = { userId: "u-amira", role: "coach" };
+  const MEHMET = "case-260130";
+  const PUNKT = "Praktik eller arbetsträning";
+  const MISSING = "Aktiviteten Praktik/APL är inte ikryssad i någon godkänd mötesrapport.";
+  const stepsCard = () => main(page).locator("section").filter({ has: page.getByRole("heading", { name: "Progression och resultat", exact: true }) }).first();
+  const errors = await open(page, info, `/arenden/${MEHMET}?flik=handelser`, AMIRA);
+  const punkt = stepsCard().getByRole("button", { name: new RegExp(`^${PUNKT}:`) });
+  await punkt.click();
+  const dlg = page.getByRole("dialog", { name: PUNKT });
+  await dlg.getByLabel("Påbörjat praktik eller arbetsträning").check();
+  await btn(dlg, "Spara").click();
+  await expect(dlg).toHaveCount(0);
+  await expect(punkt).toContainText(MISSING);
+  await expect(stepsCard().getByRole("link", { name: /^Granska och skicka\s+steg 2/ })).toHaveCount(0);
+
+  // Mötesrapporten med Praktik/APL ikryssad – godkänd.
+  await goAs(page, info, `/avstamning/${MEHMET}`, AMIRA);
+  await expect(page.getByRole("heading", { level: 1, name: "Möte" })).toBeVisible();
+  const group = (name: string) => page.getByRole("group", { name, exact: true });
+  await btn(group("Genomförda aktiviteter"), "Praktik/APL").click();
+  await btn(page.locator("#ci-goal"), "Ja").click();
+  await page.locator("#ci-nextgoal").fill("Två dagar praktik i veckan");
+  await btn(group("Antal arbetsgivarkontakter"), "1").click();
+  await group("Samlad status").getByRole("button", { name: /Grön/ }).click();
+  await btn(page, "Godkänn mötesrapporten").click();
+  await expect(page.getByRole("heading", { level: 1, name: "Mötesrapporten är godkänd" })).toBeVisible();
+
+  // Kortet: punkten är uppfylld och förslaget till steg 2 finns – utan aktivitetsfel i granskningen.
+  await goAs(page, info, `/arenden/${MEHMET}?flik=handelser`, AMIRA);
+  await expect(stepsCard().getByRole("button", { name: new RegExp(`^${PUNKT}:`) })).toHaveText(`${PUNKT}: Uppfyllt – Påbörjat praktik eller arbetsträning`);
+  await stepsCard().getByRole("link", { name: /^Granska och skicka\s+steg 2/ }).click();
+  await expect(main(page)).toContainText("Steg 2 · Stark progression");
+  // Det som saknas är bara verifieringen – ingen aktivitet.
+  const missing = main(page).locator("section").filter({ has: page.getByRole("heading", { name: "Skicka till kommunen", exact: true }) }).first();
+  await expect(missing).toContainText("Det här saknas innan anspråket kan skickas");
+  await expect(missing).toContainText("Fyll i verifieringens datum.");
+  await expect(missing).not.toContainText("är inte ikryssad i någon godkänd mötesrapport");
+  await expect(missing).not.toContainText("Ingen punkt i steg 2 är uppfylld.");
+  // Under punkterna står bara aktiviteten som stoppar en punkt med delmålen – inga rader för punkter utan delmål.
+  await expect(main(page)).not.toContainText("Aktiviteten Vägledning om studier och validering är inte ikryssad");
+  expect(relevant(errors)).toEqual([]);
+});

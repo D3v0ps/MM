@@ -70,9 +70,12 @@ const goalsDb = (ctx: Ctx, c: Pick<Case, "id" | "contractId">) =>
   loadDb(ctx.repo, ["progress_goals", "case_progress_goals", "check_ins"], {
     progress_goals: { contractId: c.contractId }, case_progress_goals: { caseId: c.id }, check_ins: { caseId: c.id, status: "approved" },
   });
-/** Punkterna i steg 1 och 2 för vyn – med aktiviteten som saknas (Karims beslut 2026-12-02). */
+/**
+ * Punkterna i steg 1 och 2 för vyn – med aktiviteten som saknas (Karims beslut 2026-12-02) när det är den som stoppar punkten (delmålen
+ * räcker). En punkt utan delmål visar bara "Inte uppfyllt" – felraderna i granskningen räknar upp allt som saknas.
+ */
 const itemsView = (items: readonly GatedStepItem[]): StepItemView[] =>
-  items.map((x) => ({ label: x.label, fulfilled: x.fulfilled, need: x.need, goals: x.goals.map((g) => g.label), missingActivity: missingActivityOf(x) }));
+  items.map((x) => ({ label: x.label, fulfilled: x.fulfilled, need: x.need, goals: x.goals.map((g) => g.label), missingActivity: x.goalsMet ? missingActivityOf(x) : null }));
 /**
  * Punkterna i ett anspråk som redan är skickat: det som frystes i redovisningsunderlaget när det skickades (items), eller – för ett
  * anspråk som skickades före delmålen (Karims beslut 2026-11-11) – checklistan som coachen bockade av. null = inget fryst underlag
