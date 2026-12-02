@@ -376,8 +376,11 @@ describe("kommunen får aldrig närvaron per tillfälle", () => {
       expect(ids.size, a.userId).toBeGreaterThan(0);
       const check = (label: string, out: string) => {
         // Regeln för upprepad frånvaro i månads- och slutrapportens avsnitt 6 ("repeated": antal ogiltiga inom antal dagar) är
-        // avtalets regel, inget antal tillfällen (Karims beslut 2026-11-25).
-        expect([label, DETAIL.test(out.replace(/"repeated":\{[^}]*\}/g, ""))]).toEqual([label, false]);
+        // avtalets regel, inget antal tillfällen (Karims beslut 2026-11-25). Redovisningsunderlaget för progression och resultat
+        // (bonus.portal) har närvaron för steg 1 som procent och antal för hela perioden ("attendance") – det lämnas ut som förut
+        // (Karims beslut 2026-11-25, punkt 3) och är ingen närvaro per tillfälle; resten av underlaget prövas.
+        const rest = out.replace(/"repeated":\{[^}]*\}/g, "").replace(/"attendance":\{"percent":[^}]*\}/g, "");
+        expect([label, DETAIL.test(rest)]).toEqual([label, false]);
         expect([label, [...out.matchAll(/"([^"]+)"/g)].map((m) => m[1]).filter((s) => ids.has(s))]).toEqual([label, []]);
       };
       // Alla registrerade frågor utan indata (fel roll, indata som krävs och kommandon nekas och hoppas över) …
@@ -385,11 +388,13 @@ describe("kommunen får aldrig närvaron per tillfälle", () => {
         const out = await rt.run("query", key, {}, a).then((r) => JSON.stringify(r), () => null);
         if (out !== null) check(`${a.userId} ${key}`, out);
       }
-      // … deltagarens sida och kvittot för varje eget ärende, och varje rapport i portalen.
+      // … deltagarens sida och kvittot för varje eget ärende, varje rapport i portalen och underlagen om progression och resultat.
       const reports = (await ask(kommunReports, {}, a)).reports;
+      const claims = rows("bonus_claims").filter((b) => own.has(b.caseId)).map((b) => b.id);
       const withParams: [string, object][] = [
         ...[...own].flatMap((caseId): [string, object][] => [["kommun.deltagare", { caseId }], ["kommun.kvitto", { caseId }]]),
         ...reports.map((r): [string, object] => ["rapporter.dokument", { reportId: r.id }]),
+        ...claims.map((claimId): [string, object] => ["bonus.portal", { claimId }]),
       ];
       for (const [key, params] of withParams) {
         const res = (await rt.run("query", key, params, a).catch(() => null)) as { ok?: boolean; doc?: { kind: string; customer?: boolean; sections?: object[] } } | null;
