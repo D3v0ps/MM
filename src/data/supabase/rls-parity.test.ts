@@ -1399,6 +1399,74 @@ describe("Kommunens enhetschef (0054, Karims beslut 2026-12-02): läser som komm
     expect(data.case_attachments.filter((x) => canReadRow("case_attachments", x, a, raw)).map((x) => x.id)).toEqual(["att-x-sanna"]);
   });
 
+  it("ärendet fryses för kommunen (båda rollerna): ingen tar över en annans beställning, byter deltagare eller ändrar Miljonbemannings kolumner", async () => {
+    // Omars pågående beställning – inte skyddad (den vilande spärren gäller ett annat av Omars ärenden).
+    const omar = data.cases.find((c) => c.referrerId === "k-omar" && c.contractId === "c-bot" && c.status === "active" && c.id !== SKYDDAD_CASE.id)!;
+    const maria = data.cases.find((c) => c.referrerId === "k-maria" && c.contractId === "c-bot" && c.status === "active")!;
+    expect(omar).toBeTruthy();
+    expect(maria).toBeTruthy();
+    const own: Record<string, Case> = { [SANNA]: SANNA_CASE, "k-maria": maria };
+    const memCase = (userId: string, id: string, patch: Partial<Case>) => canWriteRow("cases", { ...raw.get("cases", id)!, ...patch }, actorOf(findPersona(userId)), raw);
+    const sqlOf = (patch: Partial<Case>) => Object.entries(patch).map(([k, v]) => `${snakeCase(k)} = ${v == null ? "null" : `'${String(v)}'`}`).join(", ");
+    for (const userId of [SANNA, "k-maria"]) {
+      const mine = own[userId];
+      const tries: [string, string, Partial<Case>, boolean][] = [
+        // Ta över en annan handläggares beställning (enhetschefen läser den – handläggaren ser den inte ens).
+        ["ta över", omar.id, { referrerId: userId }, false],
+        // Byta deltagare i den egna beställningen till en annan beställnings deltagare, eller ge bort beställningen.
+        ["byt deltagare", mine.id, { personId: omar.personId }, false],
+        ["ge bort", mine.id, { referrerId: userId === SANNA ? "k-maria" : "k-ahmed" }, false],
+        // Miljonbemannings kolumner i den egna beställningen (gick före 0054 direkt mot databasens API).
+        ["resultat", mine.id, { resultClass: "result" }, false],
+        ["avslutsorsak", mine.id, { endReason: "arbete" }, false],
+        ["ordervärde", mine.id, { orderValueWeeks: 1 }, false],
+        ["huvudcoach", mine.id, { leadCoachId: "u-amira" === mine.leadCoachId ? "u-erik" : "u-amira" }, false],
+        ["bakgrund", mine.id, { backgroundInfo: "Ändrad" }, false],
+        // Beställarens kontaktuppgifter går som förut.
+        ["kontakt", mine.id, { referrerPhone: "08-000 00 00", referrerName: "Ny Namn", referrerUnit: "Ny enhet", referrerEmail: "ny@botkyrka.se" }, true],
+      ];
+      for (const [label, id, patch, want] of tries) {
+        const pg = await asPersona(findPersona(userId), (tx) => attempt(tx, `update public.cases set ${sqlOf(patch)} where id = $1`, [id]));
+        expect({ label, userId, pg: allowed(pg), mem: memCase(userId, id, patch) }).toEqual({ label, userId, pg: want, mem: want });
+      }
+      // Spärren i den egna beställningen svarar 42501 (triggern cases_customer_guard), som de andra spärrarna på ärendet.
+      expect(await asPersona(findPersona(userId), (tx) => attempt(tx, "update public.cases set person_id = $2 where id = $1", [mine.id, omar.personId]))).toMatchObject({ ok: false, code: "42501" });
+      expect(await asPersona(findPersona(userId), (tx) => attempt(tx, "update public.cases set contract_id = 'c-annat' where id = $1", [mine.id]))).toMatchObject({ ok: false, code: "42501" });
+    }
+  });
+
+  it("personen: kommunen skriver aldrig i en annan beställnings deltagare – inte heller via en ny beställning med samma person", async () => {
+    const omar = data.cases.find((c) => c.referrerId === "k-omar" && c.contractId === "c-bot" && c.status === "active" && c.id !== SKYDDAD_CASE.id)!;
+    const omarPerson = data.persons.find((p) => p.id === omar.personId)!;
+    const maria = data.cases.find((c) => c.referrerId === "k-maria" && c.contractId === "c-bot" && c.status === "active")!;
+    const own: Record<string, Case> = { [SANNA]: SANNA_CASE, "k-maria": maria };
+    for (const userId of [SANNA, "k-maria"]) {
+      const a = actorOf(findPersona(userId));
+      const newCase = (id: string, personId: string): Case => ({ ...own[userId], id, caseNumber: `BOT-27-T${id.slice(-3)}`, personId, referrerId: userId, status: "acknowledged", startDate: null, leadCoachId: null, firstMeetingAt: null, confirmedAt: null, sourceEmailId: null });
+      const steal = newCase("case-t-stold", omarPerson.id);
+      const fresh = newCase("case-t-ny", "p-t-ny");
+      const freshPerson: Tables["persons"] = { ...omarPerson, id: "p-t-ny", personnummerHash: "", personnummerEnc: "", personnummerLast4: "", city: "" };
+      const res = await asPersona(findPersona(userId), async (tx) => ({
+        // Enhetschefen läser Omars deltagare (kommunens nivå i hela avtalet) – handläggaren inte.
+        reads: (await tx.query("select id from public.persons where id = $1", [omarPerson.id])).rows.length,
+        stealCase: await attempt(tx, insertSql("cases", steal as unknown as Record<string, unknown>)),
+        writePerson: await attempt(tx, "update public.persons set city = 'Annanstans' where id = $1", [omarPerson.id]),
+        // Först den nya personen, sedan beställningen – som arenden.caseCreate – går som förut.
+        freshPerson: await attempt(tx, insertSql("persons", freshPerson as unknown as Record<string, unknown>), [], { keep: true }),
+        freshCase: await attempt(tx, insertSql("cases", fresh as unknown as Record<string, unknown>)),
+      }));
+      expect(res.reads, userId).toBe(userId === SANNA ? 1 : 0);
+      expect(allowed(res.stealCase), userId).toBe(false);
+      expect(allowed(res.writePerson), userId).toBe(false);
+      expect(res.freshPerson, userId).toMatchObject({ ok: true, rows: 1 });
+      expect(res.freshCase, userId).toMatchObject({ ok: true, rows: 1 });
+      // Samma i policy.ts.
+      expect(canWriteRow("cases", steal, a, raw), userId).toBe(false);
+      expect(canWriteRow("persons", { ...omarPerson, city: "Annanstans" }, a, raw), userId).toBe(false);
+      expect(canWriteRow("cases", fresh, a, raw), userId).toBe(true);
+    }
+  });
+
   it("rollen ges bara av systemadministratören: avtalsansvarig bjuder in och ändrar bara handläggare", async () => {
     const sannaMs = data.memberships.find((m) => m.userId === SANNA)!;
     const mariaMs = data.memberships.find((m) => m.userId === "k-maria")!;

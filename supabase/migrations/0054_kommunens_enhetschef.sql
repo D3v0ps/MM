@@ -10,18 +10,29 @@
 --   * SKRIVA: bara i sina egna beställningar (cases.referrer_id = den inloggade), med samma regler som handläggaren: beställa,
 --     ändra beställningen och beställarens kontaktuppgifter, meddelanden och läskvitton, kvittera rapporter (bara de som är
 --     levererade till henne), bonusbeslut och "sedd" (case_seen).
+--   * ÄRENDET FRYSES FÖR KOMMUNEN (båda rollerna, granskningen 2026-12-02): med läsningen i hela avtalet räckte det inte att bara
+--     den nya raden prövades (mm.case_write_check) – enhetschefen kunde sätta referrer_id till sig själv i en annan handläggares
+--     beställning, eller byta person_id i en egen beställning till en annan beställnings deltagare och sedan skriva i den personen.
+--     Nu: kommunen ändrar bara en rad som redan är hennes egen (cases_update), bara beställarens kontaktuppgifter (och kommundelen
+--     och yrkesområdena, som har egna spärrar) – aldrig beställare, person, avtal, status, coach, resultat eller annat (triggern
+--     cases_customer_guard) – och en ny beställning gäller alltid en ny person (mm.case_write_check). Appen skriver aldrig något
+--     annat för kommunen (arenden.caseUpdate tar bara kontaktuppgifterna, arenden.caseCreate skapar personen först).
 -- Rollen ges och tas bara av systemadministratören (memberships): avtalsansvarig bjuder in, ändrar och tar bort bara
 -- handläggare – den nya raden och raden som den var. Självregistreringen ger alltid handläggare (servern, service role).
 -- Kommunens vy för Miljonbemanning (admin och avtalsansvarig ser portalen som en vald handläggare, bara läsning) behöver ingen
 -- ändring i databasen: servern läser med den inloggades egen RLS och filtrerar raderna genom src/data/policy.ts (docs/ARKITEKTUR.md,
 -- "Kommunens vy").
 --
--- Ändringarna (inga tabeller, kolumner, rader eller rättigheter ändras):
+-- Ändringarna (inga tabeller, kolumner, rader eller rättigheter ändras – en ny trigger på public.cases):
 --   1. mm.customer_roles() = handläggare och enhetschef. Kontrollerna memberships.role (0002), role_choices.role (0027) och
 --      tester_sessions.role (mm.all_roles(), 0002) tar därmed emot rollen. mm.is_kom() är sann för båda.
 --   2. mm.case_access_level (senast 0029): grenen kommun_enhetschef – egen beställning 'customer', annars 'none' i ett skyddat
 --      ärende (den vilande spärren) och 'customer' i alla andra ärenden i avtalet. Övriga roller oförändrade.
---   3. mm.case_write_check (0003) och mm.person_write (0032): enhetschefen som handläggaren – bara egna beställningar.
+--   3. mm.case_write_check (0003) och mm.person_write (0032): enhetschefen som handläggaren – bara egna beställningar. För båda
+--      kommunrollerna: en ny beställning får inte gälla en person som redan har ett ärende. Policyn cases_update (0003): kommunens
+--      roller ändrar bara en rad där de redan är beställare. Ny trigger cases_customer_guard (mm.guard_case_customer): kommunens
+--      roller ändrar bara referrer_name, referrer_unit, referrer_phone och referrer_email (och home_district, primary_area_code
+--      och secondary_area_code, som prövas av cases_district_guard och cases_area_guard) – allt annat ger 42501.
 --   4. reports_select och reports_update (0026): enhetschefens läsning; kvittensen (with check) bara på en rapport till henne.
 --   5. messages_insert och messages_update (0006): enhetschefen bara i egna beställningar.
 --   6. case_seen_insert och case_seen_update (0006): enhetschefen bara egna beställningar.
@@ -33,10 +44,14 @@
 -- src/data/supabase/rls-parity.test.ts.
 --
 -- Driftordning (docs/DRIFT.md, "Kommunens enhetschef"): 0054 före koden. Utan koden finns ingen sida som ger rollen, och ingen
--- har den – migrationen ändrar ingenting för befintliga användare (handläggarens grenar är oförändrade).
+-- har den. För handläggaren är läsningen oförändrad och allt som appen skriver går som förut. Det som stängs (punkt 3) är
+-- skrivningar som bara gick direkt mot databasens API: en annan persons ärende i en ny beställning, och andra kolumner än
+-- beställarens kontaktuppgifter (t.ex. referrer_id, person_id, status, lead_coach_id, result_class, end_reason och
+-- order_value_weeks) i den egna beställningen.
 -- Idempotent (create or replace, drop policy if exists) – tål att köras igen i SQL Editor. Med psql alltid -1.
 --
--- Lås: drop/create policy tar ett kort lås på tabellerna. Väntar en sats längre än 5 sekunder på ett lås avbryts körningen
+-- Lås: drop/create policy och create trigger tar ett kort lås på tabellerna (create trigger ett starkare på public.cases tills
+-- filen är klar). Väntar en sats längre än 5 sekunder på ett lås avbryts körningen
 -- (felkod 55P03) i stället för att andra frågor köar bakom den – kör då filen igen. Inställningarna gäller bara den här
 -- körningen (återställs sist i filen).
 set lock_timeout = '5s';
@@ -98,12 +113,50 @@ as $$
     when 'avtalsansvarig' then acc = 'full'
     when 'coach' then acc = 'full' and p_exists -- coachen skapar inga ärenden
     when 'ekonom' then acc = 'billing' and p_exists -- beställarreferens
+    -- Kommunen: bara egna beställningar, och en ny beställning gäller en ny person – aldrig en person som redan har ett ärende
+    -- (personen skapas i samma beställning, arenden.caseCreate). Den befintliga raden prövas i cases_update och cases_customer_guard.
     when 'kommun_handlaggare' then acc = 'customer' and nullif(p_referrer_id, '') is not null and p_referrer_id = mm.current_profile_id()
+      and (p_exists or not exists (select 1 from public.cases x where x.person_id = p_person_id and x.id <> p_case_id))
     when 'kommun_enhetschef' then acc = 'customer' and nullif(p_referrer_id, '') is not null and p_referrer_id = mm.current_profile_id()
+      and (p_exists or not exists (select 1 from public.cases x where x.person_id = p_person_id and x.id <> p_case_id))
     else false
   end, false)
   from (select mm.case_access_of(p_case_id, p_contract_id, p_person_id, p_lead_coach_id, p_referrer_id, p_referrer_unit) as acc) a
 $$;
+
+-- policy.ts caseWrite: kommunens roller ändrar bara en rad där de redan är beställare (raden som den var). Den nya raden prövas
+-- som förut (mm.case_write_check). Övriga roller oförändrade (0003).
+drop policy if exists cases_update on public.cases;
+create policy cases_update on public.cases for update to authenticated using (
+  id in (select mm.case_ids('{full,team,restricted,billing,customer}'))
+  and (not (select mm.is_kom()) or mm.case_referrer_id(id) = (select mm.current_profile_id()))
+) with check (
+  mm.case_write_check(id, contract_id, person_id, lead_coach_id, referrer_id, referrer_unit, true)
+);
+
+-- policy.ts caseWrite (CUSTOMER_CASE_FIELDS): kommunens roller ändrar bara beställarens kontaktuppgifter i sin beställning.
+-- Kommundelen och yrkesområdena släpps vidare till sina egna spärrar (cases_district_guard, cases_area_guard). Allt annat – också
+-- referrer_id, person_id och contract_id – ger 42501. Bara inloggade (servern och systemstegen, t.ex. självregistreringens
+-- koppling av beställningar och mm.apply_case_area_change, prövas inte här).
+create or replace function mm.guard_case_customer() returns trigger
+language plpgsql set search_path = public, mm
+as $$
+declare
+  v_free constant text[] := array['referrer_name', 'referrer_unit', 'referrer_phone', 'referrer_email', 'home_district', 'primary_area_code', 'secondary_area_code'];
+begin
+  if current_user not in ('authenticated', 'anon') then
+    return new;
+  end if;
+  if mm.is_kom() and (to_jsonb(new) - v_free) is distinct from (to_jsonb(old) - v_free) then
+    raise exception 'Kommunen ändrar bara beställarens kontaktuppgifter i beställningen' using errcode = '42501';
+  end if;
+  return new;
+end
+$$;
+revoke all on function mm.guard_case_customer() from public, anon;
+drop trigger if exists cases_customer_guard on public.cases;
+create trigger cases_customer_guard before update on public.cases
+for each row execute function mm.guard_case_customer();
 
 create or replace function mm.person_write(p_person_id text) returns boolean
 language sql stable security definer set search_path = public, mm

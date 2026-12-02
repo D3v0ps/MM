@@ -437,8 +437,11 @@ describe("skrivregler", () => {
   it("kommunen beställer bara i eget namn", async () => {
     const s = fresh();
     const base = { ...all("cases").find((c) => c.id === tagged("inkorg-mall"))! };
-    await expect(repoFor(MARIA, s).table("cases").insert({ ...base, id: "case-new-1", referrerId: "k-maria" })).resolves.toBeTruthy();
-    await expect(repoFor(MARIA, s).table("cases").insert({ ...base, id: "case-new-2", referrerId: "k-ahmed" })).rejects.toBeInstanceOf(PolicyError);
+    // En ny beställning gäller en ny person (arenden.caseCreate skapar personen först) – aldrig en person som redan har ett ärende
+    // (mm.case_write_check, 0054).
+    await expect(repoFor(MARIA, s).table("cases").insert({ ...base, id: "case-new-1", personId: "p-new-1", referrerId: "k-maria" })).resolves.toBeTruthy();
+    await expect(repoFor(MARIA, s).table("cases").insert({ ...base, id: "case-new-2", personId: "p-new-2", referrerId: "k-ahmed" })).rejects.toBeInstanceOf(PolicyError);
+    await expect(repoFor(MARIA, s).table("cases").insert({ ...base, id: "case-new-3", referrerId: "k-maria" })).rejects.toBeInstanceOf(PolicyError);
   });
   it("coachen ändrar alla ärenden i avtalet (beslut 2026-10-09); chef och admin är i läsläge", async () => {
     const s = fresh();

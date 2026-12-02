@@ -13,7 +13,9 @@
 //                  enligt avtalet) · bara levererade rapporter till dem · bara meddelanden i sina ärenden · Kommunens enhetschef
 //                  (Karims beslut 2026-12-02): läser som handläggaren i alla beställningar i avtalet (levererade rapporter i
 //                  avtalet, också till andra handläggare) men skriver, beställer, beslutar och kvitterar bara i sina egna
-//                  (ownOrder – referrerId, rapportens mottagare) · rollen ges bara av systemadministratören (memberships) · aldrig
+//                  (ownOrder – referrerId, rapportens mottagare) · rollen ges bara av systemadministratören (memberships) · i
+//                  ärendet ändrar kommunens roller bara en egen beställning (raden som den var) och bara beställarens
+//                  kontaktuppgifter (CUSTOMER_CASE_FIELDS), och en ny beställning gäller en ny person (caseWrite, 0054) · aldrig
 //                  coachanteckningar, flaggor, KPI:er eller prislistan (#11) · aldrig tillfällen, närvaro eller mötesrapporter
 //                  (activities, attendance, check_ins – Karims beslut 2026-11-25, 0044): närvaron bara i veckorapporterna
 //   Skyddade       VILANDE sedan 2026-10-07 (Karims beslut): skyddet är borttaget ur appen och protected_identity är alltid
@@ -256,9 +258,22 @@ function caseWrite(c: Case, a: Actor, raw: Raw): boolean {
   if (a.role === "coach") return acc === "full" && exists(raw, "cases", c.id); // coachen skapar inga ärenden
   if (a.role === "ekonom") return acc === "billing" && exists(raw, "cases", c.id); // beställarreferens
   // Beställning och beställarens kontaktuppgifter – handläggaren och enhetschefen bara i sina egna beställningar.
-  if (isKom(a)) return acc === "customer" && self(a, c.referrerId);
+  if (isKom(a)) {
+    if (acc !== "customer" || !self(a, c.referrerId)) return false;
+    // Raden som den var är kommunens egen (cases_update, 0054), och bara kontaktuppgifterna ändras (triggern cases_customer_guard) –
+    // aldrig beställare, person, avtal, status, coach eller resultat.
+    if (cur) return self(a, cur.referrerId) && changedFields(cur, c).every((k) => CUSTOMER_CASE_FIELDS.has(k));
+    // En ny beställning gäller en ny person – aldrig en person som redan har ett ärende (mm.case_write_check, 0054).
+    return !(casesByPerson(raw).get(c.personId) ?? []).some((id) => id !== c.id);
+  }
   return false;
 }
+/**
+ * Kolumnerna som kommunens roller ändrar i sin egen beställning (triggern cases_customer_guard, 0054): beställarens
+ * kontaktuppgifter (arenden.caseUpdate, CUSTOMER_PATCH_FIELDS). Kommundelen och yrkesområdena prövas av sina egna spärrar
+ * (caseDistrictGuard och caseAreaGuard ovan).
+ */
+const CUSTOMER_CASE_FIELDS: ReadonlySet<string> = new Set(["referrerName", "referrerUnit", "referrerPhone", "referrerEmail", "homeDistrict", "primaryAreaCode", "secondaryAreaCode"]);
 const caseWriteById = (caseId: string, a: Actor, raw: Raw) => { const c = raw.get("cases", caseId); return !!c && caseWrite(c, a, raw); };
 /** Organisationer i aktörens avtal (leverantör och kund). */
 const orgsOf = (a: Actor, raw: Raw) => {
