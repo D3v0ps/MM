@@ -18,6 +18,7 @@ import type { AppRepo, MonthlyAssessment, TableName, Tables } from "@/data/schem
 import { createSeed, DEMO_START } from "@/data/seed";
 import { enqueueVoiceJob } from "@/features/_shared/voice-jobs";
 import { reportApprove, reportDeliver, reportDocument } from "@/features/rapporter/api";
+import { consentSet } from "@/features/arenden/api";
 import { assessmentPage, assessmentSave } from "./api";
 import { autoDraftIds } from "./ensure-assessments";
 import { REDRAFT_JOB, RedraftPayloadError, redraftIds, redraftMonthlyAssessments } from "./redraft-assessments";
@@ -297,6 +298,47 @@ describe("granskningen av grenen: coachens text, AI-nivåer som står kvar och �
     // Coachen tar den städade texten (Använd eller Godta): källorna sparas med observationen.
     expect(await run(assessmentSave, { caseId: MEHMET, month: JAN, expectedVersion: maOf(MEHMET).version, areas: { [k]: { observation: row.aiObservationDraft!.text } } }, amira())).toMatchObject({ ok: true });
     expect(maOf(MEHMET).areas[k].observationSources).toEqual(["Mötesrapport 24 nov"]);
+  });
+});
+
+describe("samtycket till AI återkallas efter att utkastet fyllts i (granskningen)", () => {
+  it("återkallat: nivåer och observationer som AI fyllt i och coachen inte rört blir automatiska igen – coachens val och text står kvar; loggat utan text", async () => {
+    resetToAuto();
+    await draftJob();
+    const filled = maOf(MEHMET);
+    const aiLevels = Object.entries(filled.prefill.areas ?? {}).filter(([, m]) => m.level === "ai").map(([k]) => k);
+    const aiObs = Object.entries(filled.prefill.areas ?? {}).filter(([, m]) => m.observation === "ai").map(([k]) => k);
+    expect(aiLevels.length).toBeGreaterThan(0);
+    expect(aiObs.length).toBeGreaterThan(1);
+    // Coachen skriver om en observation: den är coachens och står kvar.
+    expect(await run(assessmentSave, { caseId: MEHMET, month: JAN, expectedVersion: filled.version, areas: { [aiObs[0]]: { observation: "Coachens egen text." } } }, amira())).toMatchObject({ ok: true });
+    const before = structuredClone(maOf(MEHMET));
+    expect(await run(consentSet, { caseId: MEHMET, value: "revoked" }, amira())).toMatchObject({ ok: true });
+    const ma = maOf(MEHMET);
+    expect(ma.version).toBe(before.version + 1);
+    expect(ma.areas[aiObs[0]].observation).toBe("Coachens egen text.");
+    for (const k of aiLevels) expect(ma.areas[k], k).toMatchObject({ level: 0, levelSource: "auto" });
+    for (const k of aiObs.slice(1)) expect(ma.areas[k], k).toMatchObject({ observation: AUTO_OBSERVATION, observationSources: null });
+    expect(Object.values(ma.prefill.areas ?? {}).some((m) => m.level === "ai" || m.observation === "ai")).toBe(false);
+    const logRow = log("assessment.ai_reverted").at(-1)!;
+    expect(logRow).toMatchObject({ entity: "monthly_assessment", entityId: ma.id, details: { caseId: MEHMET, month: JAN, consent: "revoked" } });
+    expect((logRow.details as { levels: string[] }).levels.sort()).toEqual([...aiLevels].sort());
+    expect(JSON.stringify(logRow.details)).not.toMatch(/Mötesrapport|Anteckning|Ingen förändring/);
+    // En godkänd bedömning rörs aldrig.
+    const approved = rows("monthly_assessments").filter((m) => m.caseId === MEHMET && m.status === "approved");
+    expect(approved.every((m) => !log("assessment.ai_reverted").some((l) => l.entityId === m.id))).toBe(true);
+  });
+
+  it("godkännandet stoppas när AI-ifyllda uppgifter står kvar utan samtycke – med samtycke går det igenom", async () => {
+    resetToAuto();
+    await draftJob();
+    // Samtycket ändras utanför consentSet (t.ex. direkt i databasen): godkännandet är spärren.
+    rt.store.updateRow("cases", MEHMET, { aiConsentStatus: "revoked" });
+    const r = await run(assessmentSave, { caseId: MEHMET, month: JAN, approve: true, reviewed: true, expectedVersion: maOf(MEHMET).version }, amira());
+    expect(r).toMatchObject({ ok: false, error: "ai_without_consent" });
+    expect(maOf(MEHMET).status).toBe("draft");
+    rt.store.updateRow("cases", MEHMET, { aiConsentStatus: "given" });
+    expect(await run(assessmentSave, { caseId: MEHMET, month: JAN, approve: true, reviewed: true, expectedVersion: maOf(MEHMET).version }, amira())).toMatchObject({ ok: true });
   });
 });
 

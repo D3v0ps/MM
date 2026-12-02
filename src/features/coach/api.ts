@@ -237,7 +237,7 @@ export const assessmentSave = command("coach.assessmentSave", z.object({
   reviewed: z.boolean().optional(),
   ...AutosaveFields,
 }), { invalidates: [COACH, CASES, PORTAL, REPORTS, MGMT, ...START, "admin.contract", NAV, BONUS, ...LOG] }).returns<
-  | Result<{ assessmentId: string } & SavedInfo, "not_found" | "forbidden" | "bad_note" | "invalid" | "approved" | "conflict" | "not_reviewed" | "not_needed">
+  | Result<{ assessmentId: string } & SavedInfo, "not_found" | "forbidden" | "bad_note" | "invalid" | "approved" | "conflict" | "not_reviewed" | "not_needed" | "ai_without_consent">
   | (Fail<"incomplete"> & { missing: string[] })
 >();
 

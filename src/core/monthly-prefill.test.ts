@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AreaAssessment, MonthlyAssessment } from "@/data/schema";
 import {
   aiAppliedCount, applyAiDraft, approvalCounts, AUTO_OBSERVATION, autoArea, isAutoObservation, keptPrefill, latestGoal, levelSourceOf, missingAreas, nextLevelSource, prefillAssessment, refreshPrefill, rulesSummary,
-  observationSourcesFor, withAutoAreas, type PrefillCheckIn, type PrefillInput,
+  observationSourcesFor, revertAiFill, withAutoAreas, type PrefillCheckIn, type PrefillInput,
 } from "./monthly-prefill";
 
 const KEYS = ["narvaro_rutiner", "yrkesfardigheter", "sjalvstandighet"];
@@ -424,6 +424,38 @@ describe("applyAiDraft: observationen fylls i automatiskt från AI-utkastet (Kar
       n++;
     }
     expect(n).toBeGreaterThan(100);
+  });
+});
+
+describe("revertAiFill: samtycket till AI återkallat (granskningen)", () => {
+  const ev = { quote: "Klarade momentet utan stöd.", source: "Mötesrapport 15 jan", date: "2027-01-15" };
+  const ma = (p: Partial<MonthlyAssessment> = {}): MonthlyAssessment => ({
+    id: "ma-1", caseId: "case-1", month: "2027-01", status: "draft", decidedBy: null, decidedAt: null, summary: "", aiSummaryDraft: null, overallStatus: null, version: 3,
+    areas: {
+      a: { ...autoArea(), level: 2, levelSource: "ai", observation: "AI a.", observationSources: ["Mötesrapport 15 jan"], aiLevelSuggestion: 2, aiLevelEvidence: ev },
+      b: { ...autoArea(), level: 1, levelSource: "ai", observation: "Coachens b.", aiLevelSuggestion: 1, aiLevelEvidence: ev },
+      c: { ...autoArea(), level: 2, levelSource: "coach", observation: "AI c.", observationSources: ["Anteckning 9 jan"] },
+      d: { ...autoArea(), level: 1, levelSource: "ai", observation: "Godtagen.", aiLevelSuggestion: 1, aiLevelEvidence: ev },
+    },
+    prefill: { summary: "ai", areas: { a: { level: "ai", observation: "ai" }, b: { level: "ai" }, c: { observation: "ai" } } },
+    ...p,
+  });
+
+  it("bara det som är märkt AI blir automatiskt: nivån 0 och den automatiska observationen utan källor – godtagna förslag och coachens text rörs inte", () => {
+    const r = revertAiFill(ma());
+    expect(r.levels).toEqual(["a", "b"]);
+    expect(r.observations).toEqual(["a", "c"]);
+    expect(r.ma.areas.a).toMatchObject({ level: 0, levelSource: "auto", observation: AUTO_OBSERVATION, observationSources: null });
+    expect(r.ma.areas.b).toMatchObject({ level: 0, levelSource: "auto", observation: "Coachens b." });
+    expect(r.ma.areas.c).toMatchObject({ level: 2, levelSource: "coach", observation: AUTO_OBSERVATION });
+    expect(r.ma.areas.d).toMatchObject({ level: 1, levelSource: "ai", observation: "Godtagen." });
+    expect(r.ma.prefill).toEqual({ summary: "ai" });
+    expect(revertAiFill(r.ma)).toMatchObject({ levels: [], observations: [] });
+  });
+
+  it("en godkänd bedömning rörs aldrig", () => {
+    const approved = ma({ status: "approved" });
+    expect(revertAiFill(approved)).toEqual({ ma: approved, levels: [], observations: [] });
   });
 });
 

@@ -514,6 +514,44 @@ export function applyAiDraft(
 }
 
 /**
+ * Samtycket till AI återkallat eller avböjt (granskningen av Karims beslut 2026-12-02): det som AI-utkastet fyllde i i områdena och
+ * som coachen inte rört (märkt "ai") blir automatiskt igen – nivån 0 "auto" och observationen "Ingen förändring noterad denna månad."
+ * utan källor. Coachens val, coachens text och en godkänd bedömning rörs aldrig. Ren funktion: samma regel i coach.consentSet och
+ * testerna. levels och observations = områdenas nycklar (revisionsloggen assessment.ai_reverted).
+ */
+export function revertAiFill(ma: MonthlyAssessment): { ma: MonthlyAssessment; levels: string[]; observations: string[] } {
+  const levels: string[] = [];
+  const observations: string[] = [];
+  if (ma.status === "approved" || !ma.prefill.areas) return { ma, levels, observations };
+  const areas: Record<string, AreaAssessment> = { ...ma.areas };
+  const marks: Record<string, AreaPrefill> = {};
+  for (const [k, m] of Object.entries(ma.prefill.areas)) {
+    const a = areas[k];
+    const kept: AreaPrefill = { ...m };
+    if (a && m.level === "ai") {
+      if (levelSourceOf(a) === "ai") {
+        areas[k] = { ...areas[k], level: 0, levelSource: "auto" };
+        levels.push(k);
+      }
+      delete kept.level;
+    }
+    if (a && m.observation === "ai") {
+      areas[k] = { ...areas[k], observation: AUTO_OBSERVATION, observationSources: null };
+      observations.push(k);
+      delete kept.observation;
+    }
+    if (Object.keys(kept).length) marks[k] = kept;
+  }
+  const prefill: MonthlyPrefill = { ...ma.prefill };
+  if (Object.keys(marks).length) prefill.areas = marks;
+  else delete prefill.areas;
+  return { ma: { ...ma, areas, prefill }, levels, observations };
+}
+
+/** Finns det kvar något i områdena som AI-utkastet fyllt i och som coachen inte rört (märkt "ai")? */
+export const hasAiFilledAreas = (marks: MonthlyPrefill): boolean => Object.values(marks.areas ?? {}).some((m) => m.level === "ai" || m.observation === "ai");
+
+/**
  * Källorna för en observation som coachen sparar (coach.assessmentSave): är texten AI-utkastets (coachen tog utkastet eller lät det
  * ifyllda stå kvar) gäller utkastets källor – annars är texten coachens egen och har inga källor.
  */
