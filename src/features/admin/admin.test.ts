@@ -140,8 +140,9 @@ describe("interna regler (org_settings)", () => {
 describe("användare och roller", () => {
   it("systemadmin ser personalen och kommunens användare (prototypens siffror utan kommunens chef)", async () => {
     const d = await rt.query(adminUsers, {}, robin());
-    // Kommunens chef (Eva Bergström, enheten Arbetsmarknadsenheten) är borttagen (beslut 2026-10-07): 4 användare i 3 enheter.
-    expect(d.kpis).toEqual({ mbActive: 13, customerActive: 4, unitCount: 3, loggedIn30: 1, invited: 0 });
+    // Kommunens chef (Eva Bergström) är borttagen (beslut 2026-10-07): 4 handläggare i 3 enheter – och den påhittade
+    // Kommunens enhetschef (Sanna Holm, Arbetsmarknadsenheten, Karims beslut 2026-12-02).
+    expect(d.kpis).toEqual({ mbActive: 13, customerActive: 5, unitCount: 4, loggedIn30: 1, invited: 0 });
     expect(d.mb?.map((u) => u.name)).toEqual([
       "Robin Åberg", "Johan Berg", "Sara Lindqvist", "Amira Haddad", "David Olsson", "Erik Sjöberg", "Hanna Strand", "Leila Nouri", "Mats Holm", "Petra Ek",
       "Sofia Grahn", "Karin Wallin", "Lars Nyström",
@@ -150,14 +151,15 @@ describe("användare och roller", () => {
     expect(d.mb?.find((u) => u.id === "u-petra")).toMatchObject({ roles: ["coach"], roleLabel: "Huvudcoach", teamRoleLabel: null });
     expect(d.mb?.find((u) => u.id === "u-david")).toMatchObject({ roles: ["coach"], teamRoleLabel: "Arbetsgivarmatchare" });
     expect(JSON.stringify(d.mb)).not.toMatch(/handledare/i);
-    // Bara handläggare – ingen rollkolumn och ingen beställarreferens i listan.
-    expect(d.customers.map((u) => [u.name, u.unit, u.selfRegistered])).toEqual([
-      ["Ahmed Yusuf", "Arbetsmarknadsenheten Tumba", false],
-      ["Linda Karlsson", "Arbetsmarknadsenheten Hallunda–Fittja", false],
-      ["Maria Ekdahl", "Arbetsmarknadsenheten Alby", false],
-      ["Omar Farah", "Arbetsmarknadsenheten Alby", false],
+    // Handläggare och en enhetschef – ingen beställarreferens i listan.
+    expect(d.customers.map((u) => [u.name, u.unit, u.selfRegistered, u.role])).toEqual([
+      ["Ahmed Yusuf", "Arbetsmarknadsenheten Tumba", false, "kommun_handlaggare"],
+      ["Linda Karlsson", "Arbetsmarknadsenheten Hallunda–Fittja", false, "kommun_handlaggare"],
+      ["Maria Ekdahl", "Arbetsmarknadsenheten Alby", false, "kommun_handlaggare"],
+      ["Omar Farah", "Arbetsmarknadsenheten Alby", false, "kommun_handlaggare"],
+      ["Sanna Holm", "Arbetsmarknadsenheten", false, "kommun_enhetschef"],
     ]);
-    for (const key of ["role", "buyerReference"]) expect(d.customers[0]).not.toHaveProperty(key);
+    expect(d.customers[0]).not.toHaveProperty("buyerReference");
     expect(d.domains).toEqual(["botkyrka.se"]);
     expect(d.selfRegistrationDomains).toEqual(["botkyrka.se"]);
     expect(d.escalateTo).toEqual(["chef"]);
@@ -167,7 +169,7 @@ describe("användare och roller", () => {
     const d = await rt.query(adminUsers, {}, johan());
     expect(d.isAdmin).toBe(false);
     expect(d.mb).toBeNull();
-    expect(d.customers).toHaveLength(4);
+    expect(d.customers).toHaveLength(5);
     await forbidden(rt.query(adminUsers, {}, sara()));
   });
 

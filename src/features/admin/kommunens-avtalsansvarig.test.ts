@@ -89,7 +89,7 @@ describe("kommunens avtalsansvarig – admin.setCustomerContact", () => {
 
   it("bara systemadministratören: alla andra roller nekas både avtalssidan och kommandot (403)", async () => {
     const others = listPersonas(rt.store.raw()).filter((p) => p.actor.role !== "admin");
-    expect(new Set(others.map((p) => p.actor.role))).toEqual(new Set(["avtalsansvarig", "samordnare", "coach", "chef", "ekonom", "kommun_handlaggare", "deltagare"]));
+    expect(new Set(others.map((p) => p.actor.role))).toEqual(new Set(["avtalsansvarig", "samordnare", "coach", "chef", "ekonom", "kommun_handlaggare", "kommun_enhetschef", "deltagare"]));
     for (const p of others) {
       for (const call of [rt.query(adminContract, {}, p.actor), set(TESTA, p.actor)]) {
         const e = await call.then(() => null, (x: unknown) => x);

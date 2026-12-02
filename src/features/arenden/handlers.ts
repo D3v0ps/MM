@@ -1,7 +1,7 @@
 // Hanterare för området ärenden (frågor och kommandon). Registreras via src/api/handlers.ts – importeras aldrig av skärmar.
 import { fail, ok } from "@/api/contract";
 import { loadDb } from "@/api/load";
-import { isCustomerRole, type Role } from "@/api/roles";
+import { CUSTOMER_ROLES, isCustomerRole, type Role } from "@/api/roles";
 import { handleCommand, handleQuery, type Ctx, type PnrCrypto } from "@/api/server";
 import { hidesCommercial } from "@/api/tester-access";
 import { caseAccessIn, canSeePerson, displayName, type AccessSource } from "@/core/access";
@@ -126,7 +126,7 @@ async function orderContract(ctx: Ctx, requested: string | undefined): Promise<C
 // ---------------------------------------------------------------- case.create
 // Själva skapandet (person, löpnummer, ärende, statushistorik, bilagor och ordererkännande) ligger i ./order.ts
 // (createOrder) och delas med inkorg.register (telefon/mejl registrerat av Miljonbemanning) och mejlinläsningen.
-handleCommand(caseCreate, { roles: ["samordnare", "avtalsansvarig", "kommun_handlaggare"] }, async (ctx, p) => {
+handleCommand(caseCreate, { roles: ["samordnare", "avtalsansvarig", ...CUSTOMER_ROLES] }, async (ctx, p) => {
   const customer = isCustomerRole(ctx.actor.role);
   const contract = await orderContract(ctx, p.contractId);
   if (!contract) return fail("no_contract", "Det finns inget aktivt avtal att beställa i.");
@@ -162,7 +162,7 @@ handleCommand(caseCreate, { roles: ["samordnare", "avtalsansvarig", "kommun_hand
 
   // Kommunens handläggare beställer alltid i eget namn. MB (telefon/mejl) anger vilken handläggare som beställde.
   const referrerId = customer ? ctx.actor.userId : p.referrerId ?? null;
-  if (!customer && referrerId && !(await hasRoleIn(ctx, referrerId, contract.id, ["kommun_handlaggare"]))) {
+  if (!customer && referrerId && !(await hasRoleIn(ctx, referrerId, contract.id, CUSTOMER_ROLES))) {
     return fail("referrer", "Välj en handläggare hos beställaren.");
   }
 
@@ -355,7 +355,7 @@ handleCommand(caseDecline, { roles: MANAGERS }, async (ctx, p) => {
 });
 
 // ---------------------------------------------------------------- case.update
-handleCommand(caseUpdate, { roles: ["samordnare", "avtalsansvarig", "coach", "kommun_handlaggare"] }, async (ctx, p) => {
+handleCommand(caseUpdate, { roles: ["samordnare", "avtalsansvarig", "coach", ...CUSTOMER_ROLES] }, async (ctx, p) => {
   const c = await ctx.repo.table("cases").get(p.caseId);
   if (!c) return fail("not_found", NOT_FOUND);
   const keys = Object.keys(p.patch) as (keyof CasePatch)[];
@@ -863,7 +863,7 @@ handleCommand(caseClose, { roles: ["coach"] }, async (ctx, p) => {
 });
 
 // ---------------------------------------------------------------- message.send
-handleCommand(messageSend, { roles: [...CASE_WORKERS, "kommun_handlaggare"] }, async (ctx, p) => {
+handleCommand(messageSend, { roles: [...CASE_WORKERS, ...CUSTOMER_ROLES] }, async (ctx, p) => {
   const c = await ctx.repo.table("cases").get(p.caseId);
   if (!c) return fail("not_found", NOT_FOUND);
   const fromCustomer = isCustomerRole(ctx.actor.role);
@@ -895,13 +895,14 @@ handleCommand(messageSend, { roles: [...CASE_WORKERS, "kommun_handlaggare"] }, a
 // ---------------------------------------------------------------- message.read (tyst)
 handleCommand(
   messageRead,
-  { roles: ["samordnare", "avtalsansvarig", "coach", "handledare", "chef", "admin", "kommun_handlaggare"], silent: true },
+  { roles: ["samordnare", "avtalsansvarig", "coach", "handledare", "chef", "admin", ...CUSTOMER_ROLES], silent: true },
   async (ctx, p) => {
     const c = await ctx.repo.table("cases").get(p.caseId);
     if (!c) return fail("not_found", NOT_FOUND);
     const me = ctx.actor.userId;
-    // Läskvitto bara från den som arbetar i ärendet eller beställande handläggare. Chef och admin läser utan kvitto.
-    const marks = CASE_WORKERS.includes(ctx.actor.role) || (ctx.actor.role === "kommun_handlaggare" && c.referrerId === me);
+    // Läskvitto bara från den som arbetar i ärendet eller beställande handläggare (också enhetschefen i sina egna beställningar,
+    // Karims beslut 2026-12-02). Chef och admin – och enhetschefen i andras beställningar – läser utan kvitto.
+    const marks = CASE_WORKERS.includes(ctx.actor.role) || (isCustomerRole(ctx.actor.role) && c.referrerId === me);
     if (!marks) return ok({ marked: 0 });
     const now = ctx.now();
     let marked = 0;

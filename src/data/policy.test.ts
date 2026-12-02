@@ -93,14 +93,14 @@ describe("testpersoner (actors.ts)", () => {
     const ps = listPersonas(raw);
     expect(ps.filter((p) => p.isDefaultForRole).map((p) => `${p.actor.userId}:${p.actor.role}`)).toEqual([
       "u-sara:samordnare", "u-johan:avtalsansvarig", "u-amira:coach", "u-karin:chef", "u-lars:ekonom", "u-robin:admin",
-      "k-maria:kommun_handlaggare", "deltagare:deltagare",
+      "k-maria:kommun_handlaggare", "k-sanna:kommun_enhetschef", "deltagare:deltagare",
     ]);
     // Rollen handledare är borttagen (beslut 2026-10-09): Petra, David och Hanna är coacher; ingen testperson har rollen.
-    expect(ps.slice(8).map((p) => `${p.actor.userId}:${p.actor.role}`)).toEqual([
+    expect(ps.slice(9).map((p) => `${p.actor.userId}:${p.actor.role}`)).toEqual([
       "u-erik:coach", "u-leila:coach", "u-mats:coach", "u-sofia:coach", "u-petra:coach", "u-david:coach", "u-hanna:coach",
       "k-ahmed:kommun_handlaggare", "k-linda:kommun_handlaggare", "k-omar:kommun_handlaggare",
     ]);
-    expect(ps.every((p, i) => p.isDefaultForRole === i < 8)).toBe(true);
+    expect(ps.every((p, i) => p.isDefaultForRole === i < 9)).toBe(true);
     expect(ps.some((p) => p.actor.role === "handledare")).toBe(false);
     expect(actorFor(raw, "u-petra", "handledare")).toBeNull();
   });
@@ -207,9 +207,26 @@ describe("kommunens handläggare ser bara sina ärenden", () => {
 
 describe("kommunen har bara rollen handläggare (beslut 2026-10-07)", () => {
   const KOMMUN = () => [MARIA, OMAR, who("k-ahmed"), who("k-linda")];
-  it("alla kommunens testpersoner är handläggare", () => {
+  it("kommunens testpersoner är handläggare – och en påhittad enhetschef (Karims beslut 2026-12-02), aldrig kommunens chef", () => {
     const kom = listPersonas(raw).filter((p) => p.actor.role !== "deltagare" && p.user.orgName === "Botkyrka kommun");
-    expect(kom.map((p) => `${p.actor.userId}:${p.actor.role}`)).toEqual(["k-maria:kommun_handlaggare", "k-ahmed:kommun_handlaggare", "k-linda:kommun_handlaggare", "k-omar:kommun_handlaggare"]);
+    expect(kom.map((p) => `${p.actor.userId}:${p.actor.role}`)).toEqual([
+      "k-maria:kommun_handlaggare", "k-sanna:kommun_enhetschef", "k-ahmed:kommun_handlaggare", "k-linda:kommun_handlaggare", "k-omar:kommun_handlaggare",
+    ]);
+  });
+  it("Kommunens enhetschef läser alla beställningar i avtalet som kommunen – den vilande spärren gäller andras skyddade ärenden", async () => {
+    const sanna = who("k-sanna");
+    const cases = all("cases").filter((c) => c.contractId === "c-bot");
+    expect(await count(sanna, "cases")).toBe(cases.length);
+    for (const n of ["attendance", "activities", "check_ins", "groupings", "grouping_members", "group_activities", "progress_goals", "case_progress_goals", "price_items", ...NOTE_TABLES] as const) {
+      expect([n, await count(sanna, n)]).toEqual([n, 0]);
+    }
+    // Den vilande spärren påslagen: en annan handläggares skyddade ärende syns inte – hennes eget alltid (hon lämnade uppgifterna).
+    const skyddad = raw.get("cases", tagged("skyddad"))!;
+    expect(await repoFor(sanna, PSTORE).table("cases").get(skyddad.id)).toBeNull();
+    const s = new MemoryStore<Tables>(createSeed());
+    s.updateRow("cases", skyddad.id, { referrerId: sanna.userId });
+    s.updateRow("persons", skyddad.personId, { protectedIdentity: true });
+    expect(await repoFor(sanna, s).table("cases").get(skyddad.id)).not.toBeNull();
   });
   it("en kvarglömd roll kommun_chef ger ingen åtkomst till ärenden, rapporter eller avvikelser", async () => {
     const eva: Actor = { userId: "k-eva", role: "kommun_chef" as Role, contractIds: ["c-bot"], customerUnit: "Arbetsmarknadsenheten Alby" };

@@ -5,7 +5,7 @@
 // Behörigheten kontrolleras alltid först – ärendet och raderna läses via ctx.repo (policy.ts/RLS case_attachments, 0024);
 // raderna skrivs bara av porten (ctx.attachments, service role). Revisionsloggen får id, typ och storlek – aldrig filnamnet.
 import { fail, ok } from "@/api/contract";
-import type { Role } from "@/api/roles";
+import { CUSTOMER_ROLES, isCustomerRole, type Role } from "@/api/roles";
 import { ApiError, handleCommand, type Ctx } from "@/api/server";
 import { caseAccessIn } from "@/core/access";
 import { base64ToBytes, bytesToBase64 } from "@/core/export/base64";
@@ -32,14 +32,14 @@ async function orderContract(ctx: Ctx): Promise<Contract | null> {
 }
 
 // ---------------------------------------------------------------- arenden.bilagaStart
-handleCommand(attachmentStart, { roles: ["kommun_handlaggare", ...MB_EDITORS] }, async (ctx, p) => {
+handleCommand(attachmentStart, { roles: [...CUSTOMER_ROLES, ...MB_EDITORS] }, async (ctx, p) => {
   const me = ctx.actor.userId;
   let contractId: string;
   if (p.caseId) {
     const c = await ctx.repo.table("cases").get(p.caseId);
     if (!c) return fail("not_found", "Ärendet finns inte, eller så har du inte behörighet att se det.");
     const access = caseAccessIn(c, ctx.actor, await accessSourceFor(ctx, [c]));
-    const allowed = ctx.actor.role === "kommun_handlaggare" ? access === "customer" && c.referrerId === me : access === "full";
+    const allowed = isCustomerRole(ctx.actor.role) ? access === "customer" && c.referrerId === me : access === "full";
     if (!allowed) return fail("forbidden", "Du kan inte bifoga filer i det här ärendet.");
     // ctx.system: antalet bilagor till beställningen i ärendet (bara antal) – också sådana läsaren inte ser. Deltagarfilerna räknas för sig.
     const n = await ctx.system.table("case_attachments").count({ caseId: c.id, kind: "order", status: { neq: "deleted" } });
@@ -95,7 +95,7 @@ handleCommand(attachmentDone, { roles: ["kommun_handlaggare", ...MB_EDITORS] }, 
 // ---------------------------------------------------------------- arenden.bilagaTaBort
 // Den egna uppladdningen innan beställningen skickats, eller Miljonbemanning (samordnare/avtalsansvarig) i ärendet – men bara
 // när ärendet är avslutat eller beställningen avböjd (beslut 5, 2026-10-08). Ingen automatisk gallring av bilagor.
-handleCommand(attachmentRemove, { roles: ["kommun_handlaggare", ...MB_EDITORS] }, async (ctx, p) => {
+handleCommand(attachmentRemove, { roles: [...CUSTOMER_ROLES, ...MB_EDITORS] }, async (ctx, p) => {
   const a = await ctx.repo.table("case_attachments").get(p.attachmentId);
   // Deltagarfilerna tas bort med arenden.deltagarfilTaBort.
   if (!a || a.kind !== "order") return fail("not_found", NOT_FOUND);
@@ -114,7 +114,7 @@ handleCommand(attachmentRemove, { roles: ["kommun_handlaggare", ...MB_EDITORS] }
 });
 
 // ---------------------------------------------------------------- arenden.bilagaHamta (tyst)
-handleCommand(attachmentDownload, { roles: ["kommun_handlaggare", "samordnare", "avtalsansvarig", "coach"], silent: true }, async (ctx, p) => {
+handleCommand(attachmentDownload, { roles: [...CUSTOMER_ROLES, "samordnare", "avtalsansvarig", "coach"], silent: true }, async (ctx, p) => {
   // Läsrätten avgörs av behörigheten (policy.ts/RLS): uppladdaren, samordnare, avtalsansvarig, coach med full åtkomst och
   // beställande handläggare – aldrig handledare, ekonom, chef eller admin. Filerna på deltagarkortet (kind participant, 0037)
   // bara Miljonbemanning – kommunen läser aldrig raden; kontrolleras här en gång till.

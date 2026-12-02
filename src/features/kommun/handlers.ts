@@ -3,7 +3,7 @@
 // personer, rapporter och meddelanden som syns). ctx.system används bara där det står en kommentar vid anropet.
 import { fail, ok } from "@/api/contract";
 import { loadDb } from "@/api/load";
-import type { Role } from "@/api/roles";
+import { CUSTOMER_ROLES, isCustomerRole, isUnitManager, type Role } from "@/api/roles";
 import { handleCommand, handleQuery, type Ctx } from "@/api/server";
 import { BONUS_STATUS_TEXT, progressStepLabel, SPEED_STEP } from "@/core/bonus";
 import { hidesCommercial } from "@/api/tester-access";
@@ -18,16 +18,17 @@ import { ATTACHMENT_ACCEPT, ATTACHMENT_MAX_BYTES, ATTACHMENT_MAX_FILES, ATTACHME
 import { upsert } from "../_shared/context";
 import { pnrSearchHash, revealPnr } from "../_shared/pnr";
 import {
-  kommunCase, kommunCaseList, kommunCaseSeen, kommunDuplicate, kommunOrderForm, kommunProfile, kommunProfileSave, kommunReceipt, kommunReports,
+  kommunCase, kommunCaseList, kommunCaseSeen, kommunCaseworkers, kommunDuplicate, kommunOrderForm, kommunProfile, kommunProfileSave, kommunReceipt, kommunReports,
   kommunRevealPnr, kommunStart, kommunTaskDone,
-  type KomBonusRow, type KomCaseDetail, type KomCaseRow, type KomReportRow, type KomTask, type KomThread,
+  type KomBonusRow, type KomCaseDetail, type KomCaseRow, type KomCaseworker, type KomReportRow, type KomTask, type KomThread,
 } from "./api";
 import { confirmedMeetings, deliveredOk, komCase, komContext, komMessage, komPhase, reportRow, senderLabel, viewerFor, visibleCases } from "./load";
 // "Tala in" (röstinspelning): beställningens bakgrundsinformation och meddelanden.
 import "./voice-handlers";
 
-// Kommunen har bara rollen handläggare (beslut 2026-10-07 – kommunens chef är borttagen).
-const HANDL: readonly Role[] = ["kommun_handlaggare"];
+// Kommunens roller: handläggaren och – Karims beslut 2026-12-02 – enhetschefen, som läser alla beställningar i avtalet men
+// skriver bara i sina egna (kommunens chef är borttagen sedan 2026-10-07).
+const HANDL: readonly Role[] = CUSTOMER_ROLES;
 /** Uppgifterna i profilen som handläggaren fyller i (Mina uppgifter): saknas någon visas kortet "Fyll i dina uppgifter". */
 const profileIncomplete = (p: Profile | null): boolean => !p || !(p.customerUnit ?? "").trim() || p.phone.replace(/\D/g, "").length < 7;
 /** Hur länge en oläst händelse (avböjd beställning, ny coach, orderbekräftelse) visas på startsidan. Gränssnittsval, inte ett avtalsvärde. */
@@ -40,6 +41,29 @@ const STATUS_ORDER: Record<CaseStatus, number> = { declined: -1, received: 0, ac
 // ================================================================ Gemensamt
 type CaseName = { caseNumber: string; name: string };
 
+/**
+ * Från vems håll portalen visas (Karims beslut 2026-12-02). Handläggaren: sitt eget – olästa och levererade räknas för hen, och
+ * valet handlaggare används inte. Kommunens enhetschef: varje beställning från beställarens håll (oläst = inte läst av handläggaren
+ * som beställde), och valet handlaggare begränsar till hens beställningar. Enhetschefen skriver bara i sina egna – det avgör
+ * hanterarna (referrerId) och policyn/RLS, inte det här.
+ */
+function viewOf(ctx: Ctx, handlaggare?: string) {
+  const me = ctx.actor.userId;
+  const chef = isUnitManager(ctx.actor.role);
+  const only = chef && handlaggare ? handlaggare : null;
+  return {
+    me,
+    chef,
+    /** Handläggaren som enhetschefen valt (null = alla, och alltid null för handläggaren). */
+    only,
+    /** Beställningen hör till urvalet. */
+    inScope: (c: Pick<Case, "referrerId">): boolean => !only || c.referrerId === only,
+    /** Vems läsning som räknas i beställningen (null = ingen läser i portalen). */
+    readerOf: (c: Pick<Case, "referrerId"> | undefined): string | null => (chef ? (c?.referrerId ?? null) : me),
+  };
+}
+type View = ReturnType<typeof viewOf>;
+
 /** Uppgifter från Miljonbemanning till den inloggade (öppna, senaste först). */
 async function openTasks(ctx: Ctx, cases: Map<string, Case>): Promise<KomTask[]> {
   const tasks = await ctx.repo.table("tasks").list({ toId: ctx.actor.userId, status: "open" });
@@ -49,18 +73,22 @@ async function openTasks(ctx: Ctx, cases: Map<string, Case>): Promise<KomTask[]>
   });
 }
 
-/** Rapporter som levererats till den inloggade (prototypens sel.komReports). */
-async function myReports(ctx: Ctx): Promise<Report[]> {
-  const me = ctx.actor.userId;
+/**
+ * Rapporter som levererats till den inloggade (prototypens sel.komReports). Kommunens enhetschef: de levererade rapporterna i
+ * urvalets beställningar (RLS och policy.ts lämnar ut alla levererade i avtalet) – rapporter utan ärende (veckorapporterna) till
+ * handläggaren hon valt, eller alla.
+ */
+async function myReports(ctx: Ctx, v: View, byCase: ReadonlyMap<string, Case>): Promise<Report[]> {
   const all = await ctx.repo.table("reports").list();
-  return all.filter((r) => deliveredOk(r) && r.deliveredTo.includes(me));
+  if (!v.chef) return all.filter((r) => deliveredOk(r) && r.deliveredTo.includes(v.me));
+  return all.filter((r) => deliveredOk(r) && (r.caseId ? byCase.has(r.caseId) : !v.only || r.deliveredTo.includes(v.only)));
 }
 
 // ================================================================ kommun.start (handläggarens startsida)
-handleQuery(kommunStart, { roles: HANDL }, async (ctx) => {
-  const me = ctx.actor.userId;
+handleQuery(kommunStart, { roles: HANDL }, async (ctx, p) => {
+  const v = viewOf(ctx, p.handlaggare);
   const k = await komContext(ctx);
-  const cases = await visibleCases(ctx);
+  const cases = (await visibleCases(ctx)).filter(v.inScope);
   const byCase = new Map(cases.map((c) => [c.id, c]));
   const viewer = await viewerFor(ctx, cases);
   const caseOf = (id: string | null): CaseName | null => {
@@ -69,23 +97,28 @@ handleQuery(kommunStart, { roles: HANDL }, async (ctx) => {
   };
   const ids = cases.map((c) => c.id);
   const [tasks, messages, reports] = await Promise.all([
-    openTasks(ctx, byCase),
+    // Uppgifterna är till den inloggade (bara om egna beställningar) – inte när enhetschefen ser en annan handläggares.
+    v.only && v.only !== v.me ? [] : openTasks(ctx, byCase),
     ids.length ? ctx.repo.table("messages").list({ caseId: { in: ids } }) : [],
-    myReports(ctx),
+    myReports(ctx, v, byCase),
   ]);
 
   // Olästa meddelanden och rapporter (beslut 2026-10-09: inga händelser och inga siffror på startsidan – orderbekräftelsen
   // visas bland de olästa rapporterna).
   const unreadMessages = messages
-    .filter((m) => m.senderId !== me && !m.readBy.includes(me))
+    .filter((m) => {
+      const reader = v.readerOf(byCase.get(m.caseId));
+      return !!reader && m.senderId !== reader && !m.readBy.includes(reader);
+    })
     .sort(by("createdAt", -1))
     .map((m) => ({ id: m.id, caseId: m.caseId, caseNumber: byCase.get(m.caseId)?.caseNumber ?? "", meeting: m.kind === "meeting_request", senderLabel: senderLabel(k, m.senderId), createdAt: m.createdAt }));
   const unreadAll = reports.filter((r) => !r.openedAt).sort(by((r: Report) => r.deliveredAt ?? "", -1));
   const unreadReports = await Promise.all(unreadAll.map((r) => reportRow(ctx, r, k, caseOf)));
 
   // Bonusanspråk att besluta om nu – RLS och policy.ts lämnar bara ut skickade och beslutade anspråk. Bara de som handläggaren
-  // kan besluta om: hen beställde insatsen, och steg 4 och 5 först när bonussteg 3 är godkänt.
-  const bonus = (await bonusRows(ctx, ids, byCase)).filter((b) => b.canDecide);
+  // kan besluta om: hen beställde insatsen, och steg 4 och 5 först när bonussteg 3 är godkänt. Enhetschefen ser de som väntar på
+  // beslut i urvalets beställningar – besluta kan hon bara i sina egna (canDecide).
+  const bonus = (await bonusRows(ctx, ids, byCase)).filter((b) => (v.chef ? b.awaiting : b.canDecide));
 
   return {
     firstName: (k.me?.fullName ?? "").split(" ")[0], unit: k.me?.customerUnit ?? null, profileIncomplete: profileIncomplete(k.me), customerName: k.customerName,
@@ -110,10 +143,11 @@ async function bonusRows(ctx: Ctx, caseIds: readonly string[], byCase: ReadonlyM
       // Steg 4 och 5 beslutas först när bonussteg 3 är godkänt (bonusDecisionApplies) – tills dess står de som "Beslutas efter bonussteg 3".
       const waitingForStep3 = st === "submitted" && x.followsClaimId != null && statusOf.get(x.followsClaimId) !== "approved";
       const mine = byCase.get(x.caseId)?.referrerId === ctx.actor.userId;
+      const awaiting = st === "submitted" && !waitingForStep3;
       return {
         claimId: x.id, caseId: x.caseId, caseNumber: byCase.get(x.caseId)?.caseNumber ?? "", step: x.step as number, label, sentAt: x.submittedAt, status: st,
         statusText: waitingForStep3 ? "Beslutas efter steg 3" : BONUS_STATUS_TEXT[st].text, icon: (waitingForStep3 ? "clock" : BONUS_STATUS_TEXT[st].icon) as KomBonusRow["icon"],
-        decidedAt: x.decidedAt, waitingForStep3, canDecide: st === "submitted" && !waitingForStep3 && mine,
+        decidedAt: x.decidedAt, waitingForStep3, awaiting, canDecide: awaiting && mine,
       };
     })
     .sort((a, b) => (a.caseNumber < b.caseNumber ? -1 : a.caseNumber > b.caseNumber ? 1 : a.step - b.step));
@@ -171,17 +205,21 @@ handleQuery(kommunReceipt, { roles: HANDL }, async (ctx, p) => {
 });
 
 // ================================================================ kommun.deltagareLista
-handleQuery(kommunCaseList, { roles: HANDL }, async (ctx) => {
-  const me = ctx.actor.userId;
+handleQuery(kommunCaseList, { roles: HANDL }, async (ctx, p) => {
+  const v = viewOf(ctx, p.handlaggare);
   const today = dayOf(ctx.now());
   const k = await komContext(ctx);
-  const all = await visibleCases(ctx);
+  const all = (await visibleCases(ctx)).filter(v.inScope);
   const viewer = await viewerFor(ctx, all);
   // Bara ärenden med kommunens åtkomst (vilande spärr för skyddade personuppgifter: annat visas inte – fail-closed).
   const cases = all.filter((c) => viewer.access(c) === "customer");
+  const byCase = new Map(cases.map((c) => [c.id, c]));
   const messages = cases.length ? await ctx.repo.table("messages").list({ caseId: { in: cases.map((c) => c.id) } }) : [];
   const unread = new Map<string, number>();
-  for (const m of messages) if (m.senderId !== me && !m.readBy.includes(me)) unread.set(m.caseId, (unread.get(m.caseId) ?? 0) + 1);
+  for (const m of messages) {
+    const reader = v.readerOf(byCase.get(m.caseId));
+    if (reader && m.senderId !== reader && !m.readBy.includes(reader)) unread.set(m.caseId, (unread.get(m.caseId) ?? 0) + 1);
+  }
   // Första mötet ur orderbekräftelsen före starten (Karims beslut 2026-11-27).
   const meetings = await confirmedMeetings(ctx, cases);
   const rows: KomCaseRow[] = cases.map((c) => ({
@@ -189,6 +227,8 @@ handleQuery(kommunCaseList, { roles: HANDL }, async (ctx) => {
     ...komPhase(c, k),
     unread: unread.get(c.id) ?? 0,
     recentlyDeclined: c.status === "declined" && !!c.declinedAt && diffDays(c.declinedAt.slice(0, 10), today) <= DECLINED_VISIBLE_DAYS,
+    // Enhetschefen ser vem som beställde (Karims beslut 2026-12-02) – handläggaren ser bara sina egna.
+    referrerName: v.chef ? (c.referrerId ? k.name(c.referrerId) : c.referrerName || null) : null,
   }));
   rows.sort((a, b) => (b.unread > 0 ? 1 : 0) - (a.unread > 0 ? 1 : 0) || STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || (a.referredAt < b.referredAt ? 1 : -1));
   const cfg = k.active ? k.cfg(k.active.id) : null;
@@ -201,6 +241,7 @@ handleQuery(kommunCaseList, { roles: HANDL }, async (ctx) => {
 // ================================================================ kommun.deltagare (deltagarens sida)
 handleQuery(kommunCase, { roles: HANDL }, async (ctx, p) => {
   const me = ctx.actor.userId;
+  const v = viewOf(ctx);
   const now = ctx.now();
   const today = dayOf(now);
   const c = await ctx.repo.table("cases").get(p.caseId);
@@ -227,9 +268,10 @@ handleQuery(kommunCase, { roles: HANDL }, async (ctx, p) => {
   });
   const byCase = new Map([[c.id, c]]);
 
-  const msgs = db.messages.slice().sort(by("createdAt")).map((m) => komMessage(k, m));
-  // Rapporter: levererade till läsaren (policyn).
-  const reps = db.reports.filter((r) => deliveredOk(r) && r.deliveredTo.includes(me));
+  // Olästa från beställarens håll (enhetschefen i en annan handläggares beställning, Karims beslut 2026-12-02).
+  const msgs = db.messages.slice().sort(by("createdAt")).map((m) => komMessage(k, m, v.readerOf(c)));
+  // Rapporter: levererade till läsaren (policyn) – enhetschefen: alla levererade i beställningen.
+  const reps = db.reports.filter((r) => deliveredOk(r) && (v.chef || r.deliveredTo.includes(me)));
   const caseOf = (id: string | null): CaseName | null => (id === c.id ? { caseNumber: c.caseNumber, name: viewer.name(c) } : null);
   const reportRows: KomReportRow[] = await Promise.all(reps.map((r) => reportRow(ctx, r, k, caseOf)));
   reportRows.sort((a, b) => (!a.openedAt ? 0 : 1) - (!b.openedAt ? 0 : 1) || ((a.deliveredAt ?? "") < (b.deliveredAt ?? "") ? 1 : -1));
@@ -272,10 +314,10 @@ handleQuery(kommunCase, { roles: HANDL }, async (ctx, p) => {
 });
 
 // ================================================================ kommun.rapporter
-handleQuery(kommunReports, { roles: HANDL }, async (ctx) => {
-  const me = ctx.actor.userId;
+handleQuery(kommunReports, { roles: HANDL }, async (ctx, p) => {
+  const v = viewOf(ctx, p.handlaggare);
   const k = await komContext(ctx);
-  const all = await visibleCases(ctx);
+  const all = (await visibleCases(ctx)).filter(v.inScope);
   const viewer = await viewerFor(ctx, all);
   const cases = all.filter((c) => viewer.access(c) === "customer");
   const byCase = new Map(cases.map((c) => [c.id, c]));
@@ -283,7 +325,7 @@ handleQuery(kommunReports, { roles: HANDL }, async (ctx) => {
     const c = id ? byCase.get(id) : undefined;
     return c ? { caseNumber: c.caseNumber, name: viewer.name(c) } : null;
   };
-  const reps = await myReports(ctx);
+  const reps = await myReports(ctx, v, byCase);
   const rows = await Promise.all(reps.map((r) => reportRow(ctx, r, k, caseOf)));
   rows.sort((a, b) => (a.openedAt ? 1 : 0) - (b.openedAt ? 1 : 0) || ((a.deliveredAt ?? "") < (b.deliveredAt ?? "") ? 1 : -1));
 
@@ -297,13 +339,28 @@ handleQuery(kommunReports, { roles: HANDL }, async (ctx) => {
       const c = byCase.get(caseId);
       if (!c) continue;
       const last = ms[ms.length - 1];
-      const unread = ms.filter((m) => m.senderId !== me && !m.readBy.includes(me)).length;
+      const reader = v.readerOf(c);
+      const unread = reader ? ms.filter((m) => m.senderId !== reader && !m.readBy.includes(reader)).length : 0;
       unreadMessages += unread;
       threads.push({ caseId, caseNumber: c.caseNumber, name: viewer.name(c), lastSender: senderLabel(k, last.senderId), lastAt: last.createdAt, lastBody: last.body, meeting: last.kind === "meeting_request", unread, count: ms.length });
     }
     threads.sort((a, b) => Number(b.unread > 0) - Number(a.unread > 0) || (a.lastAt < b.lastAt ? 1 : -1));
   }
   return { customerName: k.customerName, unit: k.me?.customerUnit ?? null, reports: rows, unreadMessages, threads };
+});
+
+// ================================================================ kommun.handlaggare (valet "Visa" för kommunens enhetschef)
+/**
+ * Kommunens användare i avtalet (handläggare och enhetschefer) – bara namn och id, via behörigheten (kommunen läser avtalets
+ * medlemskap och profiler). Tom lista för handläggaren: valet finns bara för enhetschefen (Karims beslut 2026-12-02).
+ */
+handleQuery(kommunCaseworkers, { roles: HANDL }, async (ctx): Promise<KomCaseworker[]> => {
+  if (!isUnitManager(ctx.actor.role) || !ctx.actor.contractIds.length) return [];
+  const ms = await ctx.repo.table("memberships").list({ contractId: { in: ctx.actor.contractIds } });
+  const ids = [...new Set(ms.filter((m) => isCustomerRole(m.role)).map((m) => m.userId))];
+  if (!ids.length) return [];
+  const profiles = await ctx.repo.table("profiles").list({ id: { in: ids } });
+  return profiles.map((x) => ({ id: x.id, name: x.fullName })).sort((a, b) => a.name.localeCompare(b.name, "sv"));
 });
 
 // ================================================================ Kommandon
@@ -315,6 +372,8 @@ handleCommand(kommunCaseSeen, { roles: HANDL, silent: true }, async (ctx, p) => 
   const c = await ctx.repo.table("cases").get(p.caseId);
   if (!c) return fail("not_found", "Ärendet finns inte.");
   const me = ctx.actor.userId;
+  // Kommunens enhetschef markerar bara sina egna beställningar som sedda (Karims beslut 2026-12-02, RLS case_seen 0054).
+  if (isUnitManager(ctx.actor.role) && c.referrerId !== me) return ok();
   await upsert(ctx.repo.table("case_seen"), { id: `${me}:${c.id}`, userId: me, caseId: c.id, seenAt: ctx.now() });
   return ok();
 });

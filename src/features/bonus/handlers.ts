@@ -9,7 +9,7 @@
 // Skrivning via ctx.repo (RLS och policy.ts prövar övergångarna, 0039). ctx.system bara för notisen till huvudcoachen (en annan
 // användare) och för revisionsloggen. Revisionsloggen får id:n, steg och beslut – aldrig kommentarer, motiveringar eller namn.
 import { fail, ok } from "@/api/contract";
-import type { Role } from "@/api/roles";
+import { CUSTOMER_ROLES, isCustomerRole, type Role } from "@/api/roles";
 import { hidesCommercial } from "@/api/tester-access";
 import { handleCommand, handleQuery, type Ctx } from "@/api/server";
 import { loadDb } from "@/api/load";
@@ -225,7 +225,7 @@ handleQuery(bonusReview, { roles: READERS, commercial: true }, async (ctx, p): P
 });
 
 // ---------------------------------------------------------------- bonus.portal (kommunens beslut)
-handleQuery(bonusPortal, { roles: ["kommun_handlaggare"], commercial: true }, async (ctx, p): Promise<BonusPortalView | null> => {
+handleQuery(bonusPortal, { roles: CUSTOMER_ROLES, commercial: true }, async (ctx, p): Promise<BonusPortalView | null> => {
   // RLS och policy.ts: kommunen läser bara skickade och beslutade anspråk i sina ärenden.
   const k = await ctx.repo.table("bonus_claims").get(p.claimId);
   if (!k || k.step == null || !k.snapshot) return null;
@@ -433,14 +433,14 @@ async function decide(ctx: Ctx, claimId: string, decision: "approved" | "rejecte
   return ok({});
 }
 
-handleCommand(bonusDecide, { roles: ["kommun_handlaggare"], commercial: true }, async (ctx, p) => decide(ctx, p.claimId, p.decision, p.note ?? null, "portal"));
+handleCommand(bonusDecide, { roles: CUSTOMER_ROLES, commercial: true }, async (ctx, p) => decide(ctx, p.claimId, p.decision, p.note ?? null, "portal"));
 handleCommand(bonusRecordMail, { roles: MAIL_RECORDERS, commercial: true }, async (ctx, p) => decide(ctx, p.claimId, p.decision, p.note, "mejl"));
 
 // ---------------------------------------------------------------- bonus.underlag (visning och nedladdning, tyst)
-handleCommand(bonusUnderlag, { roles: [...READERS, "kommun_handlaggare"], silent: true, commercial: true }, async (ctx, p) => {
+handleCommand(bonusUnderlag, { roles: [...READERS, ...CUSTOMER_ROLES], silent: true, commercial: true }, async (ctx, p) => {
   const k = await ctx.repo.table("bonus_claims").get(p.claimId);
   if (!k || k.step == null) return fail("not_found", NOT_FOUND);
-  const kommun = ctx.actor.role === "kommun_handlaggare";
+  const kommun = isCustomerRole(ctx.actor.role);
   // Kommunen läser bara det frysta underlaget (anspråket är skickat); Miljonbemanning också förhandsvisningen.
   if (kommun && !k.snapshot) return fail("not_found", NOT_FOUND);
   const c = await ctx.repo.table("cases").get(k.caseId);

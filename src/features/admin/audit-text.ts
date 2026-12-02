@@ -70,6 +70,8 @@ export const ACTION_LABEL: Record<string, string> = {
   "contract.intake_coach_changed": "Bytte intagsansvarig",
   // Kommunens avtalsansvarig (Karims beslut 2026-11-27): bara vilka fält som ändrades (namn, telefon, e-post) – aldrig värdena.
   "contract.customer_contact_changed": "Ändrade kommunens avtalsansvarig",
+  // Kommunens vy och enhetschef (Karims beslut 2026-12-02): bara id:n och rollerna i loggen.
+  "customer_user.role_changed": "Ändrade kommunanvändarens roll", "portal.view_as": "Öppnade kommunens vy",
   // Beslut 4 (2026-10-08): beställningar registrerade i inkorgen (mejl, telefon eller annan väg). Loggen har id:n och kanal.
   "email.registered": "Registrerade beställning i inkorgen",
   // Coachmötet 2026-10-09: gruppaktiviteter och automatisk närvaro. Loggen har id:n, antal och tider – aldrig namn.
@@ -127,6 +129,8 @@ const DETAIL_KEY: Record<string, string> = {
   plan: "Åtgärdsplan", filter: "Filter", aiUsed: "AI använd", fromCheckIn: "Från avstämning", deviationId: "Avvikelse", invoiceNo: "Fakturanummer", idempotencyKey: "Idempotensnyckel",
   idempotencyKeys: "Idempotensnycklar", by: "Av", previous: "Tidigare version", at: "Tidpunkt", created: "Skapade", skippedAlreadyCreated: "Redan skapade",
   skippedDuplicates: "Dubbletter som hoppades över", blocked: "Stoppade", notApproved: "Inte godkända", changed: "Ändrade", buyerReference: "Beställarreferens", toRole: "Till roll",
+  // Kommunens vy (Karims beslut 2026-12-02): vems vy som visades – bara id:t.
+  viewAs: "I kommunens vy som", targetUserId: "Kommunanvändare",
   caseIds: "Ärenden", emailId: "Mejl", method: "Inloggning", hadCustomerApproval: "Godkänd av kommunen", type: "Typ", level: "Nivå", step: "Steg", sentToCustomer: "Skickad till kommunen",
   acknowledged: "Kvitterad", parse: "Tolkning", priority: "Hur viktigt", replyId: "Svar", authorId: "Skriven av", roles: "Roller",
   table: "Tabell", cases: "Antal deltagare", schema: "Schemaversion", columns: "Kolumner", reportIds: "Rapporter",
@@ -219,7 +223,9 @@ const VALUE_BY_KEY: Record<string, Record<string, string>> = {
   },
   method: { email_otp: "e-post och engångskod", entra: "Microsoft Entra ID" },
   role: { handlaggare: "handläggare", chef: "chef", admin: "systemadmin", avtalsansvarig: "avtalsansvarig", samordnare: "samordnare", coach: "coach", handledare: "handledare", ekonom: "ekonom" },
-  toRole: { samordnare: "samordnare", avtalsansvarig: "avtalsansvarig", chef: "chef", coach: "coach", kommun_handlaggare: "kommunens handläggare" },
+  toRole: { samordnare: "samordnare", avtalsansvarig: "avtalsansvarig", chef: "chef", coach: "coach", kommun_handlaggare: "kommunens handläggare", kommun_enhetschef: "kommunens enhetschef" },
+  from: { kommun_handlaggare: "handläggare", kommun_enhetschef: "enhetschef" },
+  to: { kommun_handlaggare: "handläggare", kommun_enhetschef: "enhetschef" },
   language: { sv: "svenska", en: "engelska", ar: "arabiska", so: "somaliska" },
   right: { uppgift: "rätt arbetsuppgift", handledning: "rätt handledning", timing: "rätt tidpunkt", uppfoljning: "rätt uppföljning" },
   format: { csv: "CSV", xlsx: "Excel", pdf: "PDF", sie: "SIE", peppol: "Peppol" },

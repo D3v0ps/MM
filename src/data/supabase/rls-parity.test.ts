@@ -45,6 +45,24 @@ const SKYDDAD_PERSON = data.persons.find((p) => p.id === SKYDDAD_CASE.personId)!
 SKYDDAD_PERSON.protectedIdentity = true;
 
 /**
+ * Kommunens enhetschef (0054, Karims beslut 2026-12-02): testdatat ger Sanna (k-sanna) inga egna beställningar. Här blir ett av
+ * Lindas pågående ärenden med levererade rapporter Sannas egen beställning – i minnet och i databasen (beforeAll, som postgres) –
+ * så att läsning och skrivning prövas både i hennes egna och i andras beställningar. Rapporterna i ärendet är olästa.
+ */
+const SANNA = "k-sanna";
+const SANNA_CASE = data.cases.find((c) => c.referrerId === "k-linda" && c.status === "active" && data.reports.some((r) => r.caseId === c.id && r.deliveredAt && r.deliveredTo.includes("k-linda")))!;
+SANNA_CASE.referrerId = SANNA;
+for (const r of data.reports) {
+  if (r.caseId !== SANNA_CASE.id) continue;
+  r.deliveredTo = r.deliveredTo.map((id) => (id === "k-linda" ? SANNA : id));
+  if (r.recipientUserId === "k-linda") r.recipientUserId = SANNA;
+  r.openedAt = null;
+  r.openedBy = null;
+}
+/** Ett ledigt bonussteg (1 eller 2) i Sannas ärende för ett skickat anspråk. */
+const SANNA_STEP = [1, 2].find((n) => !data.bonus_claims.some((k) => k.caseId === SANNA_CASE.id && k.step === n))!;
+
+/**
  * Extra rader för tabeller som testdatat lämnar tomma eller bara täcker delvis (flaggor, deadlines, bonus, fakturarader,
  * AI-beslut, skyddade ärenden …), så att deras policyer också prövas. Läggs in både i minnet och i databasen.
  */
@@ -83,6 +101,8 @@ function extraRows(): { [N in TableName]?: Tables[N][] } {
   const bonusRows = [
     bonus("bc-1", mariaCase.id, 1, "suggested"), bonus("bc-2", amiraCase.id, 1, "submitted"), { ...bonus("bc-3", protectedCase.id, 2, "approved"), decidedBy: protectedCase.referrerId },
     bonus("bc-4", petraCase.id, 3, "withdrawn", "u-petra"), bonus("bc-5", mariaCase.id, 3, "rejected"), bonus("bc-6", mariaCase.id, 2, "submitted"),
+    // Kommunens enhetschef (0054): ett skickat anspråk i Sannas egen beställning.
+    bonus("bc-7", SANNA_CASE.id, SANNA_STEP, "submitted"),
   ];
   const cdev = (id: string, caseId: string | null): Tables["contract_deviations"] => ({
     ...data.contract_deviations[0], id, caseId,
@@ -214,12 +234,18 @@ function extraRows(): { [N in TableName]?: Tables[N][] } {
     ai_field_decisions: [
       decision("afd-1", runWithCase.id, "u-amira"), decision("afd-2", "ai-run-utan-arende", "u-sara"), decision("afd-3", null, "u-amira"), decision("afd-4", "saknas", "u-sara"),
     ],
-    case_seen: [{ id: `k-maria:${mariaCase.id}`, userId: "k-maria", caseId: mariaCase.id, seenAt: at }],
+    case_seen: [{ id: `k-maria:${mariaCase.id}`, userId: "k-maria", caseId: mariaCase.id, seenAt: at }, { id: `${SANNA}:${SANNA_CASE.id}`, userId: SANNA, caseId: SANNA_CASE.id, seenAt: at }],
+    // Kommunens enhetschef (0054): ett meddelande från Sanna och ett till henne (oläst) i hennes egen beställning.
+    messages: [
+      { id: "msg-x-sanna-egen", caseId: SANNA_CASE.id, senderId: SANNA, body: "Hej", createdAt: at, readBy: [], readAt: null, kind: null },
+      { id: "msg-x-sanna-till", caseId: SANNA_CASE.id, senderId: SANNA_CASE.leadCoachId ?? "u-amira", body: "Hej", createdAt: at, readBy: [], readAt: null, kind: null },
+    ],
     template_versions: [{ id: "tv-1", templateKey: "ordererkannande", version: 1, subject: "Ärende", body: "Text", savedAt: at, savedBy: "u-robin", note: "" }],
     log_checks: [{ id: "lc-1", month: "2027-01", items: [{ logId: "log-17284", verdict: "ok" }], note: "", signedBy: "u-karin", signedAt: at }],
     tasks: [
       { ...data.tasks[0], id: "task-x1", toRole: "kommun_handlaggare", toId: "k-maria", fromId: "u-sara", caseIds: [mariaCase.id] },
       { ...data.tasks[0], id: "task-x2", toRole: "coach", toId: null, fromId: "u-sara", caseIds: [amiraCase.id] },
+      { ...data.tasks[0], id: "task-x3", toRole: "kommun_enhetschef", toId: SANNA, fromId: "u-sara", caseIds: [SANNA_CASE.id] },
     ],
     inbound_emails: [{ ...data.inbound_emails[0], id: "em-x1", caseId: protectedCase.id, classification: "order" }],
     voice_links: [link("vl-x-skyddad", protectedCase.id, "x-skyddad"), link("vl-x-maria", mariaCase.id, null), link("vl-x-petra", petraCase.id, "x-petra")],
@@ -240,6 +266,8 @@ function extraRows(): { [N in TableName]?: Tables[N][] } {
       attachment("att-x-maria", mariaCase.id, "k-maria"), attachment("att-x-utkast", null, "k-maria"),
       attachment("att-x-borttagen", mariaCase.id, "k-maria", true), attachment("att-x-skyddad", protectedCase.id, protectedCase.referrerId!),
       attachment("att-x-petra", petraCase.id, "u-sara"),
+      // Kommunens enhetschef (0054): en bilaga till hennes egen beställning – hon läser aldrig andras (som handläggaren).
+      attachment("att-x-sanna", SANNA_CASE.id, SANNA),
       // Filer på deltagarkortet (0037): i Marias ärende (Maria beställde – får ändå aldrig läsa dem), en raderad, en i det
       // skyddade ärendet och en som (felaktigt) skulle ha laddats upp av Maria själv – uppladdaren avgör aldrig läsrätten.
       attachment("att-x-deltagare-cv", mariaCase.id, "u-sara", false, "cv"), attachment("att-x-deltagare-borttagen", mariaCase.id, "u-sara", true, "betyg_intyg"),
@@ -332,6 +360,12 @@ beforeAll(async () => {
   }
   // Den vilande spärren (se SKYDDAD_PERSON): samma person får skyddade personuppgifter i databasen.
   await db.query("update public.persons set protected_identity = true where id = $1", [SKYDDAD_PERSON.id]);
+  // Kommunens enhetschef (se SANNA_CASE): samma ärende blir Sannas beställning i databasen, rapporterna hennes och olästa.
+  await db.query("update public.cases set referrer_id = $2 where id = $1", [SANNA_CASE.id, SANNA]);
+  await db.query(
+    "update public.reports set delivered_to = array_replace(delivered_to, 'k-linda', $2), recipient_user_id = case when recipient_user_id = 'k-linda' then $2 else recipient_user_id end, opened_at = null, opened_by = null where case_id = $1",
+    [SANNA_CASE.id, SANNA],
+  );
   snapshot = await snapshotDatabase(db);
 }, 120_000);
 
@@ -427,8 +461,9 @@ describe("schema och seed", () => {
 // ================================================================ Läsning: RLS = policy.ts för varje testperson
 describe("läsning: samma rader som policy.ts", () => {
   it("testpersonerna omfattar alla roller och testarna", () => {
-    // Nio roller: kommunen har bara rollen handläggare (beslut 2026-10-07).
-    expect(new Set(personas.map((p) => p.actor.role)).size).toBe(9);
+    // Tio roller: kommunens handläggare (beslut 2026-10-07) och Kommunens enhetschef (Karims beslut 2026-12-02) – aldrig kommunens chef.
+    expect(new Set(personas.map((p) => p.actor.role)).size).toBe(10);
+    expect(personas.some((p) => p.actor.role === "kommun_enhetschef")).toBe(true);
     expect(personas.some((p) => (p.actor.role as string) === "kommun_chef")).toBe(false);
     expect(personas.some((p) => p.actor.userId === "tester-karim")).toBe(true);
   });
@@ -452,7 +487,7 @@ describe("läsning: samma rader som policy.ts", () => {
   it("mm.case_access(case_id) = caseAccess i src/core/access.ts för varje ärende", async () => {
     const src = accessIndex(data);
     const levels = new Set<string>();
-    for (const userId of ["u-sara", "u-johan", "u-amira", "u-petra", SUPERVISOR, "u-karin", "u-lars", "u-robin", "k-maria", "k-omar"]) {
+    for (const userId of ["u-sara", "u-johan", "u-amira", "u-petra", SUPERVISOR, "u-karin", "u-lars", "u-robin", "k-maria", "k-omar", "k-sanna"]) {
       const p = findPersona(userId);
       const expected = Object.fromEntries(data.cases.map((c) => [c.id, caseAccessIn(c, p.actor, src)]));
       const got = await asPersona(p, async (tx) =>
@@ -466,10 +501,10 @@ describe("läsning: samma rader som policy.ts", () => {
 });
 
 // ================================================================ Kommunens roller (0026)
-describe("kommunen har bara rollen handläggare (0026)", () => {
-  it("mm.customer_roles() är bara handläggare, testdatat har inga chefsmedlemskap och ett nytt stoppas av kontrollen", async () => {
+describe("kommunens roller: handläggaren (0026) och enhetschefen (0054) – aldrig kommunens chef", () => {
+  it("mm.customer_roles() är handläggaren och enhetschefen (0054), testdatat har inga chefsmedlemskap och ett nytt stoppas av kontrollen", async () => {
     const r = await db.query<{ roles: string[]; chefs: number }>("select mm.customer_roles() as roles, (select count(*)::int from public.memberships where role = 'kommun_chef') as chefs");
-    expect(r.rows[0]).toEqual({ roles: ["kommun_handlaggare"], chefs: 0 });
+    expect(r.rows[0]).toEqual({ roles: ["kommun_handlaggare", "kommun_enhetschef"], chefs: 0 });
     // Inte ens service role (servern) kan lägga till rollen.
     const ins = await asUser(db, null, (tx) => attempt(tx, "insert into public.memberships (id, user_id, contract_id, role, customer_unit) values ('ms-x-chef', 'k-maria', 'c-bot', 'kommun_chef', null)"), { role: "service_role" });
     expect(ins).toMatchObject({ ok: false, code: "23514" });
@@ -664,7 +699,7 @@ describe("bilagor till beställningen (0024): läsning och skrivning – samma r
     expect(memAtt("k-maria")).toEqual(expect.arrayContaining(["att-x-maria", "att-x-utkast"]));
     expect(memAtt("k-omar")).toEqual(["att-x-skyddad"]);
     expect(memAtt("u-sara")).toEqual(expect.arrayContaining(["att-x-maria", "att-x-petra"]));
-    expect(orderAtt("u-johan")).toEqual(["att-x-maria", "att-x-petra", "att-x-skyddad"]);
+    expect(orderAtt("u-johan")).toEqual(["att-x-maria", "att-x-petra", "att-x-sanna", "att-x-skyddad"]);
     expect(memAtt(SKYDDAD_CASE.leadCoachId!)).toContain("att-x-skyddad");
     // Den vilande spärren: samordnaren ser inte bilagan i det skyddade ärendet; ingen ser utkastet utom uppladdaren eller en raderad fil.
     for (const p of personas) {
@@ -766,6 +801,8 @@ describe("filer på deltagarkortet (0037): bara Miljonbemanning – samma regler
 
   it("migrationen tål att köras igen (SQL Editor) och ändrar då ingenting", async () => {
     const sql = readFileSync(`${MIGRATIONS_DIR}/0037_deltagarfiler.sql`, "utf8");
+    // 0054 skriver om läspolicyn (kommunens roller i stället för bara handläggaren) – migrationerna körs i nummerordning.
+    const later = readFileSync(`${MIGRATIONS_DIR}/0054_kommunens_enhetschef.sql`, "utf8");
     type Snap = { rows: string; policies: string; constraints: string };
     let res: { before: Snap; after: Snap } | null = null;
     await db.transaction(async (tx) => {
@@ -777,6 +814,7 @@ describe("filer på deltagarkortet (0037): bara Miljonbemanning – samma regler
       const before = await snap();
       await tx.exec(sql);
       await tx.exec(sql);
+      await tx.exec(later);
       res = { before, after: await snap() };
       await tx.rollback();
     });
@@ -1044,6 +1082,8 @@ describe("kommundel (0046, Karims beslut 2026-11-25): vem ändrar och vem läser
     expect(first.checks).toHaveLength(1);
     expect(first.triggers).toHaveLength(1);
     await db.exec(readFileSync(`${MIGRATIONS_DIR}/0046_kommundel.sql`, "utf8"));
+    // 0054 skriver om triggerfunktionen (kommunens roller) – kör migrationerna i nummerordning, så att resten av filen prövar dagens regler.
+    await db.exec(readFileSync(`${MIGRATIONS_DIR}/0054_kommunens_enhetschef.sql`, "utf8"));
     expect(await state()).toEqual(first);
   });
 });
@@ -1232,6 +1272,160 @@ for (const [part, group] of [["1", personas.slice(0, WRITE_HALF)], ["2", persona
       expect(got).toEqual(expected);
     });
   }
+});
+
+// ================================================================ Kommunens enhetschef (0054)
+describe("Kommunens enhetschef (0054, Karims beslut 2026-12-02): läser som kommunen i hela avtalet, skriver bara i sina egna beställningar", () => {
+  const sanna = () => findPersona(SANNA);
+  const mariaCase = () => data.cases.find((c) => c.referrerId === "k-maria" && c.contractId === "c-bot")!;
+  const at = "2027-02-01T09:12";
+  // Bonusbeslutet prövar aktuell tid (mm.app_now() står på 09.12 när testet börjar – samma som blocket för 0039).
+  beforeEach(async () => {
+    await db.exec("set timezone to 'Europe/Stockholm'");
+    await db.query(`update public.app_settings set value = to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') where key = 'clock_real_epoch'`);
+  });
+
+  it("läser alla ärenden i avtalet med kommunens nivå – aldrig Miljonbemannings interna tabeller; handläggaren är oförändrad", async () => {
+    const isProtected = (c: Case) => !!data.persons.find((p) => p.id === c.personId)?.protectedIdentity;
+    const expected = data.cases.filter((c) => c.contractId === "c-bot" && (c.referrerId === SANNA || !isProtected(c))).map((c) => c.id).sort();
+    // Nivåer, grupper, taggar, delmål, gruppmål, belopp, anteckningar, närvaro, möten och allt annat som kommunen aldrig ser.
+    const INTERNAL: TableName[] = [
+      "activities", "attendance", "check_ins", "case_notes", "monthly_assessments", "monthly_plans", "intake_assessments", "deviations", "consents", "groupings",
+      "grouping_members", "group_activities", "group_activity_series", "group_goal_results", "progress_goals", "case_progress_goals", "activity_progress_goals",
+      "case_area_changes", "case_start_changes", "first_meeting_no_shows", "price_items", "invoice_drafts", "invoice_lines", "billing_runs", "billing_week_approvals",
+      "kpi_snapshots", "alerts", "deadlines", "ai_runs", "audit_log", "outbound_messages", "pulse_invites", "pulse_responses", "inbound_emails", "contract_deviations",
+      "case_counters", "saved_reports", "voice_links", "org_settings",
+    ];
+    const got = await asPersona(sanna(), async (tx) => ({
+      cases: await pgIds(tx, "cases"),
+      counts: await pgCounts(tx),
+      levels: (await tx.query<{ a: string }>("select distinct mm.case_access(id) as a from public.cases_public")).rows.map((r) => r.a),
+      amounts: (await tx.query<{ n: number }>("select count(*)::int as n from public.bonus_claims_public where amount_ore is not null")).rows[0].n,
+    }));
+    expect(got.cases).toEqual(expected);
+    expect(got.cases.length).toBeGreaterThan(data.cases.filter((c) => c.referrerId === SANNA).length);
+    expect(got.levels).toEqual(["customer"]);
+    expect(got.amounts).toBe(0);
+    for (const t of INTERNAL) expect([t, got.counts[t]]).toEqual([t, 0]);
+    // Samma i minnet (policy.ts), och ingen rad i det andra avtalet (c-ny).
+    expect(await memIds(sanna(), "cases")).toEqual(expected);
+    expect(data.cases.filter((c) => c.contractId !== "c-bot").every((c) => !expected.includes(c.id))).toBe(true);
+    const mem = await memCounts(sanna());
+    for (const t of INTERNAL) expect([t, mem[t]]).toEqual([t, 0]);
+    // Handläggaren är oförändrad: bara sina egna beställningar (avtalets synlighet "own").
+    const maria = data.cases.filter((c) => c.referrerId === "k-maria").map((c) => c.id).sort();
+    expect(await memIds(findPersona("k-maria"), "cases")).toEqual(maria);
+    expect(await asPersona(findPersona("k-maria"), (tx) => pgIds(tx, "cases"))).toEqual(maria);
+  });
+
+  it("rapporter: läser de levererade rapporterna i avtalet – också andra handläggares – men kvitterar bara sina egna", async () => {
+    const other = data.reports.find((r) => r.deliveredTo.includes("k-maria") && r.deliveredAt && !r.openedAt && r.status === "delivered" && r.caseId)!;
+    const own = data.reports.find((r) => r.caseId === SANNA_CASE.id && r.deliveredAt && r.deliveredTo.includes(SANNA) && r.status === "delivered")!;
+    const summary = data.reports.find((r) => r.kind === "customer_summary" && r.deliveredAt)!;
+    const res = await asPersona(sanna(), async (tx) => ({
+      readOther: (await tx.query("select id from public.reports where id = $1", [other.id])).rows.length,
+      readSummary: (await tx.query("select id from public.reports where id = $1", [summary.id])).rows.length,
+      receiptOther: await attempt(tx, "update public.reports set opened_at = $2, opened_by = $3 where id = $1", [other.id, at, SANNA]),
+      receiptOwn: await attempt(tx, "update public.reports set opened_at = $2, opened_by = $3 where id = $1", [own.id, at, SANNA]),
+    }));
+    expect(res.readOther).toBe(1);
+    expect(res.readSummary).toBe(0);
+    expect(allowed(res.receiptOther)).toBe(false);
+    expect(res.receiptOwn).toMatchObject({ ok: true, rows: 1 });
+    const a = actorOf(sanna());
+    expect(canReadRow("reports", other, a, raw)).toBe(true);
+    expect(canReadRow("reports", summary, a, raw)).toBe(false);
+    expect(canWriteRow("reports", { ...other, openedAt: at, openedBy: SANNA }, a, raw)).toBe(false);
+    expect(canWriteRow("reports", { ...own, openedAt: at, openedBy: SANNA }, a, raw)).toBe(true);
+  });
+
+  it("meddelanden: skriver och kvitterar bara i sin egen beställning", async () => {
+    // Ett meddelande från Miljonbemanning i en av Marias beställningar.
+    const theirs = data.messages.find((m) => data.cases.find((c) => c.id === m.caseId)?.referrerId === "k-maria" && m.senderId.startsWith("u-"))!;
+    const msg = (id: string, caseId: string) => [
+      "insert into public.messages (id, case_id, sender_id, body, created_at, read_by, read_at, kind) values ($1, $2, $3, 'Hej', $4, '{}', null, null)", [id, caseId, SANNA, at],
+    ] as const;
+    const res = await asPersona(sanna(), async (tx) => ({
+      readOther: (await tx.query("select id from public.messages where id = $1", [theirs.id])).rows.length,
+      own: await attempt(tx, ...msg("msg-t-sanna-egen", SANNA_CASE.id)),
+      other: await attempt(tx, ...msg("msg-t-sanna-annan", theirs.caseId)),
+      receiptOwn: await attempt(tx, "update public.messages set read_by = array_append(read_by, $2) where id = $1", ["msg-x-sanna-till", SANNA]),
+      receiptOther: await attempt(tx, "update public.messages set read_by = array_append(read_by, $2) where id = $1", [theirs.id, SANNA]),
+    }));
+    expect(res.readOther).toBe(1);
+    expect(res.own).toMatchObject({ ok: true, rows: 1 });
+    expect(allowed(res.other)).toBe(false);
+    expect(res.receiptOwn).toMatchObject({ ok: true, rows: 1 });
+    expect(allowed(res.receiptOther)).toBe(false);
+    const a = actorOf(sanna());
+    const row = (caseId: string): Tables["messages"] => ({ id: "msg-t", caseId, senderId: SANNA, body: "Hej", createdAt: at, readBy: [], readAt: null, kind: null });
+    expect(canWriteRow("messages", row(SANNA_CASE.id), a, raw)).toBe(true);
+    expect(canWriteRow("messages", row(theirs.caseId), a, raw)).toBe(false);
+    const till = raw.get("messages", "msg-x-sanna-till")!;
+    expect(canWriteRow("messages", { ...till, readBy: [SANNA] }, a, raw)).toBe(true);
+    expect(canWriteRow("messages", { ...theirs, readBy: [...theirs.readBy, SANNA] }, a, raw)).toBe(false);
+  });
+
+  it("ärendet, sedd och bonusbeslut: bara i sin egen beställning – bilagorna bara till den", async () => {
+    const theirs = mariaCase();
+    const claim = data.bonus_claims.find((k) => k.id === "bc-7")!;
+    const maria = data.bonus_claims.find((k) => k.id === "bc-6")!;
+    const decision = (k: Tables["bonus_claims"]): Tables["bonus_claim_decisions"] => ({
+      id: `bcd-t-sanna-${k.id}`, claimId: k.id, caseId: k.caseId, contractId: k.contractId, decision: "approved", note: null, via: "portal", decidedBy: SANNA, recordedBy: SANNA, decidedAt: at,
+    });
+    const res = await asPersona(sanna(), async (tx) => ({
+      caseOwn: await attempt(tx, "update public.cases set referrer_phone = '08-000 00 00' where id = $1", [SANNA_CASE.id]),
+      caseOther: await attempt(tx, "update public.cases set referrer_phone = '08-000 00 00' where id = $1", [theirs.id]),
+      seenOwn: await attempt(tx, "update public.case_seen set seen_at = $2 where id = $1", [`${SANNA}:${SANNA_CASE.id}`, at]),
+      seenOther: await attempt(tx, "insert into public.case_seen (id, user_id, case_id, seen_at) values ($1, $2, $3, $4)", [`${SANNA}:${theirs.id}`, SANNA, theirs.id, at]),
+      decideOther: await attempt(tx, insertSql("bonus_claim_decisions", decision(maria) as unknown as Record<string, unknown>)),
+      decideOwn: await attempt(tx, insertSql("bonus_claim_decisions", decision(claim) as unknown as Record<string, unknown>)),
+      files: (await tx.query<{ id: string }>("select id from public.case_attachments order by id")).rows.map((r) => r.id),
+    }));
+    expect(res.caseOwn).toMatchObject({ ok: true, rows: 1 });
+    expect(allowed(res.caseOther)).toBe(false);
+    expect(res.seenOwn).toMatchObject({ ok: true, rows: 1 });
+    expect(allowed(res.seenOther)).toBe(false);
+    expect(allowed(res.decideOther)).toBe(false);
+    expect(res.decideOwn).toMatchObject({ ok: true, rows: 1 });
+    expect(res.files).toEqual(["att-x-sanna"]);
+    const a = actorOf(sanna());
+    expect(canWriteRow("cases", { ...SANNA_CASE, referrerPhone: "08-000 00 00" }, a, raw)).toBe(true);
+    expect(canWriteRow("cases", { ...theirs, referrerPhone: "08-000 00 00" }, a, raw)).toBe(false);
+    expect(canWriteRow("case_seen", { id: `${SANNA}:${theirs.id}`, userId: SANNA, caseId: theirs.id, seenAt: at }, a, raw)).toBe(false);
+    expect(canWriteRow("case_seen", { id: `${SANNA}:${SANNA_CASE.id}`, userId: SANNA, caseId: SANNA_CASE.id, seenAt: at }, a, raw)).toBe(true);
+    expect(canWriteRow("bonus_claim_decisions", decision(maria), a, raw)).toBe(false);
+    expect(canWriteRow("bonus_claim_decisions", decision(claim), a, raw)).toBe(true);
+    expect(data.case_attachments.filter((x) => canReadRow("case_attachments", x, a, raw)).map((x) => x.id)).toEqual(["att-x-sanna"]);
+  });
+
+  it("rollen ges bara av systemadministratören: avtalsansvarig bjuder in och ändrar bara handläggare", async () => {
+    const sannaMs = data.memberships.find((m) => m.userId === SANNA)!;
+    const mariaMs = data.memberships.find((m) => m.userId === "k-maria")!;
+    const johan = await asPersona(findPersona("u-johan"), async (tx) => ({
+      grant: await attempt(tx, "update public.memberships set role = 'kommun_enhetschef' where id = $1", [mariaMs.id]),
+      revoke: await attempt(tx, "update public.memberships set role = 'kommun_handlaggare' where id = $1", [sannaMs.id]),
+      insert: await attempt(tx, "insert into public.memberships (id, user_id, contract_id, role, customer_unit) values ('ms-t-chef', 'k-ahmed', 'c-bot', 'kommun_enhetschef', null)"),
+      remove: await attempt(tx, "delete from public.memberships where id = $1", [sannaMs.id]),
+    }));
+    expect(allowed(johan.grant)).toBe(false);
+    expect(allowed(johan.revoke)).toBe(false);
+    expect(allowed(johan.insert)).toBe(false);
+    expect(allowed(johan.remove)).toBe(false);
+    const robin = await asPersona(findPersona("u-robin"), async (tx) => ({
+      grant: await attempt(tx, "update public.memberships set role = 'kommun_enhetschef' where id = $1", [mariaMs.id]),
+      revoke: await attempt(tx, "update public.memberships set role = 'kommun_handlaggare' where id = $1", [sannaMs.id]),
+    }));
+    expect(robin.grant).toMatchObject({ ok: true, rows: 1 });
+    expect(robin.revoke).toMatchObject({ ok: true, rows: 1 });
+    const j = actorOf(findPersona("u-johan"));
+    const r = actorOf(findPersona("u-robin"));
+    expect(canWriteRow("memberships", { ...mariaMs, role: "kommun_enhetschef" }, j, raw)).toBe(false);
+    expect(canWriteRow("memberships", { ...sannaMs, role: "kommun_handlaggare" }, j, raw)).toBe(false);
+    expect(canWriteRow("memberships", { ...mariaMs, role: "kommun_enhetschef" }, r, raw)).toBe(true);
+    // Avtalsansvarig bjuder fortfarande in handläggare.
+    expect(canWriteRow("memberships", { id: "ms-t-ny", userId: "k-ahmed", contractId: "c-bot", role: "kommun_handlaggare", customerUnit: null }, j, raw)).toBe(true);
+  });
 });
 
 describe("skrivning: särskilda fall", () => {

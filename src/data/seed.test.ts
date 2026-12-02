@@ -131,9 +131,10 @@ describe("antal rader per tabell", () => {
     const STALE = new Set(["checkIns", "outcomeEvents", "deviations", "placements", "tasks", "contracts", "auditLog", "notifications", "activities", "consents"]);
     if (samples) for (const [table, proto] of rows) if (!STALE.has(proto)) expect([proto, n(table)]).toEqual([proto, samples[proto]]);
     // users + customerUsers -> profiles; ett medlemskap per användare och avtal. Kommunens chef (k-eva) är borttagen
-    // (beslut 2026-10-07): fyra handläggare hos kommunen.
-    expect(n("profiles")).toBe(13 + 4);
-    expect(n("memberships")).toBe(17); // ett medlemskap per användare – alla i Botkyrkaavtalet
+    // (beslut 2026-10-07): fyra handläggare hos kommunen – och en påhittad Kommunens enhetschef (Karims beslut 2026-12-02,
+    // seed/decisions-2026-12-02.ts), som inte finns i prototypen.
+    expect(n("profiles")).toBe(13 + 4 + 1);
+    expect(n("memberships")).toBe(18); // ett medlemskap per användare – alla i Botkyrkaavtalet
     expect(n("user_notifications")).toBe(63);
     expect(n("notification_reads")).toBe(seed.user_notifications.filter((x) => x.createdAt < "2027-01-29").length);
     // Rollen handledare bort (beslut 2026-10-09): Petras platser som yrkesspecifik handledare finns inte i testdatat.
@@ -325,11 +326,15 @@ describe("mappning till tabellerna", () => {
     expect(seed.memberships.every((m) => m.contractId === "c-bot")).toBe(true);
     expect(seed.org_settings[0].settings.notifications.progressionWatch.escalateTo).toEqual(["chef"]);
   });
-  it("användare blir profiler och medlemskap med rätt roll – kommunen bara handläggare (beslut 2026-10-07)", () => {
+  it("användare blir profiler och medlemskap med rätt roll – kommunen handläggare (beslut 2026-10-07) och en enhetschef (Karims beslut 2026-12-02)", () => {
     expect(byId("profiles", "k-eva")).toBeUndefined();
     expect(seed.memberships.some((m) => m.userId === "k-eva")).toBe(false);
     expect(seed.notification_reads.some((r) => r.userId === "k-eva")).toBe(false);
-    expect(seed.memberships.filter((m) => m.userId.startsWith("k-")).map((m) => m.role)).toEqual(["kommun_handlaggare", "kommun_handlaggare", "kommun_handlaggare", "kommun_handlaggare"]);
+    expect(seed.memberships.filter((m) => m.userId.startsWith("k-")).map((m) => m.role)).toEqual(["kommun_handlaggare", "kommun_handlaggare", "kommun_handlaggare", "kommun_handlaggare", "kommun_enhetschef"]);
+    // Kommunens enhetschef (påhittad): en roll, inga egna beställningar i testdatat.
+    expect(byId("profiles", "k-sanna")).toMatchObject({ fullName: "Sanna Holm", title: "Enhetschef", organizationId: "org-botkyrka" });
+    expect(seed.memberships.filter((m) => m.userId === "k-sanna").map((m) => m.role)).toEqual(["kommun_enhetschef"]);
+    expect(seed.cases.some((c) => c.referrerId === "k-sanna")).toBe(false);
     expect(byId("profiles", "k-omar")).toMatchObject({ fullName: "Omar Farah", organizationId: "org-botkyrka" });
     expect(seed.memberships.find((m) => m.userId === "k-omar")!.role).toBe("kommun_handlaggare");
     expect(byId("profiles", "u-robin")).toMatchObject({ email: "robin.aberg@miljonbemanning.se", phone: "08-000 00 23" });

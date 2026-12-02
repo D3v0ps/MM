@@ -1,6 +1,7 @@
 // Datainläsning för kommunens portal. Bara för hanterare – importeras aldrig av skärmar.
 // Allt läses via ctx.repo (policyn i minnet, RLS i produktion) om inget annat står vid anropet.
 // Behörighet och namn per ärende kommer från rapportområdets viewerFor (samma regler som caseAccess i src/core/access.ts).
+import { isUnitManager } from "@/api/roles";
 import type { Ctx } from "@/api/server";
 import { DISTRICT_NOT_GIVEN, districtLabel, districtsOf, isOperational, type OperationalConfig, phaseName, requireOperational } from "@/core/config";
 import { areaName, endReasonLabel, reportKindLabel } from "@/core/labels";
@@ -11,6 +12,9 @@ import { confirmationMeetingAt } from "../rapporter/model";
 import { deliveredOk } from "../rapporter/report-helpers";
 import type { KomCase, KomMessage, KomReportRow } from "./api";
 import { reportTitle, weekRangeText } from "./texts";
+
+/** "Maria Ekdahls", "Lars Nyströms" – men "Hans Andersson" utan extra s (svensk genitiv). */
+const genitive = (name: string): string => (/[sxz]$/i.test(name) ? name : `${name}s`);
 
 /** Miljonbemanning i portalens texter ("Amira Haddad, Miljonbemanning"). */
 const SUPPLIER_SHORT = "Miljonbemanning";
@@ -136,11 +140,16 @@ export function senderLabel(k: KomContext, senderId: string): string {
 /** Meddelandet är skickat av någon hos kommunen. */
 export const fromCustomer = (k: KomContext, senderId: string): boolean => !!k.customerOrgId && k.profiles.get(senderId)?.organizationId === k.customerOrgId;
 
-export function komMessage(k: KomContext, m: Message): KomMessage {
+/**
+ * Meddelandet i portalen. reader = vems läsning som räknas (olästa): den inloggade – eller, för kommunens enhetschef i en annan
+ * handläggares beställning, handläggaren som beställde (Karims beslut 2026-12-02: hon ser beställningen från hens håll).
+ * null = ingen läser i portalen (beställningen saknar handläggare med konto).
+ */
+export function komMessage(k: KomContext, m: Message, reader: string | null = k.me?.id ?? ""): KomMessage {
   const me = k.me?.id ?? "";
   return {
     id: m.id, senderLabel: senderLabel(k, m.senderId), mine: m.senderId === me, fromCustomer: fromCustomer(k, m.senderId), meeting: m.kind === "meeting_request",
-    createdAt: m.createdAt, body: m.body, unread: m.senderId !== me && !m.readBy.includes(me), read: m.readBy.length > 0, readAt: m.readAt,
+    createdAt: m.createdAt, body: m.body, unread: !!reader && m.senderId !== reader && !m.readBy.includes(reader), read: m.readBy.length > 0, readAt: m.readAt,
   };
 }
 
@@ -148,11 +157,15 @@ export function komMessage(k: KomContext, m: Message): KomMessage {
 /** Levererad och inte ersatt (prototypens deliveredOk) – regeln ligger i rapporternas hjälpare (samma för resultatfilen och rapportbyggaren). */
 export { deliveredOk };
 
-/** Rapporten som rad i portalen. sub: veckorapport = veckan, beställarrapport = avtalet, övriga = ärendenummer och namn. */
+/**
+ * Rapporten som rad i portalen. sub: veckorapport = veckan, beställarrapport = avtalet, övriga = ärendenummer och namn.
+ * Kommunens enhetschef (Karims beslut 2026-12-02) ser rapporterna från mottagarens håll: oläst = inte öppnad av mottagaren.
+ */
 export async function reportRow(ctx: Ctx, r: Report, k: KomContext, caseOf: (id: string | null) => { caseNumber: string; name: string } | null): Promise<KomReportRow> {
   const me = ctx.actor.userId;
+  const chef = isUnitManager(ctx.actor.role);
   let sub = "";
-  if (r.kind === "weekly_attendance") sub = r.week ? `${weekRangeText(r.week)} · alla dina deltagare` : "";
+  if (r.kind === "weekly_attendance") sub = r.week ? `${weekRangeText(r.week)} · ${chef && !r.deliveredTo.includes(me) ? `${genitive(k.name(r.deliveredTo[0] ?? r.recipientUserId))} deltagare` : "alla dina deltagare"}` : "";
   else if (r.kind === "customer_summary") sub = `Hela avtalet med ${k.customerName}`;
   else {
     const c = caseOf(r.caseId);
@@ -162,6 +175,6 @@ export async function reportRow(ctx: Ctx, r: Report, k: KomContext, caseOf: (id:
   const correcting = !!r.correctionPending && !!(await pendingCorrection(ctx, r));
   return {
     id: r.id, kind: r.kind, title: reportTitle(r, reportKindLabel), sub, deliveredAt: r.deliveredAt, version: r.version || 1, openedAt: r.openedAt,
-    unread: r.deliveredTo.includes(me) && !r.openedAt, correcting,
+    unread: (chef || r.deliveredTo.includes(me)) && !r.openedAt, correcting,
   };
 }

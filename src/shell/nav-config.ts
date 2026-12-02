@@ -133,14 +133,22 @@ export function navFor(role: Role, ctx: NavContext): NavGroup[] {
 export type PortalNavItem = { to: string; label: string };
 
 /**
- * Kommunportalens meny (inga förkortningar). Kommunen har bara rollen handläggare (beslut 2026-10-07) – beställarrapporten,
- * resultatfilen och rapporterna som Miljonbemanning delade med kommunens chef finns inte längre i portalen.
+ * Kommunportalens meny (inga förkortningar). Beställarrapporten, resultatfilen och rapporterna som Miljonbemanning delade med
+ * kommunens chef finns inte längre i portalen (beslut 2026-10-07). Kommunens enhetschef (Karims beslut 2026-12-02) ser alla
+ * handläggares deltagare – menyvalet heter då Deltagare.
  */
 export const PORTAL_NAV: Record<CustomerRole, PortalNavItem[]> = {
   kommun_handlaggare: [
     { to: "/portal", label: "Start" },
     { to: "/portal/bestall", label: "Beställ ny insats" },
     { to: "/portal/deltagare", label: "Mina deltagare" },
+    { to: "/portal/rapporter", label: "Rapporter och meddelanden" },
+    { to: "/portal/mina-uppgifter", label: "Mina uppgifter" },
+  ],
+  kommun_enhetschef: [
+    { to: "/portal", label: "Start" },
+    { to: "/portal/bestall", label: "Beställ ny insats" },
+    { to: "/portal/deltagare", label: "Deltagare" },
     { to: "/portal/rapporter", label: "Rapporter och meddelanden" },
     { to: "/portal/mina-uppgifter", label: "Mina uppgifter" },
   ],

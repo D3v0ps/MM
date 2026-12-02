@@ -95,7 +95,8 @@ describe("migrationen 0026 på data från före beslutet", () => {
   it("kontrollen stoppar nya chefsmedlemskap", async () => {
     await expect(db.query("insert into public.memberships (id, user_id, contract_id, role, customer_unit) values ('ms-x-ny', 'k-x-chef2', 'c-bot', 'kommun_chef', null)")).rejects.toThrow();
     const roles = (await db.query<{ r: string[] }>("select mm.customer_roles() as r")).rows[0].r;
-    expect(roles).toEqual(["kommun_handlaggare"]);
+    // Kommunens chef kommer aldrig tillbaka; 0054 lägger till Kommunens enhetschef (Karims beslut 2026-12-02).
+    expect(roles).toEqual(["kommun_handlaggare", "kommun_enhetschef"]);
   });
 
   it("beställarrapporten: en per avtal och månad, utan mottagare – den levererade behålls och utkastet markeras som ersatt", async () => {

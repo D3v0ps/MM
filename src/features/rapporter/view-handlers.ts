@@ -2,7 +2,7 @@
 // Registreras via handlers.ts – importeras aldrig av skärmar. Datainläsning och behörighet: load.ts (med kommentarer
 // om när ctx.system används).
 import { fail, ok } from "@/api/contract";
-import { isCustomerRole, type Role } from "@/api/roles";
+import { CUSTOMER_ROLES, isCustomerRole, type Role } from "@/api/roles";
 import { handleCommand, handleQuery, type Ctx } from "@/api/server";
 import { hidesCommercial } from "@/api/tester-access";
 import { isOperational, reportDeliveryEmail, type OperationalConfig } from "@/core/config";
@@ -31,7 +31,7 @@ import { DENIED, effStatus, isDelivered, lifecycleIndex, periodText, REPORT_LIST
 
 const LIST_ROLES: readonly Role[] = ["samordnare", "avtalsansvarig", "coach", "chef"];
 const MB_VIEW_ROLES: readonly Role[] = ["samordnare", "avtalsansvarig", "coach", "handledare", "chef"];
-const VIEW_ROLES: readonly Role[] = [...MB_VIEW_ROLES, "kommun_handlaggare"];
+const VIEW_ROLES: readonly Role[] = [...MB_VIEW_ROLES, ...CUSTOMER_ROLES];
 const NOT_FOUND = "Rapporten finns inte, eller så har du inte behörighet att se den.";
 
 // ================================================================ Gemensamt

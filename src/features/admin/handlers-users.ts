@@ -5,7 +5,7 @@
 // Ingen SQL ska behövas för att ta in hela avdelningen. Revisionsloggen får staff_user.added, staff_user.roles_changed,
 // staff_user.blocked och staff_user.reactivated – bara id:n, roller och domänen, aldrig namn eller adresser.
 import { fail, ok } from "@/api/contract";
-import { SUPPLIER_ROLES, type Role, type SupplierRole } from "@/api/roles";
+import { isCustomerRole, SUPPLIER_ROLES, type CustomerRole, type Role, type SupplierRole } from "@/api/roles";
 import { handleCommand, handleQuery, type Ctx } from "@/api/server";
 import { isOperational } from "@/core/config";
 import { teamLabel } from "@/core/labels";
@@ -17,7 +17,8 @@ import { SELF_REGISTERED } from "@/core/self-registration";
 import type { Contract, Membership, Profile } from "@/data/schema";
 import { intakeCoachChanged } from "../_shared/intake";
 import {
-  adminInviteCustomer, adminInviteStaff, adminSetCustomerActive, adminSetStaffActive, adminSetStaffRoles, adminUsers, type CustomerUserRow, type MbUserRow, type UnitOption,
+  adminInviteCustomer, adminInviteStaff, adminSetCustomerActive, adminSetCustomerRole, adminSetStaffActive, adminSetStaffRoles, adminUsers, type CustomerUserRow, type MbUserRow,
+  type UnitOption,
 } from "./api";
 import { mainContract, orgRow } from "./shared";
 import { INVITE_TEXT, STAFF_INVITE_TEXT } from "./templates";
@@ -44,13 +45,16 @@ handleQuery(adminUsers, { roles: ["admin", "avtalsansvarig"] }, async (ctx) => {
   ]);
   const today = dayOf(ctx.now());
   const roleIn = (userId: string, contractId: string): Membership | undefined => memberships.find((m) => m.userId === userId && m.contractId === contractId);
+  /** Kommunrollen i avtalet: enhetschef om personen har den, annars handläggare. */
+  const customerRoleIn = (userId: string, contractId: string): CustomerRole =>
+    memberships.some((m) => m.userId === userId && m.contractId === contractId && m.role === "kommun_enhetschef") ? "kommun_enhetschef" : "kommun_handlaggare";
 
   // Kommunens användare: inbjudna först, sedan i namnordning.
   const kProfiles = await ctx.repo.table("profiles").list({ organizationId: main.customerId });
   const customers: CustomerUserRow[] = kProfiles
     .filter((u) => !!roleIn(u.id, main.id))
     .map((u): CustomerUserRow => ({
-      id: u.id, name: u.fullName, email: u.email, unit: u.customerUnit ?? "", lastLoginAt: u.lastLoginAt, invitedAt: u.invitedAt,
+      id: u.id, name: u.fullName, email: u.email, role: customerRoleIn(u.id, main.id), unit: u.customerUnit ?? "", lastLoginAt: u.lastLoginAt, invitedAt: u.invitedAt,
       selfRegistered: u.invitedBy === SELF_REGISTERED, active: u.active,
     }))
     .sort((a, b) => Number(!a.invitedAt) - Number(!b.invitedAt) || a.name.localeCompare(b.name, "sv"));
@@ -137,6 +141,27 @@ handleCommand(adminSetCustomerActive, { roles: ["admin", "avtalsansvarig"] }, as
   if (!u || u.organizationId !== main.customerId) return fail("not_found", "Användaren finns inte.");
   await ctx.repo.table("profiles").update(u.id, { active: p.active });
   await ctx.audit({ action: p.active ? "customer_user.reactivated" : "customer_user.blocked", entity: "profile", entityId: u.id, contractId: main.id, details: {} });
+  return ok({});
+});
+
+/**
+ * Kommunens enhetschef (Karims beslut 2026-12-02): bara systemadministratören ger och tar rollen, för en kommunanvändare i
+ * huvudavtalet. Medlemskapet byter roll – aldrig ett andra medlemskap (då skulle personen få välja roll i portalen). RLS och
+ * policy.ts låter bara systemadministratören skriva rollen (memberships_insert/update, 0054). Loggen: bara id:n och rollerna.
+ */
+handleCommand(adminSetCustomerRole, { roles: ["admin"] }, async (ctx, p) => {
+  const main = await mainContract(ctx);
+  const u = await ctx.repo.table("profiles").get(p.userId);
+  if (!u || u.organizationId !== main.customerId) return fail("not_found", "Användaren finns inte.");
+  const mine = (await ctx.repo.table("memberships").list({ userId: u.id, contractId: main.id })).filter((m) => isCustomerRole(m.role));
+  if (!mine.length) return fail("not_found", "Användaren finns inte.");
+  if (mine.length === 1 && mine[0].role === p.role) return fail("unchanged", "Personen har redan den rollen.");
+  const from = mine.some((m) => m.role === "kommun_enhetschef") ? "kommun_enhetschef" : "kommun_handlaggare";
+  // Ett medlemskap med den nya rollen; ett eventuellt andra kommunmedlemskap i avtalet tas bort.
+  const [keep, ...rest] = mine.slice().sort((a, b) => Number(b.role === p.role) - Number(a.role === p.role));
+  if (keep.role !== p.role) await ctx.repo.table("memberships").update(keep.id, { role: p.role });
+  for (const m of rest) await ctx.repo.table("memberships").remove(m.id);
+  await ctx.audit({ action: "customer_user.role_changed", entity: "profile", entityId: u.id, contractId: main.id, details: { from, to: p.role } });
   return ok({});
 });
 
