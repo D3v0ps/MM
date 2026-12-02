@@ -1,0 +1,65 @@
+// Aktiviteter före progressionsersättning (Karims beslut 2026-12-02): "All progression ska speglas i aktiviteter, aktiviteter måste vara
+// ikryssat innan det ens är möjligt att begära progressionsersättning." Ren logik utan React och utan I/O.
+//
+// En punkt i steg 1–2 (STEP_ITEMS) räknas bara när minst en av punktens aktivitetstyper (avtalets bonus.stepItemActivities) är
+// ikryssad under Genomförda aktiviteter (check_ins.activities_done) i minst en GODKÄND mötesrapport för ärendet, med mötesdagen
+// (held_at) senast "until": anspråkets datum när steget nåddes, annars i dag. Delmålen räknas som förut (stepItemStatuses i
+// ./progress-goals.ts). Punkten blir uppfylld den dag båda gäller: den senare av dagen då delmålen räckte och den första mötesdagen
+// med en av aktiviteterna – så att ett förslag till steg 2 aldrig får ett datum då aktiviteten ännu inte var ikryssad.
+// En punkt utan aktiviteter i avtalet kräver ingen aktivitet; saknas stepItemActivities i avtalet gäller regeln inte alls.
+// Gäller steg 1 och steg 2 från punkterna – aldrig steg 3–5 och aldrig steg 2 från en händelse (ingen sådan koppling är beslutad).
+import type { CheckIn, StepItem } from "@/data/schema";
+import type { StepItemStatus } from "./progress-goals";
+import { dayOf, type LocalDate } from "./time";
+
+/** Avtalets aktiviteter per punkt (bonus.stepItemActivities). */
+export type StepItemActivities = Partial<Record<StepItem, readonly string[]>>;
+/** Det regeln läser ur en mötesrapport. */
+export type ActivityCheckIn = Pick<CheckIn, "caseId" | "status" | "heldAt" | "activitiesDone">;
+/** Aktivitetskravet för en punkt: typerna (minst en räcker) och den första mötesdagen då någon var ikryssad, eller null. */
+export type ActivityGate = { required: readonly string[]; tickedOn: LocalDate | null };
+/** En punkt efter regeln: goalsMet = delmålen räcker; fulfilled = delmålen räcker och aktiviteten är ikryssad. */
+export type GatedStepItem = StepItemStatus & { goalsMet: boolean; activity: ActivityGate | null };
+
+/** Den första mötesdagen (senast until) då en godkänd mötesrapport i ärendet har någon av typerna ikryssad, eller null. */
+export function firstTickedOn(checkIns: readonly ActivityCheckIn[], caseId: string, types: readonly string[], until: LocalDate): LocalDate | null {
+  let first: LocalDate | null = null;
+  for (const ci of checkIns) {
+    if (ci.caseId !== caseId || ci.status !== "approved") continue;
+    const day = dayOf(ci.heldAt);
+    if (day > until || !ci.activitiesDone.some((a) => types.includes(a))) continue;
+    if (first === null || day < first) first = day;
+  }
+  return first;
+}
+
+/** Punkterna med aktivitetskravet (se överst). until = anspråkets datum, annars i dag. */
+export function gateStepItems(
+  items: readonly StepItemStatus[], m: { stepItemActivities?: StepItemActivities } | null | undefined, checkIns: readonly ActivityCheckIn[], caseId: string, until: LocalDate,
+): GatedStepItem[] {
+  return items.map((it) => {
+    const goalsMet = it.fulfilled;
+    const required = m?.stepItemActivities?.[it.item];
+    if (!required || !required.length) return { ...it, goalsMet, activity: null };
+    const tickedOn = firstTickedOn(checkIns, caseId, required, until);
+    const fulfilled = goalsMet && tickedOn !== null;
+    const fulfilledOn = fulfilled && it.fulfilledOn && tickedOn ? (it.fulfilledOn > tickedOn ? it.fulfilledOn : tickedOn) : null;
+    return { ...it, goalsMet, fulfilled, fulfilledOn, activity: { required, tickedOn } };
+  });
+}
+
+/** "a", "a eller b", "a, b eller c". */
+const orList = (xs: readonly string[]): string => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} eller ${xs[xs.length - 1]}` : xs.join(""));
+/** Felet för en punkt utan ikryssad aktivitet: "Aktiviteten CV och ansökningar är inte ikryssad i någon godkänd mötesrapport." */
+export const missingActivityText = (types: readonly string[]): string => `Aktiviteten ${orList(types)} är inte ikryssad i någon godkänd mötesrapport.`;
+/** Felet för punkten, eller null när aktiviteten är ikryssad (eller inte krävs). */
+export const missingActivityOf = (it: Pick<GatedStepItem, "activity">): string | null => (it.activity && !it.activity.tickedOn ? missingActivityText(it.activity.required) : null);
+/** En rad per saknad aktivitet, i punkternas ordning och utan dubbletter (flera punkter kan ha samma aktivitet). */
+export function missingActivityLines(items: readonly Pick<GatedStepItem, "activity">[]): string[] {
+  const out: string[] = [];
+  for (const it of items) {
+    const t = missingActivityOf(it);
+    if (t && !out.includes(t)) out.push(t);
+  }
+  return out;
+}

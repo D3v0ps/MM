@@ -24,6 +24,7 @@ import {
 import { publishWeeklyIfComplete, type WeeklyPublished } from "../_shared/weekly";
 import { trainFromAttendance } from "../_shared/progress-goals";
 import { checkAbsenceDeviations } from "../_shared/absence-deviation";
+import { ensureBonusClaims } from "../bonus/ensure";
 import { otherDeviationLockFor } from "../_shared/other-deviation";
 import { DEVIATION_PNR_TEXT, deviationHasPnr, OTHER_DEVIATION_LOCK_TEXT, otherDeviationCreatedAt, otherDeviationId, otherDeviationMonth } from "@/core/deviations";
 import { otherObstacleOf } from "@/core/labels";
@@ -333,6 +334,16 @@ handleCommand(checkinSave, { roles: ["coach"] }, async (ctx, p) => {
   if (p.approve) {
     const { cfg } = await contractOf(ctx, c.contractId);
     await refreshMonthlyPrefill(ctx, c, monthKey(ci.heldAt), cfg, { checkInId: ci.id });
+    // Aktiviteter före progressionsersättning (Karims beslut 2026-12-02): de ikryssade aktiviteterna kan uppfylla en punkt i steg 1–2 –
+    // ärendet prövas direkt, med samma regel som jobbet (som delmal.uppnatt). Bara ett internt förslag (status suggested) som en
+    // människa granskar och skickar – inget går till kommunen. Bästa försök: mötesrapporten är redan godkänd, och jobbet prövar igen.
+    if (ci.activitiesDone.length) {
+      try {
+        await ensureBonusClaims(ctx, { floor: null, caseIds: [c.id] });
+      } catch (e) {
+        console.error("mötesrapporten: förslaget om progression och resultat kunde inte prövas", (e as { code?: unknown; name?: unknown } | null)?.code ?? (e as { name?: unknown } | null)?.name ?? "error");
+      }
+    }
   }
   return ok({ checkInId: ci.id, deviationId, rawTranscriptDeletedAt: ci.ai?.rawTranscriptDeletedAt ?? null, savedAt: now, version: ci.version });
 });
