@@ -1,0 +1,25 @@
+// BARA FÖR TESTER. Dokumenterade avvikelser mot facit (den gamla prototypen, parity/facit.json) från Karims beslut 2026-12-02
+// om månadsrapporten. Jämförelserna i model.test.ts och handlers.test.ts kontrollerar det nya för sig och lägger tillbaka
+// prototypens innehåll – så att resten av modellen fortfarande jämförs med facit.
+import { expect } from "vitest";
+import type { MonthlyPlan } from "@/data/schema";
+import { PLAN_LABELS_BEFORE_2026_12_02, type Kv, type MonthlyModel } from "../model";
+import { dFull } from "../report-helpers";
+
+/**
+ * Avsnitt 7 Plan för nästa månad har bara mål 1, mål 2 och planerade aktiviteter. Prototypens tre sista rader – planerad
+ * arbetsgivarkontakt, anpassning och nästa uppföljning med kommunen – läggs tillbaka ur testdatats plan med prototypens text.
+ */
+export function withPrototypePlan<M extends Pick<MonthlyModel, "caseId" | "month" | "plan">>(m: M, plans: readonly MonthlyPlan[]): M {
+  if (!m.plan) return m;
+  expect(m.plan.map(([label]) => label), `${m.caseId} ${m.month}: planens rader`).toEqual(["Mål 1", "Mål 2", "Planerade aktiviteter"]);
+  // Sista raden vinner, som rapportens datakälla (makeSrc).
+  const p = plans.filter((x) => x.caseId === m.caseId && x.month === m.month).pop();
+  if (!p) throw new Error(`Ingen plan för ${m.caseId} ${m.month}`);
+  const [employer, adaptation, meeting] = PLAN_LABELS_BEFORE_2026_12_02;
+  const old: Kv[] = [
+    [employer, p.plannedEmployerContact || "Inget planerat"], [adaptation, p.plannedAdaptation || "Ingen särskild anpassning"],
+    [meeting, p.nextCustomerMeeting ? dFull(p.nextCustomerMeeting) : "Inte bokad"],
+  ];
+  return { ...m, plan: [...m.plan, ...old] };
+}

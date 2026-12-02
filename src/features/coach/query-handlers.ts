@@ -724,7 +724,7 @@ handleQuery(assessmentPage, { roles: ["coach"] }, async (ctx, p) => {
           }
         : null,
     plan: plan
-      ? { goal1: plan.goal1, goal2: plan.goal2, plannedActivities: plan.plannedActivities, plannedEmployerContact: plan.plannedEmployerContact, plannedAdaptation: plan.plannedAdaptation, nextCustomerMeeting: plan.nextCustomerMeeting }
+      ? { goal1: plan.goal1, goal2: plan.goal2, plannedActivities: plan.plannedActivities }
       : pre && !approvedMa
         ? { ...pre.plan }
         : null,

@@ -381,14 +381,15 @@ function progressionModel(cfg: OperationalConfig, ma: MonthlyAssessment): NonNul
     }),
   };
 }
+/**
+ * Avsnitt 7 Plan för nästa månad: mål 1, mål 2 och planerade aktiviteter. Planerad arbetsgivarkontakt, anpassning och nästa
+ * uppföljning med kommunen är borttagna (Karims beslut 2026-12-02). En levererad rapport som frystes före beslutet har kvar
+ * raderna i sin ögonblicksbild och visas som den levererades (PLAN_LABELS_BEFORE_2026_12_02).
+ */
 const planModel = (plan: MonthlyPlan | null): Kv[] | null =>
-  plan
-    ? [
-        ["Mål 1", plan.goal1 || "Framgår inte"], ["Mål 2", plan.goal2 || "Framgår inte"], ["Planerade aktiviteter", plan.plannedActivities || "Framgår inte"],
-        ["Planerad arbetsgivarkontakt", plan.plannedEmployerContact || "Inget planerat"], ["Anpassning", plan.plannedAdaptation || "Ingen särskild anpassning"],
-        ["Nästa uppföljning med kommunen", plan.nextCustomerMeeting ? dFull(plan.nextCustomerMeeting) : "Inte bokad"],
-      ]
-    : null;
+  plan ? [["Mål 1", plan.goal1 || "Framgår inte"], ["Mål 2", plan.goal2 || "Framgår inte"], ["Planerade aktiviteter", plan.plannedActivities || "Framgår inte"]] : null;
+/** Planens rader som togs bort ur månadsrapporten (Karims beslut 2026-12-02) – finns bara i ögonblicksbilder från före beslutet. */
+export const PLAN_LABELS_BEFORE_2026_12_02: readonly string[] = ["Planerad arbetsgivarkontakt", "Anpassning", "Nästa uppföljning med kommunen"];
 
 // ================================================================ Månadsrapport individ (mall 02, avsnitt 1–8)
 /**
@@ -911,6 +912,16 @@ function likeSnapshot(built: ReportModel, frozen: ReportModel): ReportModel {
 }
 
 /**
+ * Planens rader som togs bort ur månadsrapporten (Karims beslut 2026-12-02) jämförs inte: en ögonblicksbild från före beslutet har
+ * dem och den ombyggda modellen inte – annars ser varje sådan rapport ut att ha ändrats ("Underlaget har ändrats efter
+ * leveransen"). Planen ändras inte efter att bedömningen godkänts (coach.assessmentSave nekar), så inget verkligt underlag tappas.
+ */
+function withoutRemovedPlanRows(m: ReportModel): ReportModel {
+  if (m.kind !== "monthly" || !m.plan) return m;
+  return { ...m, plan: m.plan.filter(([label]) => !PLAN_LABELS_BEFORE_2026_12_02.includes(label)) };
+}
+
+/**
  * Har underlaget för den rapporterade perioden ändrats efter att rapporten frystes? Jämför det frysta innehållet med
  * samma uppgifter plus allt som ändrats efter ögonblicksbilden. Uppgifter som tillkom mellan leveransen och
  * ögonblicksbilden (testdatats historik) räknas inte. Utan ögonblicksbild finns inget att jämföra med.
@@ -921,13 +932,14 @@ export function driftedSinceDelivery(db: ReportDb, r: Report, env: ReportEnv): b
   const built = build(makeSrc(db, env, r.deliveredAt, r.snapshot!.takenAt), env, r, true);
   if (!a || !built) return false;
   const b = likeSnapshot(built, a);
+  const frozen = withoutRemovedPlanRows(a);
   // Statistiken (Karims beslut 2026-11-25) räknas inte: kommundelen och födelseåret har ingen historik, och en rättelse av dem ska
   // inte se ut som ett ändrat underlag.
   // Orderbekräftelsens första möte jämförs inte: efter att deltagaren inte kom flyttas bara mötet och kommunen behåller
   // orderbekräftelsen med det ursprungliga mötet (Karims beslut 2026-11-27) – varje annan flytt av mötet ersätter versionen.
   const meeting = (m: ReportModel) => (m.kind === "order_confirmation" ? { firstMeeting: null, firstMeetingAt: null } : {});
   const norm = (m: ReportModel) => canonicalJson({ ...m, now: null, summary: null, recommendation: null, sla: null, basics: null, statistics: null, ...meeting(m) });
-  return norm(a) !== norm(b);
+  return norm(frozen) !== norm(b);
 }
 
 /**

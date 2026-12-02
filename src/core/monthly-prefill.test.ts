@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AreaAssessment, MonthlyAssessment } from "@/data/schema";
 import {
-  applyAiDraft, approvalCounts, AUTO_OBSERVATION, autoArea, isAutoObservation, keptPrefill, latestGoal, levelSourceOf, missingAreas, nextLevelSource, prefillAssessment, refreshPrefill, rulesSummary,
+  applyAiDraft, approvalCounts, AUTO_OBSERVATION, autoArea, isAutoObservation, keptPrefill, latestGoal, levelSourceOf, missingAreas, nextLevelSource, PREFILL_PLAN_FIELDS, prefillAssessment, refreshPrefill, rulesSummary,
   withAutoAreas, type PrefillCheckIn, type PrefillInput,
 } from "./monthly-prefill";
 
@@ -9,7 +9,9 @@ const KEYS = ["narvaro_rutiner", "yrkesfardigheter", "sjalvstandighet"];
 const ci = (id: string, heldAt: string, p: Partial<PrefillCheckIn> = {}): PrefillCheckIn => ({ id, heldAt, status: "approved", overallStatus: "green", nextGoal: "", ...p });
 const att = (p: Partial<PrefillInput["attendance"]> = {}): PrefillInput["attendance"] => ({ planned: 0, unregistered: 0, present: 0, late: 0, absentValid: 0, absentInvalid: 0, ...p });
 const input = (p: Partial<PrefillInput> = {}): PrefillInput => ({ month: "2027-01", areaKeys: KEYS, checkIns: [], attendance: att(), previousPlan: null, ...p });
-const prevPlan = { goal1: "Gammalt mål", goal2: "Söka två jobb", plannedActivities: "Yrkesmoment två dagar i veckan", plannedEmployerContact: "Studiebesök", plannedAdaptation: "" };
+const prevPlan = { goal1: "Gammalt mål", goal2: "Söka två jobb", plannedActivities: "Yrkesmoment två dagar i veckan" };
+/** Förra månadens plan som den kan se ut i en äldre rad – med de borttagna fälten (Karims beslut 2026-12-02) ifyllda. */
+const oldPlanRow = { ...prevPlan, plannedEmployerContact: "Studiebesök", plannedAdaptation: "Instruktioner på papper", nextCustomerMeeting: "2027-02-15" };
 
 describe("prefillAssessment: allt ifyllt innan coachen går igenom (Karims beslut 2026-10-22)", () => {
   it("varje område: progressionsnivå 0, observationen 'Framgår inte …', Automatiskt – inget belägg", () => {
@@ -62,19 +64,24 @@ describe("prefillAssessment: allt ifyllt innan coachen går igenom (Karims beslu
     expect(rulesSummary("2027-01", [], att())).toBe("Närvaro i januari: framgår inte – ingen närvaro är registrerad. Godkända mötesrapporter: inga. Veckomål: framgår inte.");
   });
 
-  it("planen: AI-utkastet i planerade aktiviteter, mål 1 = senaste godkända veckomålet, övrigt från förra månadens plan", () => {
+  it("planen: AI-utkastet i planerade aktiviteter, mål 1 = senaste godkända veckomålet, mål 2 från förra månadens plan", () => {
     const p = prefillAssessment(input({ checkIns: [ci("ci-1", "2027-01-22T10:00", { nextGoal: "Söka två jobb." })], previousPlan: prevPlan, ai: { summary: null, plan: "Mål: söka två jobb." } }));
-    expect(p.plan).toEqual({
-      goal1: "Söka två jobb.", goal2: "Söka två jobb", plannedActivities: "Mål: söka två jobb.", plannedEmployerContact: "Studiebesök", plannedAdaptation: "", nextCustomerMeeting: null,
-    });
-    expect(p.prefill.plan).toEqual({ goal1: "check_in", goal2: "previous", plannedActivities: "ai", plannedEmployerContact: "previous" });
+    expect(p.plan).toEqual({ goal1: "Söka två jobb.", goal2: "Söka två jobb", plannedActivities: "Mål: söka två jobb." });
+    expect(p.prefill.plan).toEqual({ goal1: "check_in", goal2: "previous", plannedActivities: "ai" });
   });
 
-  it("planen utan AI och utan veckomål: övriga fält från förra månadens plan – mål 1 bara ur ett godkänt veckomål", () => {
+  it("planen utan AI och utan veckomål: mål 2 och planerade aktiviteter från förra månadens plan – mål 1 bara ur ett godkänt veckomål", () => {
     const p = prefillAssessment(input({ previousPlan: prevPlan }));
     expect(p.plan.goal1).toBe("");
     expect(p.plan.plannedActivities).toBe("Yrkesmoment två dagar i veckan");
-    expect(p.prefill.plan).toEqual({ goal2: "previous", plannedActivities: "previous", plannedEmployerContact: "previous" });
+    expect(p.prefill.plan).toEqual({ goal2: "previous", plannedActivities: "previous" });
+  });
+
+  it("planen har bara mål 1, mål 2 och planerade aktiviteter – arbetsgivarkontakt, anpassning och uppföljning med kommunen fylls aldrig i (Karims beslut 2026-12-02)", () => {
+    const p = prefillAssessment(input({ previousPlan: oldPlanRow }));
+    expect(Object.keys(p.plan).sort()).toEqual(["goal1", "goal2", "plannedActivities"]);
+    expect(Object.keys(p.prefill.plan ?? {}).sort()).toEqual(["goal2", "plannedActivities"]);
+    expect(PREFILL_PLAN_FIELDS).toEqual(["goal1", "goal2", "plannedActivities"]);
   });
 
   it("planen utan underlag: tom och utan märkning", () => {
@@ -127,6 +134,12 @@ describe("nivåns ursprung och coachens sparning", () => {
     expect(keptPrefill(marks, before, before)).toEqual(marks);
     const after = { summary: "Ändrad", overallStatus: "yellow" as const, plan: { ...prevPlan, goal1: "Nytt mål" } };
     expect(keptPrefill(marks, before, after)).toEqual({ plan: { goal2: "previous" } });
+  });
+
+  it("keptPrefill: märkningen för arbetsgivarkontakt och anpassning i en äldre rad följer inte med vid nästa sparning (Karims beslut 2026-12-02)", () => {
+    const marks = { plan: { goal2: "previous" as const, plannedEmployerContact: "previous" as const, plannedAdaptation: "previous" as const } };
+    const before = { summary: "S", overallStatus: null, plan: oldPlanRow };
+    expect(keptPrefill(marks, before, before)).toEqual({ plan: { goal2: "previous" } });
   });
 });
 

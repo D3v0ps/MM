@@ -16,10 +16,11 @@ import { withoutPulseCampaign } from "@/data/seed/decisions-2026-11-25-puls";
 import { ACTIVITY_TYPES } from "@/data/seed/constants";
 import { emptyDb, type Db, type Report } from "@/data/schema";
 import {
-  canonicalJson, customerMonthlyModel, customerWeeklyModel, driftedSinceDelivery, frozenModel, reportModel, summaryFromNumbers, type AttStats, type MonthlyModel, type OrderModel,
+  canonicalJson, customerMonthlyModel, customerWeeklyModel, driftedSinceDelivery, frozenModel, PLAN_LABELS_BEFORE_2026_12_02, reportModel, summaryFromNumbers, type AttStats, type MonthlyModel, type OrderModel,
   type ReportEnv, type SummaryModel, type WeeklyModel, type WeeklySection,
 } from "./model";
 import { parseDocText } from "./facts";
+import { withPrototypePlan } from "./parity/decisions-2026-12-02.test-helper";
 import { customerSummaryContent, effStatus, goalSentence, periodText, reportTitle, statusLabel } from "./report-helpers";
 
 type FacitRow = { model: string; title: string; period: string; eff: string; statusLabel: string; next: string; overdue: boolean; week: boolean };
@@ -101,7 +102,9 @@ function summaryAsPrototype(m: SummaryModel): unknown {
 function asPrototype(r: Report, m: unknown): unknown {
   if (r.kind === "customer_summary" && m) return summaryAsPrototype(m as SummaryModel);
   if ((r.kind === "monthly" || r.kind === "final") && m && typeof (m as { docText?: unknown }).docText === "string") {
-    return { ...(m as object), docText: protoDocText((m as { docText: string }).docText) };
+    const doc = { ...(m as object), docText: protoDocText((m as { docText: string }).docText) };
+    // Dokumenterad avvikelse (Karims beslut 2026-12-02): planen har bara mål 1, mål 2 och planerade aktiviteter.
+    return r.kind === "monthly" ? withPrototypePlan(doc as MonthlyModel, db.monthly_plans) : doc;
   }
   if (r.kind !== "order_confirmation" || !m) return m;
   // Det första mötets datum och tid (Karims beslut 2026-11-27) finns inte i den gamla prototypen.
@@ -475,5 +478,59 @@ describe("kommunens veckorapport om närvaro: bara närvarograden per deltagare 
       }
     }
     expect(none, "testdatat har deltagare utan registrerade tillfällen under veckan").toBeGreaterThan(0);
+  });
+});
+
+describe("månadsrapporten: Karims beslut 2026-12-02", () => {
+  const dec = rep("rep-16008");
+  const PLAN = ["Mål 1", "Mål 2", "Planerade aktiviteter"];
+  /** Ögonblicksbilden som den såg ut när rapporten frystes före beslutet. */
+  const legacySnapshot = (): Report => {
+    const old = withPrototypePlan(frozenModel(db, dec, env) as MonthlyModel, db.monthly_plans);
+    return { ...dec, snapshot: { reportId: dec.id, takenAt: "2027-02-01T09:12", deliveredAt: dec.deliveredAt, model: J(old) } };
+  };
+
+  it("avsnitt 7 Plan för nästa månad: bara mål 1, mål 2 och planerade aktiviteter – i varje månadsrapport med plan", () => {
+    const monthly = db.reports.filter((r) => r.kind === "monthly");
+    let withPlan = 0;
+    for (const r of monthly) {
+      const m = reportModel(db, r, env) as MonthlyModel;
+      if (!m.plan) continue;
+      withPlan++;
+      expect([r.id, m.plan.map(([label]) => label)]).toEqual([r.id, PLAN]);
+      // Kommunens vy har samma plan.
+      expect([r.id, customerMonthlyModel(m).plan]).toEqual([r.id, m.plan]);
+    }
+    expect(withPlan).toBeGreaterThan(10);
+  });
+
+  it("de borttagna fälten i planen syns inte, vad de än innehåller", () => {
+    const plans = db.monthly_plans.map((p) =>
+      p.caseId === dec.caseId && p.month === dec.month ? { ...p, plannedEmployerContact: "Studiebesök hos Testföretaget AB", plannedAdaptation: "Bildstöd vid instruktioner", nextCustomerMeeting: "2027-01-20" } : p,
+    );
+    const m = reportModel({ ...db, monthly_plans: plans }, dec, env) as MonthlyModel;
+    expect(m.plan?.map(([label]) => label)).toEqual(PLAN);
+    expect(canonicalJson(m)).not.toMatch(/Testföretaget|Bildstöd vid|2027-01-20|20 januari 2027/);
+  });
+
+  it("en levererad rapport som frystes före beslutet visas som den levererades och ser inte ut att ha ändrats", () => {
+    const old = legacySnapshot();
+    const m = reportModel(db, old, env) as MonthlyModel;
+    expect(m.plan?.map(([label]) => label)).toEqual([...PLAN, ...PLAN_LABELS_BEFORE_2026_12_02]);
+    expect(m).toEqual(old.snapshot!.model);
+    expect(driftedSinceDelivery(db, old, env)).toBe(false);
+    // En verklig ändring av underlaget upptäcks fortfarande.
+    const act = db.activities.find((a) => a.caseId === dec.caseId && a.startsAt.startsWith("2026-12") && db.attendance.some((x) => x.activityId === a.id && x.status === "present"))!;
+    const changed: Db = { ...db, attendance: db.attendance.map((x) => (x.activityId === act.id ? { ...x, status: "absent_invalid", reason: "", registeredAt: "2027-02-01T09:13" } : x)) };
+    expect(driftedSinceDelivery(changed, old, env)).toBe(true);
+    // Och en ändring av planens kvarvarande rader.
+    const goal: Db = { ...db, monthly_plans: db.monthly_plans.map((p) => (p.caseId === dec.caseId && p.month === dec.month ? { ...p, goal1: "Ett nytt mål" } : p)) };
+    expect(driftedSinceDelivery(goal, old, env)).toBe(true);
+  });
+
+  it("en ögonblicksbild från efter beslutet jämförs som förut", () => {
+    const snap: Report = { ...dec, snapshot: { reportId: dec.id, takenAt: "2027-02-01T09:12", deliveredAt: dec.deliveredAt, model: J(frozenModel(db, dec, env)) } };
+    expect((reportModel(db, snap, env) as MonthlyModel).plan?.map(([label]) => label)).toEqual(PLAN);
+    expect(driftedSinceDelivery(db, snap, env)).toBe(false);
   });
 });

@@ -11,6 +11,7 @@ import type { Ctx } from "@/api/server";
 import { prefillAssessment, previousMonth, refreshPrefill, type PlanFields, type Prefill } from "@/core/monthly-prefill";
 import { dayOf, monthEnd, monthKey, monthName, type LocalDateTime, type MonthKey } from "@/core/time";
 import type { AppRepo, Case, MonthlyAssessment, MonthlyPlan } from "@/data/schema";
+import { newPlan } from "./rows";
 
 /**
  * Texten när en månadsbedömning inte skapas för månaden (needsAssessment i src/core/report-schedule.ts – för få inskrivna dagar):
@@ -111,16 +112,16 @@ export function prefilledAssessment(id: string, caseId: string, month: MonthKey,
   };
 }
 
-/** Den förifyllda planen för nästa månad (utkast). */
+/**
+ * Den förifyllda planen för nästa månad (utkast). De vilande kolumnerna (planerad arbetsgivarkontakt, anpassning och nästa
+ * uppföljning med kommunen – Karims beslut 2026-12-02) är tomma.
+ */
 export function prefilledPlan(id: string, caseId: string, month: MonthKey, p: Pick<Prefill, "plan">): MonthlyPlan {
-  return { id, caseId, month, ...p.plan, nextCustomerMeeting: p.plan.nextCustomerMeeting, status: "draft" };
+  return { ...newPlan({ id, caseId, month }), goal1: p.plan.goal1, goal2: p.plan.goal2, plannedActivities: p.plan.plannedActivities };
 }
 
 /** Planens fält ur raden (för applyAiDraft och märkningen). */
-export const planFieldsOf = (x: MonthlyPlan): PlanFields => ({
-  goal1: x.goal1, goal2: x.goal2, plannedActivities: x.plannedActivities, plannedEmployerContact: x.plannedEmployerContact, plannedAdaptation: x.plannedAdaptation,
-  nextCustomerMeeting: x.nextCustomerMeeting,
-});
+export const planFieldsOf = (x: MonthlyPlan): PlanFields => ({ goal1: x.goal1, goal2: x.goal2, plannedActivities: x.plannedActivities });
 
 /** Fasta id:n för raderna som jobbet skapar – två samtidiga körningar kan aldrig skapa två (primärnyckeln). */
 export const prefillAssessmentId = (caseId: string, month: MonthKey) => `ma-${caseId}-${month}`;

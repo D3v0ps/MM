@@ -15,7 +15,8 @@ import { decodeTestPnr } from "@/data/seed/pnr";
 import { SEED_ABSENCE_CASE } from "@/data/seed/decisions-2026-11-25";
 import { pct } from "@/core/format";
 import { reportDocument, reportSnapshot, type ReportDocResult, type ReportDocView } from "../api";
-import { customerFinalModel, customerMonthlyModel, customerWeeklyModel, customerWeeklySection, type WeeklyModel } from "../model";
+import { customerFinalModel, customerMonthlyModel, customerWeeklyModel, customerWeeklySection, PLAN_LABELS_BEFORE_2026_12_02, type MonthlyModel, type WeeklyModel } from "../model";
+import { withPrototypePlan } from "../parity/decisions-2026-12-02.test-helper";
 import { ReportDocument } from "../components/report-document";
 import { metaTitle, ReportPdf } from "./documents";
 import { pdfMultiUnicodeMappings, pdfPages, pdfText as renderedText, type PdfPage } from "./pdf-text";
@@ -1025,4 +1026,78 @@ describe("avvikelse vid ogiltig frånvaro över 20 % i avsnitt 6 – utan antal,
       expect(pdfText(<ReportPdf doc={kom} />), r.id).toEqual(pdfText(<ReportPdf doc={mb} />));
     }
   }, 120_000);
+});
+
+// ---------------------------------------------------------------- Karims beslut 2026-12-02: månadsrapportens innehåll
+describe("månadsrapporten (Karims beslut 2026-12-02): HTML, react-pdf-trädet och den renderade PDF:en", () => {
+  type MonthlyDoc = Extract<ReportDocView, { kind: "monthly" }>;
+  const DEC = "rep-16008";
+  const mbActor = () => as("u-sara", "samordnare");
+  const komActor = (id: string) => as(rt.store.getRow("reports", id)!.deliveredTo.find((u) => u.startsWith("k-"))!, "kommun_handlaggare");
+  const monthlyDoc = async (id: string, actor: Actor): Promise<MonthlyDoc> => {
+    const d = await docOf(id, actor);
+    if (d.kind !== "monthly") throw new Error(`${id}: ${d.kind}`);
+    return d;
+  };
+  /** Texterna i ett numrerat avsnitt i PDF-trädet: från rubriken "n. …" till nästa avsnitts rubrik. */
+  const pdfSection = (texts: string[], n: number) => {
+    const from = texts.findIndex((t) => t.startsWith(`${n}. `));
+    const to = texts.findIndex((t) => t.startsWith(`${n + 1}. `));
+    expect(from, `avsnitt ${n}`).toBeGreaterThanOrEqual(0);
+    return texts.slice(from, to > from ? to : undefined);
+  };
+  /** Raderna i den renderade PDF:en (utan sidfot och vattenstämpel) ihopskrivna utan mellanslag. */
+  const renderedBody = async (d: ReportDocView) => squash(bodyLines(pdfPages(await render(d))).map((l) => l.text).join(""));
+  const PLAN = ["Mål 1", "Mål 2", "Planerade aktiviteter"];
+
+  it("avsnitt 7 Plan för nästa månad: bara mål 1, mål 2 och planerade aktiviteter – för kommunen och för Miljonbemanning", async () => {
+    const kom = await monthlyDoc(DEC, komActor(DEC));
+    const mb = await monthlyDoc(DEC, mbActor());
+    for (const [who, d] of [["kommunen", kom], ["Miljonbemanning", mb]] as const) {
+      expect(d.m.approved, who).toBe(true);
+      expect(d.m.plan?.map(([label]) => label), who).toEqual(PLAN);
+      expect(Object.keys(htmlKv(d, "7.")), who).toEqual(PLAN);
+      const pdf = pdfSection(pdfText(<ReportPdf doc={d} />), 7);
+      for (const label of PLAN) expect(pdf, `${who} ${label}`).toContain(label);
+      const body = await renderedBody(d);
+      for (const label of PLAN_LABELS_BEFORE_2026_12_02) {
+        expect(pdf, `${who} PDF-trädet`).not.toContain(label);
+        expect(htmlSection(d, "7.").textContent, `${who} HTML`).not.toContain(label);
+        expect(body.includes(squash(label)), `${who} renderad: ${label}`).toBe(false);
+      }
+      expect(body, who).not.toMatch(/Ingensärskildanpassning|Intebokad|Nästamötemedkommunen/);
+    }
+    // Kommunens dokument och Miljonbemannings är identiska (Karims beslut 2026-11-25, PR #44).
+    expect(kom.m).toEqual(customerMonthlyModel(mb.m as Parameters<typeof customerMonthlyModel>[0]));
+    expect(htmlBlocks(kom)).toEqual(htmlBlocks(mb));
+    expect(pdfText(<ReportPdf doc={kom} />)).toEqual(pdfText(<ReportPdf doc={mb} />));
+  }, 60_000);
+
+  it("en månadsrapport som levererades och frystes före beslutet visas som den levererades – planen med alla sex rader", async () => {
+    const before = structuredClone(rt.store.getRow("reports", DEC)!.snapshot);
+    expect(await rt.run("command", reportSnapshot.key, { reportIds: [DEC] }, mbActor())).toMatchObject({ ok: true });
+    const original = structuredClone(rt.store.getRow("reports", DEC)!.snapshot!);
+    // Ögonblicksbilden som den såg ut före beslutet: planen med planerad arbetsgivarkontakt, anpassning och nästa uppföljning.
+    const legacy = withPrototypePlan(original.model as MonthlyModel, rt.store.rows("monthly_plans"));
+    rt.store.updateRow("reports", DEC, { snapshot: { ...original, model: legacy } });
+    try {
+      const frozen = structuredClone(rt.store.getRow("reports", DEC)!.snapshot);
+      const kom = await monthlyDoc(DEC, komActor(DEC));
+      const mb = await monthlyDoc(DEC, mbActor());
+      const all = [...PLAN, ...PLAN_LABELS_BEFORE_2026_12_02];
+      for (const [who, d] of [["kommunen", kom], ["Miljonbemanning", mb]] as const) {
+        expect(d.m.plan, who).toEqual(legacy.plan);
+        expect(Object.keys(htmlKv(d, "7.")), who).toEqual(all);
+        const pdf = pdfSection(pdfText(<ReportPdf doc={d} />), 7);
+        for (const [label, value] of legacy.plan!) expect([who, label, pdf.includes(label), pdf.includes(value)]).toEqual([who, label, true, true]);
+        const body = await renderedBody(d);
+        for (const label of PLAN_LABELS_BEFORE_2026_12_02) expect(body.includes(squash(label)), `${who} renderad: ${label}`).toBe(true);
+      }
+      expect(htmlBlocks(kom)).toEqual(htmlBlocks(mb));
+      // Ögonblicksbilden ändras inte av att rapporten visas.
+      expect(rt.store.getRow("reports", DEC)!.snapshot).toEqual(frozen);
+    } finally {
+      rt.store.updateRow("reports", DEC, { snapshot: before });
+    }
+  }, 60_000);
 });

@@ -19,7 +19,7 @@ import { useCommand, useQuery } from "@/shell/backend";
 import { dropStaleDraft, useDraft, useDraftMemory, useUnsavedGuard } from "@/shell/guard";
 import type { ScreenProps } from "@/shell/routes";
 import {
-  AiBox, AiTag, AutosaveStatus, Badge, Button, Card, Check, cn, DateInput, Field, Grid, Icon, Input, Kpi, Notice, Page, Row, Seg, Select, Split, Stack, Status,
+  AiBox, AiTag, AutosaveStatus, Badge, Button, Card, Check, cn, Field, Grid, Icon, Input, Kpi, Notice, Page, Row, Seg, Select, Split, Stack, Status,
   STATUS_ICON, STATUS_TEXT, Table, TextArea, toast, type SegOption,
 } from "@/ui";
 import { appendToSummary, ASSESSMENT_SUMMARY_MAX, assessmentPage, assessmentSave, canAppendToSummary, deviationSave, minVecka, monthlyDraft, noteInSummary, type AssessmentPage } from "../api";
@@ -114,7 +114,7 @@ function NextToAssess({ caseId, month }: { caseId: string; month: string }) {
 
 type Source = "auto" | "coach" | "ai";
 type AreaState = { level: Level | null; observation: string; nextStep: string; levelSource: Source | null };
-type PlanKey = "goal1" | "goal2" | "plannedActivities" | "plannedEmployerContact" | "plannedAdaptation";
+type PlanKey = keyof Plan;
 
 /** Märket på ett förifyllt fält tills coachen ändrar det (Karims beslut 2026-10-22). */
 function PrefillMark({ text = "Ifyllt automatiskt – kontrollera" }: { text?: string }) {
@@ -138,7 +138,8 @@ function SourceChip({ source, suggestion }: { source: Source | null; suggestion:
   if (source === "coach") return <Badge tone="blue" icon="check">Ditt val</Badge>;
   return null;
 }
-type Plan = { goal1: string; goal2: string; plannedActivities: string; plannedEmployerContact: string; plannedAdaptation: string; nextCustomerMeeting: string };
+/** Planen för nästa månad: mål 1, mål 2 och planerade aktiviteter (Karims beslut 2026-12-02 – ingen arbetsgivarkontakt, anpassning eller uppföljning med kommunen). */
+type Plan = { goal1: string; goal2: string; plannedActivities: string };
 
 function ManadForm({ v }: { v: Ok }) {
   const save = useCommand(assessmentSave);
@@ -153,10 +154,7 @@ function ManadForm({ v }: { v: Ok }) {
   // Utkastminne (bara i minnet): nivåer, observationer, status, sammanfattning och plan finns kvar om sidan lämnas osparad.
   const initialAreas = (): Record<string, AreaState> =>
     Object.fromEntries(v.areas.map((a) => [a.key, { level: a.level, observation: a.observation || "", nextStep: a.nextStep || "", levelSource: a.levelSource }]));
-  const initialPlan = (): Plan => ({
-    goal1: v.plan?.goal1 ?? "", goal2: v.plan?.goal2 ?? "", plannedActivities: v.plan?.plannedActivities ?? "", plannedEmployerContact: v.plan?.plannedEmployerContact ?? "",
-    plannedAdaptation: v.plan?.plannedAdaptation ?? "", nextCustomerMeeting: v.plan?.nextCustomerMeeting ?? "",
-  });
+  const initialPlan = (): Plan => ({ goal1: v.plan?.goal1 ?? "", goal2: v.plan?.goal2 ?? "", plannedActivities: v.plan?.plannedActivities ?? "" });
   const draftKey = `manadsbedomning|${c.caseId}|${month}`;
   // Utkastminnet är äldre än raden på servern (förifyllnaden uppdaterades när en mötesrapport godkändes eller närvaron rättades,
   // eller AI-utkastet lades in) och har inga osparade ändringar: minnet glöms innan formuläret läser det, så att serverns värden
@@ -792,17 +790,6 @@ function ManadForm({ v }: { v: Ok }) {
             <Field label="Planerade aktiviteter" id="pl-act">
               <TextArea rows={3} value={plan.plannedActivities} onValueChange={(x) => setP("plannedActivities", x)} maxLength={2000} />
               {planMark("plannedActivities")}
-            </Field>
-            <Field label="Planerad arbetsgivarkontakt" id="pl-emp">
-              <Input value={plan.plannedEmployerContact} onValueChange={(x) => setP("plannedEmployerContact", x)} maxLength={200} />
-              {planMark("plannedEmployerContact")}
-            </Field>
-            <Field label="Planerad anpassning" id="pl-adapt">
-              <Input value={plan.plannedAdaptation} onValueChange={(x) => setP("plannedAdaptation", x)} maxLength={200} />
-              {planMark("plannedAdaptation")}
-            </Field>
-            <Field label="Nästa möte med kommunen" id="pl-meet">
-              <DateInput value={plan.nextCustomerMeeting} onValueChange={(x) => setP("nextCustomerMeeting", x)} />
             </Field>
           </Stack>
         </Card>

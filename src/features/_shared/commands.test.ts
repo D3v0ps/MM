@@ -637,15 +637,18 @@ describe("coach.assessmentSave (assessment.save)", () => {
   });
 
   it("komplett bedömning godkänns och månadsrapporten blir granskad", async () => {
+    const plan0 = rows("monthly_plans").find((m) => m.caseId === "case-260143" && m.month === "2027-01")!;
+    const dormant = { plannedEmployerContact: plan0.plannedEmployerContact, plannedAdaptation: plan0.plannedAdaptation, nextCustomerMeeting: plan0.nextCustomerMeeting };
     const res = await run(assessmentSave, {
       caseId: "case-260143", month: "2027-01", areas: all(1, "Kom i tid till samtliga tillfällen under månaden."), summary: "Sammanfattning", overallStatus: "green", approve: true, reviewed: true,
-      plan: { goal1: "Mål 1", nextCustomerMeeting: "" },
+      // En flik från före Karims beslut 2026-12-02 skickar de borttagna fälten: de tas emot men sparas inte.
+      plan: { goal1: "Mål 1", plannedEmployerContact: "Studiebesök", plannedAdaptation: "Bildstöd", nextCustomerMeeting: "2027-03-01" },
     }, amira());
     expect(res).toMatchObject({ ok: true });
     const ma = rows("monthly_assessments").find((m) => m.caseId === "case-260143" && m.month === "2027-01")!;
     expect(ma).toMatchObject({ status: "approved", decidedBy: "u-amira", overallStatus: "green" });
     expect(row("reports", "rep-16011")!.status).toBe("reviewed");
-    expect(rows("monthly_plans").find((m) => m.caseId === "case-260143" && m.month === "2027-01")).toMatchObject({ goal1: "Mål 1", nextCustomerMeeting: null });
+    expect(rows("monthly_plans").find((m) => m.caseId === "case-260143" && m.month === "2027-01")).toMatchObject({ goal1: "Mål 1", ...dormant });
   });
 });
 
