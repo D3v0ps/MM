@@ -473,6 +473,32 @@ SPEC beslutet 2026-12-02 och §7.6: kommunens roller får veckorapporten om när
 - Återställning: driftsätt den förra versionen av koden. Inget i databasen behöver ändras.
 - Kvar i databasen (SPEC §13 fråga 41): beslutet gäller bara i appen. Kommunens behörighet till `reports` är oförändrad, och `reports.snapshot` har hela veckorapporten – varje tillfälle med tid, närvaro och frånvaroorsak – som månads- och slutrapportens ögonblicksbild har närvaron per vecka och månad sedan 2026-11-25. Handläggaren som fick rapporten kan läsa den med sin egen inloggning direkt mot databasens API. Förslaget till spärr (en vy som `bonus_claims_public`, 0039) står i SPEC under beslutet 2026-12-02 punkt 6 och byggs först efter Karims OK.
 
+### Kommunens enhetschef och kommunens vy (Karims beslut 2026-12-02) – 0054 FÖRE koden, rollen EFTER koden
+
+SPEC §4, beslutet 2026-12-02: rollen **Kommunens enhetschef** (`kommun_enhetschef`) läser allt som handläggaren läser för alla beställningar i avtalet och skriver bara i sina egna. **Kommunens vy** (systemadministratören och avtalsansvarig ser portalen som en kommunanvändare, bara läsning) behöver ingen ändring i databasen. Inga nya miljövariabler. Ordning: **0054 → koden → rollen**.
+
+1. **`supabase/migrations/0054_kommunens_enhetschef.sql`** i *SQL Editor* (hela filen – den tål att köras igen, och en andra körning ändrar ingenting). Kör migrationerna i nummerordning. 0054 rör inte de funktioner och policyer som 0049, 0050 och 0055 på de andra grenarna ändrar.
+   - **Ändras:** `mm.customer_roles()` (nu handläggare och enhetschef), `mm.case_access_level`, `mm.case_write_check`, `mm.person_write`, triggrarna `mm.guard_case_area` och `mm.guard_case_district`, och policyerna `reports_select`, `reports_update`, `messages_insert`, `messages_update`, `case_seen_insert`, `case_seen_update`, `case_attachments_select`, `bonus_claim_decisions_insert`, `memberships_insert`, `memberships_update` och `memberships_delete`.
+   - **Oförändrat:** tabellerna, kolumnerna, raderna, rättigheterna och indexen. Handläggarens grenar är desamma, så ingen befintlig användare får ändrad behörighet – ingen har rollen förrän systemadministratören ger den.
+   - **Ny gräns för avtalsansvarig:** avtalsansvarig bjuder in, ändrar och tar bort bara handläggare. Enhetschefen ger och tar systemadministratören.
+   - **Lås:** filen sätter `lock_timeout = '5s'` och `statement_timeout = '60s'` överst (återställs sist). Får en sats inte sitt lås inom 5 sekunder avbryts körningen med felkod **55P03** – kör då filen igen.
+   - **Varför före koden:** koden erbjuder "Gör till enhetschef". Utan 0054 nekar databasen rollen (`memberships_role_check`), och enhetschefen skulle inte läsa andra handläggares beställningar.
+2. **Koden** driftsätts. Kommunens vy finns direkt i menyn för systemadministratören (Administratör) och avtalsansvarig (Avtalet).
+3. **Rollen:** personen ska ha ett konto först (självregistrering med kommunens adress, eller inbjudan under Kommunanvändare). Systemadministratören öppnar **Användare och roller**, kommunens flik, och trycker på **Gör till enhetschef** på personens rad (`admin.setCustomerRole`, loggen `customer_user.role_changed` med bara id:n). Ingen SQL.
+
+Kontroll efteråt (i SQL Editor):
+
+- `select mm.customer_roles();` svarar `{kommun_handlaggare,kommun_enhetschef}`.
+- `select count(*) from public.memberships where role = 'kommun_enhetschef';` svarar 0 innan rollen getts och 1 efteråt.
+- Efter att vyn öppnats: `select action, actor_id, details from public.audit_log where action = 'portal.view_as' order by occurred_at desc limit 5;` – bara id:n i `details`.
+- Prova i appen: som systemadministratör öppnar **Kommunens vy** listan med kommunens användare; **Öppna** visar portalen med raden **Kommunens vy: <namn>** och Avsluta, utan Beställ ny insats, meddelandefält och Logga ut. Som enhetschef står **Visa** överst på startsidan, Deltagare och Rapporter och meddelanden, och en annan handläggares beställning går att läsa men inte skriva i.
+
+**Återställning:**
+
+- Rollen: **först** "Gör till handläggare" på personens rad (eller `update public.memberships set role = 'kommun_handlaggare' where role = 'kommun_enhetschef';` i en egen transaktion), så att ingen har rollen när äldre kod körs.
+- Koden: driftsätt den förra versionen efter att `select count(*) from public.memberships where role = 'kommun_enhetschef';` svarar 0. Kommunens vy försvinner med koden – inget finns kvar i databasen utom raderna `portal.view_as` i revisionsloggen.
+- 0054: behöver inte återställas – med bara handläggare ger den samma behörighet som före 0054.
+
 ### Så läggs kollegor till (ingen SQL)
 
 1. Logga in som systemadministratör (Karim eller Ali) → **Användare och roller** (`/admin/anvandare`) → **Lägg till kollega**.

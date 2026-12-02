@@ -96,6 +96,24 @@ describe("självregistrering", () => {
     expect(((await q("kommun.deltagareLista", {}, maria)).rows as unknown[]).length).toBeGreaterThan(0);
   });
 
+  it("självregistreringen ger aldrig Kommunens enhetschef – rollen ges bara av systemadministratören (Karims beslut 2026-12-02)", async () => {
+    // Avtalet har redan en enhetschef (k-sanna); ett nytt konto blir ändå handläggare, också med "chef" i adressen.
+    expect(rt.raw().all("memberships").some((m) => m.role === "kommun_enhetschef")).toBe(true);
+    const res = await rt.selfRegister("ny.enhetschef@botkyrka.se");
+    if (!res.ok) throw new Error(res.reason);
+    expect(rt.raw().all("memberships").filter((m) => m.userId === res.profileId).map((m) => m.role)).toEqual(["kommun_handlaggare"]);
+    const actor = actorFor(rt.raw(), res.profileId)!;
+    expect(actor.role).toBe("kommun_handlaggare");
+    // Varken kontot självt, enhetschefen eller avtalsansvarig kan ge rollen – bara systemadministratören.
+    for (const who of [actor, actorFor(rt.raw(), "k-sanna")!, actorFor(rt.raw(), "u-johan")!]) {
+      const e = await rt.run("command", "admin.setCustomerRole", { userId: res.profileId, role: "kommun_enhetschef" }, who).then(() => null, (x: unknown) => x);
+      expect(e, who.userId).toMatchObject({ status: 403 });
+    }
+    expect(rt.raw().all("memberships").filter((m) => m.userId === res.profileId).map((m) => m.role)).toEqual(["kommun_handlaggare"]);
+    expect(await rt.run("command", "admin.setCustomerRole", { userId: res.profileId, role: "kommun_enhetschef" }, actorFor(rt.raw(), "u-robin")!)).toMatchObject({ ok: true });
+    expect(actorFor(rt.raw(), res.profileId)!.role).toBe("kommun_enhetschef");
+  });
+
   it("avtalet styr: utan selfRegistration i avtalets konfiguration skapas inget konto", async () => {
     const bot = rt.raw().get("contracts", "c-bot")!;
     rt.store.updateRow("contracts", "c-bot", { config: { ...bot.config, selfRegistration: undefined } });
