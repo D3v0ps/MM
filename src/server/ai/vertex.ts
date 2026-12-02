@@ -15,7 +15,7 @@
 // Inga personuppgifter i loggar eller fel: bara HTTP-status och fältnamn.
 import "server-only";
 import {
-  assertApprovedInput, DraftTextSchema, EXTRACT_SCHEMAS, INTAKE_SOURCE_LABEL, noteSourceLabel, stripSourceRefs, TranscriptSchema, TranslationSchema, verifyLevelSuggestion,
+  assertApprovedInput, draftInputFor, DraftTextSchema, EXTRACT_SCHEMAS, INTAKE_SOURCE_LABEL, noteSourceLabel, stripSourceRefs, TranscriptSchema, TranslationSchema, verifyLevelSuggestion,
   type AiPort, type AiResult, type AiRunMeta, type AudioInput, type DraftInput, type DraftOptions, type DraftTemplateKey, type DraftText, type ExtractSchemaKey,
   type ExtractSchemas, type Transcript, type Translation,
 } from "@/features/_shared/ai-port";
@@ -310,14 +310,16 @@ export function createVertexAi(o: VertexAiOptions): AiPort {
       );
     },
 
-    async draft(input: DraftInput, templateKey: DraftTemplateKey, opts?: DraftOptions): Promise<AiResult<DraftText>> {
-      assertApprovedInput(input);
+    async draft(input0: DraftInput, templateKey: DraftTemplateKey, opts?: DraftOptions): Promise<AiResult<DraftText>> {
+      assertApprovedInput(input0);
+      // Planen får aldrig kartläggningens anpassningar (draftInputFor – deterministiskt, före anropet).
+      const input = draftInputFor(input0, templateKey);
       // Inget underlag: inget anrop (ingen kostnad och inget att hitta på).
       if (!input.checkIns.length && !input.attendance.length && !input.notes.length) return { value: { ...NOT_FOUND }, run: meta(0, null, null) };
       return call(
         {
           system: draftInstructions(templateKey, opts),
-          parts: [{ text: `Underlag (JSON):\n${draftInputForPrompt(input)}` }],
+          parts: [{ text: `Underlag (JSON):\n${draftInputForPrompt(input, templateKey)}` }],
           schema: DRAFT_RESPONSE_SCHEMA,
           maxOutputTokens: MAX_OUTPUT_TEXT,
           level: level("low"),

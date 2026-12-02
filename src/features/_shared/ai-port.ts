@@ -333,6 +333,18 @@ export function draftIntake(ia: (Pick<IntakeAssessment, (typeof INTAKE_DRAFT_FIE
 }
 
 /**
+ * Underlaget för en mall (granskningen av Karims beslut 2026-12-02 e och f): planen för nästa månad (monthly_plan) får aldrig
+ * kartläggningens anpassningar – planen har inget fält för anpassning, och anpassningar och hälsa ska inte stå i planens text i
+ * kommunens månadsrapport. Fältet töms deterministiskt innan något skickas, oavsett leverantör (jobbet, Vertex och den simulerade
+ * AI:n anropar den här). Övriga mallar får underlaget oförändrat.
+ */
+export function draftInputFor(input: DraftInput, templateKey: DraftTemplateKey): DraftInput {
+  if (templateKey !== "monthly_plan" || !input.intake?.adaptations) return input;
+  const intake: DraftIntake = { ...input.intake, adaptations: "" };
+  return { ...input, intake: Object.values(intake).some((v) => v) ? intake : null };
+}
+
+/**
  * Anteckningarna med motiveringen till ett byte av yrkesområde eller ett ändrat startdatum – interna för Miljonbemanning: aldrig
  * underlag till AI (draftNotes exclude) och aldrig i månadsbedömningens anteckningar eller sammanfattning.
  */

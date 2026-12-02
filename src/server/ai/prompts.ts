@@ -10,7 +10,7 @@
 import { ACTIVITY_TYPES, OBSTACLES } from "@/data/seed/constants";
 import { EMPLOYER_CONTACT_COUNTS, GOAL_STATUSES } from "@/data/schema";
 import {
-  AI_CORE_INSTRUCTIONS, EXTRACT_INSTRUCTIONS, LEVEL_QUOTE_MAX, LEVEL_QUOTE_MIN, LEVEL_QUOTE_MIN_WORDS, type DraftInput, type DraftIntake, type DraftOptions, type DraftTemplateKey,
+  AI_CORE_INSTRUCTIONS, draftInputFor, EXTRACT_INSTRUCTIONS, LEVEL_QUOTE_MAX, LEVEL_QUOTE_MIN, LEVEL_QUOTE_MIN_WORDS, type DraftInput, type DraftIntake, type DraftOptions, type DraftTemplateKey,
   type Transcript,
 } from "@/features/_shared/ai-port";
 import type { AudioPurpose } from "@/features/_shared/audio-port";
@@ -166,7 +166,12 @@ export function draftInstructions(templateKey: DraftTemplateKey, opts: DraftOpti
     "",
     "Du skriver ett utkast till coachens månadsbedömning. Coachen läser, ändrar och godkänner. Underlaget är bara godkända avstämningar, registrerad närvaro, coachernas anteckningar i deltagarkortet och den godkända kartläggningen.",
     "Anteckningarna är korta arbetsanteckningar. Återge bara det som står i dem, sakligt och utan tolkning. Personnummer är redan borttagna – skriv aldrig personnummer.",
-    "Kartläggningen (erfarenhet, utbildning, språk, digital vana, körkort, mål, valt yrkesspår, anpassningar och mål för första veckan) är bakgrund för texten och planen. Anpassningar och hälsa återges bara funktionellt.",
+    ...(templateKey === "monthly_plan"
+      ? [
+          "Kartläggningen (erfarenhet, utbildning, språk, digital vana, körkort, mål, valt yrkesspår och mål för första veckan) är bakgrund för planen.",
+          "Planen tar aldrig med anpassningar eller hälsa – bara mål och aktiviteter för nästa månad.",
+        ]
+      : ["Kartläggningen (erfarenhet, utbildning, språk, digital vana, körkort, mål, valt yrkesspår, anpassningar och mål för första veckan) är bakgrund för texten. Anpassningar och hälsa återges bara funktionellt."]),
     "Texten går ordagrant in i kommunens månadsrapport. Skriv saklig svenska utan hänvisningar till underlaget: inga datum för anteckningar eller mötesrapporter, inga parenteser med datum som \"(9 nov)\" eller \"(18 nov: …)\", inga fraser som \"enligt anteckningen\", \"enligt avstämningen den 24 november\" eller \"av kartläggningen framgår\", och citera aldrig coachernas anteckningar ordagrant. Källorna anger du bara i sourceIds, usedAttendance och usedIntake.",
     "Sätt aldrig nivå, samlad status, avslutsorsak eller resultat, och skriv inga omdömen om personen.",
     task,
@@ -176,17 +181,21 @@ export function draftInstructions(templateKey: DraftTemplateKey, opts: DraftOpti
   ].join("\n");
 }
 
-/** Kartläggningens fält i underlaget (svenska nycklar, bara textfälten – draftIntake). */
-const intakeForPrompt = (x: DraftIntake) => ({
+/**
+ * Kartläggningens fält i underlaget (svenska nycklar, bara textfälten – draftIntake). Planen (monthly_plan) får aldrig
+ * anpassningarna – nyckeln finns inte i planens underlag (draftInputFor tömmer den redan; här en gång till).
+ */
+const intakeForPrompt = (x: DraftIntake, templateKey: DraftTemplateKey) => ({
   arbetslivserfarenhet: x.workExperience, utbildning: x.education, sprak: x.languageNotes, digitalVana: x.digitalSkills, korkort: x.drivingLicence,
-  malForArbete: x.workGoals, valtYrkesspar: x.chosenTrack, anpassningar: x.adaptations, malForForstaVeckan: x.firstWeekGoal,
+  malForArbete: x.workGoals, valtYrkesspar: x.chosenTrack, ...(templateKey === "monthly_plan" ? {} : { anpassningar: x.adaptations }), malForForstaVeckan: x.firstWeekGoal,
 });
 
 /**
  * Underlaget till draft som JSON-text: bara godkända uppgifter, anteckningarna (id, dag, typ, text utan personnummer) och den
- * godkända kartläggningens textfält – aldrig författarens namn, nivå, grupper eller taggar.
+ * godkända kartläggningens textfält – aldrig författarens namn, nivå, grupper eller taggar. Planen utan anpassningarna.
  */
-export function draftInputForPrompt(input: DraftInput): string {
+export function draftInputForPrompt(input0: DraftInput, templateKey: DraftTemplateKey = "monthly_summary"): string {
+  const input = draftInputFor(input0, templateKey);
   const att = input.attendance;
   const count = (...s: string[]) => att.filter((x) => s.includes(x.status)).length;
   return JSON.stringify({
@@ -204,7 +213,7 @@ export function draftInputForPrompt(input: DraftInput): string {
     })),
     narvaro: { registreradeTillfallen: att.length, narvarande: count("present", "late"), senAnkomst: count("late"), giltigFranvaro: count("absent_valid"), ogiltigFranvaro: count("absent_invalid") },
     anteckningar: input.notes.map((n) => ({ id: n.id, datum: fmtDateShort(n.date), typ: caseNoteKindLabel(n.kind), text: n.text })),
-    kartlaggning: input.intake ? intakeForPrompt(input.intake) : null,
+    kartlaggning: input.intake ? intakeForPrompt(input.intake, templateKey) : null,
   });
 }
 

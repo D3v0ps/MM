@@ -15,7 +15,7 @@ import {
 } from "@/data/seed/voice-texts";
 import type { CheckIn, EmployerContacts, GoalStatus, TranscriptLine } from "@/data/schema";
 import {
-  assertApprovedInput, cleanDraftText, INTAKE_SOURCE_LABEL, LEVEL_QUOTE_MIN, LEVEL_QUOTE_MIN_WORDS, mmss, noteSourceLabel,
+  assertApprovedInput, cleanDraftText, draftInputFor, INTAKE_SOURCE_LABEL, LEVEL_QUOTE_MIN, LEVEL_QUOTE_MIN_WORDS, mmss, noteSourceLabel,
   type AiPort, type AiResult, type AiRunMeta, type ApprovedCheckIn, type AudioInput, type DraftInput, type DraftLevelSuggestion, type DraftOptions,
   type DraftTemplateKey, type DraftText, type ExtractSchemaKey, type ExtractSchemas, type Transcript, type TranscriptSegment, type Translation,
 } from "./ai-port";
@@ -460,7 +460,8 @@ export function createSimulatedAi(opts: { provider?: string; model?: string } = 
     },
     async draft(input: DraftInput, templateKey: DraftTemplateKey, _opts?: DraftOptions): Promise<AiResult<DraftText>> {
       void _opts;
-      const value = simulatedDraft(input, templateKey);
+      // Planen utan kartläggningens anpassningar (draftInputFor), som den riktiga leverantören.
+      const value = simulatedDraft(draftInputFor(input, templateKey), templateKey);
       return { value, run: textRun(JSON.stringify([input.checkIns, input.notes]), value.text) };
     },
     async translate(text: string, from: string, to: string): Promise<AiResult<Translation>> {

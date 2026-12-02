@@ -265,6 +265,22 @@ describe("granskningen av grenen: coachens text, AI-nivåer som står kvar och �
     }
   });
 
+  it("jobbet skickar aldrig kartläggningens anpassningar i planens AI-anrop – de andra mallarna får dem", async () => {
+    resetToAuto();
+    const ia = rows("intake_assessments").find((x) => x.caseId === MEHMET && x.status === "approved")!;
+    rt.store.updateRow("intake_assessments", ia.id, { adaptations: "Behöver skriftliga instruktioner." });
+    const base = sys();
+    const ai = base.ai!;
+    const seen: { key: string; adaptations: string | null }[] = [];
+    const ctx: Ctx = { ...base, ai: { ...ai, draft: (input, key, o) => {
+      seen.push({ key, adaptations: input.intake?.adaptations ?? null });
+      return ai.draft(input, key, o);
+    } } };
+    expect((await draftJob(ctx)).status).toBe("succeeded");
+    expect(seen.find((x) => x.key === "monthly_plan")?.adaptations ?? "").toBe("");
+    expect(seen.find((x) => x.key === "monthly_summary")?.adaptations).toBe("Behöver skriftliga instruktioner.");
+  });
+
   it("äldre utkast med källhänvisningar: sidan visar texten städad, och coachen som tar den får källorna sparade", async () => {
     const ma = maOf(MEHMET);
     const k = BOTKYRKA_CONFIG.progression.areas[0];

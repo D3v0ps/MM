@@ -10,7 +10,7 @@ import type { CheckIn, IntakeAssessment } from "@/data/schema";
 import { CASE_NOTE_MAX } from "@/data/schema";
 import { DRAFT_RESPONSE_SCHEMA, draftInputForPrompt, draftInstructions } from "@/server/ai/prompts";
 import {
-  approvedCheckIns, assertApprovedInput, cleanDraftText, DRAFT_INPUT_KEYS, draftIntake, DraftTextSchema, hasSourceRefs, INTAKE_DRAFT_FIELDS, INTAKE_SOURCE_ID,
+  approvedCheckIns, assertApprovedInput, cleanDraftText, DRAFT_INPUT_KEYS, draftInputFor, draftIntake, DraftTextSchema, hasSourceRefs, INTAKE_DRAFT_FIELDS, INTAKE_SOURCE_ID,
   INTAKE_SOURCE_LABEL, stripSourceRefs, verifyLevelSuggestion, type DraftInput, type DraftIntake,
 } from "./ai-port";
 import { simulatedDraft } from "./ai-sim";
@@ -181,10 +181,31 @@ describe("(e) kartläggningen som underlag – bara textfälten, bara godkänd, 
     expect(draftInstructions("monthly_plan")).toContain("kartläggningens mål och yrkesspår");
   });
 
+  it("planen får aldrig kartläggningens anpassningar – deterministiskt i underlaget till Vertex och den simulerade AI:n; instruktionen säger det", () => {
+    // Underlaget till Vertex för planen: ingen nyckel anpassningar och inte texten – de andra mallarna har den kvar.
+    const planJson = draftInputForPrompt(input, "monthly_plan");
+    expect(planJson).not.toContain("anpassningar");
+    expect(planJson).not.toContain(intake.adaptations);
+    expect((JSON.parse(planJson) as { kartlaggning: Record<string, string> }).kartlaggning.malForArbete).toBe(intake.workGoals);
+    for (const key of ["monthly_summary", "monthly_area:yrkesfardigheter"] as const) expect(draftInputForPrompt(input, key), key).toContain(intake.adaptations);
+    // draftInputFor: bara planen ändras; en kartläggning med bara anpassningar blir ingen kartläggning alls.
+    expect(draftInputFor(input, "monthly_plan").intake).toEqual({ ...intake, adaptations: "" });
+    expect(draftInputFor(input, "monthly_summary")).toBe(input);
+    const only = draftIntake(intakeRow({ ...Object.fromEntries(INTAKE_DRAFT_FIELDS.map((k) => [k, ""])), adaptations: "Behöver skriftliga instruktioner" }));
+    expect(draftInputFor({ ...input, intake: only }, "monthly_plan").intake).toBeNull();
+    expect(() => assertApprovedInput(draftInputFor(input, "monthly_plan"))).not.toThrow();
+    // Instruktionen: planen tar aldrig med anpassningar – och nämner dem inte som bakgrund.
+    const instr = draftInstructions("monthly_plan");
+    expect(instr).toContain("Planen tar aldrig med anpassningar eller hälsa");
+    expect(instr).not.toMatch(/yrkesspår, anpassningar/);
+    expect(draftInstructions("monthly_summary")).toContain("Anpassningar och hälsa återges bara funktionellt");
+  });
+
   it("den simulerade AI:n: planen tar med kartläggningens mål (källan Kartläggning), aldrig anpassningarna; inga nivåförslag ur kartläggningen", () => {
     const plan = simulatedDraft(input, "monthly_plan");
     expect(plan.text).toContain("Inriktning: arbete inom lager och logistik.");
     expect(plan.text).not.toContain(intake.adaptations);
+    // Den simulerade leverantören får planens underlag utan anpassningarna (draftInputFor), som Vertex.
     expect(plan.sources).toContain(INTAKE_SOURCE_LABEL);
     expect(simulatedDraft({ ...input, intake: null }, "monthly_plan").sources).not.toContain(INTAKE_SOURCE_LABEL);
     for (const key of ["monthly_area:yrkesfardigheter", "monthly_area:sjalvstandighet"] as const) {
