@@ -84,10 +84,13 @@ const currentPath = (page: Page, info: TestInfo) => {
 };
 /** Rollen i prototypfältet (bara prototypen). */
 const roleSelect = (page: Page) => page.getByLabel("Roll", { exact: true });
-/** Prototypfältet visar kundens perspektiv. Kommunen har bara en roll (beslut 2026-10-07), så fältet har ingen rollväljare då. */
+/**
+ * Prototypfältet visar kundens perspektiv som handläggaren. Kommunen har två roller sedan Karims beslut 2026-12-02 (handläggaren
+ * och Kommunens enhetschef) – rollväljaren visar handläggaren.
+ */
 async function expectCustomerPerspective(page: Page) {
   await expect(page.getByRole("group", { name: "Perspektiv" }).getByRole("button", { name: "Kund" })).toHaveAttribute("aria-pressed", "true");
-  await expect(roleSelect(page)).toHaveCount(0);
+  await expect(roleSelect(page)).toHaveValue("kommun_handlaggare");
 }
 
 /** Ingen horisontell scroll i sidans innehåll på 400 px (prototypfältet överst räknas inte). */
