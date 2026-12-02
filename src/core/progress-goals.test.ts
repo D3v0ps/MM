@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import type { CaseProgressGoal, GroupActivity } from "@/data/schema";
 import { STEP1_ITEMS, STEP2_ITEMS, STEP_ITEMS } from "@/data/schema";
-import { BOTKYRKA_CONFIG, bonusModel, ContractConfigSchema, goalsAchievedAtStart, OperationalConfigSchema } from "./config";
+import { BOTKYRKA_CONFIG, bonusModel, ContractConfigSchema, customerSafeConfig, goalsAchievedAtStart, OperationalConfigSchema, requireOperational } from "./config";
 import {
   achievedOnProblem, caseGoalId, DEFAULT_PROGRESS_GOALS, defaultGoalId, defaultProgressGoals, goalLabelProblem, goalStateText, goalTagsProblem, isStepItem, sortGoals, startGoalPlan,
   step1ItemsMet, step2ReachedOn, STEP_ITEM_LABEL, stepItemMin, stepItemsOf, stepItemStatuses, stepOfItem, trainingRowsToAdd,
@@ -245,5 +245,15 @@ describe("delmålen vid start (Karims beslut 2026-12-02)", () => {
     expect(OperationalConfigSchema.safeParse(cfg({ ...without, goalsAchievedAtStart: Array.from({ length: 21 }, (_, i) => `pg-${i}`) })).success).toBe(false);
     expect(OperationalConfigSchema.safeParse(cfg({ ...without, goalsAchievedAtStart: G(1) })).success).toBe(false);
     expect(ContractConfigSchema.safeParse(BOTKYRKA_CONFIG).success).toBe(true);
+  });
+
+  it("kommunens version av avtalet saknar delmålen vid start (customerSafeConfig, mm.customer_safe_config i 0050) – resten av progressionen står kvar", () => {
+    const safe = customerSafeConfig(BOTKYRKA_CONFIG);
+    expect(safe.progression).not.toHaveProperty("goalsAchievedAtStart");
+    expect(JSON.stringify(safe)).not.toMatch(/pg-c-bot|goalsAchievedAtStart/);
+    expect(safe.progression.areas).toEqual(BOTKYRKA_CONFIG.progression.areas);
+    expect(() => requireOperational(safe)).not.toThrow();
+    // Originalet är orört.
+    expect(BOTKYRKA_CONFIG.progression.goalsAchievedAtStart).toHaveLength(3);
   });
 });

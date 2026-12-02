@@ -748,16 +748,18 @@ export function bonusBillingModel(cfg: Pick<ContractConfig, "bonus"> | null | un
 export const bonusStepLabel = (m: Pick<BonusModel, "steps"> | null | undefined, step: number): string => m?.steps.find((s) => s.step === step)?.label ?? `Bonussteg ${step}`;
 
 /**
- * Avtalet som kommunen får läsa (spegel av mm.customer_safe_config, 0026 och 0039): utan de interna målen och mottagarna för
- * KPI-varningarna (internalTarget, notify), med tomma viten (penalties – belopp i öre) och utan bonusens tak i öre
- * (bonus.capOre). Kommunen ser aldrig belopp (beslut 2026-10-07). Används av testerna som jämför med vyn contracts_public; i
- * minnesläget läser kommunens hanterare inga av fälten.
+ * Avtalet som kommunen får läsa (spegel av mm.customer_safe_config, 0026, 0039 och 0050): utan de interna målen och mottagarna
+ * för KPI-varningarna (internalTarget, notify), med tomma viten (penalties – belopp i öre), utan bonusens tak i öre (bonus.capOre)
+ * och utan delmålen vid start (progression.goalsAchievedAtStart – delmålen är interna, Karims beslut 2026-12-02). Kommunen ser
+ * aldrig belopp (beslut 2026-10-07). Används av testerna som jämför med vyn contracts_public; i minnesläget läser kommunens
+ * hanterare inga av fälten.
  */
 export function customerSafeConfig<C extends ContractConfig>(cfg: C): C {
   const out = JSON.parse(JSON.stringify(cfg)) as Record<string, unknown>;
   if (Array.isArray(out.kpis)) out.kpis = (out.kpis as Record<string, unknown>[]).map((k) => { const { internalTarget: _i, notify: _n, ...rest } = k; void _i; void _n; return rest; });
   if (out.penalties && typeof out.penalties === "object") out.penalties = {};
   if (out.bonus && typeof out.bonus === "object") delete (out.bonus as Record<string, unknown>).capOre;
+  if (out.progression && typeof out.progression === "object") delete (out.progression as Record<string, unknown>).goalsAchievedAtStart;
   return out as C;
 }
 export type PulseConfig = OperationalConfig["pulse"];
