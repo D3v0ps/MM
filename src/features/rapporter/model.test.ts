@@ -514,6 +514,40 @@ describe("månadsrapporten: Karims beslut 2026-12-02", () => {
     expect(canonicalJson(m)).not.toMatch(/Testföretaget|Bildstöd vid|2027-01-20|20 januari 2027/);
   });
 
+  it("avsnitt 4 Progression: shown är områdena med progressionsnivå 1–3 i avtalets ordning – rows har fortfarande alla bedömda områden", () => {
+    let zero = 0;
+    let withProgression = 0;
+    for (const r of db.reports.filter((x) => x.kind === "monthly")) {
+      const m = reportModel(db, r, env) as MonthlyModel;
+      if (!m.progression) continue;
+      withProgression++;
+      const ma = db.monthly_assessments.find((x) => x.caseId === r.caseId && x.month === r.month)!;
+      const keys = m.progression.rows.map((x) => x.key);
+      expect([r.id, keys.slice(0, env.cfg.progression.areas.length)]).toEqual([r.id, [...env.cfg.progression.areas]]);
+      expect([r.id, m.progression.shown]).toEqual([r.id, keys.filter((k) => (ma.areas[k]?.level ?? -1) >= 1)]);
+      zero += m.progression.rows.length - m.progression.shown!.length;
+      // Kommunens vy har samma avsnitt.
+      expect([r.id, customerMonthlyModel(m).progression]).toEqual([r.id, m.progression]);
+    }
+    expect(withProgression).toBeGreaterThan(10);
+    expect(zero, "testdatat har områden på nivå 0 i godkända bedömningar").toBeGreaterThan(0);
+  });
+
+  it("avsnitt 4: inget område på nivå 1–3 – shown är tom; gränsen kommer från avtalet (anyFromLevel)", () => {
+    const ma = db.monthly_assessments.find((x) => x.caseId === dec.caseId && x.month === dec.month)!;
+    const allZero = { ...ma, areas: Object.fromEntries(Object.entries(ma.areas).map(([k, a]) => [k, { ...a, level: 0 as const }])) };
+    const zeroDb: Db = { ...db, monthly_assessments: db.monthly_assessments.map((x) => (x.id === ma.id ? allZero : x)) };
+    const m = reportModel(zeroDb, dec, env) as MonthlyModel;
+    expect(m.progression?.shown).toEqual([]);
+    expect(m.progression?.rows.length).toBe(env.cfg.progression.areas.length);
+    // Avtalets gräns för någon progression: nivå 2 och uppåt ger bara de områdena.
+    const two: ReportEnv = { ...env, cfg: { ...env.cfg, progression: { ...env.cfg.progression, anyFromLevel: 2 } } };
+    const m2 = reportModel(db, dec, two) as MonthlyModel;
+    const levelTwo = m2.progression!.rows.map((x) => x.key).filter((k) => (ma.areas[k]?.level ?? -1) >= 2);
+    expect(levelTwo.length).toBeGreaterThan(0);
+    expect(m2.progression?.shown).toEqual(levelTwo);
+  });
+
   it("avsnitt 3 visar bara kryssen: varje månads- och slutrapport har docTextHidden – dokumentationen finns kvar i modellen för resultatfilen", () => {
     const docs = db.reports.filter((r) => r.kind === "monthly" || r.kind === "final");
     expect(docs.filter((r) => r.kind === "final").length).toBeGreaterThan(0);
@@ -538,12 +572,19 @@ describe("månadsrapporten: Karims beslut 2026-12-02", () => {
     const m = reportModel(db, old, env) as MonthlyModel;
     expect(m.plan?.map(([label]) => label)).toEqual([...PLAN, ...PLAN_LABELS_BEFORE_2026_12_02]);
     expect(m.docTextHidden).toBeUndefined();
+    expect(m.progression?.shown).toBeUndefined();
+    expect(m.progression?.rows.some((x) => x.level.startsWith("0 "))).toBe(true);
     expect(m).toEqual(old.snapshot!.model);
     expect(driftedSinceDelivery(db, old, env)).toBe(false);
     // En verklig ändring av underlaget upptäcks fortfarande.
     const act = db.activities.find((a) => a.caseId === dec.caseId && a.startsAt.startsWith("2026-12") && db.attendance.some((x) => x.activityId === a.id && x.status === "present"))!;
     const changed: Db = { ...db, attendance: db.attendance.map((x) => (x.activityId === act.id ? { ...x, status: "absent_invalid", reason: "", registeredAt: "2027-02-01T09:13" } : x)) };
     expect(driftedSinceDelivery(changed, old, env)).toBe(true);
+    // Och en ändring av en nivå (raderna jämförs som förut, också de som en ny rapport inte visar).
+    const ma = db.monthly_assessments.find((x) => x.caseId === dec.caseId && x.month === dec.month)!;
+    const zeroKey = Object.keys(ma.areas).find((k) => ma.areas[k].level === 0)!;
+    const level: Db = { ...db, monthly_assessments: db.monthly_assessments.map((x) => (x.id === ma.id ? { ...x, areas: { ...x.areas, [zeroKey]: { ...x.areas[zeroKey], level: 1 as const } } } : x)) };
+    expect(driftedSinceDelivery(level, old, env)).toBe(true);
     // Och en ändring av planens kvarvarande rader.
     const goal: Db = { ...db, monthly_plans: db.monthly_plans.map((p) => (p.caseId === dec.caseId && p.month === dec.month ? { ...p, goal1: "Ett nytt mål" } : p)) };
     expect(driftedSinceDelivery(goal, old, env)).toBe(true);

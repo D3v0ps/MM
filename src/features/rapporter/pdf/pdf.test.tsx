@@ -17,7 +17,7 @@ import { pct } from "@/core/format";
 import { reportDocument, reportSnapshot, type ReportDocResult, type ReportDocView } from "../api";
 import { customerFinalModel, customerMonthlyModel, customerWeeklyModel, customerWeeklySection, PLAN_LABELS_BEFORE_2026_12_02, type FinalModel, type MonthlyModel, type WeeklyModel } from "../model";
 import { beforeDecision } from "../parity/decisions-2026-12-02.test-helper";
-import { plain } from "../report-helpers";
+import { NO_PROGRESSION_TEXT, plain } from "../report-helpers";
 import { ReportDocument } from "../components/report-document";
 import { metaTitle, ReportPdf } from "./documents";
 import { pdfMultiUnicodeMappings, pdfPages, pdfText as renderedText, type PdfPage } from "./pdf-text";
@@ -1075,6 +1075,58 @@ describe("månadsrapporten (Karims beslut 2026-12-02): HTML, react-pdf-trädet o
     expect(pdfText(<ReportPdf doc={kom} />)).toEqual(pdfText(<ReportPdf doc={mb} />));
   }, 60_000);
 
+  /** Områdena i tabellen i avsnitt 4 i HTML-pappret (första kolumnen). */
+  const htmlProgressionLabels = (d: ReportDocView) => [...htmlSection(d, "4.").querySelectorAll("tbody tr")].map((tr) => (tr.querySelector("td")?.textContent ?? "").trim());
+  /** Avsnitt 4 i den renderade PDF:en, ihopskrivet utan mellanslag. */
+  const renderedSection4 = (body: string) => body.slice(body.search(/4\.Progression/i), body.search(/5\.Resultatochutfall/i));
+
+  it("avsnitt 4 Progression: bara områdena med progressionsnivå 1–3 – samma för kommunen och Miljonbemanning", async () => {
+    const kom = await monthlyDoc(DEC, komActor(DEC));
+    const mb = await monthlyDoc(DEC, mbActor());
+    const p = mb.m.progression!;
+    const shown = p.rows.filter((x) => p.shown!.includes(x.key));
+    const hidden = p.rows.filter((x) => !p.shown!.includes(x.key));
+    expect(shown.length).toBeGreaterThan(0);
+    expect(hidden.length, "testdatat har områden på nivå 0").toBeGreaterThan(0);
+    expect(shown.every((x) => /^[123] – /.test(x.level))).toBe(true);
+    expect(hidden.every((x) => /^0 – |^Ej bedömd$/.test(x.level))).toBe(true);
+    for (const [who, d] of [["kommunen", kom], ["Miljonbemanning", mb]] as const) {
+      expect(htmlProgressionLabels(d), who).toEqual(shown.map((x) => x.label));
+      const pdf4 = pdfSection(pdfText(<ReportPdf doc={d} />), 4);
+      for (const row of shown) expect([who, row.label, pdf4.includes(row.label), pdf4.includes(row.level)]).toEqual([who, row.label, true, true]);
+      for (const row of hidden) expect([who, row.label, pdf4.includes(row.label)]).toEqual([who, row.label, false]);
+      expect(pdf4, who).not.toContain(NO_PROGRESSION_TEXT);
+      const sec4 = renderedSection4(await renderedBody(d));
+      for (const row of shown) expect([who, row.label, sec4.includes(squash(row.label))]).toEqual([who, row.label, true]);
+      for (const row of hidden) expect([who, row.label, sec4.includes(squash(row.label))]).toEqual([who, row.label, false]);
+    }
+    expect(htmlBlocks(kom)).toEqual(htmlBlocks(mb));
+    expect(pdfText(<ReportPdf doc={kom} />)).toEqual(pdfText(<ReportPdf doc={mb} />));
+  }, 60_000);
+
+  it("avsnitt 4 utan något område på nivå 1–3: bara raden \"Ingen förändring noterad denna månad.\"", async () => {
+    const r = rt.store.getRow("reports", DEC)!;
+    const ma = rt.store.rows("monthly_assessments").find((x) => x.caseId === r.caseId && x.month === r.month)!;
+    const original = structuredClone(ma.areas);
+    rt.store.updateRow("monthly_assessments", ma.id, { areas: Object.fromEntries(Object.entries(ma.areas).map(([k, a]) => [k, { ...a, level: 0 as const }])) });
+    try {
+      expect(NO_PROGRESSION_TEXT).toBe("Ingen förändring noterad denna månad.");
+      const kom = await monthlyDoc(DEC, komActor(DEC));
+      const mb = await monthlyDoc(DEC, mbActor());
+      for (const [who, d] of [["kommunen", kom], ["Miljonbemanning", mb]] as const) {
+        expect(d.m.progression?.shown, who).toEqual([]);
+        const sec = htmlSection(d, "4.");
+        expect(sec.querySelectorAll("table"), who).toHaveLength(0);
+        expect([...sec.querySelectorAll("p")].map((e) => e.textContent?.trim()), who).toEqual([NO_PROGRESSION_TEXT]);
+        expect(pdfSection(pdfText(<ReportPdf doc={d} />), 4), who).toEqual(["4. Progression", NO_PROGRESSION_TEXT]);
+        expect(renderedSection4(await renderedBody(d)).replace(/^4\.Progression/i, ""), who).toBe(squash(NO_PROGRESSION_TEXT));
+      }
+      expect(htmlBlocks(kom)).toEqual(htmlBlocks(mb));
+    } finally {
+      rt.store.updateRow("monthly_assessments", ma.id, { areas: original });
+    }
+  }, 60_000);
+
   it("avsnitt 3 Genomförda aktiviteter: bara kryssen, ingen dokumentation – månadsrapport och slutrapport, kommunen och Miljonbemanning", async () => {
     for (const id of [DEC, FIN]) {
       const kom = await docOf(id, komActor(id));
@@ -1133,6 +1185,11 @@ describe("månadsrapporten (Karims beslut 2026-12-02): HTML, react-pdf-trädet o
         expect(htmlSection(d, "3.").textContent, who).toContain(`Dokumentation: ${legacy.docText}`);
         expect(pdfSection(pdfText(<ReportPdf doc={d} />), 3), who).toContain(`Dokumentation: ${legacy.docText}`);
         expect(body.includes(squash(`Dokumentation: ${legacy.docText}`)), who).toBe(true);
+        // Avsnitt 4 med alla områden – också de på nivå 0.
+        expect(legacy.progression?.rows.some((x) => x.level.startsWith("0 ")), who).toBe(true);
+        expect(htmlProgressionLabels(d), who).toEqual(legacy.progression!.rows.map((x) => x.label));
+        const pdf4 = pdfSection(pdfText(<ReportPdf doc={d} />), 4);
+        for (const row of legacy.progression!.rows) expect([who, row.label, pdf4.includes(row.label)]).toEqual([who, row.label, true]);
       }
       expect(htmlBlocks(kom)).toEqual(htmlBlocks(mb));
     });

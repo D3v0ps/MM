@@ -65,6 +65,12 @@ export type EventRow = { id: string; date: string; label: string; actor: string;
 export type DeviationItem = { id: string; description: string; date: string; status: string; assessment: string; action: string; follow: string };
 export type DeviationModel = { items: DeviationItem[]; repeated: Repeated; decision: string };
 export type ProgressionRow = { key: string; label: string; level: string; observation: string; nextStep: string };
+/**
+ * Avsnitt 4 i månadsrapporten. rows har alla bedömda områden – fakta för resultatfilen läses ur dem (facts.ts). shown = områdena
+ * som rapporten visar (Karims beslut 2026-12-02): de med progressionsnivå från avtalets gräns för någon progression
+ * (progression.anyFromLevel, Botkyrka 1) – nivå 1–3. Saknas i ögonblicksbilder från före beslutet – där visas alla rader.
+ */
+export type MonthlyProgression = { scale: string; rows: ProgressionRow[]; shown?: string[] };
 export type AssessmentModel = { overallStatus: TrafficLight | null; summary: string; coach: string; date: string };
 export type Kv = [string, string];
 
@@ -77,7 +83,7 @@ type DocTextHidden = { docTextHidden?: true };
 export type MonthlyModel = DocTextHidden & {
   kind: "monthly"; caseId: string; caseNumber: string; month: MonthKey; approved: boolean; basics: Kv[];
   weeks: AttRow[]; total: AttStats; reasons: string; repeated: Repeated; activities: ActivityModel; docText: string;
-  progression: { scale: string; rows: ProgressionRow[] } | null; events: EventRow[]; deviations: DeviationModel;
+  progression: MonthlyProgression | null; events: EventRow[]; deviations: DeviationModel;
   nextMonth: string; plan: Kv[] | null; assessment: AssessmentModel | null;
 };
 export type FinalModel = DocTextHidden & {
@@ -372,7 +378,7 @@ function deviationModel(src: Src, devs: ReportDb["deviations"], rep: Repeated): 
     decision,
   };
 }
-function progressionModel(cfg: OperationalConfig, ma: MonthlyAssessment): NonNullable<MonthlyModel["progression"]> {
+function progressionModel(cfg: OperationalConfig, ma: MonthlyAssessment): MonthlyProgression {
   const p = cfg.progression;
   const scale = p.scale as Record<string, string>;
   const keys = [...p.areas, ...(p.optionalAreas || []).filter((k) => ma.areas[k] && ma.areas[k].level != null)];
@@ -384,6 +390,11 @@ function progressionModel(cfg: OperationalConfig, ma: MonthlyAssessment): NonNul
         key: k, label: p.areaLabels[k] || k, level: a && a.level != null ? `${a.level} – ${lcfirst(scale[String(a.level)])}` : "Ej bedömd",
         observation: a?.observation || "–", nextStep: a?.nextStep || "–",
       };
+    }),
+    // Bara det som har förändrats visas (Karims beslut 2026-12-02): nivå från gränsen för någon progression.
+    shown: keys.filter((k) => {
+      const level = ma.areas[k]?.level;
+      return level != null && level >= p.anyFromLevel;
     }),
   };
 }
@@ -923,6 +934,7 @@ function likeSnapshot(built: ReportModel, frozen: ReportModel): ReportModel {
  *   planens borttagna rader  finns i den frysta men inte i den ombyggda – jämförs inte. Planen ändras inte efter att bedömningen
  *                            godkänts (coach.assessmentSave nekar), så inget verkligt underlag tappas.
  *   docTextHidden            visningen, inte underlag – jämförs bara när den frysta har fältet.
+ *   progression.shown        visningen – räknas ur raderna, som jämförs som förut. Jämförs bara när den frysta har fältet.
  * Dokumentationen (docText) och allt annat jämförs som förut.
  */
 function likeFrozenDocument(built: ReportModel, frozen: ReportModel): { built: ReportModel; frozen: ReportModel } {
@@ -930,10 +942,13 @@ function likeFrozenDocument(built: ReportModel, frozen: ReportModel): { built: R
   const f = frozen as MonthlyModel | FinalModel;
   const b = { ...built } as MonthlyModel | FinalModel;
   if (f.docTextHidden === undefined) delete b.docTextHidden;
-  if (f.kind === "monthly" && f.plan) {
-    return { built: b, frozen: { ...f, plan: f.plan.filter(([label]) => !PLAN_LABELS_BEFORE_2026_12_02.includes(label)) } };
+  if (f.kind !== "monthly" || b.kind !== "monthly") return { built: b, frozen: f };
+  if (b.progression && f.progression && f.progression.shown === undefined) {
+    const { shown, ...rest } = b.progression;
+    void shown;
+    b.progression = rest;
   }
-  return { built: b, frozen: f };
+  return { built: b, frozen: f.plan ? { ...f, plan: f.plan.filter(([label]) => !PLAN_LABELS_BEFORE_2026_12_02.includes(label)) } : f };
 }
 
 /**
