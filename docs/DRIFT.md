@@ -471,7 +471,7 @@ SPEC beslutet 2026-12-02 och §7.6: kommunens roller får veckorapporten om när
 
 - Prova i appen: som kommunens handläggare öppnar **Rapporter och meddelanden** en veckorapport om närvaro med tabellen **Deltagare · Närvarograd** – procent per deltagare, och "–" för en deltagare utan registrerade tillfällen under veckan – utan tillfällen, tider, orsaker, antal eller risk, också i PDF:en. Som samordnare visar samma rapport under **Rapporter** tillfällena per deltagare och samma sammanfattningstabell som förut.
 - Återställning: driftsätt den förra versionen av koden. Inget i databasen behöver ändras.
-- Kvar i databasen (SPEC §13 fråga 41): kommunens behörighet till `reports` är oförändrad, och `reports.snapshot` har hela veckorapporten – som månads- och slutrapporten sedan 2026-11-25.
+- Kvar i databasen (SPEC §13 fråga 41): beslutet gäller bara i appen. Kommunens behörighet till `reports` är oförändrad, och `reports.snapshot` har hela veckorapporten – varje tillfälle med tid, närvaro och frånvaroorsak – som månads- och slutrapportens ögonblicksbild har närvaron per vecka och månad sedan 2026-11-25. Handläggaren som fick rapporten kan läsa den med sin egen inloggning direkt mot databasens API. Förslaget till spärr (en vy som `bonus_claims_public`, 0039) står i SPEC under beslutet 2026-12-02 punkt 6 och byggs först efter Karims OK.
 
 ### Så läggs kollegor till (ingen SQL)
 
