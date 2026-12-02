@@ -451,6 +451,27 @@ describe("AI-utkasten på nytt för en månad (redraft_monthly – samordnarens 
     expect(rows("ai_runs").filter((r) => r.id.startsWith("ai-redo-") && r.id.endsWith("-r2")).map((r) => r.caseId).sort()).toEqual([MEHMET, NADIA].sort());
   });
 
+  it("granskningen: en ny körning rör aldrig coachens text, coachens nivå (också coachens 0) eller en godkänd bedömning", async () => {
+    const [kLevel, kZero, kText] = BOTKYRKA_CONFIG.progression.areas;
+    expect(await run(assessmentSave, {
+      caseId: MEHMET, month: JAN, expectedVersion: maOf(MEHMET).version,
+      areas: { [kLevel]: { level: 2, levelSource: "coach" }, [kZero]: { level: 0, levelSource: "coach" }, [kText]: { observation: "Coachens egen text." } },
+    }, amira())).toMatchObject({ ok: true });
+    const mehmet = structuredClone(maOf(MEHMET));
+    expect(await run(assessmentSave, { caseId: NADIA, month: JAN, approve: true, reviewed: true, expectedVersion: maOf(NADIA).version }, amira())).toMatchObject({ ok: true });
+    const nadia = structuredClone(maOf(NADIA));
+    const res = await redraftMonthlyAssessments(sys(), { month: JAN, run: "r5", caseIds: [MEHMET, NADIA] }, { jobId: "job-r5" });
+    expect(res.queued).toEqual([MEHMET]);
+    expect(res.skipped.approved).toBe(1);
+    const ma = maOf(MEHMET);
+    expect(ma.areas[kLevel]).toMatchObject({ level: 2, levelSource: "coach", observation: mehmet.areas[kLevel].observation });
+    expect(ma.areas[kZero]).toMatchObject({ level: 0, levelSource: "coach" });
+    expect(ma.areas[kText]).toMatchObject({ observation: "Coachens egen text.", level: mehmet.areas[kText].level, levelSource: mehmet.areas[kText].levelSource });
+    for (const k of [kLevel, kZero]) expect(ma.prefill.areas?.[k]?.level, k).toBeUndefined();
+    expect(ma.prefill.areas?.[kText]).toBeUndefined();
+    expect(maOf(NADIA)).toEqual(nadia);
+  });
+
   it("supabase-läget: de nya utkasten läggs i kön en minut isär; ogiltigt innehåll i jobbet stoppas utan nya försök", async () => {
     const queued: Ctx = { ...sys(), jobs: { schedule: () => undefined } };
     const res = await redraftMonthlyAssessments(queued, { month: JAN, run: "r3" }, { jobId: "job-y" });
