@@ -49,18 +49,23 @@ const utf16 = (spaced: string): string => {
   return String.fromCharCode(...units);
 };
 
-/** ToUnicode-tabellen: teckenkod -> text. */
+/**
+ * ToUnicode-tabellen: teckenkod -> text. En tom post (<>) betyder att teckenkoden inte har någon text – den räknas som en post,
+ * annars hamnar alla följande poster i bfrange-listan på fel teckenkod. pdfkit skriver <> för ett glyf vars tecken fontkit inte
+ * känner till: fontkit sparar glyfen första gången den används, och en glyf som först användes som del av en sammansatt glyf
+ * (ı är en del av i) får då inga tecken – också i senare PDF:er i samma process.
+ */
 function toUnicode(cmap: string): Map<number, string> {
   const map = new Map<number, string>();
   for (const block of cmap.matchAll(/beginbfchar([\s\S]*?)endbfchar/g)) {
-    for (const m of block[1].matchAll(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F\s]+)>/g)) map.set(parseInt(m[1], 16), utf16(m[2]));
+    for (const m of block[1].matchAll(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F\s]*)>/g)) map.set(parseInt(m[1], 16), utf16(m[2]));
   }
   for (const block of cmap.matchAll(/beginbfrange([\s\S]*?)endbfrange/g)) {
     for (const m of block[1].matchAll(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>\s*(\[[^\]]*\]|<[0-9a-fA-F\s]+>)/g)) {
       const lo = parseInt(m[1], 16);
       const hi = parseInt(m[2], 16);
       if (m[3].startsWith("[")) {
-        const items = [...m[3].matchAll(/<([0-9a-fA-F\s]+)>/g)].map((x) => utf16(x[1]));
+        const items = [...m[3].matchAll(/<([0-9a-fA-F\s]*)>/g)].map((x) => utf16(x[1]));
         for (let c = lo; c <= hi; c++) map.set(c, items[c - lo] ?? "");
       } else {
         const base = parseInt(m[3].slice(1, -1).replace(/\s+/g, ""), 16);

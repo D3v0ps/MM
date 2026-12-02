@@ -220,7 +220,8 @@ handleQuery(kommunCase, { roles: HANDL }, async (ctx, p) => {
   // Första mötet ur orderbekräftelsen före starten (Karims beslut 2026-11-27).
   const kc = komCase(c, viewer, k, await confirmedMeetings(ctx, [c]));
   // Ingen närvaro, inga tillfällen och inga mötesrapporter (Karims beslut 2026-11-25): sidan läser varken activities, attendance
-  // eller check_ins – kommunen får inte läsa dem (RLS 0044, policy.ts). Närvaron finns i de levererade veckorapporterna.
+  // eller check_ins – kommunen får inte läsa dem (RLS 0044, policy.ts). Närvarograden per deltagare och vecka finns i de levererade veckorapporterna
+  // (Karims beslut 2026-12-02).
   const db = await loadDb(ctx.repo, ["messages", "case_status_history", "reports", "case_seen"], {
     messages: { caseId: c.id }, case_status_history: { caseId: c.id }, reports: { caseId: c.id }, case_seen: { userId: me, caseId: c.id },
   });

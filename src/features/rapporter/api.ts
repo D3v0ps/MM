@@ -8,7 +8,7 @@ import { IdSchema, MonthKeySchema } from "../_shared/schemas";
 import type { Dataset, Dimension, MeasureKey } from "./builder/definition";
 import type { BuilderAudience, BuilderView } from "./builder/run";
 import { TEMPLATE_KEYS } from "./builder/templates";
-import type { CustomerFinalModel, CustomerMonthlyModel, FinalModel, MonthlyModel, OrderModel, SummaryModel, WeeklyModel, WeeklySection } from "./model";
+import type { CustomerFinalModel, CustomerMonthlyModel, CustomerWeeklyModel, CustomerWeeklySection, FinalModel, MonthlyModel, OrderModel, SummaryModel, WeeklyModel, WeeklySection } from "./model";
 import type { DeniedReason } from "./report-helpers";
 
 // ---- Delade kommandon (portade från prototypens 03-domain.js)
@@ -58,7 +58,10 @@ export const reportOpen = command("rapporter.reportOpen", z.object({
 //     PortalReport): tillbakaknapp, kvittens, rättelse, dokumentet, frågor och perspektivbyte.
 //   report-helpers.ts – reportTitle, periodText, statusLabel, effStatus, statusLook, isDelivered, DENIED …
 export type { ReportKind, ReportStatus } from "@/data/schema";
-export type { AttStats, AttRow, CustomerFinalModel, CustomerMonthlyModel, FinalModel, MonthlyModel, OrderModel, SummaryModel, WeeklyModel, WeeklySection, WeeklyRow, ReportModel } from "./model";
+export type {
+  AttStats, AttRow, CustomerFinalModel, CustomerMonthlyModel, CustomerWeeklyModel, CustomerWeeklySection, FinalModel, MonthlyModel, OrderModel, SummaryModel, WeeklyModel, WeeklySection, WeeklyRow,
+  ReportModel,
+} from "./model";
 
 // ---------------------------------------------------------------- Rapportlistan
 export type ReportListRow = {
@@ -117,8 +120,21 @@ export type DocBase = {
   /** Mottagaren med enhet ("Maria Ekdahl, Arbetsmarknadsenheten Alby"). */
   recipient: string;
 };
-/** En sektion i veckorapporten som läsaren ser. Skyddade (restricted) har bara ärendenumret. */
-export type WeeklyDocSection = (WeeklySection & { restricted: false; name: string }) | { restricted: true; caseId: string; caseNumber: string };
+/** En deltagare i veckorapporten som läsaren inte får se (skyddade personuppgifter): bara ärendenumret. */
+export type WeeklyDocRestricted = { restricted: true; caseId: string; caseNumber: string };
+/** En sektion i veckorapporten som Miljonbemanning ser: hela sektionen med tillfällena. */
+export type WeeklyDocSection = (WeeklySection & { restricted: false; name: string }) | WeeklyDocRestricted;
+/** En deltagare i veckorapporten som kommunens roller ser (Karims beslut 2026-12-02): ärendet, namnet och närvarograden. */
+export type CustomerWeeklyDocSection = (CustomerWeeklySection & { restricted: false; name: string }) | WeeklyDocRestricted;
+type WeeklyDocBase = DocBase & {
+  kind: "weekly_attendance";
+  /** Alla deltagare i rapporten (för "Du ser 3 av 12 deltagare"). */
+  total: number;
+  /** Klockslaget då veckorapporten senast publiceras ("16:00"). */
+  pubTime: string;
+  /** Veckodagen då veckorapporten senast publiceras, veckan efter ("måndag") – sla[veckorapport_publicering].weekday. */
+  pubDay: string;
+};
 /**
  * Orderbekräftelsen som läsaren ser – utan pris och ordervärde för alla (beslut 2026-10-07, synpunkt #10). Frysta rapporter
  * från före beslutet (reports.snapshot) kan ha ett veckopris; det tas bort i vyn, och omfattningen räknas fram ur veckorna.
@@ -129,18 +145,10 @@ export type ReportDocView =
   | (DocBase & { kind: "monthly"; participant: string; m: MonthlyModel | CustomerMonthlyModel })
   | (DocBase & { kind: "final"; participant: string; m: FinalModel | CustomerFinalModel })
   | (DocBase & { kind: "order_confirmation"; participant: string; m: OrderDocModel })
-  | (DocBase & {
-      kind: "weekly_attendance";
-      m: Omit<WeeklyModel, "sections">;
-      sections: WeeklyDocSection[];
-      /** Alla deltagare i rapporten (för "Du ser 3 av 12 deltagare"). */
-      total: number;
-      customer: boolean;
-      /** Klockslaget då veckorapporten senast publiceras ("16:00"). */
-      pubTime: string;
-      /** Veckodagen då veckorapporten senast publiceras, veckan efter ("måndag") – sla[veckorapport_publicering].weekday. */
-      pubDay: string;
-    })
+  // Veckorapporten om närvaro: Miljonbemanning får hela rapporten, kommunens roller (customer) per deltagare bara närvarograden
+  // (CustomerWeeklyModel, Karims beslut 2026-12-02).
+  | (WeeklyDocBase & { customer: false; m: Omit<WeeklyModel, "sections">; sections: WeeklyDocSection[] })
+  | (WeeklyDocBase & { customer: true; m: Omit<CustomerWeeklyModel, "sections">; sections: CustomerWeeklyDocSection[] })
   | (DocBase & {
       kind: "customer_summary";
       m: SummaryModel;

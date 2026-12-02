@@ -233,15 +233,13 @@ function FinalPdf({ doc }: { doc: Doc<"final"> }) {
 }
 
 // ---------------------------------------------------------------- Veckorapport närvaro (en per handläggare och vecka)
+/**
+ * Samma rapport för Miljonbemanning och kommunen: kommunens roller (doc.customer) får per deltagare bara närvarograden
+ * (Karims beslut 2026-12-02) – kolumnerna med antal och risk, räkningens förklaring och avsnittet med tillfällena är borta.
+ */
 function WeeklyPdf({ doc }: { doc: Doc<"weekly_attendance"> }) {
   const m = doc.m;
   const secs = doc.sections;
-  const open = secs.filter((s): s is Extract<typeof s, { restricted: false }> => !s.restricted);
-  const hiddenProt = secs.length - open.length;
-  const total = (k: keyof Omit<AttStats, "reasons" | "rate">) => open.reduce((acc, s) => acc + s.stats[k], 0);
-  const reg = total("planned") - total("unregistered");
-  const rate = reg ? (total("present") + total("late")) / reg : null;
-  const protText = doc.customer ? "Namn och närvaro visas bara för handläggaren som beställde insatsen." : "Visas bara för namngiven coach och avtalsansvarig.";
   return (
     <PdfDocument
       metaTitle={metaTitle(doc)}
@@ -262,6 +260,44 @@ function WeeklyPdf({ doc }: { doc: Doc<"weekly_attendance"> }) {
           – bara de ärenden du är tilldelad.
         </Small>
       )}
+      {doc.customer ? <WeeklyRatesPdf doc={doc} /> : <WeeklyFullPdf doc={doc} />}
+      <FixedText>
+        Veckorapporten skapas automatiskt från coachernas närvaroregistrering. Den publiceras när alla deltagare är registrerade, senast {doc.pubDay} klockan {doc.pubTime.replace(":", ".")} för föregående vecka.
+      </FixedText>
+    </PdfDocument>
+  );
+}
+
+/** Kommunens veckorapport: deltagarna och närvarograden (null = inget registrerat tillfälle i veckan, "–"). */
+function WeeklyRatesPdf({ doc }: { doc: Extract<Doc<"weekly_attendance">, { customer: true }> }) {
+  const secs = doc.sections;
+  return (
+    <Sec title="Sammanfattning">
+      <Kv items={[["Deltagare", String(secs.length)]]} />
+      {secs.length > 0 && (
+        <Table
+          cols={[{ label: "Deltagare", width: 70 }, { label: "Närvarograd", width: 30, num: true }]}
+          rows={secs.map((s) => ({
+            key: s.caseId,
+            cells: [<Stack2 key="n" main={s.restricted ? "Uppgifterna visas inte" : s.name} sub={s.caseNumber} />, s.restricted ? "–" : pct(s.rate, 0)],
+          }))}
+        />
+      )}
+    </Sec>
+  );
+}
+
+/** Miljonbemannings veckorapport: hela rapporten med tillfällena per deltagare. */
+function WeeklyFullPdf({ doc }: { doc: Extract<Doc<"weekly_attendance">, { customer: false }> }) {
+  const m = doc.m;
+  const secs = doc.sections;
+  const open = secs.filter((s): s is Extract<typeof s, { restricted: false }> => !s.restricted);
+  const hiddenProt = secs.length - open.length;
+  const total = (k: keyof Omit<AttStats, "reasons" | "rate">) => open.reduce((acc, s) => acc + s.stats[k], 0);
+  const reg = total("planned") - total("unregistered");
+  const rate = reg ? (total("present") + total("late")) / reg : null;
+  return (
+    <>
       <Sec title="Sammanfattning">
         <Kv
           items={[
@@ -275,11 +311,14 @@ function WeeklyPdf({ doc }: { doc: Doc<"weekly_attendance"> }) {
         </Small>
         {open.length > 0 && (
           <Table
-            cols={[{ label: "Deltagare", width: 30 }, { label: "Närvaro", width: 20, num: true }, { label: "Giltig frånvaro", width: 13, num: true }, { label: "Ogiltig frånvaro", width: 13, num: true }, { label: "Risk", width: 24 }]}
+            cols={[
+              { label: "Deltagare", width: 25 }, { label: "Närvarograd", width: 14, num: true }, { label: "Närvaro", width: 17, num: true }, { label: "Giltig frånvaro", width: 12, num: true },
+              { label: "Ogiltig frånvaro", width: 12, num: true }, { label: "Risk", width: 20 },
+            ]}
             rows={open.map((s) => ({
               key: s.caseId,
               cells: [
-                <Stack2 key="n" main={s.name} sub={s.caseNumber} />,
+                <Stack2 key="n" main={s.name} sub={s.caseNumber} />, pct(s.stats.rate, 0),
                 <Stack2 key="a" main={s.paused ? "Uppehåll" : `${s.stats.present + s.stats.late} av ${s.stats.planned}`} sub={s.stats.unregistered > 0 ? `${s.stats.unregistered} ej registrerade` : undefined} />,
                 String(s.stats.absentValid), s.stats.absentInvalid > 0 ? <B key="i">{s.stats.absentInvalid}</B> : "0", s.risk,
               ],
@@ -295,7 +334,7 @@ function WeeklyPdf({ doc }: { doc: Doc<"weekly_attendance"> }) {
             s.restricted ? (
               <View key={s.caseId} wrap={false} style={{ flexDirection: "column", gap: 4, borderTopWidth: 0.75, borderTopColor: PDF_COLOR.ljusgra, paddingTop: 7 }}>
                 <H3>{s.caseNumber} · Uppgifterna visas inte</H3>
-                <Small>{protText}</Small>
+                <Small>Visas bara för namngiven coach och avtalsansvarig.</Small>
               </View>
             ) : (
               <View key={s.caseId} style={{ flexDirection: "column", gap: 4, borderTopWidth: 0.75, borderTopColor: PDF_COLOR.ljusgra, paddingTop: 7 }}>
@@ -335,10 +374,7 @@ function WeeklyPdf({ doc }: { doc: Doc<"weekly_attendance"> }) {
           )
         )}
       </Sec>
-      <FixedText>
-        Veckorapporten skapas automatiskt från coachernas närvaroregistrering. Den publiceras när alla deltagare är registrerade, senast {doc.pubDay} klockan {doc.pubTime.replace(":", ".")} för föregående vecka.
-      </FixedText>
-    </PdfDocument>
+    </>
   );
 }
 

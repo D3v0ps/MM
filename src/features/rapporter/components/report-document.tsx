@@ -358,15 +358,15 @@ function FinalDoc({ doc }: { doc: Extract<ReportDocView, { kind: "final" }> }) {
 }
 
 // ---------------------------------------------------------------- Veckorapport närvaro (en per handläggare och vecka)
-function WeeklyDoc({ doc }: { doc: Extract<ReportDocView, { kind: "weekly_attendance" }> }) {
+type WeeklyDocView = Extract<ReportDocView, { kind: "weekly_attendance" }>;
+
+/**
+ * Samma rapport för Miljonbemanning och kommunen: kommunens roller (doc.customer) får per deltagare bara närvarograden
+ * (Karims beslut 2026-12-02) – kolumnerna med antal och risk, räkningens förklaring och avsnittet med tillfällena är borta.
+ */
+function WeeklyDoc({ doc }: { doc: WeeklyDocView }) {
   const m = doc.m;
   const secs = doc.sections;
-  const open = secs.filter((s): s is Extract<typeof s, { restricted: false }> => !s.restricted);
-  const hiddenProt = secs.length - open.length;
-  const total = (k: keyof Omit<AttStats, "reasons" | "rate">) => open.reduce((acc, s) => acc + s.stats[k], 0);
-  const reg = total("planned") - total("unregistered");
-  const rate = reg ? (total("present") + total("late")) / reg : null;
-  const protText = doc.customer ? "Namn och närvaro visas bara för handläggaren som beställde insatsen." : "Visas bara för namngiven coach och avtalsansvarig.";
   return (
     <Paper
       title="Veckorapport närvaro"
@@ -385,6 +385,57 @@ function WeeklyDoc({ doc }: { doc: Extract<ReportDocView, { kind: "weekly_attend
           – bara de ärenden du är tilldelad.
         </Small>
       )}
+      {doc.customer ? <WeeklyRates doc={doc} /> : <WeeklyFull doc={doc} />}
+      <PaperFixedText>
+        Veckorapporten skapas automatiskt från coachernas närvaroregistrering. Den publiceras när alla deltagare är registrerade, senast {doc.pubDay} klockan{" "}
+        {doc.pubTime.replace(":", ".")} för föregående vecka.
+      </PaperFixedText>
+    </Paper>
+  );
+}
+
+/** Kommunens veckorapport: deltagarna och närvarograden (null = inget registrerat tillfälle i veckan, "–"). */
+function WeeklyRates({ doc }: { doc: Extract<WeeklyDocView, { customer: true }> }) {
+  const secs = doc.sections;
+  return (
+    <Sec title="Sammanfattning">
+      <Kv items={[["Deltagare", String(secs.length)]]} />
+      {secs.length > 0 && (
+        <TWrap min={320}>
+          <thead>
+            <tr>
+              <th>Deltagare</th>
+              <th>Närvarograd</th>
+            </tr>
+          </thead>
+          <tbody>
+            {secs.map((s) => (
+              <tr key={s.caseId}>
+                <td>
+                  {s.restricted ? "Uppgifterna visas inte" : s.name}
+                  <div className="text-small text-text-muted">{s.caseNumber}</div>
+                </td>
+                <td className={NUM}>{s.restricted ? "–" : pct(s.rate, 0)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </TWrap>
+      )}
+    </Sec>
+  );
+}
+
+/** Miljonbemannings veckorapport: hela rapporten med tillfällena per deltagare. */
+function WeeklyFull({ doc }: { doc: Extract<WeeklyDocView, { customer: false }> }) {
+  const m = doc.m;
+  const secs = doc.sections;
+  const open = secs.filter((s): s is Extract<typeof s, { restricted: false }> => !s.restricted);
+  const hiddenProt = secs.length - open.length;
+  const total = (k: keyof Omit<AttStats, "reasons" | "rate">) => open.reduce((acc, s) => acc + s.stats[k], 0);
+  const reg = total("planned") - total("unregistered");
+  const rate = reg ? (total("present") + total("late")) / reg : null;
+  return (
+    <>
       <Sec title="Sammanfattning">
         <Kv
           items={[
@@ -397,10 +448,11 @@ function WeeklyDoc({ doc }: { doc: Extract<ReportDocView, { kind: "weekly_attend
           {hiddenProt > 0 ? ` Siffrorna räknar inte med ${hiddenProt === 1 ? "en deltagare" : `${hiddenProt} deltagare`} vars uppgifter inte visas.` : ""}
         </Small>
         {open.length > 0 && (
-          <TWrap min={480}>
+          <TWrap min={560}>
             <thead>
               <tr>
                 <th>Deltagare</th>
+                <th>Närvarograd</th>
                 <th>Närvaro</th>
                 <th>Giltig frånvaro</th>
                 <th>Ogiltig frånvaro</th>
@@ -414,6 +466,7 @@ function WeeklyDoc({ doc }: { doc: Extract<ReportDocView, { kind: "weekly_attend
                     {s.name}
                     <div className="text-small text-text-muted">{s.caseNumber}</div>
                   </td>
+                  <td className={NUM}>{pct(s.stats.rate, 0)}</td>
                   <td className={NUM}>
                     {s.paused ? "Uppehåll" : `${s.stats.present + s.stats.late} av ${s.stats.planned}`}
                     {s.stats.unregistered > 0 && (
@@ -439,7 +492,7 @@ function WeeklyDoc({ doc }: { doc: Extract<ReportDocView, { kind: "weekly_attend
             s.restricted ? (
               <div key={s.caseId} className="flex flex-col gap-2 border-t border-ljusgra pt-3">
                 <h3 className="text-body font-extrabold">{s.caseNumber} · Uppgifterna visas inte</h3>
-                <Small>{protText}</Small>
+                <Small>Visas bara för namngiven coach och avtalsansvarig.</Small>
               </div>
             ) : (
               <div key={s.caseId} className="flex flex-col gap-2 border-t border-ljusgra pt-3">
@@ -490,11 +543,7 @@ function WeeklyDoc({ doc }: { doc: Extract<ReportDocView, { kind: "weekly_attend
           )
         )}
       </Sec>
-      <PaperFixedText>
-        Veckorapporten skapas automatiskt från coachernas närvaroregistrering. Den publiceras när alla deltagare är registrerade, senast {doc.pubDay} klockan{" "}
-        {doc.pubTime.replace(":", ".")} för föregående vecka.
-      </PaperFixedText>
-    </Paper>
+    </>
   );
 }
 

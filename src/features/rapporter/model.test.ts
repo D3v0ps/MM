@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { orderPeriodText, priceFor } from "@/core/cases";
 import { requireOperational } from "@/core/config";
+import { pct } from "@/core/format";
 import { dayOf } from "@/core/time";
 import { createSeed } from "@/data/seed";
 import { withoutAreaChanges } from "@/data/seed/decisions-2026-10-22";
@@ -15,7 +16,8 @@ import { withoutPulseCampaign } from "@/data/seed/decisions-2026-11-25-puls";
 import { ACTIVITY_TYPES } from "@/data/seed/constants";
 import { emptyDb, type Db, type Report } from "@/data/schema";
 import {
-  canonicalJson, customerMonthlyModel, driftedSinceDelivery, frozenModel, reportModel, summaryFromNumbers, type MonthlyModel, type OrderModel, type ReportEnv, type SummaryModel,
+  canonicalJson, customerMonthlyModel, customerWeeklyModel, driftedSinceDelivery, frozenModel, reportModel, summaryFromNumbers, type AttStats, type MonthlyModel, type OrderModel,
+  type ReportEnv, type SummaryModel, type WeeklyModel, type WeeklySection,
 } from "./model";
 import { parseDocText } from "./facts";
 import { customerSummaryContent, effStatus, goalSentence, periodText, reportTitle, statusLabel } from "./report-helpers";
@@ -401,5 +403,77 @@ describe("testdatats avvikelser vid ogiltig frånvaro i dokumenten (Karims beslu
     expect(item).toMatchObject({ description: "Ogiltig frånvaro över 20 % i december 2026.", status: "Avslutad" });
     expect(customerMonthlyModel(m).deviations).toEqual(m.deviations);
     expect(canonicalJson(m.deviations)).not.toMatch(/\d+ av \d+/);
+  });
+});
+
+// ================================================================ Karims beslut 2026-12-02: kommunens veckorapport bara i procent
+describe("kommunens veckorapport om närvaro: bara närvarograden per deltagare (Karims beslut 2026-12-02)", () => {
+  const stats = (p: Partial<AttStats>): AttStats => ({ planned: 0, present: 0, late: 0, absentValid: 0, absentInvalid: 0, unregistered: 0, reasons: {}, rate: null, ...p });
+  const section = (caseNumber: string, st: AttStats, extra: Partial<WeeklySection> = {}): WeeklySection => ({
+    caseId: `case-${caseNumber}`, caseNumber, stats: st, paused: false, rows: [], actions: [], risk: "Ingen risk noterad", ...extra,
+  });
+  const NOW = "2027-02-01T09:00";
+  const model: WeeklyModel = {
+    kind: "weekly_attendance", week: "2027-W03", recipientUserId: "k-maria", now: NOW,
+    sections: [
+      // Två närvarande, en sen, en giltig och en ogiltig frånvaro: 3 av 5 registrerade.
+      section("BOT-26-0001", stats({ planned: 5, present: 2, late: 1, absentValid: 1, absentInvalid: 1, reasons: { Sjukdom: 1 }, rate: 0.6 }), {
+        rows: [
+          { id: "a-1", startsAt: "2027-01-18T09:00", kind: "yrkesmoment", status: "present", reason: "" },
+          { id: "a-2", startsAt: "2027-01-19T09:00", kind: "möte", status: "late", reason: "" },
+          { id: "a-3", startsAt: "2027-01-20T09:00", kind: "yrkesmoment", status: "absent_valid", reason: "Sjukdom" },
+          { id: "a-4", startsAt: "2027-01-21T09:00", kind: "yrkesmoment", status: "absent_invalid", reason: "" },
+          { id: "a-5", startsAt: "2027-01-22T09:00", kind: "möte", status: "present", reason: "" },
+        ],
+        actions: ["Samtal om frånvaron."], risk: "Bevakas",
+      }),
+      // Inga tillfällen under veckan.
+      section("BOT-26-0002", stats({})),
+      // Två tillfällen, inget registrerat.
+      section("BOT-26-0003", stats({ planned: 2, unregistered: 2 }), {
+        rows: [{ id: "a-6", startsAt: "2027-01-18T13:00", kind: "möte", status: null, reason: "" }, { id: "a-7", startsAt: "2027-01-20T13:00", kind: "möte", status: null, reason: "" }],
+      }),
+      // Uppehåll.
+      section("BOT-26-0004", stats({}), { paused: true }),
+    ],
+  };
+
+  it("per deltagare bara ärendet och närvarograden – inga tillfällen, tider, orsaker, sena ankomster, antal, åtgärder, risk eller uppehåll", () => {
+    const c = customerWeeklyModel(model);
+    expect(c).toEqual({
+      kind: "weekly_attendance", week: "2027-W03", recipientUserId: "k-maria", now: NOW,
+      sections: [
+        { caseId: "case-BOT-26-0001", caseNumber: "BOT-26-0001", rate: 0.6 }, { caseId: "case-BOT-26-0002", caseNumber: "BOT-26-0002", rate: null },
+        { caseId: "case-BOT-26-0003", caseNumber: "BOT-26-0003", rate: null }, { caseId: "case-BOT-26-0004", caseNumber: "BOT-26-0004", rate: null },
+      ],
+    });
+    expect(canonicalJson(c)).not.toMatch(/rows|stats|startsAt|a-\d|reason|Sjukdom|planned|present|late|absent|unregistered|actions|Samtal|risk|Bevakas|paused|yrkesmoment|möte/);
+  });
+
+  it("utan registrerade tillfällen under veckan är närvarograden null – dokumentet visar –, aldrig 0 %", () => {
+    expect(customerWeeklyModel(model).sections.map((s) => pct(s.rate, 0))).toEqual(["60 %", "–", "–", "–"]);
+  });
+
+  it("modellen ändras inte, och fält som en äldre ögonblicksbild kan ha följer inte med", () => {
+    const before = J(model);
+    const legacy = { ...model, note: "Uteblev", sections: model.sections.map((s) => ({ ...s, comment: "Sjukdom" })) } as WeeklyModel;
+    expect(customerWeeklyModel(legacy)).toEqual(customerWeeklyModel(model));
+    expect(J(model)).toEqual(before);
+  });
+
+  it("testdatats veckorapporter: samma deltagare i samma ordning, och närvarograden är exakt Miljonbemannings", () => {
+    const weekly = db.reports.filter((r) => r.kind === "weekly_attendance");
+    expect(weekly.length).toBeGreaterThan(50);
+    let none = 0;
+    for (const r of weekly) {
+      const m = reportModel(db, r, env) as WeeklyModel;
+      const c = customerWeeklyModel(m);
+      expect([r.id, c.sections]).toEqual([r.id, m.sections.map((s) => ({ caseId: s.caseId, caseNumber: s.caseNumber, rate: s.stats.rate }))]);
+      for (const s of m.sections.filter((x) => x.stats.planned - x.stats.unregistered === 0)) {
+        expect([r.id, s.caseNumber, c.sections.find((x) => x.caseId === s.caseId)!.rate]).toEqual([r.id, s.caseNumber, null]);
+        none++;
+      }
+    }
+    expect(none, "testdatat har deltagare utan registrerade tillfällen under veckan").toBeGreaterThan(0);
   });
 });

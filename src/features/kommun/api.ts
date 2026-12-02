@@ -245,8 +245,8 @@ export type KomCaseDetail = {
     /** Levererad orderbekräftelse (öppnas som rapport). */
     ocReportId: string | null;
   };
-  // Ingen närvaro och inga tillfällen eller möten (Karims beslut 2026-11-25): handläggaren ser närvaron bara i de levererade
-  // veckorapporterna under Rapporter. Databasen lämnar inte ut activities, attendance eller check_ins till kommunen (0044).
+  // Ingen närvaro och inga tillfällen eller möten (Karims beslut 2026-11-25): handläggaren ser bara närvarograden per deltagare och
+  // vecka i de levererade veckorapporterna under Rapporter (Karims beslut 2026-12-02). Databasen lämnar inte ut activities, attendance eller check_ins till kommunen (0044).
   participant: { pnrMasked: string | null; canReveal: boolean };
   seesCoachNotes: boolean;
   reports: KomReportRow[];

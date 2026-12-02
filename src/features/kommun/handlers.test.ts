@@ -357,3 +357,53 @@ describe("kommunens avtalsansvarig syns inte i portalen", () => {
     }
   });
 });
+
+// Karims beslut 2026-12-02: veckorapporten om närvaro visar kommunen bara närvarograden per deltagare och vecka. Kommunen får
+// aldrig närvaron per tillfälle – inte i portalen och inte i någon rapport (Karims beslut 2026-11-25 och 2026-12-02).
+describe("kommunen får aldrig närvaron per tillfälle", () => {
+  it("ingen fråga som handläggaren får ställa lämnar ut tillfällen, tider, orsaker eller antal – veckorapporten har bara procent", async () => {
+    const kommun = listPersonas(rt.raw()).filter((p) => p.actor.role === "kommun_handlaggare").map((p) => p.actor);
+    expect(kommun.map((a) => a.userId).sort()).toEqual(["k-ahmed", "k-linda", "k-maria", "k-omar"]);
+    // Nycklar och värden som bara finns i närvaron per tillfälle (veckorapportens tillfällen och antal, närvarons status). Ett antal
+    // som är 0 räknas inte: sidopanelens räknare (session.navCounts) har unregistered, som alltid är 0 för kommunen. Tillfällets
+    // orsak (reason) prövas inte här – inspelningens val har en egen reason; veckorapportens fält prövas exakt nedan.
+    const DETAIL = /"(startsAt|reasons|risk|actions)":|"(absentValid|absentInvalid|unregistered|planned|present|late)":(?!0[,}])|"status":"(present|late|absent_valid|absent_invalid)"/;
+    let weekly = 0;
+    for (const a of kommun) {
+      const own = new Set(rows("cases").filter((c) => c.referrerId === a.userId).map((c) => c.id));
+      // Handläggarens egna ärendens tillfällen och närvarorader: inget av deras id:n får finnas i något svar.
+      const ids = new Set([...rows("activities"), ...rows("attendance")].filter((x) => own.has(x.caseId)).map((x) => x.id));
+      expect(ids.size, a.userId).toBeGreaterThan(0);
+      const check = (label: string, out: string) => {
+        // Regeln för upprepad frånvaro i månads- och slutrapportens avsnitt 6 ("repeated": antal ogiltiga inom antal dagar) är
+        // avtalets regel, inget antal tillfällen (Karims beslut 2026-11-25).
+        expect([label, DETAIL.test(out.replace(/"repeated":\{[^}]*\}/g, ""))]).toEqual([label, false]);
+        expect([label, [...out.matchAll(/"([^"]+)"/g)].map((m) => m[1]).filter((s) => ids.has(s))]).toEqual([label, []]);
+      };
+      // Alla registrerade frågor utan indata (fel roll, indata som krävs och kommandon nekas och hoppas över) …
+      for (const key of registeredKeys()) {
+        const out = await rt.run("query", key, {}, a).then((r) => JSON.stringify(r), () => null);
+        if (out !== null) check(`${a.userId} ${key}`, out);
+      }
+      // … deltagarens sida och kvittot för varje eget ärende, och varje rapport i portalen.
+      const reports = (await ask(kommunReports, {}, a)).reports;
+      const withParams: [string, object][] = [
+        ...[...own].flatMap((caseId): [string, object][] => [["kommun.deltagare", { caseId }], ["kommun.kvitto", { caseId }]]),
+        ...reports.map((r): [string, object] => ["rapporter.dokument", { reportId: r.id }]),
+      ];
+      for (const [key, params] of withParams) {
+        const res = (await rt.run("query", key, params, a).catch(() => null)) as { ok?: boolean; doc?: { kind: string; customer?: boolean; sections?: object[] } } | null;
+        if (res === null) continue;
+        const label = `${a.userId} ${key} ${JSON.stringify(params)}`;
+        check(label, JSON.stringify(res));
+        if (key === "rapporter.dokument" && res.ok && res.doc?.kind === "weekly_attendance") {
+          weekly++;
+          // Veckorapporten: kommunens vy, med ärendet, namnet och närvarograden per deltagare.
+          expect([label, res.doc.customer]).toEqual([label, true]);
+          for (const s of res.doc.sections ?? []) expect([label, Object.keys(s).sort()]).toEqual([label, ["caseId", "caseNumber", "name", "rate", "restricted"]]);
+        }
+      }
+    }
+    expect(weekly, "veckorapporterna till handläggarna prövas").toBeGreaterThan(50);
+  }, 300_000);
+});

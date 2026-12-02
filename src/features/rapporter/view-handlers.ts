@@ -16,14 +16,15 @@ import { canEditCase } from "../_shared/context";
 import { weeklyComplete } from "../_shared/weekly";
 import {
   reportCorrectionNote, reportDocument, reportDownload, reportList, reportQualityReview, reportSaveFinal, reportSaveSummary, reportSnapshot, reportView,
-  type OrderDocModel, type PortalReportInfo, type ReportDocResult, type ReportDocView, type ReportList, type ReportListRow, type ReportVersion, type ReportView, type ReportViewDenied, type WeeklyDocSection,
+  type CustomerWeeklyDocSection, type OrderDocModel, type PortalReportInfo, type ReportDocResult, type ReportDocView, type ReportList, type ReportListRow, type ReportVersion,
+  type ReportView, type ReportViewDenied, type WeeklyDocSection,
 } from "./api";
 import { docBase, monthlyDocView } from "./doc-view";
 import { freezeReport } from "./freeze";
 import { contractInfo, loadReportDb, pendingCorrection, recipientOf, reportAccess, versionChain, viewerFor, type ContractInfo, type Viewer } from "./load";
 import {
-  customerFinalModel, customerMonthlyModel, driftedSinceDelivery, hasDocument, hasSnapshot, lastApprovedCheckIn, obstaclesText, personWithUnit, reportModel,
-  summaryFromNumbers,
+  customerFinalModel, customerMonthlyModel, customerWeeklyModel, driftedSinceDelivery, hasDocument, hasSnapshot, lastApprovedCheckIn, obstaclesText, personWithUnit,
+  reportModel, summaryFromNumbers,
   type OrderModel, type ReportModel, type SummaryModel,
 } from "./model";
 import { DENIED, effStatus, isDelivered, lifecycleIndex, periodText, REPORT_LIST_KINDS, reportFilename, reportTitle, statusLabel, ucfirst, wdFull } from "./report-helpers";
@@ -164,8 +165,9 @@ function orderDocModel(m: OrderModel & { price?: unknown }): OrderDocModel {
 async function docView(ctx: Ctx, r: Report, c: Case | null, viewer: Viewer, info: ContractInfo, m: ReportModel, profiles: readonly Profile[]): Promise<ReportDocView> {
   const base = docBase(r, info, profiles, m.kind === "weekly_attendance" ? m.recipientUserId : r.recipientUserId);
   // Kommunens roller får månads- och slutrapporten utan närvarons detaljer (veckor, månader, antal, orsaker, upprepad frånvaro) –
-  // bara närvarograden, som dokumentet visar (Karims beslut 2026-11-25). Den frysta ögonblicksbilden ändras inte; Miljonbemanning
-  // får hela modellen. Veckorapporten om närvaro (avtalets formella rapport) lämnas ut som förut.
+  // bara närvarograden, som dokumentet visar (Karims beslut 2026-11-25) – och veckorapporten om närvaro med bara närvarograden per
+  // deltagare (Karims beslut 2026-12-02). Projektionen görs här när rapporten läses, också för rapporter som frystes före besluten:
+  // den frysta ögonblicksbilden ändras inte, och Miljonbemanning får hela modellen.
   const customer = isCustomerRole(ctx.actor.role);
   switch (m.kind) {
     case "monthly":
@@ -177,24 +179,34 @@ async function docView(ctx: Ctx, r: Report, c: Case | null, viewer: Viewer, info
     case "customer_summary":
       return { ...base, kind: "customer_summary", m, approver: personName(profiles, r.approvedBy || info.contract.contractManagerId) };
     case "weekly_attendance": {
-      const { sections, ...rest } = m;
       // ctx.system: ärendena i rapportens sektioner, för behörigheten per deltagare (namnen läses via ctx.repo i viewerFor).
-      const ids = sections.map((s) => s.caseId);
+      const ids = m.sections.map((s) => s.caseId);
       const cases = ids.length ? await ctx.system.table("cases").list({ id: { in: ids } }) : [];
       const byId = new Map(cases.map((x) => [x.id, x]));
       const v = await viewerFor(ctx, cases);
-      const visible: WeeklyDocSection[] = [];
-      for (const s of sections) {
-        const cs = byId.get(s.caseId);
-        const a = v.access(cs);
-        if (a === "none") continue;
-        visible.push(a === "restricted" ? { restricted: true, caseId: s.caseId, caseNumber: s.caseNumber } : { ...s, restricted: false, name: v.name(cs) });
-      }
+      // Behörigheten per deltagare: ingen åtkomst = inte med, skyddade = bara ärendenumret, annars sektionen med namnet.
+      const shown = <S extends { caseId: string; caseNumber: string }>(sections: readonly S[]) => {
+        const out: ((S & { restricted: false; name: string }) | { restricted: true; caseId: string; caseNumber: string })[] = [];
+        for (const s of sections) {
+          const cs = byId.get(s.caseId);
+          const a = v.access(cs);
+          if (a === "none") continue;
+          out.push(a === "restricted" ? { restricted: true, caseId: s.caseId, caseNumber: s.caseNumber } : { ...s, restricted: false, name: v.name(cs) });
+        }
+        return out;
+      };
       // Veckodag och klockslag från avtalet (sla[veckorapport_publicering]) – samma regel som rapportens sista dag (dueAt).
       const pub = info.cfg.sla.find((x) => x.key === "veckorapport_publicering");
-      const pubTime = pub?.time || "16:00";
-      const pubDay = WEEKDAYS[pub?.weekday ?? 0];
-      return { ...base, kind: "weekly_attendance", m: rest, sections: visible, total: sections.length, customer, pubTime, pubDay };
+      const common = { ...base, kind: "weekly_attendance" as const, total: m.sections.length, pubTime: pub?.time || "16:00", pubDay: WEEKDAYS[pub?.weekday ?? 0] };
+      if (customer) {
+        // Kommunen: per deltagare bara närvarograden – inga tillfällen, tider, orsaker, sena ankomster, antal, åtgärder eller risk.
+        const { sections, ...head } = customerWeeklyModel(m);
+        const visible: CustomerWeeklyDocSection[] = shown(sections);
+        return { ...common, customer: true, m: head, sections: visible };
+      }
+      const { sections, ...rest } = m;
+      const visible: WeeklyDocSection[] = shown(sections);
+      return { ...common, customer: false, m: rest, sections: visible };
     }
   }
 }

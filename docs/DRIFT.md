@@ -251,7 +251,7 @@ Kontroll efteråt (i SQL Editor):
 
 - `select policyname, qual from pg_policies where tablename in ('activities', 'attendance') and policyname in ('activities_select', 'activities_update', 'attendance_select', 'attendance_update') order by policyname;` ger fyra rader, alla med `{full,team,billing}` och ingen med `customer`.
 - `select count(*) from pg_policies where tablename in ('activities', 'attendance', 'check_ins');` svarar 10 (som före 0044).
-- Prova i appen: som kommunens handläggare visar deltagarens sida i portalen inget kort Närvaro, och **Rapporter och meddelanden** öppnar veckorapporterna om närvaro med tillfällena per deltagare. Som coach och ekonom är Närvaro, Min vecka och fakturaunderlaget oförändrade.
+- Prova i appen: som kommunens handläggare visar deltagarens sida i portalen inget kort Närvaro, och **Rapporter och meddelanden** öppnar veckorapporterna om närvaro – sedan Karims beslut 2026-12-02 med bara närvarograden per deltagare (avsnittet nedan). Som coach och ekonom är Närvaro, Min vecka och fakturaunderlaget oförändrade.
 
 ### Kommunens avtalsansvarig (Karims beslut 2026-11-27) – ingen migration, koden FÖRE värdet
 
@@ -464,6 +464,14 @@ Kontroll efteråt (i SQL Editor):
 - Den manuella filen: sätt tillbaka punkterna **först**, i en egen transaktion – `update public.progress_goals set step_items = '{}', updated_by = 'system', updated_at = now() where id = 'pg-c-bot-27' and step_items = array['teknisk_kompetens']::text[];` (och en rad `progress_goal.updated` i revisionsloggen som i filen). Förslag till steg 2 som redan skapats står kvar och granskas som vanligt.
 - Koden: driftsätt den förra versionen **efter** att inget delmål räknas mot punkten längre: `select id from public.progress_goals where 'teknisk_kompetens' = any (step_items);` ska inte ge några rader. Den äldre koden visar annars nyckeln i stället för texten och tar bort punkten när delmålet ändras.
 - 0048: behöver inte återställas – den äldre koden fungerar med den.
+
+### Veckorapporten visar kommunen bara närvarograden (Karims beslut 2026-12-02) – ingen migration, bara koden
+
+SPEC beslutet 2026-12-02 och §7.6: kommunens roller får veckorapporten om närvaro med bara närvarograden i procent per deltagare och vecka (`customerWeeklyModel` i `rapporter.dokument`). Ingen migration och ingen SQL – databasen, behörigheterna och ögonblicksbilderna i `reports.snapshot` är oförändrade. Gäller direkt efter driftsättningen, också för veckorapporter som redan är levererade.
+
+- Prova i appen: som kommunens handläggare öppnar **Rapporter och meddelanden** en veckorapport om närvaro med tabellen **Deltagare · Närvarograd** – procent per deltagare, och "–" för en deltagare utan registrerade tillfällen under veckan – utan tillfällen, tider, orsaker, antal eller risk, också i PDF:en. Som samordnare visar samma rapport under **Rapporter** tillfällena per deltagare, och sammanfattningens tabell har kolumnen Närvarograd.
+- Återställning: driftsätt den förra versionen av koden. Inget i databasen behöver ändras.
+- Kvar i databasen (SPEC §13 fråga 41): kommunens behörighet till `reports` är oförändrad, och `reports.snapshot` har hela veckorapporten – som månads- och slutrapporten sedan 2026-11-25.
 
 ### Så läggs kollegor till (ingen SQL)
 

@@ -5,8 +5,9 @@
 // loggas (case.view). Handläggaren avbryter inte en insats i portalen – det görs med ett mejl till avrop@ med ärendenumret
 // (beslut 2026-10-09). Beslut 2026-10-09 ("Vi behöver inte visa så mycket till kommunens handläggare"): ingen fasstapel,
 // inget fasnamn, inget team, inget ordererkännande att visa, ingen kontaktväg, bostadsort eller yrkesspår och ingen
-// bakgrundsinformation från beställningen. Karims beslut 2026-11-25: ingen närvaro och inga tillfällen eller möten – närvaron
-// finns bara i de levererade veckorapporterna under Rapporter. Första mötet står kvar i orderbekräftelsen.
+// bakgrundsinformation från beställningen. Karims beslut 2026-11-25: ingen närvaro och inga tillfällen eller möten – bara
+// närvarograden per deltagare och vecka i de levererade veckorapporterna under Rapporter (Karims beslut 2026-12-02). Första mötet
+// står kvar i orderbekräftelsen.
 import { useEffect, useState } from "react";
 import { messageRead, messageSend } from "@/features/arenden/api";
 import { auditView } from "@/features/session/api";
