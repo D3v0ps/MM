@@ -475,6 +475,8 @@ En punkt räknas bara när aktiviteten för punkten är ikryssad under **Genomf�
 - **Genomförd arbetsintervju**: Intervjuträning, eller Matchning mot arbetsgivare
 - **Genomförd teknisk kompetensutveckling**: Yrkesförberedande träning
 
+Steg 2 kan bara skickas när en av aktiviteterna för steg 2 är ikryssad i en godkänd mötesrapport. Det gäller också steg 2 från en händelse, till exempel en påbörjad praktik.
+
 Steg 1 föreslås när närvaron räcker, två månadsbedömningar är godkända och alla fyra punkter är uppfyllda. Steg 2 föreslås när en punkt i steg 2 är uppfylld. Punkterna i steg 2 är:
 
 - Praktik eller arbetsträning

@@ -5,10 +5,10 @@
 import { describe, expect, it } from "vitest";
 import type { BonusClaim, CaseProgressGoal, MonthlyAssessment } from "@/data/schema";
 import { ACTIVITY_TYPES } from "@/data/seed/constants";
-import { bonusSuggestions, caseStepItems, STEP2_NO_ITEM_TEXT, stepItemsUntil, stepKind, submitProblems, type BonusRuleDb } from "./bonus";
+import { bonusSuggestions, caseStepItems, stepItemsUntil, stepKind, submitProblems, type BonusRuleDb } from "./bonus";
 import { BOTKYRKA_CONFIG, bonusBillingModel, ContractConfigSchema } from "./config";
 import { caseGoalId, defaultGoalId, defaultProgressGoals, stepItemStatuses } from "./progress-goals";
-import { firstTickedOn, gateStepItems, missingActivityLines, missingActivityText, type ActivityCheckIn } from "./step-activities";
+import { firstTickedOn, gateStepItems, missingActivityLines, missingActivityText, step2ActivityLine, type ActivityCheckIn } from "./step-activities";
 import { mkActivity, mkAttendance, mkCase, mkEvent, testDb } from "./test-data";
 
 const M = bonusBillingModel(BOTKYRKA_CONFIG)!;
@@ -115,7 +115,7 @@ describe("förslagen: inget förslag förrän aktiviteterna är ikryssade", () =
     expect(s2([ci(c.id, "2026-12-01", ["Praktik/APL"])])).toEqual([[null, "2026-12-15"]]);
     expect(s2([ci(c.id, "2026-12-20", ["Praktik/APL"])])).toEqual([[null, "2026-12-20"]]);
   });
-  it("steg 2 från en händelse och steg 3–5 är oförändrade (ingen koppling mellan händelser och aktiviteter är beslutad)", () => {
+  it("förslaget till steg 2 från en händelse och steg 3–5 skapas som förut – aktiviteten för steg 2 prövas när anspråket skickas", () => {
     const ev = mkEvent({ id: "e1", caseId: c.id, kind: "praktik_startad", occurredOn: "2026-12-15", verificationKind: "praktikavtal" });
     const work = mkEvent({ id: "e2", caseId: c.id, kind: "arbete_paborjat", occurredOn: "2027-01-05", verificationKind: "anställningsavtal" });
     const s = bonusSuggestions({ ...base([], []), outcome_events: [ev, work] }, M, now);
@@ -149,15 +149,36 @@ describe("innan anspråket skickas: felraderna och att ett förslag alltid kan s
     // Utan datum: i dag.
     expect(problems({ ...k, reachedOn: null }, late, step1Goals(c.id))).toEqual([]);
   });
-  it("steg 2 utan händelse: aktiviteten som saknas för en punkt med delmålen – annars att ingen punkt är uppfylld; steg 2 från en händelse prövas inte", () => {
+  it("steg 2 – från punkterna, en händelse eller Skapa underlag: minst en av aktiviteterna för steg 2, bara aktiviteten (inga delmål)", () => {
     const praktik = GOALS.find((g) => g.stepItems.includes("praktik"))!;
     const row = achieved(c.id, Number(praktik.id.slice(-2)), "2026-12-15");
     const k = mkClaim({ id: "k2", caseId: c.id, step: 2, reachedOn: "2026-12-15" });
-    expect(problems(k, [], [row])).toEqual(["Aktiviteten Praktik/APL är inte ikryssad i någon godkänd mötesrapport."]);
-    expect(problems(k, [], [])).toEqual([STEP2_NO_ITEM_TEXT]);
+    const NONE = missingActivityText([
+      "Praktik/APL", "Vägledning om studier och validering", "Yrkesspecifika moment", "Intervjuträning", "Matchning mot arbetsgivare", "Yrkesförberedande träning",
+    ]);
+    // En rad – med eller utan delmål.
+    expect(problems(k, [], [row])).toEqual([NONE]);
+    expect(problems(k, [], [])).toEqual([NONE]);
     expect(problems(k, [ci(c.id, "2026-12-10", ["Praktik/APL"])], [row])).toEqual([]);
-    expect(problems({ ...k, outcomeEventId: "e1" }, [], [])).toEqual([]);
+    // Bara aktiviteten: ett anspråk utan uppfylld punkt (Skapa underlag, t.ex. efter ett avslag) kan skickas med en av aktiviteterna –
+    // som före beslutet prövas inga delmål när steg 2 skickas.
+    expect(problems(k, [ci(c.id, "2026-12-10", ["Intervjuträning"])], [])).toEqual([]);
+    expect(problems(k, [ci(c.id, "2026-12-10", ["CV och ansökningar"])], [])).toEqual([NONE]);
+    expect(problems(k, [ci(c.id, "2026-12-10", ["Intervjuträning"], "draft")], [])).toEqual([NONE]);
+    // Gränsen är datumet när steget nåddes – dagen själv räknas, dagen efter inte.
+    expect(problems(k, [ci(c.id, "2026-12-15", ["Intervjuträning"])], [])).toEqual([]);
+    expect(problems(k, [ci(c.id, "2026-12-16", ["Intervjuträning"])], [])).toHaveLength(1);
+    // Ett anspråk på en händelse prövas också – till i dag (händelsens datum flyttas inte).
+    const ev = { ...k, outcomeEventId: "e1" };
+    expect(problems(ev, [], [])).toEqual([NONE]);
+    expect(problems(ev, [ci(c.id, "2026-12-16", ["Praktik/APL"])], [])).toEqual([]);
+    expect(problems(ev, [ci(c.id, "2027-01-21", ["Praktik/APL"])], [])).toEqual([NONE]);
+    expect(stepItemsUntil(ev, today)).toBe(today);
+    expect(stepItemsUntil(k, today)).toBe("2026-12-15");
+    // Steg 3–5 är oförändrade.
     expect(problems(mkClaim({ id: "k3", caseId: c.id, step: 3, reachedOn: "2027-01-05" }), [], [])).toEqual([]);
+    // Utan kopplingen i avtalet gäller regeln inte.
+    expect(step2ActivityLine(gateStepItems(stepItemStatuses(2, GOALS, [], M), { stepItemActivities: undefined }, [], c.id, today))).toBeNull();
   });
   it("det som förslagen skapar går att skicka utan aktivitetsfel (samma regel och samma datum)", () => {
     const acts = [1, 2, 3, 4, 5].map((i) => mkActivity({ id: `b${i}`, caseId: c.id, startsAt: `2026-12-0${i}T09:00` }));

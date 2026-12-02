@@ -13,8 +13,9 @@ import { createMemoryRuntime, demoClock, type MemoryRuntime } from "@/data/memor
 import { createSeed, DEMO_START } from "@/data/seed";
 import type { TableName, Tables } from "@/data/schema";
 import { goalAchieve } from "@/features/delmal/api";
-import { checkinSave, type CheckInData } from "@/features/coach/api";
-import { STEP2_NO_ITEM_TEXT } from "@/core/bonus";
+import { checkinSave, eventAdd, type CheckInData } from "@/features/coach/api";
+import { stepKind } from "@/core/bonus";
+import { missingActivityText } from "@/core/step-activities";
 import { bonusCard, bonusCreate, bonusReview, bonusSubmit, type BonusCardView } from "./api";
 import "@/api/handlers";
 
@@ -33,13 +34,17 @@ const amira = () => as("u-amira", "coach");
 const erik = () => as("u-erik", "coach");
 const karin = () => as("u-karin", "chef");
 
-/** BOT-26-0130 (Amira, start 11 dec 2026): ingen händelse för steg 2 och inga mötesrapporter med Praktik/APL ikryssad. */
+/** BOT-26-0130 (Amira, start 11 dec 2026): ingen händelse för steg 2 och inga mötesrapporter med Praktik/APL ikryssad (men Yrkesförberedande träning och Yrkesspecifika moment). */
 const ONE = "case-260130";
 /** BOT-26-0002 (Erik): förslaget till steg 1 i testdatat. */
 const TWO = "case-260002";
 const STEP1_CLAIM = "bonus-case-260002-1-1";
 const PRAKTIK = defaultGoalId("c-bot", 22);
 const MISSING_PRAKTIK = "Aktiviteten Praktik/APL är inte ikryssad i någon godkänd mötesrapport.";
+/** Ärendets mötesrapporter utan ikryssade aktiviteter (som ett förslag från före beslutet). */
+const clearActivities = (caseId: string) => {
+  for (const c of rows("check_ins").filter((x) => x.caseId === caseId)) rt.store.updateRow("check_ins", c.id, { activitiesDone: [] });
+};
 const step = (v: BonusCardView, n: number) => (v.on ? v.steps.find((s) => s.step === n)! : null);
 const meeting = (activitiesDone: string[]): CheckInData => ({
   heldOn: "2027-02-01", durationMin: 45, mode: "fysiskt", goalStatus: "yes", nextGoal: "Två dagar praktik i veckan", phase: 3, activitiesDone,
@@ -80,20 +85,49 @@ describe("förslaget kommer först när aktiviteten är ikryssad i en godkänd m
 });
 
 describe("ett förslag som inte uppfyller regeln står kvar, visar felet och kan inte skickas", () => {
-  it("steg 2 som coachen skapar själv (Skapa underlag – utan händelse) prövas som steg 2 från punkterna: utan uppfylld punkt kan det inte skickas", async () => {
+  it("steg 2 som coachen skapar själv (Skapa underlag – utan händelse): bara aktiviteten krävs, inga delmål", async () => {
     // Också ett anspråk som skapas på nytt efter ett avslaget eller återtaget anspråk från en händelse har ingen händelse
-    // (bonus.skapa) – det kräver då en punkt i steg 2 med sin aktivitet (SPEC §13 fråga 42).
+    // (bonus.skapa). Det kräver en av aktiviteterna för steg 2 – men ingen uppfylld punkt (SPEC §13 fråga 42).
+    // Utan ikryssade aktiviteter i ärendet (testdatat har Yrkesförberedande träning och Yrkesspecifika moment – båda hör till steg 2).
+    clearActivities(ONE);
     const res = await run(bonusCreate, { caseId: ONE, step: 2 }, amira());
     if (!res.ok) throw new Error(res.error);
     expect(rows("bonus_claims").find((k) => k.id === res.claimId)).toMatchObject({ outcomeEventId: null, source: "manual" });
-    expect((await q(bonusReview, { claimId: res.claimId }, amira()))?.problems).toContain(STEP2_NO_ITEM_TEXT);
+    const activityLines = async () => (await q(bonusReview, { claimId: res.claimId }, amira()))!.problems.filter((p) => p.startsWith("Aktiviteten") || p.startsWith("Ingen punkt"));
+    expect(await activityLines()).toEqual([
+      missingActivityText(["Praktik/APL", "Vägledning om studier och validering", "Yrkesspecifika moment", "Intervjuträning", "Matchning mot arbetsgivare", "Yrkesförberedande träning"]),
+    ]);
+    // En godkänd mötesrapport med Intervjuträning – utan något delmål för steg 2 – räcker.
+    expect(await run(checkinSave, { caseId: ONE, data: meeting(["Intervjuträning"]), approve: true }, amira())).toMatchObject({ ok: true });
+    expect(await activityLines()).toEqual([]);
+  });
+
+  it("steg 2 från en händelse prövas också: utan en av aktiviteterna för steg 2 kan det inte skickas – med den går det", async () => {
+    clearActivities(ONE);
+    const ev = await run(eventAdd, { caseId: ONE, kind: "praktik_startad", occurredOn: "2027-01-20", actor: "Lagret i Tumba", verificationKind: "Praktikavtal" }, amira());
+    if (!ev.ok) throw new Error(ev.error);
+    // Förslaget från händelsen (som jobbet skapar det – bonusSuggestions är oförändrad för händelser).
+    const k = { ...rows("bonus_claims")[0], id: "bonus-test-ev", caseId: ONE, step: 2, kind: stepKind(2), status: "suggested" as const, source: "auto" as const, outcomeEventId: ev.eventId,
+      followsClaimId: null, reachedOn: "2027-01-20", verificationKind: "Praktikavtal", verificationOn: "2027-01-19", basis: "", checklist: {}, snapshot: null, submittedAt: null, submittedBy: null,
+      withdrawnAt: null, withdrawnBy: null, customerDecision: null, decidedAt: null, decidedBy: null, decisionNote: null, amountOre: null, invoiceDraftId: null };
+    rt.store.insertRow("bonus_claims", k);
+    const lines = async () => (await q(bonusReview, { claimId: k.id }, amira()))!.problems.filter((p) => p.startsWith("Aktiviteten"));
+    expect(await lines()).toEqual([
+      missingActivityText(["Praktik/APL", "Vägledning om studier och validering", "Yrkesspecifika moment", "Intervjuträning", "Matchning mot arbetsgivare", "Yrkesförberedande träning"]),
+    ]);
+    const submit = () => run(bonusSubmit, { claimId: k.id, basis: "", reachedOn: k.reachedOn, verificationKind: k.verificationKind, verificationOn: k.verificationOn, checklist: {} }, amira());
+    expect(await submit()).toMatchObject({ ok: false, error: "problems" });
+    expect(rows("bonus_claims").find((x) => x.id === k.id)).toMatchObject({ status: "suggested", submittedAt: null });
+    // Praktik/APL i en godkänd mötesrapport efter händelsen (mötet 1 februari): ett anspråk på en händelse prövas till i dag.
+    expect(await run(checkinSave, { caseId: ONE, data: meeting(["Praktik/APL"]), approve: true }, amira())).toMatchObject({ ok: true });
+    expect(await lines()).toEqual([]);
   });
 
   it("steg 1 i BOT-26-0002: utan ikryssade aktiviteter – fyra felrader, Skicka nekas, anspråket ligger kvar som förslag", async () => {
     const ok = await q(bonusReview, { claimId: STEP1_CLAIM }, erik());
     expect(ok?.problems).toEqual([]);
     // Samma ärende utan ikryssade aktiviteter (som ett förslag från före beslutet).
-    for (const c of rows("check_ins").filter((x) => x.caseId === TWO)) rt.store.updateRow("check_ins", c.id, { activitiesDone: [] });
+    clearActivities(TWO);
     const review = await q(bonusReview, { claimId: STEP1_CLAIM }, erik());
     expect(review?.problems).toEqual([
       "Aktiviteten Kartläggning och individuell planering är inte ikryssad i någon godkänd mötesrapport.",

@@ -7,7 +7,9 @@
 // ./progress-goals.ts). Punkten blir uppfylld den dag båda gäller: den senare av dagen då delmålen räckte och den första mötesdagen
 // med en av aktiviteterna – så att ett förslag till steg 2 aldrig får ett datum då aktiviteten ännu inte var ikryssad.
 // En punkt utan aktiviteter i avtalet kräver ingen aktivitet; saknas stepItemActivities i avtalet gäller regeln inte alls.
-// Gäller steg 1 och steg 2 från punkterna – aldrig steg 3–5 och aldrig steg 2 från en händelse (ingen sådan koppling är beslutad).
+// Gäller steg 1 och steg 2 – aldrig steg 3–5. Steg 2 kräver när anspråket skickas bara att minst en av aktiviteterna för punkterna i
+// steg 2 är ikryssad (step2ActivityLine) – också ett anspråk på en händelse eller ett som coachen skapat själv. Vilken aktivitet som
+// hör till vilken händelse är inte beslutat (SPEC §13 fråga 42), så ingen händelse kopplas till en viss punkt.
 import type { CheckIn, StepItem } from "@/data/schema";
 import type { StepItemStatus } from "./progress-goals";
 import { dayOf, type LocalDate } from "./time";
@@ -62,4 +64,16 @@ export function missingActivityLines(items: readonly Pick<GatedStepItem, "activi
     if (t && !out.includes(t)) out.push(t);
   }
   return out;
+}
+/**
+ * Steg 2 när anspråket skickas (Karims beslut 2026-12-02): felet när ingen av aktiviteterna för punkterna i steg 2 är ikryssad i en
+ * godkänd mötesrapport (senast gränsen som punkterna prövades till), annars null. Bara punkter med aktiviteter i avtalet räknas;
+ * saknas kopplingen helt gäller regeln inte.
+ */
+export function step2ActivityLine(items: readonly Pick<GatedStepItem, "activity">[]): string | null {
+  const gates = items.flatMap((it) => (it.activity ? [it.activity] : []));
+  if (!gates.length || gates.some((g) => g.tickedOn)) return null;
+  const types: string[] = [];
+  for (const g of gates) for (const t of g.required) if (!types.includes(t)) types.push(t);
+  return missingActivityText(types);
 }

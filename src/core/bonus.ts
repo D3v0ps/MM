@@ -29,7 +29,7 @@
 import type { BonusClaim, BonusClaimStatus, BonusKind, Case, Db, MonthlyAssessment, OutcomeEvent } from "@/data/schema";
 import { BONUS_ACTIVE_STATUSES, BONUS_CHECKLIST_ITEMS } from "@/data/schema";
 import { step1ItemsMet, step2ReachedOn, stepItemStatuses } from "./progress-goals";
-import { gateStepItems, missingActivityLines, type ActivityCheckIn, type GatedStepItem } from "./step-activities";
+import { gateStepItems, missingActivityLines, step2ActivityLine, type ActivityCheckIn, type GatedStepItem } from "./step-activities";
 import { attendanceStats } from "./attendance";
 import { bonusStepLabel, type BonusModel } from "./config";
 import type { DomainEnv } from "./env";
@@ -266,20 +266,20 @@ export type SubmitContext = {
   approvedAssessments: number;
   /**
    * Steg 1–2: punkterna ur de uppnådda delmålen och de ikryssade aktiviteterna (caseStepItems med anspråkets datum – stepItemsUntil).
-   * Steg 2 prövar dem bara när anspråket inte bygger på en händelse.
+   * Steg 2 prövar bara aktiviteterna (step2ActivityLine), oavsett om anspråket bygger på punkterna, en händelse eller Skapa underlag.
    */
   stepItems: readonly Pick<GatedStepItem, "label" | "fulfilled" | "need" | "goals" | "goalsMet" | "activity">[];
   today: LocalDate;
 };
 /** Längsta kommentar i underlaget. */
 export const BONUS_COMMENT_MAX = 500;
-/** Steg 2 från punkterna när ingen punkt i steg 2 är uppfylld. */
-export const STEP2_NO_ITEM_TEXT = "Ingen punkt i steg 2 är uppfylld.";
 /**
  * Dagen som aktiviteterna prövas till för ett anspråk (Karims beslut 2026-12-02): datumet när steget nåddes, annars i dag – aldrig
- * efter i dag.
+ * efter i dag. Ett anspråk på en händelse (steg 2 från step2EventKinds) prövas till i dag: datumet är händelsens och flyttas inte, och
+ * aktiviteten ska vara ikryssad innan anspråket kan skickas.
  */
-export const stepItemsUntil = (k: Pick<BonusClaim, "reachedOn">, today: LocalDate): LocalDate => (k.reachedOn && k.reachedOn < today ? k.reachedOn : today);
+export const stepItemsUntil = (k: Pick<BonusClaim, "reachedOn" | "outcomeEventId">, today: LocalDate): LocalDate =>
+  !k.outcomeEventId && k.reachedOn && k.reachedOn < today ? k.reachedOn : today;
 /** Längsta text för var underlaget finns (steg 1) och verifieringens typ. */
 export const BONUS_SHORT_MAX = 200;
 
@@ -311,11 +311,12 @@ export function submitProblems(x: SubmitContext, m: BonusModel): string[] {
     out.push(...missingActivityLines(x.stepItems));
   }
   if (step === 2 && (!k.reachedOn || !duringInsats(x.case, k.reachedOn, x.today))) out.push("Datumet när steget nåddes ska ligga under insatsen.");
-  // Steg 2 från punkterna (inget anspråk på en händelse): minst en punkt i steg 2 är uppfylld med sin aktivitet (Karims beslut
-  // 2026-12-02). Har en punkt delmålen men inte aktiviteten står aktiviteten som saknas; annars att ingen punkt är uppfylld.
-  if (step === 2 && !k.outcomeEventId && !x.stepItems.some((it) => it.fulfilled)) {
-    const lines = missingActivityLines(x.stepItems.filter((it) => it.goalsMet));
-    out.push(...(lines.length ? lines : [STEP2_NO_ITEM_TEXT]));
+  // Steg 2 – från punkterna, från en händelse eller skapat med Skapa underlag (Karims beslut 2026-12-02: "aktiviteter måste vara
+  // ikryssat innan det ens är möjligt att begära progressionsersättning"): minst en av aktiviteterna för punkterna i steg 2 är
+  // ikryssad i en godkänd mötesrapport. Bara aktiviteten – delmålen prövas när förslaget skapas, som före beslutet (SPEC §13 fråga 42).
+  if (step === 2) {
+    const line = step2ActivityLine(x.stepItems);
+    if (line) out.push(line);
   }
   if (step === 3 && (!k.reachedOn || !inResultWindow(x.case, k.reachedOn, m) || k.reachedOn > x.today)) {
     out.push(`Resultatdatum ska ligga under insatsen eller högst ${m.resultWindowMonthsAfterEnd} månader efter slutdatum.`);

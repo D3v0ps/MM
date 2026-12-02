@@ -141,7 +141,6 @@ test("steg 2: inget förslag förrän Praktik/APL är ikryssad i en godkänd mö
   await expect(missing).toContainText("Det här saknas innan anspråket kan skickas");
   await expect(missing).toContainText("Fyll i verifieringens datum.");
   await expect(missing).not.toContainText("är inte ikryssad i någon godkänd mötesrapport");
-  await expect(missing).not.toContainText("Ingen punkt i steg 2 är uppfylld.");
   // Under punkterna står bara aktiviteten som stoppar en punkt med delmålen – inga rader för punkter utan delmål.
   await expect(main(page)).not.toContainText("Aktiviteten Vägledning om studier och validering är inte ikryssad");
   expect(relevant(errors)).toEqual([]);
