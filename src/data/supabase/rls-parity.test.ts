@@ -807,6 +807,12 @@ describe("avtal: kommunen läser aldrig de interna målen", () => {
     // Bonusens tak per deltagare är ett belopp (0039, Karims beslut 2026-11-04): reglerna finns, taket inte – samma som customerSafeConfig.
     expect(cfg.bonus).toMatchObject({ enabled: true, speedWeeks: 10 });
     expect(cfg.bonus).not.toHaveProperty("capOre");
+    // Delmålen vid start är interna (0050, Karims beslut 2026-12-02): testdatats avtal har dem – kommunens version inte, men
+    // progressionsområdena och gränserna står kvar.
+    expect(requireOperational(data.contracts.find((c) => c.id === "c-bot")!.config).progression.goalsAchievedAtStart).toEqual(["pg-c-bot-10", "pg-c-bot-20", "pg-c-bot-21"]);
+    expect(cfg.progression).not.toHaveProperty("goalsAchievedAtStart");
+    expect(cfg.progression).toMatchObject({ clearFromLevel: 2, anyFromLevel: 1 });
+    expect(JSON.stringify(cfg)).not.toMatch(/pg-c-bot/);
     expect(cfg).toEqual(JSON.parse(JSON.stringify(customerSafeConfig(data.contracts.find((c) => c.id === "c-bot")!.config))));
     expect(() => requireOperational(cfg as never)).not.toThrow();
     const original = data.contracts.find((c) => c.id === "c-bot")!.config;
@@ -3013,11 +3019,12 @@ describe("byt yrkesområde (0036): läsning och skrivning – samma regler i RLS
   const LINNEA = "case-260163";
   const NADIA = "case-260143";
   // Ett nytt byte i Linneas ärende (D → C, nummer 2) – Linnea har D och yrkesspåret Restaurangbiträde sedan testdatats byte,
-  // inget alternativ. Den 1 februari – fakturan från mars. Varje byte har en egen ny anteckning (note-<id>) av den som byter.
+  // inget alternativ. Den 1 februari – fakturan från februari (bytesmånaden, Karims beslut 2026-12-02 – avtalets
+  // billing.areaChangeFrom). Varje byte har en egen ny anteckning (note-<id>) av den som byter.
   // Tiden är testklockans (mm.app_now(): klockan står på 09.12 när blocket börjar – se beforeEach nedan).
   const at = "2027-02-01T09:12";
   const row = (id: string, changedBy: string, patch: Partial<Tables["case_area_changes"]> = {}): Tables["case_area_changes"] => ({
-    id, contractId: "c-bot", caseId: LINNEA, fromArea: "D", toArea: "C", effectiveMonth: "2027-03", changedBy, changedAt: at, noteId: `note-${id}`, seq: 2,
+    id, contractId: "c-bot", caseId: LINNEA, fromArea: "D", toArea: "C", effectiveMonth: "2027-02", changedBy, changedAt: at, noteId: `note-${id}`, seq: 2,
     fromTrack: "Restaurangbiträde", toTrack: "", fromSecondaryArea: null, ...patch,
   });
   const ins = (r: Tables["case_area_changes"]) => insertSql("case_area_changes", r as unknown as Record<string, unknown>);
@@ -3056,9 +3063,9 @@ describe("byt yrkesområde (0036): läsning och skrivning – samma regler i RLS
     await db.query(`update public.app_settings set value = to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') where key = 'clock_real_epoch'`);
   });
 
-  it("testdatat: Linneas byte G → D den 27 januari med motiveringen i en anteckning, fakturan på D från februari", () => {
+  it("testdatat: Linneas byte G → D den 27 januari med motiveringen i en anteckning, fakturan på D från januari (bytesmånaden)", () => {
     expect(data.case_area_changes).toEqual([expect.objectContaining({
-      id: "cac-seed-linnea", caseId: LINNEA, fromArea: "G", toArea: "D", effectiveMonth: "2027-02", noteId: "note-byte-linnea", seq: 1,
+      id: "cac-seed-linnea", caseId: LINNEA, fromArea: "G", toArea: "D", effectiveMonth: "2027-01", noteId: "note-byte-linnea", seq: 1,
       fromTrack: "Lagerarbetare – plock och pack", toTrack: "Restaurangbiträde", fromSecondaryArea: "D",
     })]);
     expect(raw.get("case_notes", "note-byte-linnea")?.caseId).toBe(LINNEA);
@@ -3094,12 +3101,13 @@ describe("byt yrkesområde (0036): läsning och skrivning – samma regler i RLS
     }
   });
 
-  it("raden stämmer med ärendet: aktivt nytt yrkesområde i avtalet, skilt från det gamla, anteckningen i ärendet och månaden efter bytet – för alla", async () => {
+  it("raden stämmer med ärendet: aktivt nytt yrkesområde i avtalet, skilt från det gamla, anteckningen i ärendet och avtalets månad (bytesmånaden) – för alla", async () => {
     const bad: [string, Tables["case_area_changes"]][] = [
       ["okänt yrkesområde", row("cac-b1", "u-amira", { toArea: "Z" })],
       ["samma yrkesområde", row("cac-b2", "u-amira", { toArea: "D" })],
       ["anteckning i ett annat ärende", row("cac-b3", "u-amira", { noteId: "note-nadia-samtal" })],
-      ["fel månad", row("cac-b4", "u-amira", { effectiveMonth: "2027-02" })],
+      ["månaden efter bytet (avtalet säger bytesmånaden)", row("cac-b4", "u-amira", { effectiveMonth: "2027-03" })],
+      ["månaden före bytet", row("cac-b11", "u-amira", { effectiveMonth: "2027-01" })],
       ["fel avtal", row("cac-b5", "u-amira", { contractId: "c-ny" })],
       ["ärende i ett annat avtal än raden", row("cac-b6", "u-amira", { caseId: NADIA })],
     ];
@@ -3131,12 +3139,59 @@ describe("byt yrkesområde (0036): läsning och skrivning – samma regler i RLS
     expect(await serviceChange(reused)).toMatchObject({ ok: false, code: "23505" });
   });
 
+  it("avtalets regel (billing.areaChangeFrom, Karims beslut 2026-12-02, 0049): next_month tar emot månaden efter och nekar bytesmånaden, utan nyckeln gäller bytesmånaden – samma i triggern och policy.ts, för inloggade och servern", async () => {
+    type Rule = "next_month" | "change_month" | null;
+    const contract = raw.get("contracts", "c-bot")!;
+    /** Avtalets konfiguration med regeln (null = utan nyckeln). */
+    const configWith = (rule: Rule) => {
+      const { areaChangeFrom: _drop, ...billing } = contract.config.billing!;
+      void _drop;
+      return { ...contract.config, billing: rule ? { ...billing, areaChangeFrom: rule } : billing };
+    };
+    const setRule = (rule: Rule) => async (tx: Tx) => {
+      await tx.query("update public.contracts set config = $1::jsonb where id = 'c-bot'", [JSON.stringify(configWith(rule))]);
+    };
+    const memWith = (r: Tables["case_area_changes"], rule: Rule) => {
+      const base = clockedWith([noteFor(r)]);
+      const k = { ...contract, config: configWith(rule) };
+      const access: RawAccess<Tables> = {
+        get: ((n: TableName, id: string) => (n === "contracts" && id === k.id ? k : base.get(n, id))) as RawAccess<Tables>["get"],
+        all: ((n: TableName) => (n === "contracts" ? base.all("contracts").map((x) => (x.id === k.id ? k : x)) : base.all(n))) as RawAccess<Tables>["all"],
+        now: base.now,
+      };
+      return canWriteRow("case_area_changes", r, actorOf(findPersona("u-amira")), access);
+    };
+    const roles = new Set(data.memberships.filter((m) => m.userId === "u-amira").map((m) => m.role));
+    const pgWith = async (r: Tables["case_area_changes"], rule: Rule) => allowed(await asUser(db, authOf("u-amira"), (tx) => attempt(tx, ins(r)), {
+      before: async (tx) => {
+        await tx.query(insNote(noteFor(r)));
+        await setRule(rule)(tx);
+        if (roles.size > 1) await chooseRole("u-amira", "coach")(tx);
+      },
+    }));
+    const serviceWith = async (r: Tables["case_area_changes"], rule: Rule) => allowed(await asUser(db, null, (tx) => attempt(tx, ins(r)), {
+      role: "service_role", before: async (tx) => { await tx.query(insNote(noteFor(r))); await setRule(rule)(tx); },
+    }));
+    // Bytet den 1 februari: bytesmånaden februari, månaden efter mars.
+    const cases: [string, Tables["case_area_changes"], Rule, boolean][] = [
+      ["next_month: månaden efter", row("cac-r1", "u-amira", { effectiveMonth: "2027-03" }), "next_month", true],
+      ["next_month: bytesmånaden", row("cac-r2", "u-amira", { effectiveMonth: "2027-02" }), "next_month", false],
+      ["change_month: bytesmånaden", row("cac-r3", "u-amira", { effectiveMonth: "2027-02" }), "change_month", true],
+      ["change_month: månaden efter", row("cac-r4", "u-amira", { effectiveMonth: "2027-03" }), "change_month", false],
+      ["utan nyckeln: bytesmånaden", row("cac-r5", "u-amira", { effectiveMonth: "2027-02" }), null, true],
+      ["utan nyckeln: månaden efter", row("cac-r6", "u-amira", { effectiveMonth: "2027-03" }), null, false],
+    ];
+    for (const [label, r, rule, want] of cases) {
+      expect({ pg: await pgWith(r, rule), mem: memWith(r, rule), service: await serviceWith(r, rule) }, label).toEqual({ pg: want, mem: want, service: want });
+    }
+  });
+
   it("kedjan för inloggade: ingen påhittad historik – från ärendets nuvarande yrkesområde, inte äldre än det förra bytet, med aktuell tid", async () => {
     const bad: [string, Tables["case_area_changes"]][] = [
       // Ett byte "från A" ändrar vilket yrkesområde tidigare månader faktureras på (areaForMonth) – Linnea har D.
       ["från ett annat yrkesområde än ärendets", row("cac-k1", "u-amira", { fromArea: "A", toArea: "D" })],
       ["från det gamla yrkesområdet före förra bytet", row("cac-k2", "u-amira", { fromArea: "G" })],
-      ["bakåtdaterat före förra bytet", row("cac-k3", "u-amira", { changedAt: "2027-01-20T10:00", effectiveMonth: "2027-02" })],
+      ["bakåtdaterat före förra bytet", row("cac-k3", "u-amira", { changedAt: "2027-01-20T10:00", effectiveMonth: "2027-01" })],
       ["bakåtdaterat i samma månad", row("cac-k4", "u-amira", { changedAt: "2027-02-01T08:00" })],
       ["framåtdaterat", row("cac-k5", "u-amira", { changedAt: "2027-02-01T10:00" })],
     ];
@@ -5274,6 +5329,81 @@ describe("delmål (0043): katalogen, läget per ärende och delmålen på tillf�
     // Ett läge per ärende och delmål – också för systemet.
     const dup: Tables["case_progress_goals"] = { ...auto, id: "cpg-t-dubblett" };
     expect(await both(null, insertSql("case_progress_goals", dup as unknown as Record<string, unknown>), (r) => r.table("case_progress_goals").insert(dup))).toEqual(no);
+  });
+
+  it("delmålen vid start (Karims beslut 2026-12-02): systemet skriver Uppnått med källan auto – inloggade aldrig; coachen ändrar och ångrar raden", async () => {
+    // Ingen migration: 0043 tar emot källan auto från servern (service role) och prövar dagen bara för inloggade.
+    const start = data.cases.find((c) => c.id === NADIA)!.startDate!;
+    const startRow = (patch: Partial<Tables["case_progress_goals"]> = {}): Tables["case_progress_goals"] => ({
+      id: `cpg-${NADIA}-${G(21)}`, caseId: NADIA, contractId: "c-bot", goalId: G(21), status: "achieved", source: "auto", achievedOn: start, evidenceKind: null, evidenceId: null,
+      setBy: "system", setAt: at, ...patch,
+    });
+    const ins = (key: string | null, r: Tables["case_progress_goals"]) =>
+      both(key, insertSql("case_progress_goals", r as unknown as Record<string, unknown>), (x) => x.table("case_progress_goals").insert(r));
+    // Systemet (syncStartGoals): en ny rad Uppnått med källan auto och startdatumet.
+    expect(await ins(null, startRow())).toEqual(yes);
+    // En inloggad skriver aldrig källan auto – inte som systemet och inte i eget namn, också med rätt dag.
+    for (const key of ["u-amira", "u-sara", "u-johan"]) {
+      expect(await ins(key, startRow()), key).toEqual(no);
+      expect(await ins(key, startRow({ setBy: key })), key).toEqual(no);
+    }
+    // Systemet: Tränar (automatiskt) blir Uppnått med källan auto. Samma sats nekas en inloggad.
+    const training = data.case_progress_goals.find((r) => r.caseId === NADIA && r.source === "auto" && r.status === "training")!;
+    const upgradeSql = `update public.case_progress_goals set status = 'achieved', source = 'auto', achieved_on = '${start}', evidence_kind = null, evidence_id = null, set_by = 'system', set_at = '${at}' where id = '${training.id}'`;
+    const upgrade = { status: "achieved" as const, source: "auto" as const, achievedOn: start, evidenceKind: null, evidenceId: null, setBy: "system", setAt: at };
+    expect(await both(null, upgradeSql, (r) => r.table("case_progress_goals").update(training.id, upgrade))).toEqual(yes);
+    expect(await both("u-amira", upgradeSql, (r) => r.table("case_progress_goals").update(training.id, upgrade))).toEqual(no);
+
+    // Raden som sattes vid start finns (skriven som postgres före satsen, som systemet gjorde – likadant i minnet).
+    const auto = startRow();
+    const seedAuto = async (tx: Tx) => {
+      await pgPrep([])(tx);
+      await tx.exec(insertSql("case_progress_goals", auto as unknown as Record<string, unknown>));
+    };
+    const withAuto = async (key: string | null, sql: string, fn: (repo: MemoryRepo<Tables>) => Promise<unknown>) => {
+      let pg: Attempt;
+      if (key === null) pg = await asUser(db, null, (tx) => attempt(tx, sql), { role: "service_role", before: seedAuto });
+      else {
+        const p = findPersona(key);
+        const roles = new Set(data.memberships.filter((m) => m.userId === p.actor.userId).map((m) => m.role));
+        pg = await asUser(db, authOf(p.actor.userId), (tx) => attempt(tx, sql), {
+          before: async (tx) => {
+            await seedAuto(tx);
+            if (roles.size > 1) await chooseRole(p.actor.userId, p.actor.role)(tx);
+          },
+        });
+      }
+      const d = structuredClone(data);
+      memPrep(d, []);
+      d.case_progress_goals.push({ ...auto });
+      const s = new MemoryStore<Tables>(d, UNIQUE_KEYS);
+      s.clock = () => at;
+      const repo = key === null ? new MemoryRepo<Tables>(s, SYSTEM_ACTOR, POLICIES, { bypass: true }) : new MemoryRepo<Tables>(s, actorOf(findPersona(key)), POLICIES);
+      return { pg: allowed(pg), mem: await fn(repo).then(() => true, () => false) };
+    };
+    const upd = (key: string | null, set: string, patch: Partial<Tables["case_progress_goals"]>) =>
+      withAuto(key, `update public.case_progress_goals set ${set} where id = '${auto.id}'`, (r) => r.table("case_progress_goals").update(auto.id, patch));
+    // Coachens Ångra till Tränar: i eget namn och med källan manual (triggern kräver det) – det vanliga flödet går på en automatisk rad.
+    const undo = (by: string) => ({
+      sql: `status = 'training', source = 'manual', achieved_on = null, evidence_kind = null, evidence_id = null, set_by = '${by}', set_at = '${at}'`,
+      patch: { status: "training" as const, source: "manual" as const, achievedOn: null, evidenceKind: null, evidenceId: null, setBy: by, setAt: at },
+    });
+    for (const key of ["u-amira", "u-sara", "u-johan"]) expect(await upd(key, undo(key).sql, undo(key).patch), key).toEqual(yes);
+    // … men inte i någon annans namn, inte med källan kvar som auto, och inte alls för kommunen, ekonomen eller chefen.
+    expect(await upd("u-amira", undo("system").sql, undo("system").patch)).toEqual(no);
+    expect(await upd("u-amira", `achieved_on = '2027-01-29', set_at = '${at}'`, { achievedOn: "2027-01-29", setAt: at })).toEqual(no);
+    for (const key of ["k-maria", "u-lars", "u-karin"]) expect(await upd(key, undo(key).sql, undo(key).patch), key).toEqual(no);
+    // Coachens Ångra till Inte påbörjat: raden tas bort av den som arbetar i ärendet.
+    const del = (key: string) => withAuto(key, `delete from public.case_progress_goals where id = '${auto.id}'`, (r) => r.table("case_progress_goals").remove(auto.id));
+    for (const [key, ok] of [["u-amira", true], ["u-sara", true], ["k-maria", false], ["u-lars", false], ["u-robin", false]] as const) expect(await del(key), key).toEqual(ok ? yes : no);
+    // Systemet flyttar raden till ett nytt startdatum (Ändra startdatum) – villkorat på läget.
+    expect(await upd(null, `achieved_on = '2027-01-29', set_at = '${at}'`, { achievedOn: "2027-01-29", setAt: at })).toEqual(yes);
+    // Kommunen och ekonomen läser aldrig raden.
+    for (const key of ["k-maria", "u-lars"]) {
+      const p = findPersona(key);
+      const n = await asUser(db, authOf(p.actor.userId), async (tx) => (await tx.query("select id from public.case_progress_goals where id = $1", [auto.id])).rows.length, { before: seedAuto });
+      expect(n, key).toBe(0);
+    }
   });
 
   it("delmålen på tillfällena: i avtalet, aktiva när de läggs till, aldrig på en deltagares rad i en gruppaktivitet – för alla roller", async () => {

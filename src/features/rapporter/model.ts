@@ -22,6 +22,8 @@ import { by, groupBy, sum, uniq } from "@/core/util";
 import type { AttendanceStatus, Case, Db, MonthlyAssessment, MonthlyPlan, Person, Report, ReportKind, TrafficLight } from "@/data/schema";
 import { buildStatistics, type Statistics } from "@/core/statistics";
 import { dayMonth, dFull, dtFull, goalSentence, isDelivered, joinSv, lcfirst, plain, smallN, ucfirst, wdFull } from "./report-helpers";
+// Beställarrapportens förslag i utkastet (egen rad – importen ovan delas med månads- och slutrapporten).
+import { isDraftDoc } from "./report-helpers";
 import { FACTS_VERSION, parseFacts, type FinalFacts, type MonthlyFacts, type ReportFacts } from "./facts";
 export { smallN };
 
@@ -134,10 +136,18 @@ export type SummaryModel = {
   pulse: { responses: number; satisfaction: number | null; enough: boolean; period: string; satisfiedRange?: string };
   contractorName: string; sla: Kv[] | null; summary: string | null;
   /**
-   * Avsnitt 2 Statistik (Karims beslut 2026-11-25): kön, ålder, kommundel och anvisande enhet för deltagarna som var aktiva under
-   * månaden – exakta antal. Saknas i ögonblicksbilder från före beslutet: då visas rapporten utan avsnittet och med den gamla
-   * numreringen (summarySections i report-helpers.ts). Räknas inte i kontrollen av levererade rapporter (driftedSinceDelivery) –
-   * kommundelen och födelseåret har ingen historik.
+   * Förslaget till sammanfattning ur rapportens siffror (summaryFromNumbers) – bara i ett utkast där avtalsansvarig inte har sparat
+   * någon sammanfattning (Karims fråga 2026-12-02: sammanfattningen var tom i novembers utkast). Pappret och PDF:en visar det märkt
+   * "Automatiskt förslag"; summary är fortfarande null. Aldrig i en godkänd, levererad eller fryst rapport – där gäller summary, som
+   * förut (godkännandet kräver en sparad sammanfattning, reportApprove).
+   */
+  autoSummary?: string;
+  /**
+   * Avsnitt 2 Statistik (Karims beslut 2026-11-25): kön, ålder och anvisande enhet för deltagarna som var aktiva under månaden –
+   * exakta antal. Kommundelen är borttagen ur beställarrapporten (Karims beslut 2026-12-02); en ögonblicksbild med tabellen
+   * Kommundel visas som den levererades. Saknas i ögonblicksbilder från före 2026-11-25: då visas rapporten utan avsnittet och med
+   * den gamla numreringen (summarySections i report-helpers.ts). Räknas inte i kontrollen av levererade rapporter
+   * (driftedSinceDelivery) – födelseåret har ingen historik.
    */
   statistics?: Statistics;
 };
@@ -446,7 +456,7 @@ function buildMonthly(src: Src, env: ReportEnv, r: Report): MonthlyModel | null 
     kind: "monthly", caseId: c.id, caseNumber: c.caseNumber, month: mk, approved: ok,
     basics: [
       // Avtalsområdet och yrkesspåret som gällde månaden (samma regel som fakturan, areaForMonth och trackForMonth – ett byte
-      // gäller från månaden efter bytet; före bytet visas spåret som ärendet hade då).
+      // gäller från bytets månad, bytesmånaden enligt Karims beslut 2026-12-02; före den visas spåret som ärendet hade då).
       ["Ärendenummer", c.caseNumber], ["Avtalsområde", areaName(src.db.contract_areas, monthArea)], ["Yrkesspår", trackForMonth(c, src.db.case_area_changes, mk) || "Framgår inte"],
       ["Insatsen startade", dFull(c.startDate)],
       [end ? "Insatsen avslutades" : "Planerat slut", dFull(end || c.plannedEnd)], ["Fas vid månadens slut", phaseText(cfg, phase)], ["Huvudcoach", profileName(src.db, c.leadCoachId)],
@@ -767,8 +777,10 @@ function buildSummary(src: Src, env: ReportEnv, r: Report, frozen: boolean): Sum
       satisfiedRange: satisfiedRangesText(pulseViews, pulseScale(cfg)),
     },
     contractorName: env.contract.supplierName,
-    // Statistiken för deltagarna som var aktiva under månaden (samma urval som "Aktiva under månaden").
-    statistics: buildStatistics({ cases: active, persons: src.db.persons, profiles: src.db.profiles, month: mk }, cfg),
+    // Statistiken för deltagarna som var aktiva under månaden (samma urval som "Aktiva under månaden"): kön, ålder och anvisande
+    // enhet. Avtalets kommundelar skickas inte med – kommundelen står inte i beställarrapporten (Karims beslut 2026-12-02). Den
+    // finns kvar i ärendet och i den interna månadsrapporten.
+    statistics: buildStatistics({ cases: active, persons: src.db.persons, profiles: src.db.profiles, month: mk }, { statistics: cfg.statistics }),
     sla: cfg.customerVisibility.seesSlaStats
       ? SLA_KPIS.map((key): Kv | null => {
           const v = kpiValue(kpiDb, key, { month: mk }, kpiEnv);
@@ -779,6 +791,9 @@ function buildSummary(src: Src, env: ReportEnv, r: Report, frozen: boolean): Sum
   };
   // Sammanfattningen är avtalsansvarigs godkända text. En levererad rapport utan sparad text (seedade) får texten fryst vid leveransen.
   m.summary = r.summary || (frozen ? summaryFromNumbers(m) : null);
+  // Utkastet utan sparad text visar förslaget ur siffrorna, märkt som automatiskt – bara i utkast (inte i en godkänd rapport) och
+  // aldrig i en fryst rapport.
+  if (!frozen && !r.summary && isDraftDoc(r.status)) m.autoSummary = summaryFromNumbers(m);
   return m;
 }
 

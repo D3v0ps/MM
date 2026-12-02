@@ -12,10 +12,12 @@
 // Efter tillfällena stänger jobbet samordnarens uppgifter att ringa deltagaren om en inbjudan, ändrad eller inställd aktivitet
 // vars tid har passerat (granskningen 2026-11-11, closeExpiredContactTasks i src/features/_shared/participant-notify.ts).
 // Sedan gör jobbet klart ändringar av startdatum som inte blev klara (Karims beslut 2026-10-29, finishStartChanges i
-// src/features/arenden/start-finish.ts – städningen efter en ändring som avbröts), och sist förslagen till bonusanspråk
-// (beslut 2026-11-04, ensureBonusClaims i src/features/bonus/ensure.ts – bara när bonus är påslagen i avtalet).
+// src/features/arenden/start-finish.ts – städningen efter en ändring som avbröts), delmålen vid start vars startdatum har kommit
+// (Karims beslut 2026-12-02, ensureStartGoals i src/features/_shared/progress-goals.ts – en uppskjuten start eller en flytt till
+// ett nytt startdatum), och sist förslagen till bonusanspråk (beslut 2026-11-04, ensureBonusClaims i
+// src/features/bonus/ensure.ts – bara när bonus är påslagen i avtalet).
 // Ordningen: rapportutkasten, tillfällena och inbjudningarna, uppgifterna som har passerat, månadsbedömningarna,
-// fakturakörningen, ändringarna av startdatum, bonusförslagen.
+// fakturakörningen, ändringarna av startdatum, delmålen vid start, bonusförslagen.
 // Ett fel i ett steg stoppar inte de andra (som i minnesläget, src/data/memory-runtime.ts) – det första felet kastas efteråt, så
 // att jobbet sparar felorsaken och försöker igen. Alla steg är idempotenta, så ett nytt försök skapar bara det som fattas.
 //
@@ -38,6 +40,7 @@ import { ensureMonthlyAssessments } from "@/features/coach/ensure-assessments";
 import { ensureBillingRuns } from "@/features/ekonomi/ensure-runs";
 import { ensureReports, type ReportScheduleState } from "@/features/rapporter/ensure";
 import { closeExpiredContactTasks } from "@/features/_shared/participant-notify";
+import { ensureStartGoals } from "@/features/_shared/progress-goals";
 import { parseDemoEpoch, type ClockSettings } from "../clock";
 import { JobError } from "./errors";
 import type { JobHandler } from "./runner";
@@ -104,7 +107,8 @@ export type ReportDeps = { reportSchedule?: () => Promise<{ ctx: Ctx; state: Rep
  * Jobbet: kör ensureReports, ensureGroupActivities (nivåaktiviteternas tillfällen och målgruppernas inbjudningar),
  * closeExpiredContactTasks (uppgifterna att ringa om en aktivitet vars tid har passerat),
  * ensureMonthlyAssessments (förifyllda månadsbedömningar), ensureBillingRuns (månadens fakturakörning), finishStartChanges
- * (ändringar av startdatum som inte blev klara) och ensureBonusClaims (förslagen till bonusanspråk) – i den ordningen,
+ * (ändringar av startdatum som inte blev klara), ensureStartGoals (delmålen vid start vars startdatum har kommit) och
+ * ensureBonusClaims (förslagen till bonusanspråk) – i den ordningen,
  * alla steg också när ett tidigare steg kastar (det första felet kastas sist). Utfallet är "created" (något skapades eller
  * ändrades) eller "none" – inga id:n eller namn.
  */
@@ -134,6 +138,7 @@ export function reportScheduleHandler<D extends ReportDeps>(): JobHandler<D> {
       });
       await step(async () => (await ensureBillingRuns(ctx, { floor: state.floor })).created.length > 0);
       await step(async () => (await finishStartChanges(ctx, { floor: state.floor })) > 0);
+      await step(async () => (await ensureStartGoals(ctx)) > 0);
       await step(async () => (await ensureBonusClaims(ctx, { floor: state.floor })).created.length > 0);
       if (errors.length > 0) throw errors[0];
       return changed ? "created" : "none";

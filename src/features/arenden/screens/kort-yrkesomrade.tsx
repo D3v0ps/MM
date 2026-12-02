@@ -2,7 +2,8 @@
 // Yrkesområdet på deltagarkortet och Byt yrkesområde (Karims beslut 2026-10-22). Bara Miljonbemanning: kommunens portal visar
 // som förut bara nuvarande yrkesområde; kommunens rapporter visar yrkesområdet som gällde rapportens månad. Huvudcoachen (och
 // samordnare, avtalsansvarig) byter med en kort motivering – den sparas som en anteckning i deltagarkortet. Grupp och
-// inbjudningar ändras direkt; fakturan räknas på det nya yrkesområdet från och med månaden efter bytet. Knappen står i dialogen
+// inbjudningar ändras direkt; fakturan räknas på det nya yrkesområdet från och med bytesmånaden (Karims beslut 2026-12-02 – avtalets
+// billing.areaChangeFrom; servern ger månaden, effectiveMonth). Knappen står i dialogen
 // Nivå och yrkesområde (Fler åtgärder i kortets huvud – yrkesområdet är deltagarens grupp) och bytena listas under huvudets rad med
 // yrkesområdenas namn och motiveringen. Yrkesspåret hör till yrkesområdet: dialogen erbjuder det nya yrkesområdets spår, annars
 // väljs det i kartläggningen (valet där förs över till ärendet).
@@ -38,7 +39,7 @@ export function CaseAreaChange({ caseId }: { caseId: string }) {
 
 /**
  * Bytena hittills under raden ("27 jan: G Lager och logistik → D Kök, restaurang och måltidsservice (Amira Haddad) – fakturan från
- * februari") med motiveringen under. Inget när ärendet inte har bytt.
+ * januari") med motiveringen under. Inget när ärendet inte har bytt.
  */
 export function CaseAreaHistory({ caseId, className }: { caseId: string; className?: string }) {
   const q = useQuery(caseAreaView, { caseId });

@@ -155,10 +155,20 @@ const ProgressionSchema = z
      * att en sparad konfiguration med texten fortfarande validerar.
      */
     statDefinition: z.strictObject({ clear: z.string().min(1), any: z.string().min(1) }).optional(),
+    /**
+     * Delmål som blir Uppnått automatiskt när insatsen startar (Karims beslut 2026-12-02: "Så fort vi har startat en deltagare,
+     * bocka i individuell plan och förbättrade handlingar direkt automatiskt. Det är det vi går igenom på det mötet."): id:n i
+     * avtalets katalog (progress_goals). Saknas = inga (goalsAchievedAtStart nedan). Ett id som inte finns i avtalet eller är
+     * inaktiverat hoppas över när insatsen startar (bara id:t loggas). Botkyrka: individuell plan, CV och personligt brev.
+     */
+    goalsAchievedAtStart: z.array(z.string().min(1).max(100)).max(20).optional(),
   })
   .superRefine((p, ctx) => {
     for (const key of [...p.areas, ...p.optionalAreas]) {
       if (!p.areaLabels[key]) ctx.addIssue({ code: "custom", message: `Etikett saknas för progressionsområdet ${key}`, path: ["areaLabels", key] });
+    }
+    if (p.goalsAchievedAtStart && new Set(p.goalsAchievedAtStart).size !== p.goalsAchievedAtStart.length) {
+      ctx.addIssue({ code: "custom", message: "Samma delmål står två gånger i goalsAchievedAtStart", path: ["goalsAchievedAtStart"] });
     }
     if (p.anyFromLevel > p.clearFromLevel) {
       ctx.addIssue({ code: "custom", message: "Någon progression (anyFromLevel) kan inte kräva en högre nivå än tydlig progression (clearFromLevel)", path: ["anyFromLevel"] });
@@ -284,7 +294,34 @@ const BillingSchema = z.strictObject({
    * gäller också veckor bakåt i tiden som inte är fakturerade.
    */
   billFromPlannedStart: z.boolean().optional(),
+  /**
+   * Från vilken månad ett byte av yrkesområde gäller fakturan och kommunens rapporter (Karims beslut 2026-12-02: "vi vill att det
+   * ska faktureras / ändras redan i december"): "change_month" = från bytesmånaden, "next_month" = från månaden efter bytet (som
+   * före beslutet). Saknas nyckeln gäller bytesmånaden (DEFAULT_AREA_CHANGE_FROM, areaChangeFrom nedan) – samma standard i
+   * databasen (mm.area_change_effective_month, 0049). Regeln gäller alla byten i avtalet, också de som redan är gjorda: ändras
+   * värdet måste bytenas månad räknas om (docs/DRIFT.md).
+   */
+  areaChangeFrom: z.enum(["change_month", "next_month"]).optional(),
 });
+
+/** Från vilken månad ett byte av yrkesområde gäller fakturan och kommunens rapporter (billing.areaChangeFrom). */
+export type AreaChangeFrom = "change_month" | "next_month";
+/**
+ * Standard för ett avtal utan billing.areaChangeFrom: bytesmånaden (Karims beslut 2026-12-02 – en regel för alla byten). Säkert
+ * därför att ett byte registreras med aktuell tid (triggern i 0036, högst 10 minuter från klockan) och bytesmånadens faktura först
+ * kan godkännas och skapas när månaden är slut (monthEnded i src/core/billing.ts) – bytesmånaden har aldrig en skapad faktura när
+ * bytet görs. Månadsrapporten för bytesmånaden skapas också först efter månadsskiftet. Samma standard i databasen (0049), så att
+ * appen och triggern aldrig räknar olika när nyckeln saknas.
+ */
+export const DEFAULT_AREA_CHANGE_FROM: AreaChangeFrom = "change_month";
+/**
+ * Regeln för avtalet. Tar emot konfigurationen som den står i databasen (också utan validering – policy.ts läser den som rå data):
+ * bara "next_month" ger månaden efter, allt annat bytesmånaden – exakt som mm.area_change_effective_month (0049).
+ */
+export function areaChangeFrom(cfg: unknown): AreaChangeFrom {
+  const v = (cfg as { billing?: { areaChangeFrom?: unknown } } | null | undefined)?.billing?.areaChangeFrom;
+  return v === "next_month" ? "next_month" : DEFAULT_AREA_CHANGE_FROM;
+}
 
 // ---- Bonus: incitamentsmodellen (SPEC §7.17, beslut 2026-11-04 – Botkyrka har godtagit modellen)
 /** Bonusstegen 1–5 (aldrig "nivå" – deltagarna har redan nivåer 1–5). */
@@ -421,7 +458,8 @@ const StatLabelSchema = z.string().min(1).max(STAT_LABEL_MAX).refine((s) => s.tr
 /**
  * Kommunens indelning i kommundelar (Karims beslut 2026-11-25): områdena (regions, t.ex. norra och södra Botkyrka) i den ordning
  * de visas, och kommundelarna (items) med sitt område. Kommunen väljer kommundel i beställningen (cases.home_district = nyckeln);
- * statistiken räknar delsummor per område i den här ordningen. Inget område eller ingen kommundel hårdkodas – bara "Uppgift
+ * den interna månadsrapportens statistik räknar delsummor per område i den här ordningen (beställarrapporten har ingen kommundel,
+ * Karims beslut 2026-12-02). Inget område eller ingen kommundel hårdkodas – bara "Uppgift
  * saknas" finns i koden. Ett avtal utan avsnittet frågar inte efter kommundel och visar ingen tabell för den.
  */
 const DistrictsSchema = z
@@ -756,16 +794,18 @@ export function bonusBillingModel(cfg: Pick<ContractConfig, "bonus"> | null | un
 export const bonusStepLabel = (m: Pick<BonusModel, "steps"> | null | undefined, step: number): string => m?.steps.find((s) => s.step === step)?.label ?? `Bonussteg ${step}`;
 
 /**
- * Avtalet som kommunen får läsa (spegel av mm.customer_safe_config, 0026 och 0039): utan de interna målen och mottagarna för
- * KPI-varningarna (internalTarget, notify), med tomma viten (penalties – belopp i öre) och utan bonusens tak i öre
- * (bonus.capOre). Kommunen ser aldrig belopp (beslut 2026-10-07). Används av testerna som jämför med vyn contracts_public; i
- * minnesläget läser kommunens hanterare inga av fälten.
+ * Avtalet som kommunen får läsa (spegel av mm.customer_safe_config, 0026, 0039 och 0050): utan de interna målen och mottagarna
+ * för KPI-varningarna (internalTarget, notify), med tomma viten (penalties – belopp i öre), utan bonusens tak i öre (bonus.capOre)
+ * och utan delmålen vid start (progression.goalsAchievedAtStart – delmålen är interna, Karims beslut 2026-12-02). Kommunen ser
+ * aldrig belopp (beslut 2026-10-07). Används av testerna som jämför med vyn contracts_public; i minnesläget läser kommunens
+ * hanterare inga av fälten.
  */
 export function customerSafeConfig<C extends ContractConfig>(cfg: C): C {
   const out = JSON.parse(JSON.stringify(cfg)) as Record<string, unknown>;
   if (Array.isArray(out.kpis)) out.kpis = (out.kpis as Record<string, unknown>[]).map((k) => { const { internalTarget: _i, notify: _n, ...rest } = k; void _i; void _n; return rest; });
   if (out.penalties && typeof out.penalties === "object") out.penalties = {};
   if (out.bonus && typeof out.bonus === "object") delete (out.bonus as Record<string, unknown>).capOre;
+  if (out.progression && typeof out.progression === "object") delete (out.progression as Record<string, unknown>).goalsAchievedAtStart;
   return out as C;
 }
 export type PulseConfig = OperationalConfig["pulse"];
@@ -897,6 +937,8 @@ export function progressionAreas(cfg: Pick<OperationalConfig, "progression">, op
   const main = p.areas.map((key) => ({ key, label: p.areaLabels[key] ?? key, optional: false }));
   return opts.includeOptional ? [...main, ...p.optionalAreas.map((key) => ({ key, label: p.areaLabels[key] ?? key, optional: true }))] : main;
 }
+/** Delmålen som blir Uppnått automatiskt när insatsen startar (Karims beslut 2026-12-02) – inga när avsnittet saknar nyckeln. */
+export const goalsAchievedAtStart = (cfg: { progression?: { goalsAchievedAtStart?: readonly string[] } }): readonly string[] => cfg.progression?.goalsAchievedAtStart ?? [];
 // ---------------------------------------------------------------- Tydlig och någon progression (beslut 2026-10-01)
 // Gränserna är tal i konfigurationen (clearFromLevel, anyFromLevel). Andelen med tydlig/någon progression räknas bara på de
 // obligatoriska områdena (progressionAreas) – de valfria (hälsa, livskvalitet) räknas aldrig i statistik till kommunen.
@@ -1087,6 +1129,10 @@ export const BOTKYRKA_CONFIG: OperationalConfig = /*#__PURE__*/ deepFreeze(
       // Beslut 2026-10-01: gränserna är tal (ersätter fritexten statDefinition "minst ett område på nivå >= 2" / ">= 1").
       clearFromLevel: 2,
       anyFromLevel: 1,
+      // Karims beslut 2026-12-02: Uppnått automatiskt när insatsen startar. Testdatats katalog har inte produktionens pg-c-bot-26
+      // "Genomförd individuell plan" – i stället startlistans "Följer sin individuella plan" (10), "Har ett uppdaterat CV" (20)
+      // och "Har ett personligt brev" (21). Produktionen: pg-c-bot-26, pg-c-bot-20 och pg-c-bot-21 (docs/DRIFT.md).
+      goalsAchievedAtStart: ["pg-c-bot-10", "pg-c-bot-20", "pg-c-bot-21"],
     },
     result: {
       definition: "ATT_FASTSTÄLLA",
@@ -1151,6 +1197,10 @@ export const BOTKYRKA_CONFIG: OperationalConfig = /*#__PURE__*/ deepFreeze(
       // Karims beslut 2026-11-25: bekräftade beställningar faktureras från planerat startdatum, också före starten. Produktionen:
       // supabase/manual/2026-11-fakturera-fran-planerad-start-botkyrka.sql.
       billFromPlannedStart: true,
+      // Karims beslut 2026-12-02: ett byte av yrkesområde gäller fakturan och kommunens rapporter från bytesmånaden – också de byten
+      // som redan är gjorda (migration 0049 räknar om dem). Produktionen: supabase/manual/2026-12-yrkesomrade-bytesmanaden-botkyrka.sql
+      // efter koden (fram till dess ger standarden samma regel).
+      areaChangeFrom: "change_month",
     },
     // Incitamentsmodellen (beslut 2026-11-04, Botkyrka har godtagit modellen): fem bonussteg som läggs ihop utan avräkning upp
     // till taket 12 000 kr per deltagare. Stegens belopp står i prislistan (price_items, unit bonus_step, artiklarna

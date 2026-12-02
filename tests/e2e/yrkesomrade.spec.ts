@@ -1,7 +1,8 @@
 // Byt yrkesområde (Karims beslut 2026-10-22). Samma steg mot prototypen och appen: huvudcoachen byter Nadias yrkesområde från
 // G (Lager och logistik) till F (Lokalvård) med en kort motivering i deltagarkortet. Yrkesområdet är deltagarens grupp:
 // inbjudningarna följer direkt – hon tas bort ur G:s yrkesområdesträff och bjuds in till F:s. Fakturan räknas på det nya
-// yrkesområdet från månaden efter. Kommunens portal visar bara det nya yrkesområdet, aldrig motiveringen eller knappen.
+// yrkesområdet från bytesmånaden (Karims beslut 2026-12-02). Kommunens portal visar bara det nya yrkesområdet, aldrig motiveringen
+// eller knappen.
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { isDemo, open, switchPersona } from "./helpers";
 
@@ -82,10 +83,10 @@ test("byt yrkesområde: motivering krävs, inbjudningarna följer direkt och kom
   await btn(dialog, "Byt yrkesområde").click();
   // Följderna står i bekräftelsen: fakturan, vad kommunen ser och att motiveringen inte kan ändras.
   const confirm = page.getByRole("dialog", { name: "Byt yrkesområde?", exact: true });
-  await expect(confirm).toContainText("Fakturan räknas på det nya yrkesområdet från och med mars 2027.");
+  await expect(confirm).toContainText("Fakturan räknas på det nya yrkesområdet från och med februari 2027.");
   await expect(confirm).toContainText("Kommunen ser det nya yrkesområdet i portalen. Motiveringen kan inte ändras efteråt.");
   await btn(confirm, "Byt yrkesområde").click();
-  await expect(toasts(page)).toContainText("Yrkesområdet är bytt. Fakturan räknas på det nya yrkesområdet från och med mars 2027.");
+  await expect(toasts(page)).toContainText("Yrkesområdet är bytt. Fakturan räknas på det nya yrkesområdet från och med februari 2027.");
   await expect(toasts(page)).toContainText("Deltagaren är inbjuden till 1 kommande aktivitet för det nya yrkesområdet.");
   await expect(toasts(page)).toContainText("Deltagaren är borttagen ur 1 kommande aktivitet för det förra yrkesområdet.");
   await expect(dialog).toHaveCount(0);
@@ -95,7 +96,7 @@ test("byt yrkesområde: motivering krävs, inbjudningarna följer direkt och kom
   await expect(outer).toHaveCount(0);
   await expect(row).toContainText("F – Lokalvård");
   const history = page.getByRole("list", { name: "Byten av yrkesområde" });
-  await expect(history).toContainText("G Lager och logistik → F Lokalvård (Amira Haddad) – fakturan från mars");
+  await expect(history).toContainText("G Lager och logistik → F Lokalvård (Amira Haddad) – fakturan från februari");
   await expect(history).toContainText(`Motivering: ${WHY}`);
 
   // Efter bytet: borta ur G:s träff, inbjuden till F:s.

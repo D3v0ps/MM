@@ -87,7 +87,7 @@ describe("förslaget kommer först när aktiviteten är ikryssad i en godkänd m
 describe("ett förslag som inte uppfyller regeln står kvar, visar felet och kan inte skickas", () => {
   it("steg 2 som coachen skapar själv (Skapa underlag – utan händelse): bara aktiviteten krävs, inga delmål", async () => {
     // Också ett anspråk som skapas på nytt efter ett avslaget eller återtaget anspråk från en händelse har ingen händelse
-    // (bonus.skapa). Det kräver en av aktiviteterna för steg 2 – men ingen uppfylld punkt (SPEC §13 fråga 42).
+    // (bonus.skapa). Det kräver en av aktiviteterna för steg 2 – men ingen uppfylld punkt (SPEC §13 fråga 43).
     // Utan ikryssade aktiviteter i ärendet (testdatat har Yrkesförberedande träning och Yrkesspecifika moment – båda hör till steg 2).
     clearActivities(ONE);
     const res = await run(bonusCreate, { caseId: ONE, step: 2 }, amira());

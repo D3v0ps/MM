@@ -9,7 +9,7 @@
 // En punkt utan aktiviteter i avtalet kräver ingen aktivitet; saknas stepItemActivities i avtalet gäller regeln inte alls.
 // Gäller steg 1 och steg 2 – aldrig steg 3–5. Steg 2 kräver när anspråket skickas bara att minst en av aktiviteterna för punkterna i
 // steg 2 är ikryssad (step2ActivityLine) – också ett anspråk på en händelse eller ett som coachen skapat själv. Vilken aktivitet som
-// hör till vilken händelse är inte beslutat (SPEC §13 fråga 42), så ingen händelse kopplas till en viss punkt.
+// hör till vilken händelse är inte beslutat (SPEC §13 fråga 43), så ingen händelse kopplas till en viss punkt.
 import type { CheckIn, StepItem } from "@/data/schema";
 import type { StepItemStatus } from "./progress-goals";
 import { dayOf, fmtDateFull, type LocalDate } from "./time";

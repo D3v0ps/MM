@@ -79,7 +79,7 @@ import "./contact-handlers";
 import "./district-handlers";
 import { participantFilesFor } from "./participant-file-handlers";
 import { caseBackground } from "./background";
-import { caseHasGoals, goalTagsCheck, ownGoalTags, setOwnGoalTags } from "../_shared/progress-goals";
+import { caseHasGoals, goalTagsCheck, markStartGoalsPending, ownGoalTags, setOwnGoalTags, START_GOALS_DEFERRED, START_GOALS_DONE, START_GOALS_PENDING, startStartGoals } from "../_shared/progress-goals";
 import { GOAL_READERS } from "../delmal/api";
 import { addCaseHistory, createOrder, homeDistrictFrom, orderPeriodFrom, SOURCE_TEXT, UNIT_PNR } from "./order";
 import {
@@ -633,6 +633,9 @@ handleCommand(caseStart, { roles: START_ROLES }, async (ctx, p) => {
     for (const id of inserted) await acts.remove(id).catch(() => undefined);
   };
   const meet = plan.find((r) => r.kind === "möte");
+  // Delmålen vid start (Karims beslut 2026-12-02): markeras som skyldiga ärendet innan det startas – avbryts något efter starten
+  // gör jobbet steget klart (markStartGoalsPending). Bästa försök; en markering på ett ärende som inte startar gör ingenting.
+  await markStartGoalsPending(ctx, c, p.startDate);
   let updated: Case | null;
   try {
     for (const r of rows) {
@@ -664,6 +667,9 @@ handleCommand(caseStart, { roles: START_ROLES }, async (ctx, p) => {
   }
   await addHistory(ctx, { caseId: c.id, fromStatus: c.status, toStatus: "active", toCoach: c.leadCoachId, reason: "Insatsen startad" });
   await ctx.audit({ action: "case.started", entity: "case", entityId: c.id, contractId: c.contractId, details: { startDate: p.startDate, plannedEnd: end, activities: rows.length, plan: planKeys(plan) } });
+  // Avtalets delmål vid start blir Uppnått automatiskt (Karims beslut 2026-12-02: det som gås igenom på första mötet) – systemsteget,
+  // bästa försök; ett startdatum efter i dag skjuts upp till dagen (startStartGoals i src/features/_shared/progress-goals.ts).
+  await startStartGoals(ctx, c.id);
   // Insatsen pågår: deltagaren bjuds in till kommande aktiviteter för sin nivå och sitt yrkesområde (Karims beslut 2026-10-22).
   await syncAudienceInvites(ctx, { contractId: c.contractId, caseIds: [c.id] });
   return ok({ activities: rows.length, firstActivityAt: rows[0]?.startsAt ?? null, movedMeetingAt: move?.at ?? null, plannedEnd: end, confirmationUpdated: !!previous });
@@ -1986,7 +1992,10 @@ const AUDIT_TEXT: Record<string, string> = {
   "case.view": "Öppnade deltagarkortet", "case.view_denied": "Försökte öppna deltagarkortet utan behörighet", "pnr.revealed": "Visade personnumret",
   "case.created": "Ärendet skapades", "case.accepted": "Avropet accepterades", "case.declined": "Avropet avböjdes", "case.updated": "Uppgifter ändrades",
   "case.buyer_reference_changed": "Beställarreferensen ändrades", "case.first_meeting_booked": "Första mötet bokades", "case.coach_changed": "Huvudcoach byttes", "case.closed": "Insatsen avslutades",
+  "case.started": "Insatsen startades",
   "person.contact_changed": "Kontaktvägen ändrades", "case.area_changed": "Yrkesområdet byttes", "case.start_date_changed": "Startdatumet ändrades",
+  // Karims beslut 2026-12-02 (migration 0049): bytets månad räknades om efter avtalets regel.
+  "case.area_change_recomputed": "Månaden för bytet av yrkesområde räknades om",
   "case.first_meeting_no_show": "Deltagaren kom inte till första mötet",
   "message.sent": "Säkert meddelande skickades", "deviation.customer_called": "Kommunen kallades till uppföljning", "deviation.saved": "Avvikelse sparades", "deviation.created": "Avvikelse skapades",
   "deviation.auto_created": "Avvikelse skapades automatiskt: ogiltig frånvaro över avtalets gräns",
@@ -2017,6 +2026,11 @@ const AUDIT_TEXT: Record<string, string> = {
   // Karims beslut 2026-11-11: Ändra tid och SMS att skicka.
   "activity.moved": "Tillfället fick ny tid", "group_activity_series.occurrence_moved": "Ett tillfälle i den återkommande aktiviteten fick ny tid",
   "outbound_message.sent_manually": "SMS till deltagaren skickades för hand",
+  // Delmålen (Karims beslut 2026-11-11 och 2026-12-02): bara läget och datum – aldrig delmålets namn.
+  "case_progress_goal.training_auto": "Delmål tränas – registrerat automatiskt vid närvaro", "case_progress_goal.achieved": "Delmål markerades som uppnått",
+  "case_progress_goal.undone": "Uppnått delmål ångrades", "case_progress_goal.moved": "Delmål vid start fick det nya startdatumet",
+  "case_progress_goal.start_pending": "Delmålen vid start ska sättas automatiskt", "case_progress_goal.start_deferred": "Delmålen vid start väntar på startdatumet",
+  "case_progress_goal.start_done": "Delmålen vid start sattes automatiskt",
 };
 /** Filerna på deltagarkortet (details.fileKind participant, Karims beslut 2026-10-29) – egna texter, aldrig filnamnet. */
 const PARTICIPANT_FILE_AUDIT_TEXT: Record<string, string> = {
@@ -2036,19 +2050,25 @@ handleQuery(caseHistory, { roles: CASE_ROLES }, async (ctx, p): Promise<CaseHist
   if (!L) return null;
   const { c, role, me, today } = L;
   const q = { caseId: c.id };
-  const db = await loadDb(ctx.repo, ["case_status_history", "profiles", "reports", "check_ins", "monthly_assessments", "intake_assessments", "messages", "attendance"], {
-    case_status_history: q, reports: q, check_ins: q, monthly_assessments: q, intake_assessments: q, messages: q, attendance: q,
+  const db = await loadDb(ctx.repo, ["case_status_history", "profiles", "reports", "check_ins", "monthly_assessments", "intake_assessments", "messages", "attendance", "case_area_changes"], {
+    case_status_history: q, reports: q, check_ins: q, monthly_assessments: q, intake_assessments: q, messages: q, attendance: q, case_area_changes: q,
   });
+  // Bytenas månad som den står nu (Karims beslut 2026-12-02 räknade om byten som redan var gjorda – loggraden har månaden då).
+  const areaChangeMonth = new Map(db.case_area_changes.map((x) => [x.id, x.effectiveMonth]));
   const name = (id: string | null | undefined) => personName(db.profiles, id);
   // Coach och handledare ser bara statushistoriken och sina egna åtgärder – aldrig andras poster (t.ex. vem som öppnat kortet).
   const ownOnly = role === "coach" || role === "handledare";
   const repIds = new Set(db.reports.map((r) => r.id));
   // Revisionsloggen läses via ctx.repo: behörigheten (policyn/RLS) avgör vilka poster rollen ser.
-  const audit = (await ctx.repo.table("audit_log").list({ contractId: c.contractId })).filter(
+  const caseAudit = (await ctx.repo.table("audit_log").list({ contractId: c.contractId })).filter(
     (x) =>
       x.entityId === c.id || x.details?.caseId === c.id || (Array.isArray(x.details?.caseIds) && x.details.caseIds.includes(c.id)) ||
       (x.entity === "report" && !!x.entityId && repIds.has(x.entityId)) || (x.entity === "person" && x.entityId === c.personId),
   );
+  // Delmålen vid start (Karims beslut 2026-12-02): markeringen att steget ska göras står bara kvar så länge steget varken är gjort
+  // eller uppskjutet – annars säger de raderna samma sak.
+  const startGoalsSettled = caseAudit.some((x) => x.entityId === c.id && (x.action === START_GOALS_DONE || x.action === START_GOALS_DEFERRED));
+  const audit = startGoalsSettled ? caseAudit.filter((x) => x.action !== START_GOALS_PENDING) : caseAudit;
   const auditOwn: LogEntry[] = ownOnly ? audit.filter((x) => x.actorId === me && !VIEW_ACTIONS.includes(x.action)) : audit;
   const log = (ownOnly ? [...auditOwn, ...ownActions(db, c, me, auditOwn, today)] : auditOwn).slice().sort(by<LogEntry>("occurredAt", -1));
 
@@ -2062,8 +2082,13 @@ handleQuery(caseHistory, { roles: CASE_ROLES }, async (ctx, p): Promise<CaseHist
     // Bilagor och deltagarfiler: bara orsaken i klarspråk (städningen) – aldrig filnamnet eller deltagarfilens typ.
     if (x.action.startsWith("attachment.")) return s(dt.reason) ? reasonWord(s(dt.reason)) : "";
     if (x.action === "case.coach_changed") return `${name(s(dt.from))} → ${name(s(dt.to))}. Orsak: ${s(dt.reason) || "–"}`;
-    // Byt yrkesområde: koderna och från vilken månad fakturan räknas på det nya – motiveringen står i anteckningen.
-    if (x.action === "case.area_changed") return `${s(dt.fromArea)} → ${s(dt.toArea)}${s(dt.effectiveMonth) ? `, fakturan från ${monthName(s(dt.effectiveMonth))}` : ""}`;
+    // Byt yrkesområde: koderna och från vilken månad fakturan räknas på det nya (bytets månad som den står nu) – motiveringen står
+    // i anteckningen.
+    if (x.action === "case.area_changed") {
+      const month = areaChangeMonth.get(s(dt.changeId)) ?? s(dt.effectiveMonth);
+      return `${s(dt.fromArea)} → ${s(dt.toArea)}${month ? `, fakturan från ${monthName(month)}` : ""}`;
+    }
+    if (x.action === "case.area_change_recomputed") return `Fakturan från ${monthName(s(dt.effectiveMonth))} i stället för ${monthName(s(dt.previousEffectiveMonth))}`;
     // Ändra startdatum: datumen och hur många tillfällen före det nya datumet som togs bort – motiveringen står i anteckningen.
     // En ändring som avbröts har en rad med failed och en rad när den gjordes klar (finishedBy, av en kollega eller systemet).
     if (x.action === "case.start_date_changed") {
@@ -2092,6 +2117,13 @@ handleQuery(caseHistory, { roles: CASE_ROLES }, async (ctx, p): Promise<CaseHist
     if (x.action === "assessment.approved" && dt.reviewed === true) {
       return `Genomgången · ${plural(Number(dt.coachAreas ?? 0) + Number(dt.aiAccepted ?? 0), "område", "områden")} valda, ${plural(Number(dt.autoAreas ?? 0), "automatiskt", "automatiska")}`;
     }
+    // Delmålen (Karims beslut 2026-11-11 och 2026-12-02): datum och läge – aldrig delmålets namn (raden har bara id:n).
+    if (x.action === "case_progress_goal.achieved") return [fmtDate(s(dt.achievedOn)), dt.reason === "start" ? "automatiskt när insatsen startade" : ""].filter(Boolean).join(", ");
+    if (x.action === "case_progress_goal.undone") return dt.to === "training" ? "Ändrat till Tränar" : "Ändrat till Inte påbörjat";
+    if (x.action === "case_progress_goal.moved") return `${fmtDate(s(dt.previousOn))} → ${fmtDate(s(dt.achievedOn))}`;
+    if (x.action === "case_progress_goal.start_deferred" || x.action === "case_progress_goal.start_pending") return `Startdatum ${fmtDate(s(dt.startDate))}`;
+    if (x.action === "case_progress_goal.start_done") return plural(Array.isArray(dt.goalIds) ? dt.goalIds.length : 0, "delmål", "delmål");
+    if (x.action === "case_progress_goal.training_auto") return plural(Number(dt.count ?? 0), "delmål", "delmål");
     // Nivå, grupp och tagg (internt): bara typen – namnen står i deltagarkortets huvud.
     if (x.action === "grouping_member.added" || x.action === "grouping_member.removed") return GROUPING_KIND_LABEL[s(dt.kind) as GroupingKind] ?? "";
     // "Markera alla som närvarande": antalet tillfällen den dagen (alla deltagare) – raden hör till flera ärenden.

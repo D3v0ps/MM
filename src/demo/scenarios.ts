@@ -113,10 +113,10 @@ export const SCENARIOS: readonly Scenario[] = [
     { role: "kommun_handlaggare", view: "kom.bestall", params: {}, text: "Som handläggare: beställ en insats och tala in bakgrunden i stället för att skriva (steg 3). Texten hamnar i fältet och inget ljud sparas." },
     { role: "coach", view: "coach.manad", params: (r) => ({ caseId: sc(r, "nadia"), month: "2027-01" }), text: "Skapa nytt AI-utkast från godkända mötesrapporter. Utkasten har källor och bygger aldrig på råtranskript – AI föreslår progressionsnivå bara med ett citat, du godtar eller väljer själv." },
   ] },
-  { id: "s15", title: "Byt yrkesområde", lead: "Huvudcoachen byter deltagarens yrkesområde med en kort motivering. Yrkesområdet är deltagarens grupp: inbjudningarna följer direkt. Fakturan räknas på det nya yrkesområdet från månaden efter.", steps: [
+  { id: "s15", title: "Byt yrkesområde", lead: "Huvudcoachen byter deltagarens yrkesområde med en kort motivering. Yrkesområdet är deltagarens grupp: inbjudningarna följer direkt. Fakturan räknas på det nya yrkesområdet från bytesmånaden.", steps: [
     { role: "coach", view: "arende.kort", params: { caseId: "case-260163" }, text: "Öppna Linnea Olssons deltagarkort. Hon bytte från G till D den 27 januari – motiveringen står som anteckning, och hon är inbjuden till D:s yrkesområdesträff i mars. Prova Byt yrkesområde på ett annat ärende: deltagaren bjuds in till det nya yrkesområdets kommande träffar och tas bort ur det gamlas." },
     { role: "coach", view: "/grupper", params: {}, text: "Grupper och nivåer: yrkesområdena räknar deltagarna efter ärendets yrkesområde just nu, med månadens träff. Nivåaktiviteterna följer nivån och påverkas inte av bytet." },
-    { role: "ekonom", view: "eko.arende", params: { caseId: "case-260163" }, text: "Byt till ekonomen. Januari faktureras på G och februari på D – bytet gäller från månaden efter." },
+    { role: "ekonom", view: "eko.arende", params: { caseId: "case-260163" }, text: "Byt till ekonomen. December faktureras på G och januari på D – bytet gäller från bytesmånaden." },
   ] },
   // Karims beslut 2026-10-22: fem nivåer, Höj nivå och nivåaktiviteter som återkommer varje vecka.
   { id: "s16", title: "Fem nivåer och nivåaktiviteter", lead: "Varje deltagare är på exakt en av fem nivåer. Nivån väljs i kartläggningen och höjs när deltagaren utvecklas. Nivåaktiviteterna återkommer varje vecka och bjuder in nivåns deltagare automatiskt.", steps: [

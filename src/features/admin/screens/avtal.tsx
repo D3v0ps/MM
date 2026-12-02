@@ -7,7 +7,7 @@
 // Karims designregel (2026-11-11, 2026-11-27): ingen överrubrik, ingress, hjälptext eller fotnot. Det som förut stod som
 // fotnot eller underrad (eskaleringstrappans varningar, KPI-flaggorna, progressionens räkneregel) står som rader (KV).
 import { useState, type ReactNode } from "react";
-import { ageGroupsOf, aiProviderText, campaignAt, districtGroups, isUnset, progressionRuleText, pulseCampaigns, pulseScale, unsetHint, type ContractConfig } from "@/core/config";
+import { ageGroupsOf, aiProviderText, areaChangeFrom, campaignAt, districtGroups, isUnset, progressionRuleText, pulseCampaigns, pulseScale, unsetHint, type ContractConfig } from "@/core/config";
 import { kr, pct, plural } from "@/core/format";
 import { endReasonLabel } from "@/core/labels";
 import { swedishPhoneText } from "@/core/phone";
@@ -623,6 +623,8 @@ const CARDS: Record<string, CardDef> = {
             ["Veckor utan närvaro", b.flagZeroAttendanceWeeks ? "Flaggas för kontroll före fakturering" : "Flaggas inte"],
             // Karims beslut 2026-11-25: bekräftade beställningar faktureras från planerat startdatum.
             ["Före starten", b.billFromPlannedStart ? "Faktureras från planerat startdatum i orderbekräftelsen" : "Faktureras inte"],
+            // Karims beslut 2026-12-02: ett byte av yrkesområde gäller från bytesmånaden (standard när nyckeln saknas).
+            ["Byte av yrkesområde", areaChangeFrom(c) === "next_month" ? "Det nya yrkesområdet faktureras från månaden efter bytet" : "Det nya yrkesområdet faktureras från bytesmånaden"],
             ["Fakturor", b.invoicePer === "case_and_month" ? "En faktura per ärende och månad" : b.invoicePer === "contract_and_month" ? "En faktura per avtal och månad med en rad per ärende" : b.invoicePer],
             ["Samlingsfaktura", <YesNo key="v" v={!!b.collectiveInvoiceAllowed} yes="Tillåten" no="Inte tillåten" />],
             ["Beställarreferens", `${b.buyerReference.required ? "Krävs" : "Frivillig"} – ${humanPattern(b.buyerReference.pattern)}`],

@@ -313,7 +313,7 @@ export function submitProblems(x: SubmitContext, m: BonusModel): string[] {
   if (step === 2 && (!k.reachedOn || !duringInsats(x.case, k.reachedOn, x.today))) out.push("Datumet när steget nåddes ska ligga under insatsen.");
   // Steg 2 – från punkterna, från en händelse eller skapat med Skapa underlag (Karims beslut 2026-12-02: "aktiviteter måste vara
   // ikryssat innan det ens är möjligt att begära progressionsersättning"): minst en av aktiviteterna för punkterna i steg 2 är
-  // ikryssad i en godkänd mötesrapport. Bara aktiviteten – delmålen prövas när förslaget skapas, som före beslutet (SPEC §13 fråga 42).
+  // ikryssad i en godkänd mötesrapport. Bara aktiviteten – delmålen prövas när förslaget skapas, som före beslutet (SPEC §13 fråga 43).
   if (step === 2) {
     const line = step2ActivityLine(x.stepItems);
     if (line) out.push(line);

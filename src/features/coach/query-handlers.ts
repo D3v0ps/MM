@@ -689,7 +689,7 @@ handleQuery(assessmentPage, { roles: ["coach"] }, async (ctx, p) => {
   const achievedIn = (key: string) => goalRows
     .filter((r) => goalOf.get(r.goalId)?.areaKey === key && !!r.achievedOn)
     .sort((a, b) => ((a.achievedOn ?? "") < (b.achievedOn ?? "") ? -1 : 1))
-    .map((r) => ({ label: goalOf.get(r.goalId)?.label ?? "", achievedOn: r.achievedOn as LocalDate }));
+    .map((r) => ({ label: goalOf.get(r.goalId)?.label ?? "", achievedOn: r.achievedOn as LocalDate, auto: r.source === "auto" }));
   return {
     kind: "ok" as const,
     now: env.now,

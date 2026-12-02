@@ -108,12 +108,12 @@ const DEC = "Tilläggsfaktura 2 · december 2026";
 const TASK = "Uppgift från Johan Berg";
 
 test("1. startsidan som ekonom: Att åtgärda med en rad per faktura och körningarna per månad", async ({ page }, info) => {
-  const errors = await openEko(page, info, "/ekonomi", EKONOM, "512 744 kr");
+  const errors = await openEko(page, info, "/ekonomi", EKONOM, "512 932 kr");
   const t = await mainText(page);
-  expect(t).toMatch(/512 744 kr/);
+  expect(t).toMatch(/512 932 kr/);
   // En rad per faktura: januarifakturan, den returnerade tilläggsfakturan, januaris bonusfaktura och uppgiften.
   await expect(todoList(page).locator(":scope > li")).toHaveCount(4);
-  await expect(todoRow(page, JAN)).toContainText("125 rader · 357 veckor · 512 744 kr exkl. moms");
+  await expect(todoRow(page, JAN)).toContainText("125 rader · 357 veckor · 512 932 kr exkl. moms");
   await expect(todoRow(page, JAN).getByRole("button", { name: /^Fyll i referensen/ })).toBeVisible();
   await expect(todoRow(page, DEC)).toContainText("Preskriptionsrisk BOT-26-0121");
   await expect(todoRow(page, DEC)).toContainText("10 veckor faktureras om på en ny faktura");
@@ -180,7 +180,7 @@ test("2. körningen januari: regler, beställarreferensen på fakturan och inkö
   expect(await lines(page).evaluate((x) => x.parentElement!.scrollWidth - x.parentElement!.clientWidth)).toBeLessThanOrEqual(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   await expect(janCard(page)).toContainText("Stoppad");
-  await expect(janCard(page)).toContainText("125 rader · 357 veckor · 512 744 kr exkl. moms");
+  await expect(janCard(page)).toContainText("125 rader · 357 veckor · 512 932 kr exkl. moms");
 
   // Referenskontrollen: spärrad referens och fel format stoppas – fakturan förblir stoppad.
   const ref = page.locator("#eko-ref-steg-avtal");
