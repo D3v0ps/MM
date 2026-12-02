@@ -17,10 +17,13 @@ import type { DeniedReason } from "./report-helpers";
 // orderbekräftelse och veckorapport av samordnare/avtalsansvarig, beställarrapporten av avtalsansvarig.
 // Leverans och rättelse: huvudcoachen (egna ärenden), samordnare och avtalsansvarig; beställarrapporten bara de två senare.
 
-/** Godkänn en rapport (prototypens report.approve). Bara utkast eller granskad rapport som inte är ersatt. */
+/**
+ * Godkänn en rapport (prototypens report.approve). Bara utkast eller granskad rapport som inte är ersatt. Beställarrapporten
+ * godkänns bara med en sparad sammanfattning (summary) – förslaget i utkastet räcker inte.
+ */
 export const reportApprove = command("rapporter.reportApprove", z.object({
   reportId: IdSchema,
-}), { invalidates: [REPORTS, CASES, PORTAL, INBOX, COACH, MGMT, NAV, ...LOG] }).returns<Result<object, "not_found" | "forbidden" | "wrong_status">>();
+}), { invalidates: [REPORTS, CASES, PORTAL, INBOX, COACH, MGMT, NAV, ...LOG] }).returns<Result<object, "not_found" | "forbidden" | "wrong_status" | "summary">>();
 
 /**
  * Leverera i portalen (prototypens report.deliver): mottagaren får ett mejl utan personuppgifter ("… finns i portalen –
@@ -241,7 +244,7 @@ export type ReportView = {
   waiting: { regDay: string; regTime: string; pubDay: string; pubTime: string; byCoach: { coach: string; items: string[] }[]; canRegister: boolean } | null;
   /** Coachens text till slutrapporten. null = visas inte. */
   finalText: { canEdit: boolean; obstacles: string; recommendation: string } | null;
-  /** Beställarrapportens sammanfattning. null = visas inte. */
+  /** Beställarrapportens sammanfattning: förslaget ur siffrorna och den sparade texten (tom = ingen). null = visas inte. */
   summary: { suggestion: string; text: string; canApprove: boolean; manager: string } | null;
   /** Kommunen ser inte svarstider (customerVisibility.seesSlaStats). */
   slaHidden: boolean;
@@ -295,7 +298,8 @@ export const reportSaveFinal = command("rapporter.saveFinal", z.object({
 }), { invalidates: [REPORTS, CASES, PORTAL, INBOX, COACH, MGMT, NAV, ...LOG] }).returns<Result<object, "not_found" | "forbidden" | "delivered" | "recommendation">>();
 
 /**
- * Beställarrapportens sammanfattning – avtalsansvarigs text (prototypens rap.saveSummary). aiUsed = förslaget användes.
+ * Beställarrapportens sammanfattning – avtalsansvarigs text (prototypens rap.saveSummary). aiUsed = texten är förslaget ur
+ * rapportens siffror oförändrat (fältet är ifyllt med förslaget, Karims fråga 2026-12-02).
  * Texten får aldrig nämna Miljonbemannings interna mål (internal_target). Innehållet loggas inte – bara att det sparats.
  */
 export const reportSaveSummary = command("rapporter.saveSummary", z.object({
