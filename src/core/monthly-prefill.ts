@@ -27,8 +27,9 @@ import { addMonths, MONTHS, type MonthKey } from "./time";
 
 /**
  * Observationen i ett område utan belägg för en förändring (Karims beslut). Neutral: den påstår aldrig att underlaget saknas
- * (närvaron kan vara registrerad hela månaden) – bara att ingen förändring är noterad. Står i kommunens månadsrapport om
- * coachen inte ändrar den.
+ * (närvaron kan vara registrerad hela månaden) – bara att ingen förändring är noterad. Ett område på nivå 0 visas inte i
+ * månadsrapporten när avtalet har progression.reportFromLevel (Karims beslut 2026-12-02, Botkyrka: bara nivå 3); i ett avtal utan
+ * gränsen står meningen i kommunens månadsrapport om coachen inte ändrar den.
  */
 export const AUTO_OBSERVATION = "Ingen förändring noterad denna månad.";
 /**
