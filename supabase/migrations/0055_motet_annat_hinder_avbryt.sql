@@ -12,8 +12,9 @@
 -- 2. Ta bort ett utkast (Avbryt → Ta bort utkastet): check_ins_delete och intake_assessments_delete – bara ett utkast
 --    (status = 'draft'), bara den som arbetar i ärendet (mm.work_on, samma regel som skrivningen). En godkänd mötesrapport eller
 --    kartläggning tas aldrig bort. Hanterarna (coach.checkinDiscard, coach.intakeDiscard) tar bort villkorat på att raden
---    fortfarande är ett utkast i versionen som skärmen såg (en kollegas nyare ändringar tas aldrig bort), nekar en mötesrapport som
---    har en avvikelse (deviations.check_in_id) och loggar bara id:n.
+--    fortfarande är ett utkast i versionen som skärmen såg (en kollegas nyare ändringar tas aldrig bort), nekar en mötesrapport vars
+--    avvikelse kommunen har fått en uppgift om (tasks.deviation_id) – annars tas avvikelsen bort med utkastet (punkt 3) – och loggar
+--    bara id:n.
 --    Tidigare saknades delete-rättigheten på tabellerna (0005 gav select, insert och update).
 -- 3. En avvikelse som bara hör till ett utkast (granskningen 2026-12-02): deviations_delete – bara en avvikelse med check_in_id vars
 --    mötesrapport inte är godkänd med röd samlad status, som kommunen inte har fått någon uppgift om (tasks.deviation_id), och bara
