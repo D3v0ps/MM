@@ -131,6 +131,8 @@ describe("(d) inga källhänvisningar i texten till månadsrapporten (stripSourc
     ["Enligt coachen har deltagaren sökt tre jobb.", "Deltagaren har sökt tre jobb."],
     ["Deltagaren har, enligt coachen, sökt tre jobb.", "Deltagaren har sökt tre jobb."],
     ["Deltagaren berättade vid mötet den 24 november om en intervju.", "Deltagaren berättade om en intervju."],
+    ["Vid mötet den 24 november deltog hen i en gruppövning.", "Hen deltog i en gruppövning."],
+    ["Hen skrev vid mötet den 24 november ett personligt brev.", "Hen skrev ett personligt brev."],
     ["Vid mötet den 24 november berättade deltagaren om en intervju. Deltagaren kom i tid.", "Deltagaren berättade om en intervju. Deltagaren kom i tid."],
   ];
   // Hänvisningar där resten inte går att rädda: meningen tas bort i stället för att lämnas trasig ("Beskrivs en intervju.").
@@ -146,6 +148,13 @@ describe("(d) inga källhänvisningar i texten till månadsrapporten (stripSourc
     "Vid mötet med arbetsgivaren den 9 december ska deltagaren visa sitt CV.",
     "Vid mötet den 9 december ska deltagaren visa sitt CV.",
     "Deltagaren ska visa sitt CV vid mötet den 9 december.",
+    // Ord som slutar som ett verb i preteritum men handlar om det som ska hända (granskningen).
+    "Vid mötet den 9 december måste deltagaren visa sitt CV.",
+    "Deltagaren måste visa sitt CV vid mötet den 9 december.",
+    "Vid mötet den 9 december borde deltagaren ta med sitt CV.",
+    "Vid mötet den 9 december kommande vecka går vi igenom ansökningarna.",
+    "Ett arbete diskuteras vid mötet den 9 december.",
+    "Deltagaren har ett möte vid mötet den 9 december.",
     "Deltagaren är inte med vid mötet den 9 december.",
     "Under mötet berättade deltagaren om sin praktik.",
     "Coachen och deltagaren har gått igenom CV:t.",

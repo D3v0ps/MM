@@ -594,6 +594,10 @@ describe("lagrad AI-text med källhänvisningar når aldrig kommunen – frysta 
     }
     // Raden i databasen rörs inte (en godkänd bedömning ändras aldrig).
     expect(raw.monthly_assessments.find((m) => m.id === maRow.id)?.areas[kAi].observation).toBe(RAW_AI);
+    // En levererad rapport utan ögonblicksbild (frysningen misslyckades vid leveransen) visas som den fryses första gången den
+    // öppnas – samma städade text i båda.
+    expect(dec.snapshot ?? null).toBeNull();
+    expect(J(reportModel(raw, dec, env))).toEqual(J(frozenModel(raw, dec, env)));
   });
 
   it("en rapport som frystes med hänvisningarna (före städningen) visas exakt som den levererades och ser inte ändrad ut", () => {

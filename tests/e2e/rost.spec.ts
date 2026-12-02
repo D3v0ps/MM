@@ -317,6 +317,29 @@ test("månadsbedömningen: AI fyller i text och nivå – nivån bara med citat 
   await expect(rows.nth(txt).getByTestId("omrade-ai-ifyllt")).toHaveCount(0);
   expect((await checkLevels()).includes(lvl)).toBe(false);
 
+  // Formuläret utan osparade ändringar följer servern: en observation som coachen tömt fylls i av nästa AI-utkast och syns direkt
+  // (utan omladdning), och nästa sparning går igenom (ingen "ändrats i en annan flik").
+  let emp = -1;
+  for (let i = 0; i < 10 && emp < 0; i++) {
+    if (i !== lvl && i !== txt && (await rows.nth(i).getByTestId("omrade-ai-ifyllt").count()) && (await rows.nth(i).locator("select").inputValue()) === "0") emp = i;
+  }
+  expect(emp).toBeGreaterThanOrEqual(0);
+  const aiText = await rows.nth(emp).locator("textarea").inputValue();
+  expect(aiText.length).toBeGreaterThan(0);
+  await rows.nth(emp).locator("textarea").fill("");
+  await btn(page, "Spara utkast").click();
+  await expect(page.getByText("Utkastet är sparat.").first()).toBeVisible();
+  await btn(draft, "Skapa nytt AI-utkast").click();
+  await expect(page.getByText(/^AI-utkasten är ifyllda\. |^AI skriver utkasten/).first()).toBeVisible({ timeout: 20_000 });
+  await expect(rows.nth(emp).locator("textarea")).toHaveValue(aiText, { timeout: 20_000 });
+  await expect(rows.nth(emp).getByTestId("omrade-ai-ifyllt")).toHaveCount(1);
+  await rows.nth(emp).locator("textarea").fill(`${aiText} Coachen har lagt till en mening.`);
+  await btn(page, "Spara utkast").click();
+  await expect(page.getByText(/ändrats i en annan flik/)).toHaveCount(0);
+  await expect(page.getByText("Utkastet är sparat.").first()).toBeVisible();
+  await page.reload();
+  await expect(rows.nth(emp).locator("textarea")).toHaveValue(`${aiText} Coachen har lagt till en mening.`);
+
   // AI godkänner aldrig: Godkänn utan "Jag har gått igenom bedömningen" stoppas vid kryssrutan.
   await btn(page, "Godkänn bedömningen").click();
   await expect(page.getByRole("checkbox", { name: "Jag har gått igenom bedömningen" })).toHaveAttribute("aria-invalid", "true");

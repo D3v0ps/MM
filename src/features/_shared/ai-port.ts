@@ -438,8 +438,13 @@ const LEAD_DATED = new RegExp(`^(?:(?:vid|på|under|efter|i)\\s+(?:\\p{L}+\\s+){
 const LEAD_NOTED = new RegExp(`^\\p{L}+\\s+(?:noterade|antecknade|skrev|dokumenterade|konstaterade|beskrev)\\s+(?:den\\s+)?${DATE_ANY}\\s+(?:att\\s+)?`, "iu");
 /** Mötet med coachen (avstämningen) – inte ett möte med en arbetsgivare ("mötet med arbetsgivaren" är ingen hänvisning). */
 const MEETING_NOUN = "(?:mötet|mötena|samtalet|samtalen|träffen|avstämningsmötet|uppföljningsmötet|uppföljningen|coachmötet|veckomötet)(?:\\s+med\\s+(?:coachen|deltagaren))?(?![\\p{L}])";
-/** Ett verb i preteritum: "berättade", "var", "sa" … – inte "inte", "ute" eller "både". */
-const PRETERITE = "(?:hade|var|fick|kom|sa|sade|gick|tog|gav|såg|fanns|ville|kunde|blev|uppgav|framkom|framgick|(?!(?:inte|ute|både)(?![\\p{L}]))\\p{Ll}+(?:ade|dde|de|te))(?![\\p{L}])";
+/**
+ * Ett verb i preteritum: "berättade", "ringde", "sökte", "bodde", "var", "sa" … – inte ord som bara slutar likadant: "inte", "ute",
+ * "både", modalverben för det som ska hända ("måste", "borde"), substantiv ("möte", "arbete"), presens particip ("kommande",
+ * "pågående") eller ordningstal ("femte", "sjunde").
+ */
+const NOT_PRETERITE = "(?:inte|ute|både|måste|borde|möte|arbete|femte|sjätte|sjunde|elfte|tolfte|\\p{Ll}+(?:ande|ende|onde))(?![\\p{L}])";
+const PRETERITE = `(?:hade|var|fick|kom|sa|sade|gick|tog|deltog|gav|såg|fanns|ville|kunde|blev|uppgav|framkom|framgick|förstod|stod|skrev|satt|låg|fann|(?!${NOT_PRETERITE})\\p{Ll}+(?:ade|dde|de|te))(?![\\p{L}])`;
 /** Ett verb i dåtid direkt efter hänvisningen (det som hände – inte planen): preteritum eller "har" ("har deltagaren berättat"). */
 const PAST_VERB = `(?:har(?![\\p{L}])|${PRETERITE})`;
 /** Punkt 6: "Vid mötet den 24 november berättade …" – mötet med ett datum, i dåtid, också utan underlaget. */
@@ -473,7 +478,7 @@ const STUCK_AFTER_LEAD = new RegExp(`^(?:${SOURCE_VERB}|\\p{Ll}{2,}(?:ades|ddes|
  * meningen inte handlar om det som ska hända (FUTURE) och ett verb i dåtid står före.
  */
 const MID_MEETING_DATED = new RegExp(`\\s+(?:vid|på|under|i)\\s+(?:det\\s+)?(?:senaste\\s+)?${MEETING_NOUN}\\s+(?:den\\s+)?${DATE_ANY}(?=[\\s,.!?;:…]|$)`, "iu");
-const FUTURE = /(?<![\p{L}])(?:ska|skall|kommer att|planeras|planerar|planerat|bokad|bokat|bokas|inbokad|inbokat|blir|nästa|framöver)(?![\p{L}])/iu;
+const FUTURE = /(?<![\p{L}])(?:ska|skall|kommer att|planeras|planerar|planerat|bokad|bokat|bokas|inbokad|inbokat|blir|nästa|framöver|måste|bör|borde)(?![\p{L}])/iu;
 const HAS_PRETERITE = new RegExp(`(?<![\\p{L}])${PRETERITE}`, "iu");
 /** "enligt coachen" mitt i eller sist i en mening (punkt 6). */
 const MID_COACH_COMMAS = new RegExp(`\\s*,\\s*enligt\\s+${COACH_NOUN}\\s*,\\s*`, "giu");
