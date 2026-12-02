@@ -473,6 +473,69 @@ SPEC beslutet 2026-12-02 och §7.6: kommunens roller får veckorapporten om när
 - Återställning: driftsätt den förra versionen av koden. Inget i databasen behöver ändras.
 - Kvar i databasen (SPEC §13 fråga 41): beslutet gäller bara i appen. Kommunens behörighet till `reports` är oförändrad, och `reports.snapshot` har hela veckorapporten – varje tillfälle med tid, närvaro och frånvaroorsak – som månads- och slutrapportens ögonblicksbild har närvaron per vecka och månad sedan 2026-11-25. Handläggaren som fick rapporten kan läsa den med sin egen inloggning direkt mot databasens API. Förslaget till spärr (en vy som `bonus_claims_public`, 0039) står i SPEC under beslutet 2026-12-02 punkt 6 och byggs först efter Karims OK.
 
+### Delmålen vid start (Karims beslut 2026-12-02) – koden och 0050 FÖRE avtalskonfigurationen
+
+SPEC beslutet 2026-12-02 (delmålen vid start): avtalets delmål vid start (`contracts.config` → `progression.goalsAchievedAtStart`) blir Uppnått med källan `auto` och startdatumet när insatsen startar, och följer en ändring av startdatumet. **Inte applicerad än.** Ordning: **koden och 0050 (valfri ordning) → avtalskonfigurationen → ifyllnaden av befintliga ärenden**.
+
+1. **Koden** driftsätts. Utan nyckeln i avtalet händer ingenting nytt – `goalsAchievedAtStart` saknas betyder inga delmål vid start.
+2. **`supabase/migrations/0050_delmal_vid_start.sql`** i *SQL Editor* (hela filen – den tål att köras igen, och en andra körning ändrar ingenting). Körs efter 0048 (och 0049 när den finns) – kör migrationerna i nummerordning. Bara funktionen `mm.customer_safe_config` skrivs om med `create or replace`: kommunens version av avtalet (vyn `contracts_public`) får inte `progression.goalsAchievedAtStart` – delmålen är interna. Allt annat i kommunens version är som efter 0039. Inga tabeller, rader, policyer eller rättigheter ändras, och `create or replace function` tar inget lås på tabellerna. Den äldre koden fungerar som förut med 0050. Prövas i `src/data/supabase/migration-0050.test.ts` och `rls-parity.test.ts`.
+   - **Obs:** 0050 skriver om hela `mm.customer_safe_config`. Skriver en senare migration om funktionen ska den ha med alla delar (0026, 0039 och 0050) – `rls-parity.test.ts` jämför vyn med `customerSafeConfig` i koden.
+3. **Avtalskonfigurationen – EFTER koden.** Avsnittet `progression` är strikt i den äldre koden: med en okänd nyckel validerar avtalet inte längre, och **ingenting i avtalet går att hantera** (ärenden, rapporter, fakturering). Sätt nyckeln först när koden ovan är driftsatt, och helst efter 0050 (annars ser kommunen id:n i `contracts_public` tills 0050 körs). I SQL Editor, en transaktion:
+
+   ```sql
+   begin;
+   with upd as (
+     update public.contracts k
+        set config = jsonb_set(k.config, '{progression,goalsAchievedAtStart}', '["pg-c-bot-26", "pg-c-bot-20", "pg-c-bot-21"]'::jsonb, true)
+      where k.contract_number = '332026110'
+        and k.config ? 'progression'
+        and k.config->'progression'->'goalsAchievedAtStart' is distinct from '["pg-c-bot-26", "pg-c-bot-20", "pg-c-bot-21"]'::jsonb
+     returning k.id
+   )
+   insert into public.audit_log (id, occurred_at, actor_id, action, entity, entity_id, contract_id, details)
+   select 'log-delmal-vid-start-2026-12-02-config-' || upd.id, now(), 'system', 'contract.config_updated', 'contract', upd.id, upd.id,
+          jsonb_build_object('section', 'progression.goalsAchievedAtStart', 'items', 3, 'decision', '2026-12-02')
+     from upd
+   on conflict (id) do nothing;
+   commit;
+   ```
+
+   Kontroll: `select config->'progression'->'goalsAchievedAtStart' from public.contracts where contract_number = '332026110';` svarar de tre id:na, och `select count(*) from public.progress_goals p join public.contracts c on c.id = p.contract_id where c.contract_number = '332026110' and p.active and p.id in ('pg-c-bot-26', 'pg-c-bot-20', 'pg-c-bot-21');` svarar 3 (ett id som saknas eller är inaktiverat hoppas över när insatsen startar – bara id:t loggas).
+4. **Ärenden som redan har startat** får inga delmål av koden (ingen rad om uppskjuten start). Läget 2026-12-02: 20 startade ärenden; `pg-c-bot-20` och `pg-c-bot-21` är uppnådda i alla 20, `pg-c-bot-26` i 18 – det saknas i BOT-26-0019 och BOT-26-0026. Regeln skriver aldrig över Uppnått, så de uppnådda raderna lämnas som de är (de är satta av människor, källan `manual`). För de två ärendena:
+   - **Först:** har en coach ångrat delmålet? `select a.entity_id, a.occurred_at, a.details from public.audit_log a join public.cases c on c.id = a.details->>'caseId' where a.action = 'case_progress_goal.undone' and a.details->>'goalId' = 'pg-c-bot-26' and c.case_number in ('BOT-26-0019', 'BOT-26-0026');` – ett medvetet Ångra fylls inte i. Läs också raden: `select c.case_number, g.status, g.source from public.cases c left join public.case_progress_goals g on g.case_id = c.id and g.goal_id = 'pg-c-bot-26' where c.case_number in ('BOT-26-0019', 'BOT-26-0026');`
+   - **Annars, som systemet (service role) – samma som regeln:** källan `auto`, `set_by = 'system'`, dagen = ärendets `start_date`, id `cpg-<ärendets id>-pg-c-bot-26`, inget underlag. Finns en rad med Tränar blir den Uppnått (villkorat på `status = 'training'`); finns ingen rad läggs den till. En rad i revisionsloggen per delmål, som koden skriver:
+
+   ```sql
+   begin;
+   with c as (
+     select id, contract_id, start_date from public.cases
+      where case_number in ('BOT-26-0019', 'BOT-26-0026') and status in ('active', 'paused') and start_date is not null and start_date <= current_date
+   ), up as (
+     update public.case_progress_goals g set status = 'achieved', source = 'auto', achieved_on = c.start_date, evidence_kind = null, evidence_id = null,
+            set_by = 'system', set_at = now()
+       from c where g.case_id = c.id and g.goal_id = 'pg-c-bot-26' and g.status = 'training'
+     returning g.id, g.case_id, c.contract_id, c.start_date, 'training'::text as from_state
+   ), ins as (
+     insert into public.case_progress_goals (id, case_id, contract_id, goal_id, status, source, achieved_on, evidence_kind, evidence_id, set_by, set_at)
+     select 'cpg-' || c.id || '-pg-c-bot-26', c.id, c.contract_id, 'pg-c-bot-26', 'achieved', 'auto', c.start_date, null, null, 'system', now()
+       from c where not exists (select 1 from public.case_progress_goals g where g.case_id = c.id and g.goal_id = 'pg-c-bot-26')
+     on conflict do nothing
+     returning id, case_id, contract_id, achieved_on as start_date, 'none'::text as from_state
+   )
+   insert into public.audit_log (id, occurred_at, actor_id, action, entity, entity_id, contract_id, details)
+   select 'log-delmal-vid-start-2026-12-02-' || x.id, now(), 'system', 'case_progress_goal.achieved', 'case_progress_goal', x.id, x.contract_id,
+          jsonb_build_object('caseId', x.case_id, 'goalId', 'pg-c-bot-26', 'achievedOn', x.start_date, 'source', 'auto', 'reason', 'start', 'from', x.from_state, 'decision', '2026-12-02')
+     from (select * from up union all select * from ins) x
+   on conflict (id) do nothing;
+   commit;
+   ```
+
+   - **Källan auto eller manual?** Fyll i med `auto` – det är regelns rad (systemet, inte en människa), och en rad med källan `manual` ska alltid ha en människa som `set_by`. Följden: raden flyttas med startdatumet om det ändras, och den interna månadsrapporten räknar den inte (den räknar bara Uppnått som en människa satt, SPEC §13 fråga 42) – medan de 18 som coacherna kryssade i räknas där. Vill Karim att de två ska räknas som de andra 18, låt coachen kryssa i dem i appen i stället (källan `manual`, med datum).
+   - Kontroll: `select c.case_number, g.status, g.source, g.achieved_on = c.start_date from public.cases c join public.case_progress_goals g on g.case_id = c.id and g.goal_id = 'pg-c-bot-26' where c.case_number in ('BOT-26-0019', 'BOT-26-0026');` – `achieved`, `auto`, `true` för båda (eller det som en coach satt).
+
+- Prova i appen: starta en insats (testmiljön) – fliken **Delmål** visar individuell plan, CV och personligt brev som **Uppnått <startdatum> (automatiskt)**, och punkterna individuell plan och förbättrade ansökningshandlingar under Progression och resultat är uppfyllda. Som kommunens handläggare syns inga delmål.
+- **Återställning:** ta bort nyckeln ur avtalet **först** (`update public.contracts set config = config #- '{progression,goalsAchievedAtStart}' where contract_number = '332026110';` med en rad `contract.config_updated`) – annars validerar avtalet inte i den äldre koden – och driftsätt sedan den förra versionen av koden. Raderna som redan satts står kvar som Uppnått (automatiskt) och ändras av coachen som vanligt; den äldre koden visar dem som Uppnått. 0050 behöver inte återställas.
+
 ### Så läggs kollegor till (ingen SQL)
 
 1. Logga in som systemadministratör (Karim eller Ali) → **Användare och roller** (`/admin/anvandare`) → **Lägg till kollega**.
