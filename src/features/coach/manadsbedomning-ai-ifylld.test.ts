@@ -1,0 +1,296 @@
+// Karims beslut 2026-12-02 (a och d) mot testdatat i minnet (MemoryRuntime, samma hanterare och jobb som appen):
+//   * AI-utkastet skrivs in automatiskt i månadsbedömningen – observationen där den fortfarande är den automatiska, tom eller förra
+//     utkastets oförändrade text – märkt, med källorna internt och loggat (assessment.ai_applied, bara id:n, nycklar och antal)
+//   * idempotent; aldrig över coachens text; aldrig i en godkänd bedömning; inget utan samtycke; säker mot en samtidig sparning
+//   * AI-utkasten på nytt för en månad (redraft_monthly – samordnarens SQL): nya körningar, förra utkastets oförändrade text byts
+//   * kommunens månadsrapport visar aldrig källorna eller att texten kommer från AI
+import { beforeEach, describe, expect, it } from "vitest";
+import type { CommandDef, ParamsOf, QueryDef, ResultOf } from "@/api/contract";
+import { SYSTEM_ACTOR, type Actor, type Role } from "@/api/roles";
+import type { Ctx } from "@/api/server";
+import { BOTKYRKA_CONFIG } from "@/core/config";
+import { AUTO_OBSERVATION } from "@/core/monthly-prefill";
+import { addMinutes } from "@/core/time";
+import { listPersonas } from "@/data/actors";
+import type { MemoryData } from "@/data/memory";
+import { createMemoryRuntime, demoClock, type MemoryRuntime } from "@/data/memory-runtime";
+import type { AppRepo, MonthlyAssessment, TableName, Tables } from "@/data/schema";
+import { createSeed, DEMO_START } from "@/data/seed";
+import { enqueueVoiceJob } from "@/features/_shared/voice-jobs";
+import { reportApprove, reportDeliver, reportDocument } from "@/features/rapporter/api";
+import { assessmentPage, assessmentSave } from "./api";
+import { autoDraftIds } from "./ensure-assessments";
+import { REDRAFT_JOB, RedraftPayloadError, redraftIds, redraftMonthlyAssessments } from "./redraft-assessments";
+
+const SEED: MemoryData<Tables> = createSeed();
+let rt: MemoryRuntime;
+beforeEach(() => {
+  rt = createMemoryRuntime({ data: structuredClone(SEED), clock: demoClock(DEMO_START) });
+});
+const as = (userId: string, role?: Role): Actor => {
+  const p = listPersonas(rt.raw()).find((x) => x.actor.userId === userId && (!role || x.actor.role === role));
+  if (!p) throw new Error(`Ingen testperson ${userId}`);
+  return p.actor;
+};
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const run = <D extends CommandDef<any, any>>(def: D, input: ParamsOf<D>, actor: Actor) => rt.run("command", def.key, input, actor) as Promise<ResultOf<D>>;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const q = <D extends QueryDef<any, any>>(def: D, input: ParamsOf<D>, actor: Actor) => rt.run("query", def.key, input, actor) as Promise<ResultOf<D>>;
+const rows = <N extends TableName>(name: N): Tables[N][] => rt.store.rows(name);
+const amira = () => as("u-amira", "coach");
+const maria = () => as("k-maria", "kommun_handlaggare");
+const MEHMET = "case-260130"; // samtycke givet, januari: två godkända mötesrapporter, en anteckning, godkänd kartläggning
+const NADIA = "case-260143";
+const YUSUF = "case-260148"; // har sagt nej till AI
+const JAN = "2027-01";
+const NADIA_JAN = "rep-16011";
+const maOf = (caseId: string, month = JAN) => rows("monthly_assessments").find((m) => m.caseId === caseId && m.month === month)!;
+const sys = (): Ctx => rt.ctxFor(SYSTEM_ACTOR);
+const log = (action: string) => rows("audit_log").filter((l) => l.action === action);
+/** Mehmets januari som jobbet ser den innan AI-utkastet: alla områden automatiska, utkasten tomma. */
+const resetToAuto = (caseId = MEHMET) => {
+  const ma = maOf(caseId);
+  const areas = Object.fromEntries(Object.entries(ma.areas).map(([k, a]) => [k, { ...a, level: 0 as const, levelSource: "auto" as const, observation: AUTO_OBSERVATION, aiObservationDraft: null, aiLevelSuggestion: null, aiLevelEvidence: null, observationSources: null }]));
+  rt.store.updateRow("monthly_assessments", ma.id, { areas, prefill: { ...ma.prefill, areas: undefined } });
+};
+const draftJob = async (ctx: Ctx = sys(), caseId = MEHMET) => enqueueVoiceJob(ctx, { kind: "draft_monthly", caseId, month: JAN });
+
+describe("AI-utkastet skrivs in automatiskt (Karims beslut 2026-12-02 a)", () => {
+  it("observationen fylls i där belägg finns, med källorna och märkningen – nivån, samlad status och nästa steg rörs inte; loggat utan text", async () => {
+    resetToAuto();
+    const before = structuredClone(maOf(MEHMET));
+    const r = await draftJob();
+    expect(r.status).toBe("succeeded");
+    const ma = maOf(MEHMET);
+    const filled = Object.entries(ma.areas).filter(([, a]) => a.aiObservationDraft && !a.aiObservationDraft.noEvidence);
+    expect(filled.length).toBeGreaterThan(0);
+    for (const [k, a] of Object.entries(ma.areas)) {
+      expect([k, a.level, a.levelSource, a.nextStep]).toEqual([k, 0, "auto", before.areas[k].nextStep]);
+      if (a.aiObservationDraft && !a.aiObservationDraft.noEvidence) {
+        expect(a.observation, k).toBe(a.aiObservationDraft.text);
+        expect(a.observationSources, k).toEqual(a.aiObservationDraft.sources);
+        expect(ma.prefill.areas?.[k], k).toEqual({ observation: "ai" });
+      } else {
+        expect(a.observation, k).toBe(AUTO_OBSERVATION);
+        expect(ma.prefill.areas?.[k], k).toBeUndefined();
+      }
+    }
+    // Texten hänvisar aldrig till underlaget; källorna står bara i observationSources (internt).
+    for (const [, a] of filled) expect(a.observation).not.toMatch(/\(\d+ \w+|enligt (anteckning|avstämning|mötesrapport)|Källa/i);
+    expect(ma).toMatchObject({ status: "draft", overallStatus: before.overallStatus, version: before.version + 1 });
+    const applied = log("assessment.ai_applied");
+    expect(applied).toHaveLength(1);
+    expect(applied[0]).toMatchObject({ entity: "monthly_assessment", entityId: ma.id, contractId: "c-bot", actorId: SYSTEM_ACTOR.userId });
+    expect(applied[0].details).toEqual({
+      caseId: MEHMET, month: JAN, aiRunId: r.aiRunId, count: filled.length + (applied[0].details.summary as number) + (applied[0].details.plan as number),
+      observations: filled.map(([k]) => k), summary: expect.any(Number), plan: expect.any(Number), automatic: true,
+    });
+    // Bara id:n, nycklar och antal – aldrig texten.
+    for (const [, a] of filled) expect(JSON.stringify(applied[0].details)).not.toContain(a.observation);
+  });
+
+  it("idempotent: samma utkast en gång till ändrar ingenting – ingen ny version och ingen ny loggrad", async () => {
+    resetToAuto();
+    await draftJob();
+    const after = structuredClone(maOf(MEHMET));
+    await draftJob();
+    const again = maOf(MEHMET);
+    expect(again.areas).toEqual(after.areas);
+    expect(again.version).toBe(after.version);
+    expect(log("assessment.ai_applied")).toHaveLength(1);
+  });
+
+  it("aldrig över coachens text eller val; coachen kan ändra allt och märkningen försvinner där hen ändrat", async () => {
+    resetToAuto();
+    const keys = BOTKYRKA_CONFIG.progression.areas;
+    const [k1, k2] = keys;
+    expect(await run(assessmentSave, {
+      caseId: MEHMET, month: JAN, expectedVersion: maOf(MEHMET).version,
+      areas: { [k1]: { level: 2, levelSource: "coach", observation: "Coachens egen observation." }, [k2]: { observation: "Coachens text i ett område med nivå 0." } },
+    }, amira())).toMatchObject({ ok: true });
+    await draftJob();
+    const ma = maOf(MEHMET);
+    expect(ma.areas[k1]).toMatchObject({ level: 2, levelSource: "coach", observation: "Coachens egen observation." });
+    expect(ma.areas[k2].observation).toBe("Coachens text i ett område med nivå 0.");
+    expect(ma.prefill.areas?.[k1]).toBeUndefined();
+    expect(ma.prefill.areas?.[k2]).toBeUndefined();
+    // Coachen ändrar en ifylld observation: märkningen och källorna försvinner för den – de andra står kvar.
+    const ai = Object.keys(ma.prefill.areas ?? {});
+    expect(ai.length).toBeGreaterThan(1);
+    expect(await run(assessmentSave, { caseId: MEHMET, month: JAN, expectedVersion: ma.version, areas: { [ai[0]]: { observation: "Omskriven av coachen." } } }, amira())).toMatchObject({ ok: true });
+    const saved = maOf(MEHMET);
+    expect(saved.prefill.areas?.[ai[0]]).toBeUndefined();
+    expect(saved.areas[ai[0]].observationSources ?? null).toBeNull();
+    expect(saved.prefill.areas?.[ai[1]]).toEqual({ observation: "ai" });
+  });
+
+  it("aldrig i en godkänd bedömning; inget samtycke ger inget utkast och ingenting ifyllt", async () => {
+    resetToAuto();
+    rt.store.updateRow("monthly_assessments", maOf(MEHMET).id, { status: "approved", decidedBy: "u-amira", decidedAt: DEMO_START });
+    const approved = structuredClone(maOf(MEHMET));
+    expect((await draftJob()).status).toBe("succeeded");
+    expect(maOf(MEHMET)).toEqual(approved);
+    expect(log("assessment.ai_applied")).toEqual([]);
+    const yusuf = structuredClone(maOf(YUSUF));
+    expect((await draftJob(sys(), YUSUF)).error?.code).toBe("blocked_no_consent");
+    expect(maOf(YUSUF)).toEqual(yusuf);
+  });
+
+  it("samtycket återkallas medan AI arbetar: ingenting skrivs in", async () => {
+    resetToAuto();
+    const before = structuredClone(maOf(MEHMET));
+    const base = sys();
+    // Samtycket återkallas när jobbet läser ärendet en andra gång (efter AI-anropen, före skrivningen).
+    let reads = 0;
+    const ctx: Ctx = {
+      ...base,
+      system: {
+        table: (name: string) => {
+          const t = base.system.table(name as "cases");
+          if (name !== "cases") return t;
+          return { ...t, get: async (id: string) => {
+            if (++reads === 2) rt.store.updateRow("cases", MEHMET, { aiConsentStatus: "revoked" });
+            return t.get(id);
+          } };
+        },
+      } as unknown as AppRepo,
+    };
+    expect((await draftJob(ctx)).error?.code).toBe("blocked_no_consent");
+    expect(maOf(MEHMET).areas).toEqual(before.areas);
+  });
+
+  it("samtidig sparning: missar villkoret varje gång skrivs ingenting in och det loggas; coachens samtidiga text vinner", async () => {
+    resetToAuto();
+    const before = structuredClone(maOf(MEHMET));
+    const base = sys();
+    // Coachen sparar precis före varje villkorad skrivning (versionen ändras hela tiden).
+    const racing: Ctx = {
+      ...base,
+      system: {
+        table: (name: string) => {
+          const t = base.system.table(name as "monthly_assessments");
+          if (name !== "monthly_assessments") return t;
+          return { ...t, updateIf: async (...args: Parameters<typeof t.updateIf>) => {
+            const cur = rt.store.getRow("monthly_assessments", before.id)!;
+            const k = Object.keys(cur.areas)[1];
+            rt.store.updateRow("monthly_assessments", before.id, { areas: { ...cur.areas, [k]: { ...cur.areas[k], observation: "Coachen skrev samtidigt." } }, version: cur.version + 1 });
+            return t.updateIf(...args);
+          } };
+        },
+      } as unknown as AppRepo,
+    };
+    const r = await draftJob(racing);
+    expect(r.status).toBe("succeeded");
+    const ma = maOf(MEHMET);
+    expect(ma.areas[Object.keys(ma.areas)[1]].observation).toBe("Coachen skrev samtidigt.");
+    expect(Object.values(ma.areas).some((a) => a.observationSources?.length)).toBe(false);
+    expect(log("assessment.ai_applied")).toEqual([]);
+    expect(log("assessment.ai_apply_conflict").at(-1)).toMatchObject({ entityId: before.id, details: { caseId: MEHMET, month: JAN, aiRunId: r.aiRunId, attempts: 3, automatic: true } });
+  });
+
+  it("sidan: de ifyllda områdena är märkta och har Källor (internt); godkännandet kräver fortfarande coachens genomgång", async () => {
+    resetToAuto();
+    await draftJob();
+    const v = await q(assessmentPage, { caseId: MEHMET, month: JAN }, amira());
+    if (v.kind !== "ok") throw new Error("gate");
+    const filled = v.areas.filter((a) => v.assessment?.prefill.areas?.[a.key]?.observation === "ai");
+    expect(filled.length).toBeGreaterThan(0);
+    for (const a of filled) {
+      expect(a.observationSources?.length, a.key).toBeGreaterThan(0);
+      expect(a.observation).toBe(a.aiObservationDraft?.text);
+    }
+    expect(await run(assessmentSave, { caseId: MEHMET, month: JAN, approve: true, expectedVersion: maOf(MEHMET).version }, amira())).toMatchObject({ ok: false, error: "not_reviewed" });
+    expect(await run(assessmentSave, { caseId: MEHMET, month: JAN, approve: true, reviewed: true, expectedVersion: maOf(MEHMET).version }, amira())).toMatchObject({ ok: true });
+    expect(maOf(MEHMET)).toMatchObject({ status: "approved", decidedBy: "u-amira" });
+    expect(log("assessment.approved").at(-1)?.details).toMatchObject({ reviewed: true, aiObservations: filled.length });
+  });
+});
+
+describe("AI-utkasten på nytt för en månad (redraft_monthly – samordnarens SQL)", () => {
+  const OLD = "Gammalt utkast med hänvisning (9 nov).";
+  /** Ett gammalt utkast (före 2026-12-02) som står kvar i observationen i ett område – coachen har inte ändrat det. */
+  const oldDraft = (caseId: string, key: string) => {
+    const ma = maOf(caseId);
+    rt.store.updateRow("monthly_assessments", ma.id, {
+      areas: { ...ma.areas, [key]: { ...ma.areas[key], observation: OLD, aiObservationDraft: { text: OLD, sources: ["Mötesrapport 9 nov"] }, observationSources: ["Mötesrapport 9 nov"] } },
+    });
+  };
+
+  it("lägger ett nytt utkast för varje månadsbedömning som inte är godkänd och har samtycke – nya id:n, en körning till lägger inga fler", async () => {
+    const drafts = rows("monthly_assessments").filter((m) => m.month === JAN && m.status === "draft");
+    const consent = drafts.filter((m) => rows("cases").find((c) => c.id === m.caseId)?.aiConsentStatus === "given");
+    expect(consent.length).toBeGreaterThan(0);
+    const res = await redraftMonthlyAssessments(sys(), { month: JAN, run: "r1" }, { jobId: "job-redraft_monthly-2027-01-r1" });
+    expect(res.queued.sort()).toEqual(consent.map((m) => m.caseId).sort());
+    expect(res.skipped.noConsent).toBe(drafts.length - consent.length);
+    expect(res.skipped.approved).toBe(rows("monthly_assessments").filter((m) => m.month === JAN && m.status === "approved").length);
+    for (const caseId of res.queued) {
+      const ids = redraftIds(caseId, JAN, "r1");
+      expect(ids.aiRunId).not.toBe(autoDraftIds(caseId, JAN).aiRunId);
+      expect(rt.raw().get("ai_runs", ids.aiRunId)).toMatchObject({ caseId, kind: "monthly_draft", inputRef: JAN, status: "succeeded" });
+    }
+    expect(log("assessment.ai_redraft")).toHaveLength(1);
+    expect(log("assessment.ai_redraft")[0]).toMatchObject({ entity: "job", entityId: "job-redraft_monthly-2027-01-r1", details: { month: JAN, run: "r1", count: res.queued.length, automatic: true } });
+    const again = await redraftMonthlyAssessments(sys(), { month: JAN, run: "r1" }, { jobId: "job-redraft_monthly-2027-01-r1" });
+    expect(again.queued).toEqual([]);
+    expect(again.already.sort()).toEqual([...res.queued].sort());
+  });
+
+  it("förra utkastets oförändrade text byts mot den nya – coachens text och godkända bedömningar rörs inte", async () => {
+    const keys = BOTKYRKA_CONFIG.progression.areas;
+    const target = keys.find((k) => {
+      const d = maOf(MEHMET).areas[k]?.aiObservationDraft;
+      return d && !d.noEvidence;
+    })!;
+    oldDraft(MEHMET, target);
+    const coachKey = keys.find((k) => k !== target)!;
+    expect(await run(assessmentSave, { caseId: MEHMET, month: JAN, expectedVersion: maOf(MEHMET).version, areas: { [coachKey]: { observation: "Coachens text." } } }, amira())).toMatchObject({ ok: true });
+    const approvedBefore = structuredClone(rows("monthly_assessments").filter((m) => m.month === JAN && m.status === "approved"));
+    await redraftMonthlyAssessments(sys(), { month: JAN, run: "r2", caseIds: [MEHMET, NADIA] }, { jobId: "job-x" });
+    const ma = maOf(MEHMET);
+    expect(ma.areas[target].observation).not.toBe(OLD);
+    expect(ma.areas[target].observation).toBe(ma.areas[target].aiObservationDraft?.text);
+    expect(ma.areas[target].observationSources).toEqual(ma.areas[target].aiObservationDraft?.sources);
+    expect(ma.areas[coachKey].observation).toBe("Coachens text.");
+    expect(rows("monthly_assessments").filter((m) => m.month === JAN && m.status === "approved")).toEqual(approvedBefore);
+    // Bara de ärenden som angavs.
+    expect(rows("ai_runs").filter((r) => r.id.startsWith("ai-redo-") && r.id.endsWith("-r2")).map((r) => r.caseId).sort()).toEqual([MEHMET, NADIA].sort());
+  });
+
+  it("supabase-läget: de nya utkasten läggs i kön en minut isär; ogiltigt innehåll i jobbet stoppas utan nya försök", async () => {
+    const queued: Ctx = { ...sys(), jobs: { schedule: () => undefined } };
+    const res = await redraftMonthlyAssessments(queued, { month: JAN, run: "r3" }, { jobId: "job-y" });
+    const jobs = res.queued.map((id) => rt.raw().get("jobs", redraftIds(id, JAN, "r3").jobId)!);
+    expect(jobs.every((j) => j.kind === "draft_monthly" && j.status === "queued")).toBe(true);
+    expect(jobs.map((j) => j.runAfter).sort()).toEqual(res.queued.map((_, i) => addMinutes(DEMO_START, i)).sort());
+    for (const bad of [{}, { month: "2027-13", run: "r1" }, { month: JAN, run: "R 1" }, { month: JAN, run: "r1", extra: 1 }]) {
+      await expect(redraftMonthlyAssessments(sys(), bad, { jobId: "job-z" }), JSON.stringify(bad)).rejects.toBeInstanceOf(RedraftPayloadError);
+    }
+    expect(REDRAFT_JOB).toBe("redraft_monthly");
+  });
+
+  it("AI-stödet av: ingenting läggs", async () => {
+    const res = await redraftMonthlyAssessments({ ...sys(), ai: undefined }, { month: JAN, run: "r4" }, { jobId: "job-w" });
+    expect(res.queued).toEqual([]);
+  });
+});
+
+describe("kommunens månadsrapport: inga källor och ingen AI-märkning (Karims beslut 2026-12-02 d)", () => {
+  it("Nadias januari godkänd med AI:s ifyllda observationer: rapporten har texten men aldrig källorna, Källor eller AI", async () => {
+    const ma: MonthlyAssessment = maOf(NADIA);
+    const filled = Object.entries(ma.areas).filter(([k]) => ma.prefill.areas?.[k]?.observation === "ai");
+    expect(filled.length).toBeGreaterThan(0);
+    const sources = [...new Set(filled.flatMap(([, a]) => a.observationSources ?? []))];
+    expect(sources.length).toBeGreaterThan(0);
+    // Godkänn med de ifyllda observationerna kvar (nivå 0 – coachen har gått igenom dem).
+    expect(await run(assessmentSave, { caseId: NADIA, month: JAN, approve: true, reviewed: true, expectedVersion: ma.version }, amira())).toMatchObject({ ok: true });
+    expect(await run(reportApprove, { reportId: NADIA_JAN }, amira())).toMatchObject({ ok: true });
+    expect(await run(reportDeliver, { reportId: NADIA_JAN }, amira())).toMatchObject({ ok: true });
+    const d = await q(reportDocument, { reportId: NADIA_JAN }, maria());
+    if (!d.ok) throw new Error(`Rapporten visas inte: ${d.reason}`);
+    const text = JSON.stringify(d);
+    for (const [, a] of filled) expect(text).toContain(a.observation);
+    for (const x of sources) expect(text, x).not.toContain(x);
+    expect(text).not.toMatch(/Källor|Källa:|observationSources|Ifyllt automatiskt|AI-utkast|"ai"/);
+  });
+});

@@ -12,12 +12,12 @@ import { addDays, dayOf, isoWeek, monthKey, timeOf, type LocalDate, type LocalDa
 import { by, uniq } from "@/core/util";
 import { UniqueError } from "@/data/repo";
 import { TRACKS } from "@/data/seed/constants";
-import type { Activity, AiRun, AiRunKind, Attendance, Case, CheckIn, CheckInAiDraft, Deviation, IntakeAssessment, MonthlyAssessment, TranscriptLine } from "@/data/schema";
+import type { Activity, AiRun, AiRunKind, AreaAssessment, Attendance, Case, CheckIn, CheckInAiDraft, Deviation, IntakeAssessment, MonthlyAssessment, TranscriptLine } from "@/data/schema";
 import { simulateCheckInSuggestions, simulatedTranscript, type AiSource, type CheckInSuggestions } from "../_shared/ai-sim";
 import { canEditCase, contractOf, customerDecisionTask, notifyReferrer, upsert } from "../_shared/context";
 import { blankArea, newAssessment, newCheckIn, newIntake, newPlan } from "../_shared/rows";
 import { assessmentNotNeededText, loadPrefill, prefillAssessmentId, prefilledPlan, prefillPlanId, refreshMonthlyPrefill, refreshPrefillAfterAttendance } from "../_shared/monthly-prefill";
-import { approvalCounts, keptPrefill, levelSourceOf, missingAreas, nextLevelSource, withAutoAreas } from "@/core/monthly-prefill";
+import { approvalCounts, keptPrefill, levelSourceOf, missingAreas, nextLevelSource, observationSourcesFor, withAutoAreas } from "@/core/monthly-prefill";
 import {
   aiRun, assessmentSave, attendanceSet, attendanceSetAll, checkinSave, deviationCallCustomer, deviationSave, eventAdd, intakeSave, NOT_REVIEWED_TEXT, resultVerify,
 } from "./api";
@@ -452,6 +452,7 @@ handleCommand(assessmentSave, { roles: ["coach"] }, async (ctx, p) => {
   // aldrig i nivån av servern. Ursprunget (auto/coach/ai) kontrolleras: nextLevelSource.
   const known = new Set([...cfg.progression.areas, ...cfg.progression.optionalAreas]);
   const areas = withAutoAreas(ma.areas, cfg.progression.areas);
+  const beforeAreas = { ...areas };
   const accepted: string[] = [];
   for (const [k, v] of Object.entries(p.areas ?? {})) {
     if (!known.has(k)) continue;
@@ -460,7 +461,11 @@ handleCommand(assessmentSave, { roles: ["coach"] }, async (ctx, p) => {
     const level = v.level !== undefined ? v.level : cur.level;
     const source = nextLevelSource(cur, level ?? null, claimed);
     if (source === "ai" && levelSourceOf(cur) !== "ai") accepted.push(k);
-    areas[k] = { ...cur, ...defined(rest), ...(source ? { levelSource: source } : {}) };
+    const next: AreaAssessment = { ...cur, ...defined(rest), ...(source ? { levelSource: source } : {}) };
+    // Källorna för observationen (Karims beslut 2026-12-02 d, internt): AI-utkastets när texten är utkastets, annars inga. Servern
+    // sätter dem – skärmen skickar dem aldrig.
+    if ((next.observation ?? "").trim() !== (cur.observation ?? "").trim()) next.observationSources = observationSourcesFor(next);
+    areas[k] = next;
   }
   ma.areas = areas;
   if (p.summary != null) ma.summary = p.summary;
@@ -473,8 +478,8 @@ handleCommand(assessmentSave, { roles: ["coach"] }, async (ctx, p) => {
       })()
     : null;
   // "Ifyllt automatiskt – kontrollera": ett fält som coachen ändrat är inte längre förifyllt.
-  ma.prefill = keptPrefill(marks, before, { summary: ma.summary, overallStatus: ma.overallStatus, plan: nextPlan ?? curPlan ?? pre?.plan ?? null });
-  const counts = approvalCounts(areas, cfg.progression.areas);
+  ma.prefill = keptPrefill(marks, { ...before, areas: beforeAreas }, { summary: ma.summary, overallStatus: ma.overallStatus, plan: nextPlan ?? curPlan ?? pre?.plan ?? null, areas });
+  const counts = approvalCounts(areas, cfg.progression.areas, ma.prefill);
   if (p.approve) {
     const missing = missingAreas(areas, cfg.progression.areas, cfg.progression.observationRequiredFromLevel);
     if (missing.length || !ma.overallStatus) {

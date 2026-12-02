@@ -8,7 +8,8 @@
 //                     Restaurangbiträde (i ärendet och i kartläggningen – det gamla spåret sparas på bytet). Paritetstestet mot
 //                     den gamla prototypen jämför testdatat utan bytet (withoutAreaChanges nedan).
 //   Automatisk        januaris utkast till månadsbedömning (månaden att bedöma vid demoklockan) är ifyllda som jobbet fyller i
-//   månadsbedömning   dem (src/core/monthly-prefill.ts): progressionsnivå 0 "Automatiskt – inget belägg" i varje område, samlad
+//   månadsbedömning   dem (src/core/monthly-prefill.ts, applyAiDraft): AI-utkastets observation ifylld och märkt där belägg finns
+//                     (Karims beslut 2026-12-02 a), progressionsnivå 0 "Automatiskt – inget belägg" i varje område, samlad
 //                     status från den senaste godkända mötesrapporten, sammanfattningen (AI-utkastet när det finns, annars ur
 //                     godkända uppgifter) och planen (senaste veckomålet och förra månadens plan) – märkta "Ifyllt automatiskt".
 //                     AI:s nivåförslag (deltagare med samtycke) räknas med den simulerade AI:n på testdatat och gäller bara med
@@ -18,7 +19,7 @@
 //                     och hänvisar inte till underlaget i texten (Karims beslut 2026-12-02 d).
 import { attendanceStats } from "@/core/attendance";
 import { BOTKYRKA_CONFIG } from "@/core/config";
-import { autoArea, prefillAssessment, previousMonth } from "@/core/monthly-prefill";
+import { applyAiDraft, autoArea, prefillAssessment, previousMonth, type AiAreaDraft } from "@/core/monthly-prefill";
 import { approvedCheckIns, areaChangeNoteIds, draftNotes, stripSourceRefs, verifyLevelSuggestion, type DraftInput } from "@/features/_shared/ai-port";
 import { simulatedDraft } from "@/features/_shared/ai-sim";
 import { monthEnd, monthKey } from "@/core/time";
@@ -108,6 +109,7 @@ export function applyDecisions20261022(db: Db): void {
         }
       : null;
     const areas = { ...ma.areas };
+    const drafts: Record<string, AiAreaDraft> = {};
     for (const key of cfg.areas) {
       const cur = areas[key];
       // Källorna heter "Mötesrapport <dag>" som nivåförslagets belägg (prototypens testdata skrev "Avstämning <dag>").
@@ -115,12 +117,17 @@ export function applyDecisions20261022(db: Db): void {
       const obs = proto ? { ...proto, sources: proto.sources.map((x) => x.replace(/^Avstämning /, "Mötesrapport ")) } : null;
       const raw = input && obs && !obs.noEvidence ? simulatedDraft(input, `monthly_area:${key}`).levelSuggestion : null;
       const v = raw && input ? verifyLevelSuggestion(raw, input) : null;
-      areas[key] = { ...autoArea({ aiObservationDraft: obs, aiLevelSuggestion: v?.level ?? null, aiLevelEvidence: v?.evidence ?? null }), nextStep: cur?.nextStep ?? "" };
+      areas[key] = { ...autoArea(), nextStep: cur?.nextStep ?? "" };
+      if (obs) drafts[key] = { observation: obs, suggestion: v ? { level: v.level, evidence: v.evidence } : null };
     }
     ma.areas = areas;
     ma.overallStatus = pre.overallStatus;
     ma.summary = pre.summary;
     ma.prefill = pre.prefill;
+    // AI-utkastet in som jobbet skriver in det (Karims beslut 2026-12-02 a): observationen ifylld och märkt där belägg finns.
+    const filled = applyAiDraft(ma, null, { areas: drafts, summary: null, plan: null });
+    ma.areas = filled.ma.areas;
+    ma.prefill = filled.ma.prefill;
     // Planen för februari: de förifyllda fälten (märkta), övriga som i testdatat.
     const plan = db.monthly_plans.find((p) => p.caseId === c.id && p.month === ASSESS_MONTH);
     if (plan && plan.status === "draft") {

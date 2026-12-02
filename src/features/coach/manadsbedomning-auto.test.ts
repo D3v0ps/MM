@@ -48,10 +48,20 @@ describe("sidan: allt är ifyllt när coachen öppnar bedömningen", () => {
     for (const a of v.areas) {
       expect(a.levelSource, a.key).toBe("auto");
       expect(a.level, a.key).toBe(0);
-      expect(a.observation, a.key).toBe(AUTO_OBSERVATION);
+      // Karims beslut 2026-12-02 a: AI-utkastets observation är ifylld (med källorna, internt) där belägg finns – annars den
+      // automatiska texten.
+      if (a.aiObservationDraft && !a.aiObservationDraft.noEvidence) {
+        expect(a.observation, a.key).toBe(a.aiObservationDraft.text);
+        expect(a.observationSources, a.key).toEqual(a.aiObservationDraft.sources);
+        expect(v.assessment?.prefill.areas?.[a.key], a.key).toEqual({ observation: "ai" });
+      } else {
+        expect(a.observation, a.key).toBe(AUTO_OBSERVATION);
+        expect(a.observationSources, a.key).toBeNull();
+      }
       // Ett förslag har alltid belägg (citat, källa och dag) – annars visas det inte.
       expect(a.aiLevelSuggestion == null, a.key).toBe(a.aiLevelEvidence == null);
     }
+    expect(v.areas.filter((a) => a.observationSources).length).toBeGreaterThan(0);
     const withSuggestion = v.areas.filter((a) => a.aiLevelSuggestion != null);
     expect(withSuggestion.length).toBeGreaterThan(0);
     for (const a of withSuggestion) expect(a.aiLevelEvidence?.source).toMatch(/^(Mötesrapport|Anteckning) \d+ \w+/);
@@ -87,7 +97,9 @@ describe("coachens sparning och godkännandet", () => {
     expect(maOf().status).toBe("approved");
     const log = rows("audit_log").filter((l) => l.action === "assessment.approved" && l.details.caseId === NADIA);
     const n = (await page()).areas.length;
-    expect(log.at(-1)?.details).toEqual({ caseId: NADIA, month: JAN, reviewed: true, autoAreas: n, coachAreas: 0, aiAccepted: 0 });
+    const aiObs = Object.keys(maOf().prefill.areas ?? {}).length;
+    expect(aiObs).toBeGreaterThan(0);
+    expect(log.at(-1)?.details).toEqual({ caseId: NADIA, month: JAN, reviewed: true, autoAreas: n, coachAreas: 0, aiAccepted: 0, aiObservations: aiObs });
   });
 
   it("servern skriver aldrig AI-förslaget i nivån: utan coachens val står nivån kvar på 0, och 'ai' med en annan nivå blir coachens val", async () => {

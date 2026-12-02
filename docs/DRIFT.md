@@ -473,6 +473,36 @@ SPEC beslutet 2026-12-02 och §7.6: kommunens roller får veckorapporten om när
 - Återställning: driftsätt den förra versionen av koden. Inget i databasen behöver ändras.
 - Kvar i databasen (SPEC §13 fråga 41): beslutet gäller bara i appen. Kommunens behörighet till `reports` är oförändrad, och `reports.snapshot` har hela veckorapporten – varje tillfälle med tid, närvaro och frånvaroorsak – som månads- och slutrapportens ögonblicksbild har närvaron per vecka och månad sedan 2026-11-25. Handläggaren som fick rapporten kan läsa den med sin egen inloggning direkt mot databasens API. Förslaget till spärr (en vy som `bonus_claims_public`, 0039) står i SPEC under beslutet 2026-12-02 punkt 6 och byggs först efter Karims OK.
 
+### Månadsbedömningen fylls i från AI-utkasten och AI-utkasten på nytt för en månad (Karims beslut 2026-12-02) – ingen migration, koden FÖRE den manuella filen
+
+SPEC beslutet 2026-12-02 (månadsbedömningen automatiskt), §7.7 och §8: AI-utkastets observation skrivs in i månadsbedömningen automatiskt (märkt "Ifyllt automatiskt från AI-utkastet – kontrollera", källorna internt under området), texten hänvisar aldrig till anteckningar eller mötesrapporter och den godkända kartläggningen är underlag. Ingen migration: källorna och märkningen ligger i `monthly_assessments.areas` och `monthly_assessments.prefill` (jsonb, 0005 och 0036), och jobbslaget `redraft_monthly` är bara en ny rad i `jobs`.
+
+**AI-utkasten på nytt för november 2026** – produktionen har 16 utkast för 2026-11 som skrevs 2026-12-01 med den gamla instruktionen (`ai_runs` `ai-auto-<ärende>-2026-11`). Så görs de om, i den här ordningen:
+
+1. **Koden** driftsätts (jobbet `redraft_monthly` finns i `src/server/jobs/registry.ts` – ett jobb av ett okänt slag misslyckas).
+2. **`supabase/manual/2026-12-ai-utkast-pa-nytt-november.sql`** i *SQL Editor* (hela filen – den tål att köras igen). Den lägger exakt det här i kön, i en transaktion, och en rad `job.run_manual` i revisionsloggen:
+
+   ```sql
+   insert into public.jobs (id, kind, payload, status, attempts, run_after, last_error, created_at, created_by, finished_at)
+   values ('job-redraft_monthly-2026-11-r1', 'redraft_monthly', '{"month":"2026-11","run":"r1"}'::jsonb, 'queued', 0, now(), null, now(), null, null)
+   on conflict (id) do nothing;
+   ```
+
+   **Cron tar jobbet inom en minut.** Det lägger ett nytt AI-utkast (`draft_monthly`, id `job-draft_monthly-redo-<ärende>-2026-11-r1`, körningen `ai-redo-<ärende>-2026-11-r1`) för varje månadsbedömning i november som inte är godkänd och där deltagaren har samtycke till AI, en minut isär. De gamla körningarna ligger kvar. Varje utkast ersätter AI-utkasten i bedömningen och skriver in den nya texten där observationen fortfarande är den automatiska, tom eller exakt förra AI-utkastets text – coachens egen text, coachens val, samlad status och godkända bedömningar rörs aldrig.
+   - Bara några ärenden: lägg `"caseIds": ["case-…", "case-…"]` i payload.
+   - En gång till (t.ex. efter en ny instruktion): byt etiketten `r1` mot `r2` i jobbets id, i payload och i loggradens id. Samma etikett lägger aldrig två utkast för samma ärende.
+   - En annan månad: byt `2026-11` i jobbets id och payload (`"month":"2026-12"`).
+
+Kontroll efteråt (efter några minuter, i SQL Editor):
+
+- `select status, attempts, last_error from public.jobs where id = 'job-redraft_monthly-2026-11-r1';` svarar `done`.
+- `select status, count(*) from public.jobs where id like 'job-draft_monthly-redo-%-2026-11-r1' group by status;` svarar bara `done` (16 eller färre – godkända bedömningar och deltagare utan samtycke hoppas över; antalet står i `details` på raden `assessment.ai_redraft`).
+- `select status, count(*) from public.ai_runs where id like 'ai-redo-%-2026-11-r1' group by status;` svarar bara `succeeded`. En körning som misslyckats (t.ex. Vertex svarade inte) görs om med en ny etikett (`r2`).
+- `select count(*) from public.audit_log where action = 'assessment.ai_applied' and details->>'month' = '2026-11';` – en rad per bedömning där något skrevs in (områdenas nycklar och antal, aldrig text). `assessment.ai_apply_conflict` betyder att coachen sparade samtidigt tre gånger i rad – då skrevs ingenting in i den bedömningen; kör om med en ny etikett.
+- Prova i appen: som coach visar **Månadsbedömning november 2026** för en deltagare med samtycke de ifyllda observationerna med märkningen **Ifyllt automatiskt från AI-utkastet – kontrollera** och **Källor** under området. Texten har inga datum i parentes och inga "enligt anteckningen".
+
+**Återställning:** driftsätt den förra versionen av koden. Inget i databasen behöver ändras – de ifyllda texterna står kvar som utkast och coachen ändrar dem som vanligt; märkningen och källorna i jsonb läses inte av den äldre koden.
+
 ### Så läggs kollegor till (ingen SQL)
 
 1. Logga in som systemadministratör (Karim eller Ali) → **Användare och roller** (`/admin/anvandare`) → **Lägg till kollega**.

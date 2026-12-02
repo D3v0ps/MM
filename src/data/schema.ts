@@ -1053,6 +1053,12 @@ export type AreaAssessment = {
   levelSource?: LevelSource;
   /** Belägget för aiLevelSuggestion (citat, källa, dag). Utan belägg finns inget förslag. */
   aiLevelEvidence?: AiLevelEvidence | null;
+  /**
+   * Källorna för observationen när den är AI:s text ("Mötesrapport 24 nov", "Anteckning 9 nov", "Närvaroregistrering",
+   * "Kartläggning") – skrivna när AI-utkastet fylldes i automatiskt eller coachen tog utkastet (Karims beslut 2026-12-02 d). Bara
+   * internt: "Källor" i månadsbedömningen, aldrig i månadsrapporten eller för kommunen. null när observationen är coachens egen text.
+   */
+  observationSources?: string[] | null;
 };
 
 /**
@@ -1086,12 +1092,20 @@ export type MonthlyAssessment = {
  *   overallStatus  samlad status från coachens senaste godkända mötesrapport i månaden (coachens eget val, inte AI)
  *   summary        sammanfattningen: AI-utkastet ("ai") eller en saklig text ur godkända uppgifter ("rules")
  *   plan           planens fält: AI-utkastet ("ai"), senaste godkända veckomålet ("check_in") eller förra månadens plan ("previous")
+ *   areas          per område: observationen ifylld från AI-utkastet ("ai", Karims beslut 2026-12-02)
  */
 export type MonthlyPrefill = {
   overallStatus?: { checkInId: string; heldAt: LocalDateTime };
   summary?: "ai" | "rules";
   plan?: Partial<Record<"goal1" | "goal2" | "plannedActivities" | "plannedEmployerContact" | "plannedAdaptation", "ai" | "check_in" | "previous">>;
+  /**
+   * Områden där AI-utkastet fyllts i automatiskt och coachen ännu inte ändrat det (Karims beslut 2026-12-02 a): observationen
+   * ("Ifyllt automatiskt från AI-utkastet – kontrollera"). Nyckel = progressionsområdet. Försvinner när coachen ändrar fältet.
+   */
+  areas?: Record<string, AreaPrefill>;
 };
+/** Det som fyllts i automatiskt från AI-utkastet i ett område (MonthlyPrefill.areas). */
+export type AreaPrefill = { observation?: "ai" };
 
 /** Plan för nästa månad (mall 02 avsnitt 7). */
 export type MonthlyPlan = {

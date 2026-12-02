@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { AreaAssessment, MonthlyAssessment } from "@/data/schema";
 import {
-  applyAiDraft, approvalCounts, AUTO_OBSERVATION, autoArea, isAutoObservation, keptPrefill, latestGoal, levelSourceOf, missingAreas, nextLevelSource, prefillAssessment, refreshPrefill, rulesSummary,
-  withAutoAreas, type PrefillCheckIn, type PrefillInput,
+  aiAppliedCount, applyAiDraft, approvalCounts, AUTO_OBSERVATION, autoArea, isAutoObservation, keptPrefill, latestGoal, levelSourceOf, missingAreas, nextLevelSource, prefillAssessment, refreshPrefill, rulesSummary,
+  observationSourcesFor, withAutoAreas, type PrefillCheckIn, type PrefillInput,
 } from "./monthly-prefill";
 
 const KEYS = ["narvaro_rutiner", "yrkesfardigheter", "sjalvstandighet"];
@@ -153,7 +153,9 @@ describe("godkännandet", () => {
   });
 
   it("approvalCounts: automatiska, coachens val och godtagna AI-förslag", () => {
-    expect(approvalCounts(areas, KEYS)).toEqual({ autoAreas: 1, coachAreas: 1, aiAccepted: 1 });
+    expect(approvalCounts(areas, KEYS)).toEqual({ autoAreas: 1, coachAreas: 1, aiAccepted: 1, aiObservations: 0 });
+    // AI:s ifyllda observation som står kvar oförändrad räknas som AI (Karims beslut 2026-12-02).
+    expect(approvalCounts(areas, KEYS, { areas: { [KEYS[0]]: { observation: "ai" } } }).aiObservations).toBe(1);
   });
 });
 
@@ -183,7 +185,83 @@ describe("applyAiDraft: AI-utkastet skriver aldrig nivån", () => {
     const a = applyAiDraft(base({ prefill: { summary: "rules", plan: { plannedActivities: "previous" } } }), plan, drafts);
     expect([a.ma.summary, a.ma.prefill.summary, a.plan?.plannedActivities, a.ma.prefill.plan?.plannedActivities, a.visible]).toEqual(["AI-sammanfattning.", "ai", "Mål: söka två jobb.", "ai", true]);
     const b = applyAiDraft(base({ prefill: {} }), plan, drafts);
-    expect([b.ma.summary, b.plan?.plannedActivities, b.visible]).toEqual(["Regeltext.", "Gammalt", false]);
+    expect([b.ma.summary, b.plan?.plannedActivities, b.applied.summary, b.applied.plan]).toEqual(["Regeltext.", "Gammalt", false, false]);
+  });
+});
+
+describe("applyAiDraft: observationen fylls i automatiskt från AI-utkastet (Karims beslut 2026-12-02 a)", () => {
+  const ev = { quote: "Klarade momentet utan stöd.", source: "Mötesrapport 15 jan", date: "2027-01-15" };
+  const obs = (text: string, sources = ["Mötesrapport 15 jan", "Anteckning 9 jan"]) => ({ text, sources, noEvidence: false });
+  const none = { text: "Framgår inte.", sources: [], noEvidence: true };
+  const base = (areas: Record<string, AreaAssessment>, p: Partial<MonthlyAssessment> = {}): MonthlyAssessment => ({
+    id: "ma-1", caseId: "case-1", month: "2027-01", areas, status: "draft", decidedBy: null, decidedAt: null, summary: "", aiSummaryDraft: null, overallStatus: null, version: 3,
+    prefill: {}, ...p,
+  });
+  const draft = (areas: Record<string, { observation: { text: string; sources: string[]; noEvidence: boolean }; suggestion: typeof sug | null }>) => ({ areas, summary: null, plan: null });
+  const sug = { level: 2 as const, evidence: ev };
+
+  it("den automatiska texten och en tom observation får AI:s text, källorna och märkningen – nivån rörs inte", () => {
+    const out = applyAiDraft(base({ a: autoArea(), b: { ...autoArea(), observation: "" } }), null, draft({ a: { observation: obs("Klarar momenten själv."), suggestion: sug }, b: { observation: obs("Kom i tid."), suggestion: null } }));
+    expect(out.ma.areas.a).toMatchObject({ observation: "Klarar momenten själv.", observationSources: ["Mötesrapport 15 jan", "Anteckning 9 jan"], level: 0, levelSource: "auto", aiLevelSuggestion: 2 });
+    expect(out.ma.areas.b).toMatchObject({ observation: "Kom i tid.", level: 0, levelSource: "auto" });
+    expect(out.ma.prefill.areas).toEqual({ a: { observation: "ai" }, b: { observation: "ai" } });
+    expect(out.applied.observations).toEqual(["a", "b"]);
+    expect(out.visible).toBe(true);
+  });
+
+  it("idempotent: samma utkast en gång till ändrar ingenting (ingen ny version, inget att logga)", () => {
+    const d = draft({ a: { observation: obs("Klarar momenten själv."), suggestion: sug } });
+    const first = applyAiDraft(base({ a: autoArea() }), null, d);
+    const again = applyAiDraft(first.ma, null, d);
+    expect(again.ma).toEqual(first.ma);
+    expect(again.visible).toBe(false);
+    expect(aiAppliedCount(again.applied)).toBe(0);
+  });
+
+  it("aldrig över coachens text eller coachens val; aldrig utan belägg", () => {
+    const coach: AreaAssessment = { ...autoArea(), observation: "Coachens egen observation.", level: 2, levelSource: "coach" };
+    const out = applyAiDraft(base({ a: coach, b: autoArea() }), null, draft({ a: { observation: obs("AI:s text."), suggestion: sug }, b: { observation: none, suggestion: null } }));
+    expect(out.ma.areas.a).toMatchObject({ observation: "Coachens egen observation.", level: 2, levelSource: "coach", aiObservationDraft: obs("AI:s text.") });
+    expect(out.ma.areas.a.observationSources ?? null).toBeNull();
+    expect(out.ma.areas.b).toMatchObject({ observation: AUTO_OBSERVATION, level: 0, levelSource: "auto" });
+    expect(out.ma.prefill.areas).toBeUndefined();
+    expect(out.applied.observations).toEqual([]);
+  });
+
+  it("ny körning: en observation som fortfarande är exakt förra utkastets text byts – en ändrad gör det inte", () => {
+    const first = applyAiDraft(base({ a: autoArea(), b: autoArea() }), null, draft({ a: { observation: obs("Gammal text (9 nov)."), suggestion: null }, b: { observation: obs("Gammal b."), suggestion: null } }));
+    // Coachen ändrar b men inte a.
+    const edited = { ...first.ma, areas: { ...first.ma.areas, b: { ...first.ma.areas.b, observation: "Coachen skrev om b." } }, prefill: { areas: { a: { observation: "ai" as const } } } };
+    const out = applyAiDraft(edited, null, draft({ a: { observation: obs("Ny text."), suggestion: null }, b: { observation: obs("Ny b."), suggestion: null } }));
+    expect(out.ma.areas.a.observation).toBe("Ny text.");
+    expect(out.ma.areas.b.observation).toBe("Coachen skrev om b.");
+    expect(out.applied.observations).toEqual(["a"]);
+    // Coachen tog utkastet med "Använd utkastet" (ingen märkning): texten är fortfarande utkastets och byts också.
+    const used = { ...first.ma, prefill: {} };
+    expect(applyAiDraft(used, null, draft({ a: { observation: obs("Ny text."), suggestion: null } })).ma.areas.a.observation).toBe("Ny text.");
+  });
+
+  it("ny körning utan belägg: förra utkastets ifyllda, oförändrade text blir den automatiska igen – utom när coachen valt en nivå från 1", () => {
+    const first = applyAiDraft(base({ a: autoArea(), b: autoArea() }), null, draft({ a: { observation: obs("Gammal a."), suggestion: null }, b: { observation: obs("Gammal b."), suggestion: null } }));
+    const chosen = { ...first.ma, areas: { ...first.ma.areas, b: { ...first.ma.areas.b, level: 2 as const, levelSource: "coach" as const } } };
+    const out = applyAiDraft(chosen, null, draft({ a: { observation: none, suggestion: null }, b: { observation: none, suggestion: null } }));
+    expect(out.ma.areas.a).toMatchObject({ observation: AUTO_OBSERVATION, observationSources: null });
+    expect(out.ma.prefill.areas?.a).toBeUndefined();
+    expect(out.ma.areas.b).toMatchObject({ observation: "Gammal b.", level: 2, levelSource: "coach" });
+  });
+
+  it("keptPrefill: märkningen försvinner när coachen ändrar observationen – och står kvar när hen inte gör det", () => {
+    const marks = { areas: { a: { observation: "ai" as const }, b: { observation: "ai" as const } } };
+    const before = { summary: "", overallStatus: null, plan: null, areas: { a: { observation: "AI a." }, b: { observation: "AI b." } } };
+    const after = { ...before, areas: { a: { observation: "AI a." }, b: { observation: "Coachens b." } } };
+    expect(keptPrefill(marks, before, after)).toEqual({ areas: { a: { observation: "ai" } } });
+  });
+
+  it("observationSourcesFor: utkastets källor bara när texten är utkastets", () => {
+    const d = obs("AI:s text.");
+    expect(observationSourcesFor({ observation: "AI:s text.", aiObservationDraft: d })).toEqual(d.sources);
+    expect(observationSourcesFor({ observation: "Egen text.", aiObservationDraft: d })).toBeNull();
+    expect(observationSourcesFor({ observation: "Framgår inte.", aiObservationDraft: none })).toBeNull();
   });
 });
 

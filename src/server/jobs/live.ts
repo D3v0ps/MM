@@ -165,6 +165,9 @@ export async function runDueJobs(opts: { limit?: number } = {}): Promise<RunSumm
     },
     // Födelseåret för befintliga personer (Karims beslut 2026-11-25): systemstegens Ctx (service role, servernyckeln för personnummer).
     birthYearCtx: voiceCtx,
+    // Månadens AI-utkast på nytt (Karims beslut 2026-12-02): AI-leverantören och kön – de nya utkasten (draft_monthly) läggs i kön och
+    // tas av samma jobbkörning eller nästa (cron varje minut), aldrig direkt i jobbet.
+    redraftCtx: () => jobCtx(base, { now, ai: serverAi(settings.environment), scheduleJobs: () => undefined }),
     // Puls & kvalitetsmätningen: systemstegens Ctx med färsk klocka (som rapportutkasten), golvet i testmiljön, MM_APP_URL och
     // utskickskön med bestämda id:n (campaignMailer). Länkens token: ctx.crypto.linkToken (MM_PNR_HMAC_KEY).
     pulseCampaign: async () => {

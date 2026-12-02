@@ -709,6 +709,8 @@ handleQuery(assessmentPage, { roles: ["coach"] }, async (ctx, p) => {
         aiLevelSuggestion: ev ? ((a?.aiLevelSuggestion ?? null) as ProgressLevel | null) : null,
         aiLevelEvidence: ev ? { quote: ev.quote, source: ev.source, date: ev.date } : null,
         aiObservationDraft: obs,
+        // Källorna för AI:s text i observationen (internt) – bara så länge texten står kvar.
+        observationSources: a?.observationSources?.length && (a.observation ?? "").trim() ? [...a.observationSources] : null,
         achievedGoals: achievedIn(key),
       };
     }),

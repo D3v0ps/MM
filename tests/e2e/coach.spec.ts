@@ -619,6 +619,12 @@ test("Månadsbedömning januari: allt är ifyllt automatiskt – coachen går ig
   }
   await expect(main(page)).toContainText(/Från mötesrapporten \d+ \w+/);
   await expect(main(page).getByText(/^Ifyllt automatiskt/).first()).toBeVisible();
+  // Karims beslut 2026-12-02: AI-utkastets observation är ifylld och märkt, med Källor (internt) under området – utkastet visas inte
+  // en gång till i rutan AI-utkast.
+  await expect(table.getByTestId("omrade-ai-ifyllt").first()).toContainText("Ifyllt automatiskt från AI-utkastet – kontrollera");
+  await expect(table.getByTestId("omrade-kallor").first()).toContainText(/Källor\s*(Mötesrapport|Anteckning|Närvaroregistrering|Kartläggning)/);
+  const filledRow = rows.filter({ has: page.getByTestId("omrade-ai-ifyllt") }).first();
+  await expect(btn(filledRow, "Använd utkastet")).toHaveCount(0);
   // Godkänn är inte avstängd (paket 1, C10): utan kryss står felet vid kryssrutan och den får fokus.
   const approve = btn(page, "Godkänn bedömningen");
   await expect(approve).not.toHaveAttribute("aria-disabled", "true");

@@ -732,6 +732,12 @@ export type AssessmentArea = {
   aiLevelEvidence: { quote: string; source: string; date: LocalDate } | null;
   aiObservationDraft: { text: string; sources: string[]; noEvidence: boolean } | null;
   /**
+   * Källorna för observationen när den är AI-utkastets text ("Mötesrapport 24 nov", "Anteckning 9 nov", "Närvaroregistrering",
+   * "Kartläggning") – Karims beslut 2026-12-02 d: bara internt ("Källor" under området), aldrig i månadsrapporten. null = coachens
+   * egen text eller den automatiska.
+   */
+  observationSources: string[] | null;
+  /**
    * Delmål i området som uppnåddes under månaden (Karims beslut 2026-11-11) – belägg för coachen, bara Miljonbemanning. Ett uppnått
    * delmål är ingen nivå: coachen väljer nivån själv, och förifyllnaden ändras inte. Skickas aldrig till AI.
    */
