@@ -235,7 +235,8 @@ function FinalPdf({ doc }: { doc: Doc<"final"> }) {
 // ---------------------------------------------------------------- Veckorapport närvaro (en per handläggare och vecka)
 /**
  * Samma rapport för Miljonbemanning och kommunen: kommunens roller (doc.customer) får per deltagare bara närvarograden
- * (Karims beslut 2026-12-02) – kolumnerna med antal och risk, räkningens förklaring och avsnittet med tillfällena är borta.
+ * (Karims beslut 2026-12-02) – tabellen har Deltagare och Närvarograd i stället för kolumnerna med antal och risk, och
+ * räkningens förklaring och avsnittet med tillfällena är borta. Miljonbemannings rapport är oförändrad.
  */
 function WeeklyPdf({ doc }: { doc: Doc<"weekly_attendance"> }) {
   const m = doc.m;
@@ -311,14 +312,11 @@ function WeeklyFullPdf({ doc }: { doc: Extract<Doc<"weekly_attendance">, { custo
         </Small>
         {open.length > 0 && (
           <Table
-            cols={[
-              { label: "Deltagare", width: 25 }, { label: "Närvarograd", width: 14, num: true }, { label: "Närvaro", width: 17, num: true }, { label: "Giltig frånvaro", width: 12, num: true },
-              { label: "Ogiltig frånvaro", width: 12, num: true }, { label: "Risk", width: 20 },
-            ]}
+            cols={[{ label: "Deltagare", width: 30 }, { label: "Närvaro", width: 20, num: true }, { label: "Giltig frånvaro", width: 13, num: true }, { label: "Ogiltig frånvaro", width: 13, num: true }, { label: "Risk", width: 24 }]}
             rows={open.map((s) => ({
               key: s.caseId,
               cells: [
-                <Stack2 key="n" main={s.name} sub={s.caseNumber} />, pct(s.stats.rate, 0),
+                <Stack2 key="n" main={s.name} sub={s.caseNumber} />,
                 <Stack2 key="a" main={s.paused ? "Uppehåll" : `${s.stats.present + s.stats.late} av ${s.stats.planned}`} sub={s.stats.unregistered > 0 ? `${s.stats.unregistered} ej registrerade` : undefined} />,
                 String(s.stats.absentValid), s.stats.absentInvalid > 0 ? <B key="i">{s.stats.absentInvalid}</B> : "0", s.risk,
               ],

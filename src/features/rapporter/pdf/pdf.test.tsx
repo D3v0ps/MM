@@ -19,7 +19,7 @@ import { customerFinalModel, customerMonthlyModel, customerWeeklyModel, customer
 import { ReportDocument } from "../components/report-document";
 import { metaTitle, ReportPdf } from "./documents";
 import { pdfMultiUnicodeMappings, pdfPages, pdfText as renderedText, type PdfPage } from "./pdf-text";
-import { DRAFT_WATERMARK, P, PdfDocument } from "./primitives";
+import { DRAFT_WATERMARK, P, PdfDocument, Table } from "./primitives";
 import { registerPdfFonts } from "./theme";
 
 let rt: MemoryRuntime;
@@ -37,8 +37,11 @@ const weeklyMaria = () => rt.store.rows("reports").find((r) => r.kind === "weekl
 const orderId = () => rt.store.rows("reports").find((r) => r.kind === "order_confirmation" && r.caseId === "case-260143")!.id;
 
 // ---------------------------------------------------------------- Texten i PDF:en (react-pdf-trädet)
-/** All text i PDF-trädet: en rad per Text-element (inbäddade Text sätts ihop), i dokumentets ordning. Sidnumret (render) är inte med. */
-function pdfText(node: ReactNode): string[] {
+/**
+ * All text i PDF-trädet: en rad per Text-element (inbäddade Text sätts ihop), i dokumentets ordning. Sidnumret (render) är inte med.
+ * dropColumn: tabeller (Table) med en kolumn med den rubriken läses utan den kolumnen – rubriken och cellen på samma plats i varje rad.
+ */
+function pdfText(node: ReactNode, opts: { dropColumn?: string } = {}): string[] {
   const out: string[] = [];
   const inline = (n: ReactNode): string => {
     if (n == null || typeof n === "boolean") return "";
@@ -60,6 +63,12 @@ function pdfText(node: ReactNode): string[] {
     if (Array.isArray(n)) return n.forEach(walk);
     if (!isValidElement(n)) return;
     const el = n as ReactElement<{ children?: ReactNode }>;
+    if (el.type === Table && opts.dropColumn) {
+      const t = el.props as unknown as Parameters<typeof Table>[0];
+      const i = t.cols.findIndex((c) => c.label === opts.dropColumn);
+      const drop = <X,>(xs: readonly X[]) => xs.filter((_, k) => k !== i);
+      if (i >= 0) return walk(Table({ cols: drop(t.cols), rows: t.rows.map((r) => ({ ...r, cells: drop(r.cells) })), foot: t.foot && drop(t.foot) }));
+    }
     if (typeof el.type === "function") return walk((el.type as (p: unknown) => ReactNode)(el.props));
     if (el.type === "TEXT") {
       out.push(inline(el.props.children));
@@ -80,11 +89,20 @@ beforeAll(async () => {
   JSDOM = ((await import(/* @vite-ignore */ name)) as { JSDOM: typeof JSDOM }).JSDOM;
 });
 
-/** Texterna i HTML-pappret (rubriker, stycken, tabellceller, nyckel–värde, listor och informationsblocket). sr-only räknas inte. */
-function htmlBlocks(doc: ReportDocView): string[] {
+/**
+ * Texterna i HTML-pappret (rubriker, stycken, tabellceller, nyckel–värde, listor och informationsblocket). sr-only räknas inte.
+ * dropColumn: tabeller med en kolumn med den rubriken läses utan den kolumnen – rubriken och cellen på samma plats i varje rad.
+ */
+function htmlBlocks(doc: ReportDocView, opts: { dropColumn?: string } = {}): string[] {
   const dom = new JSDOM(renderToStaticMarkup(<ReportDocument doc={doc} />));
   const d = dom.window.document;
   d.querySelectorAll(".sr-only").forEach((e) => e.remove());
+  if (opts.dropColumn) {
+    for (const table of d.querySelectorAll("table")) {
+      const i = [...table.querySelectorAll("thead th")].findIndex((th) => (th.textContent ?? "").trim() === opts.dropColumn);
+      if (i >= 0) table.querySelectorAll("tr").forEach((tr) => tr.children[i]?.remove());
+    }
+  }
   return [...d.querySelectorAll("h1, h2, h3, p, th, td, dt, dd, li, .text-right > div, [data-print=paper] > div")]
     .map((e) => (e.textContent ?? "").trim())
     .filter(Boolean);
@@ -479,12 +497,19 @@ function removedFrom(all: readonly string[], sub: readonly string[]): string[] |
   return j === sub.length ? removed : null;
 }
 
-/** Raderna i veckorapportens första tabell (Sammanfattning) i HTML-pappret: cellernas text per rad. */
-function htmlSummaryRows(doc: ReportDocView): string[][] {
+/** Veckorapportens första tabell (Sammanfattning) i HTML-pappret: kolumnrubrikerna och cellernas text per rad. */
+function htmlSummaryTable(doc: ReportDocView): { heads: string[]; rows: string[][] } {
   const d = new JSDOM(renderToStaticMarkup(<ReportDocument doc={doc} />)).window.document;
   const table = d.querySelector("section table");
-  return [...(table?.querySelectorAll("tbody tr") ?? [])].map((tr) => [...tr.querySelectorAll("td")].map((td) => (td.textContent ?? "").trim()));
+  const text = (e: Element) => (e.textContent ?? "").trim();
+  return {
+    heads: [...(table?.querySelectorAll("thead th") ?? [])].map(text),
+    rows: [...(table?.querySelectorAll("tbody tr") ?? [])].map((tr) => [...tr.querySelectorAll("td")].map(text)),
+  };
 }
+
+/** Om `run` står i följd någonstans i `all`. */
+const hasRun = (all: readonly string[], run: readonly string[]) => all.some((_, i) => run.every((x, k) => all[i + k] === x));
 
 describe("kommunens veckorapport om närvaro: bara närvarograden per deltagare – samma dokument utan detaljerna (Karims beslut 2026-12-02)", () => {
   const KOMMUN = ["k-maria", "k-ahmed", "k-linda", "k-omar"];
@@ -516,6 +541,10 @@ describe("kommunens veckorapport om närvaro: bara närvarograden per deltagare 
   /** Ett tillfälle ("Måndag 18 januari klockan 13.00") – inte den fasta texten ("senast måndag klockan 16.00"). */
   const SESSION = /(Måndag|Tisdag|Onsdag|Torsdag|Fredag|Lördag|Söndag) \d{1,2} \S+ klockan/;
   const DETAIL_TEXT = /Planerade tillfällen|Giltig frånvaro|Ogiltig frånvaro|ej registrerade|Ej registrerad|Uppehåll|Risk|Åtgärd|Orsak|tillfällen och åtgärder|Närvarograd = /;
+  /** Kommunens kolumn med närvarograden per deltagare. */
+  const RATE = "Närvarograd";
+  /** Kolumnerna i Miljonbemannings sammanfattningstabell – oförändrade av beslutet. */
+  const MB_COLUMNS = ["Deltagare", "Närvaro", "Giltig frånvaro", "Ogiltig frånvaro", "Risk"];
   /** Kommunens vy av Miljonbemannings dokument: samma dokument, och per deltagare bara närvarograden (customerWeeklyModel). */
   const projected = (mb: MbDoc): KomDoc => {
     const { sections: _none, ...head } = customerWeeklyModel({ ...mb.m, sections: [] });
@@ -548,17 +577,22 @@ describe("kommunens veckorapport om närvaro: bara närvarograden per deltagare 
     expect(withoutRegistered, "testdatat har deltagare utan registrerade tillfällen under veckan").toBeGreaterThan(0);
   }, 120_000);
 
-  it("HTML-pappret och PDF:en (react-pdf-trädet): Miljonbemannings dokument utan detaljerna – procent per deltagare, – utan registrerade tillfällen", async () => {
+  it("HTML-pappret och PDF:en (react-pdf-trädet): Miljonbemannings dokument utan detaljerna och med närvarograden per deltagare – – utan registrerade tillfällen", async () => {
     let dashes = 0;
     for (const r of delivered()) {
       const kom = await komOf(r.id);
       const mb = await mbOf(r.id);
-      // Samma dokument i samma ordning – kommunens texter är Miljonbemannings med detaljerna borttagna.
-      const html = removedFrom(htmlBlocks(mb), htmlBlocks(kom));
+      // Samma dokument i samma ordning – utan kolumnen Närvarograd är kommunens texter Miljonbemannings med detaljerna borttagna.
+      const html = removedFrom(htmlBlocks(mb), htmlBlocks(kom, { dropColumn: RATE }));
       expect([r.id, html !== null]).toEqual([r.id, true]);
       expect([r.id, html!.includes("Deltagare – tillfällen och åtgärder")]).toEqual([r.id, true]);
-      const tree = removedFrom(pdfText(<ReportPdf doc={mb} />), pdfText(<ReportPdf doc={kom} />));
+      const tree = removedFrom(pdfText(<ReportPdf doc={mb} />), pdfText(<ReportPdf doc={kom} />, { dropColumn: RATE }));
       expect([r.id, tree !== null]).toEqual([r.id, true]);
+      // Det enda kommunen har som Miljonbemannings rapport inte har: kolumnen Närvarograd – rubriken och en procentsats per
+      // deltagare, i tabellens ordning.
+      const added = [RATE, ...kom.sections.map((sec) => (sec.restricted ? "–" : pct(sec.rate, 0)))];
+      expect([r.id, removedFrom(htmlBlocks(kom), htmlBlocks(kom, { dropColumn: RATE }))]).toEqual([r.id, added]);
+      expect([r.id, removedFrom(pdfText(<ReportPdf doc={kom} />), pdfText(<ReportPdf doc={kom} />, { dropColumn: RATE }))]).toEqual([r.id, added]);
       // Kommunen: inga tillfällen, tider, orsaker, antal, åtgärder eller risk.
       for (const t of [...htmlBlocks(kom), ...pdfText(<ReportPdf doc={kom} />)]) {
         expect([r.id, t, SESSION.test(t) || DETAIL_TEXT.test(t)]).toEqual([r.id, t, false]);
@@ -566,9 +600,14 @@ describe("kommunens veckorapport om närvaro: bara närvarograden per deltagare 
       // Tabellen: deltagaren och närvarograden i procent – samma procent som i Miljonbemannings tabell, och – (inte 0 %) när
       // inget tillfälle i veckan är registrerat.
       const open = mb.sections.filter((sec): sec is Extract<typeof sec, { restricted: false }> => !sec.restricted);
-      const rows = htmlSummaryRows(kom);
+      const { heads, rows } = htmlSummaryTable(kom);
+      expect([r.id, heads]).toEqual([r.id, kom.sections.length ? ["Deltagare", RATE] : []]);
       expect([r.id, rows]).toEqual([r.id, open.map((sec) => [`${sec.name}${sec.caseNumber}`, pct(sec.stats.rate, 0)])]);
-      expect([r.id, htmlSummaryRows(mb).map((x) => x.slice(0, 2))]).toEqual([r.id, rows]);
+      // Miljonbemannings tabell är oförändrad: samma kolumner som före beslutet, och samma deltagare i samma ordning.
+      const mbTable = htmlSummaryTable(mb);
+      expect([r.id, mbTable.heads]).toEqual([r.id, open.length ? MB_COLUMNS : []]);
+      expect([r.id, mbTable.rows.map((x) => x[0])]).toEqual([r.id, rows.map((x) => x[0])]);
+      if (open.length) expect([r.id, hasRun(pdfText(<ReportPdf doc={mb} />), MB_COLUMNS)]).toEqual([r.id, true]);
       for (const sec of open.filter((x) => x.stats.planned - x.stats.unregistered === 0)) {
         expect([r.id, sec.caseNumber, rows.find((x) => x[0].endsWith(sec.caseNumber))?.[1]]).toEqual([r.id, sec.caseNumber, "–"]);
         dashes++;

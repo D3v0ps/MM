@@ -469,7 +469,7 @@ Kontroll efteråt (i SQL Editor):
 
 SPEC beslutet 2026-12-02 och §7.6: kommunens roller får veckorapporten om närvaro med bara närvarograden i procent per deltagare och vecka (`customerWeeklyModel` i `rapporter.dokument`). Ingen migration och ingen SQL – databasen, behörigheterna och ögonblicksbilderna i `reports.snapshot` är oförändrade. Gäller direkt efter driftsättningen, också för veckorapporter som redan är levererade.
 
-- Prova i appen: som kommunens handläggare öppnar **Rapporter och meddelanden** en veckorapport om närvaro med tabellen **Deltagare · Närvarograd** – procent per deltagare, och "–" för en deltagare utan registrerade tillfällen under veckan – utan tillfällen, tider, orsaker, antal eller risk, också i PDF:en. Som samordnare visar samma rapport under **Rapporter** tillfällena per deltagare, och sammanfattningens tabell har kolumnen Närvarograd.
+- Prova i appen: som kommunens handläggare öppnar **Rapporter och meddelanden** en veckorapport om närvaro med tabellen **Deltagare · Närvarograd** – procent per deltagare, och "–" för en deltagare utan registrerade tillfällen under veckan – utan tillfällen, tider, orsaker, antal eller risk, också i PDF:en. Som samordnare visar samma rapport under **Rapporter** tillfällena per deltagare och samma sammanfattningstabell som förut.
 - Återställning: driftsätt den förra versionen av koden. Inget i databasen behöver ändras.
 - Kvar i databasen (SPEC §13 fråga 41): kommunens behörighet till `reports` är oförändrad, och `reports.snapshot` har hela veckorapporten – som månads- och slutrapporten sedan 2026-11-25.
 

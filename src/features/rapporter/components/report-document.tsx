@@ -362,7 +362,8 @@ type WeeklyDocView = Extract<ReportDocView, { kind: "weekly_attendance" }>;
 
 /**
  * Samma rapport för Miljonbemanning och kommunen: kommunens roller (doc.customer) får per deltagare bara närvarograden
- * (Karims beslut 2026-12-02) – kolumnerna med antal och risk, räkningens förklaring och avsnittet med tillfällena är borta.
+ * (Karims beslut 2026-12-02) – tabellen har Deltagare och Närvarograd i stället för kolumnerna med antal och risk, och
+ * räkningens förklaring och avsnittet med tillfällena är borta. Miljonbemannings rapport är oförändrad.
  */
 function WeeklyDoc({ doc }: { doc: WeeklyDocView }) {
   const m = doc.m;
@@ -448,11 +449,10 @@ function WeeklyFull({ doc }: { doc: Extract<WeeklyDocView, { customer: false }> 
           {hiddenProt > 0 ? ` Siffrorna räknar inte med ${hiddenProt === 1 ? "en deltagare" : `${hiddenProt} deltagare`} vars uppgifter inte visas.` : ""}
         </Small>
         {open.length > 0 && (
-          <TWrap min={560}>
+          <TWrap min={480}>
             <thead>
               <tr>
                 <th>Deltagare</th>
-                <th>Närvarograd</th>
                 <th>Närvaro</th>
                 <th>Giltig frånvaro</th>
                 <th>Ogiltig frånvaro</th>
@@ -466,7 +466,6 @@ function WeeklyFull({ doc }: { doc: Extract<WeeklyDocView, { customer: false }> 
                     {s.name}
                     <div className="text-small text-text-muted">{s.caseNumber}</div>
                   </td>
-                  <td className={NUM}>{pct(s.stats.rate, 0)}</td>
                   <td className={NUM}>
                     {s.paused ? "Uppehåll" : `${s.stats.present + s.stats.late} av ${s.stats.planned}`}
                     {s.stats.unregistered > 0 && (
