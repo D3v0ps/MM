@@ -117,7 +117,7 @@ function MonthBlock({ m, card, openTab, onEdit, open, toggle }: Omit<PageProps, 
   const today = dayOf(card.now);
   const id = `tl-${m.month}`;
   return (
-    <section aria-labelledby={id} aria-describedby={m.report ? `${id}-report` : undefined} className="flex flex-col gap-3 border-t border-ljusgra pt-4 first:border-t-0 first:pt-0">
+    <section aria-labelledby={id} className="flex flex-col gap-3 border-t border-ljusgra pt-4 first:border-t-0 first:pt-0">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         {/* Rubriken är bara månaden (versal etikett). tabIndex -1: fokus hamnar här när en anteckning har tagits bort. */}
         <h3 id={id} tabIndex={-1} data-tl-month="" className="text-label font-extrabold tracking-[0.1em] uppercase">

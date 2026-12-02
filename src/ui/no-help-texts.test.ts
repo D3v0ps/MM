@@ -7,9 +7,11 @@
 //   2. Notice med förklarande brödtext: minst MAX_NOTICE_WORDS ord fast text i innehållet. Status eller fel står i title=;
 //      innehållet är bara data (uttryck), knappar, länkar och korta ord som "Orsak:" eller "Det saknas:",
 //   3. rubriker och text som börjar som en förklarande ruta ("Så fungerar …", "Det här händer …"),
-//   4. hjälptext vid ett val: ett val ({ label, help }) med help, description eller hint – radioknappar och kryssrutor
-//      har bara etiketten,
-//   5. en dämpad rad kopplad till fältet eller valet: id som slutar på -help eller aria-describedby som pekar på ett sådant id.
+//   4. hjälptext vid ett val: ett val ({ label, help }) med help, description, hint, line, sub eller detail – radioknappar och
+//      kryssrutor har bara etiketten,
+//   5. en dämpad rad kopplad till fältet eller valet: id som slutar på -help, och aria-describedby som pekar på något annat än
+//      ett fel eller en räknare (id som slutar på -error, -fel, -err eller -count). aria-describedby skriver id:t i klartext
+//      (sträng eller mall) så att vakten kan läsa det – ett id i en variabel räknas som okänt och stoppas.
 // Undantag bara genom ALLOWED nedan – lagkrav, säkerhet eller samtyckestexten, en rad var med skäl. Håll listan kort.
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
@@ -33,9 +35,13 @@ const ALLOWED: Readonly<Record<string, string>> = {
 const MAX_NOTICE_WORDS = 8;
 const BANNED_PROPS = new Set(["help", "lead", "eyebrow", "description", "hint"]);
 /** Hjälptext vid ett val: nycklarna i ett val ({ value, label, … }) som är en rad under etiketten. */
-const OPTION_HELP_KEYS = new Set(["help", "description", "hint"]);
-/** En hjälptext kopplad med id: "…-help" (id-et på raden eller aria-describedby som pekar dit). */
+const OPTION_HELP_KEYS = new Set(["help", "description", "hint", "line", "sub", "detail"]);
+/** En hjälptext kopplad med id: "…-help" (id-et på raden). */
 const HELP_ID = /-help\b/;
+/** Det enda aria-describedby får peka på: ett fel eller en räknare. */
+const DESCRIBED_OK = /-(error|fel|err|count)$/;
+/** Platsen för ett uttryck i ett id i en mall (`${id}-error`). */
+const SUBST = "\u0000";
 /** Början på en förklarande ruta eller rubrik. */
 const EXPLAINER = /^(Så fungerar|Det här händer|Bra att veta|Tänk på|Observera|Hur fungerar)\b/i;
 /** Text i knappar och länkar är verb och mål, inte förklaringar. */
@@ -92,6 +98,36 @@ function literal(n: ts.Node): Lit {
   return all(parts);
 }
 
+/**
+ * Id:na i aria-describedby som text: strängar och mallar i uttrycket ("a-error", `${id}-count`, [x ? `${b}-fel` : null].join(" ")).
+ * Villkor och jämförelser är kod, inte id:n. Ett uttryck i en mall står som SUBST. null = inget id i klartext (bara en variabel).
+ */
+function describedIds(a: ts.JsxAttribute): string[] | null {
+  const init = a.initializer;
+  if (!init) return null;
+  const out: string[] = [];
+  const add = (text: string) => {
+    out.push(...text.split(/\s+/).filter(Boolean));
+  };
+  const visit = (n: ts.Node): void => {
+    if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) return add(n.text);
+    if (ts.isTemplateExpression(n)) return add(n.head.text + n.templateSpans.map((sp) => SUBST + sp.literal.text).join(""));
+    if (ts.isConditionalExpression(n)) return [n.whenTrue, n.whenFalse].forEach(visit);
+    if (ts.isBinaryExpression(n)) {
+      const op = n.operatorToken.kind;
+      if (op === ts.SyntaxKind.AmpersandAmpersandToken) return visit(n.right);
+      if (op === ts.SyntaxKind.BarBarToken || op === ts.SyntaxKind.QuestionQuestionToken || op === ts.SyntaxKind.PlusToken) return [n.left, n.right].forEach(visit);
+      return;
+    }
+    // [a, b].join(" ") och liknande: id:na står i listan, inte i argumenten.
+    if (ts.isCallExpression(n)) return visit(n.expression);
+    if (ts.isPropertyAccessExpression(n)) return visit(n.expression);
+    ts.forEachChild(n, visit);
+  };
+  visit(ts.isJsxExpression(init) ? (init.expression ?? init) : init);
+  return out.length ? out : null;
+}
+
 /** Hittar hjälptexter i en källfil (tsx). file är sökvägen från repots rot (med /). */
 function scanSource(file: string, source: string): Finding[] {
   const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -102,8 +138,12 @@ function scanSource(file: string, source: string): Finding[] {
       const name = n.name.getText(sf);
       if (BANNED_PROPS.has(name)) found.push({ file, line: lineOf(n), key: `${file}:${name}`, what: `${name}=` });
       if (name === "title" && EXPLAINER.test(attrText(n))) found.push({ file, line: lineOf(n), key: `${file}:title "${attrText(n)}"`, what: "förklarande rubrik" });
-      if ((name === "id" || name === "aria-describedby") && HELP_ID.test(attrText(n))) {
-        found.push({ file, line: lineOf(n), key: `${file}:${name} -help`, what: `hjälptext kopplad med ${name}` });
+      if (name === "id" && HELP_ID.test(attrText(n))) found.push({ file, line: lineOf(n), key: `${file}:id -help`, what: "hjälptext kopplad med id" });
+      if (name === "aria-describedby") {
+        const ids = describedIds(n);
+        const bad = ids?.find((id) => !DESCRIBED_OK.test(id));
+        if (!ids) found.push({ file, line: lineOf(n), key: `${file}:aria-describedby ${attrText(n)}`, what: "aria-describedby utan id i klartext" });
+        else if (bad) found.push({ file, line: lineOf(n), key: `${file}:aria-describedby ${bad.replaceAll(SUBST, "…")}`, what: "hjälptext kopplad med aria-describedby" });
       }
     }
     // Ett val med en rad under etiketten: { value, label, help: "…" } (också kortformen { label, help }).
@@ -211,6 +251,10 @@ describe("vakten känner igen hjälptexter", () => {
     expect(scan(`const o = ts.map(({ label, hint }) => ({ label, hint }));`)).toEqual(["hjälptext i ett val (hint:)"]);
     expect(scan(`const a = <RadioCard value="x" label="X" description="Förklaring av valet." />;`)).toEqual(["description="]);
     expect(scan(`const a = <Check id="c" hint="Förklaring">Etikett</Check>;`)).toEqual(["hint="]);
+    // Raden under etiketten under ett annat namn (radioknappar med en rad per val, avvikelsetyper och nivåer).
+    expect(scan(`const o = T.map((x) => ({ value: x.value, label: x.label, line: x.help }));`)).toEqual(["hjälptext i ett val (line:)"]);
+    expect(scan(`const o = [{ value: "a", label: "A", sub: "Förklaring." }];`)).toEqual(["hjälptext i ett val (sub:)"]);
+    expect(scan(`const o = [{ value: "a", label: "A", detail: "Förklaring." }];`)).toEqual(["hjälptext i ett val (detail:)"]);
     // Formulärdata och val utan rad under etiketten.
     expect(scan(`const f = { description: "", action: "", ownerId: "" };`)).toEqual([]);
     expect(scan(`const o = [{ value: "mb", label: "Alla", icon: "users" }];`)).toEqual([]);
@@ -226,6 +270,21 @@ describe("vakten känner igen hjälptexter", () => {
     ]);
     expect(scan(`const a = <Input id="namn" aria-describedby="namn-error" />;`)).toEqual([]);
     expect(scan(`const a = <div id="hjalp-helper" />;`)).toEqual([]);
+  });
+
+  it("aria-describedby pekar bara på fel och räknare", () => {
+    // En rad under valet med ett annat suffix än -help (ChoiceRadios i avtalsavvikelserna).
+    expect(scan(`const a = <input type="radio" aria-describedby={o.line ? \`\${oid(o.value)}-rad\` : undefined} />;`)).toEqual(["hjälptext kopplad med aria-describedby"]);
+    expect(scan(`const a = <Check id="c" aria-describedby="c-info">Etikett</Check>;`)).toEqual(["hjälptext kopplad med aria-describedby"]);
+    // Ett fel bredvid en hjälptext räcker inte – en träff per attribut.
+    expect(scan(`const a = <fieldset aria-describedby={[h ? \`\${b}-hint\` : null, e ? \`\${b}-error\` : null].join(" ")} />;`)).toEqual(["hjälptext kopplad med aria-describedby"]);
+    // Id:t i en variabel går inte att läsa.
+    expect(scan(`const a = <Check id="c" aria-describedby={descId}>Etikett</Check>;`)).toEqual(["aria-describedby utan id i klartext"]);
+    // Fel och räknare, också flera och villkorade. Villkoret är kod, inte ett id.
+    expect(scan(`const a = <Input aria-describedby={err ? "namn-err" : undefined} />;`)).toEqual([]);
+    expect(scan(`const a = <Button aria-describedby={fits ? undefined : \`note-\${n.id}-fel\`} />;`)).toEqual([]);
+    expect(scan(`const a = <TextArea aria-describedby={ch === "sms" ? "a-count b-error" : undefined} />;`)).toEqual([]);
+    expect(scan(`const a = <fieldset aria-describedby={[e ? \`\${b}-error\` : null, \`\${b}-count\`].join(" ")} />;`)).toEqual([]);
   });
 
   it("släpper ListItem leading= och sr-only-text", () => {

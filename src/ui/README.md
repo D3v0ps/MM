@@ -224,7 +224,8 @@ Alla kontroller tar `value` + `onValueChange(value)` (kryssrutan `checked` + `on
 **Inga hjälptexter** (Karims designregel 2026-11-11, igen 2026-11-27 – gäller också kommunportalen och deltagarens sidor). Behöver ett fält
 förklaras görs etiketten om till en fråga ("Vilket telefonnummer når vi dig på?"), felet säger vad som gäller ("Beställarreferensen ska vara
 8–10 siffror."), knappen får ett tydligare verb eller åtgärden ett bekräftelsesteg. `src/ui/no-help-texts.test.ts` stoppar `help=`, `lead=`,
-`eyebrow=` och förklarande text i `Notice` i skärmarna.
+`eyebrow=`, förklarande text i `Notice`, en rad under ett val (`help`, `description`, `hint`, `line`, `sub`, `detail`) och `aria-describedby`
+som pekar på något annat än ett fel eller en räknare (id som slutar på `-error`, `-fel`, `-err` eller `-count`, skrivet i klartext) i skärmarna.
 
 ```tsx
 <FormGrid>

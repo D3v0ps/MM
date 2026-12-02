@@ -264,9 +264,10 @@ test("avtalsavvikelser: registrera, ändra plan, varning och vite (utan belopp),
   await main(page).getByRole("button", { name: "Registrera avvikelse eller klagomål" }).click();
   await dialog(page).getByRole("button", { name: "Registrera", exact: true }).click();
   expect(await dialog(page).locator("[role=alert]").count()).toBeGreaterThanOrEqual(4);
-  // Typ och nivå är radioknappar med en rad per val (raden är beskrivningen, namnet är valet).
+  // Typ och nivå är radioknappar med bara valets namn – ingen rad under valet (Karims designregel).
   await dialog(page).locator("#cd-type").getByRole("radio", { name: "Klagomål", exact: true }).check();
-  await expect(dialog(page).locator("#cd-type")).toContainText("Klagomål eller reklamation från deltagare, arbetsgivare eller kommunen.");
+  await expect(dialog(page).locator("#cd-type")).not.toContainText("reklamation");
+  await expect(dialog(page).locator("#cd-level")).not.toContainText("kärnverksamheten");
   await page.selectOption("#cd-source", "arbetsgivare");
   await dialog(page).locator("#cd-level").getByRole("radio", { name: "Större", exact: true }).check();
   await expect(page.locator("#cd-step")).toHaveValue("1");
@@ -385,11 +386,13 @@ test("avtalsavvikelser: samordnaren kan registrera men inte sätta varning, vite
   await expect(page.locator("#cd-warning")).toBeDisabled();
   await expect(page.locator("#cd-penalty")).toBeDisabled();
   await expect(page.locator("#cd-stop")).toBeDisabled();
-  // Skälet till att valen är avstängda står i gruppens legend, och de avstängda valen pekar på det (skärmläsaren läser det).
+  // Skälet till att valen är avstängda står i gruppens legend och är en del av gruppens namn (skärmläsaren läser det med valen).
+  // Ingen beskrivning på valen – aria-describedby pekar bara på fel och räknare (vakten mot hjälptexter).
   const sanctions = dialog(page).getByRole("group", { name: /Sanktioner från kommunen/ });
-  await expect(sanctions).toContainText("Registreras av avtalsansvarig eller chef");
+  await expect(sanctions).toHaveAccessibleName(/Sanktioner från kommunen\s*Registreras av avtalsansvarig eller chef/);
   for (const id of ["#cd-warning", "#cd-penalty", "#cd-stop"]) {
-    await expect(page.locator(id)).toHaveAccessibleDescription(/Registreras av avtalsansvarig eller chef/);
+    await expect(sanctions.locator(id)).toBeDisabled();
+    await expect(sanctions.locator(id)).not.toHaveAttribute("aria-describedby", /.+/);
   }
   await dialog(page).getByRole("button", { name: "Avbryt" }).click();
   await expect(dialog(page)).toHaveCount(0);

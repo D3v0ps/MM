@@ -1,8 +1,8 @@
 "use client";
 // Register över avtalsavvikelser, varningar och klagomål (/avtalsavvikelser/:id?, prototypens chef.avvikelser). SPEC §7.16 och §3.
 // Eskaleringstrappa, viten och antal varningar före uppsägning kommer från avtalskonfigurationen via frågorna.
-// Inga hjälptexter (Karims designregel 2026-11-27): etiketter som frågor. Avvikelsetyperna och nivåerna är radioknappar där
-// varje val har en rad som säger vad det betyder – raden är valet, inte en hjälptext (ekonomins rad ur avtalskonfigurationen).
+// Inga hjälptexter (Karims designregel 2026-11-27): etiketter som frågor. Avvikelsetyperna och nivåerna är radioknappar med bara
+// valets namn – avtalets definitioner (CD_TYPES och CD_LEVELS i api.ts, ekonomins ur avtalskonfigurationen) visas inte.
 import { useState, useSyncExternalStore } from "react";
 import { TESTER_HIDDEN_TEXT } from "@/api/tester-access";
 import { plural } from "@/core/format";
@@ -37,16 +37,13 @@ const PENALTY_LABEL: Record<string, string> = { deviation: "Vite för avvikelse"
 const monthOptions = (ms: string[]) => ms.map((mk) => ({ value: mk, label: monthName(mk) }));
 /** Kommunens sanktioner utöver varningarna (SPEC §3). Finns inte i avtalskonfigurationen – samma lista som stod här före designpasset. */
 const SANCTIONS = "Innehållen betalning, vite, avropsstopp och Miljonbemanning sist i rangordningen";
-/** Raden under typen i valet: ekonomins kommer från avtalskonfigurationen (economicDeviation). */
-const typeLineOf = (f: CdevForm, type: string) => (type === "ekonomi" ? f.economicHelp : CD_TYPES.find((x) => x.value === type)?.help);
-
 /**
- * Radioknappar med en rad per val (avvikelsetyp och nivå). id sitter på gruppen: felsammanfattningen och focusFirstError
- * (data-invalid) leder till första knappen. Varje knapp heter bara valets namn – raden är beskrivningen (aria-describedby).
+ * Radioknappar för avvikelsetyp och nivå – bara valets namn, ingen rad under (Karims designregel). id sitter på gruppen:
+ * felsammanfattningen och focusFirstError (data-invalid) leder till första knappen.
  */
 function ChoiceRadios({
   id, legend, value, onChange, options, error, required,
-}: { id: string; legend: string; value: string; onChange: (v: string) => void; options: { value: string; label: string; line?: string }[]; error?: string | null; required?: boolean }) {
+}: { id: string; legend: string; value: string; onChange: (v: string) => void; options: { value: string; label: string }[]; error?: string | null; required?: boolean }) {
   const oid = (v: string) => `${id}-${v.replace(/[^a-zA-Z0-9]/g, "_")}`;
   return (
     <fieldset id={id} className="col-span-full m-0 flex min-w-0 flex-col gap-2 border-0 p-0" data-invalid={error ? "" : undefined} aria-describedby={error ? `${id}-error` : undefined}>
@@ -58,12 +55,12 @@ function ChoiceRadios({
           </span>
         )}
       </legend>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,240px),1fr))] gap-2">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,160px),1fr))] gap-2">
         {options.map((o) => (
           <label
             key={o.value}
             htmlFor={oid(o.value)}
-            className={cn("flex min-h-11 cursor-pointer items-start gap-2.5 rounded-mb border-[1.5px] border-line-strong px-3 py-2.5", value === o.value && "border-2 border-antracit bg-bla-ton")}
+            className={cn("flex min-h-11 cursor-pointer items-center gap-2.5 rounded-mb border-[1.5px] border-line-strong px-3 py-2.5", value === o.value && "border-2 border-antracit bg-bla-ton")}
           >
             <input
               type="radio"
@@ -72,20 +69,9 @@ function ChoiceRadios({
               value={o.value}
               checked={value === o.value}
               onChange={() => onChange(o.value)}
-              aria-labelledby={`${oid(o.value)}-namn`}
-              aria-describedby={o.line ? `${oid(o.value)}-rad` : undefined}
-              className="m-0 mt-0.5 size-5 flex-none accent-antracit"
+              className="m-0 size-5 flex-none accent-antracit"
             />
-            <span className="flex min-w-0 flex-col gap-0.5">
-              <span id={`${oid(o.value)}-namn`} className="font-bold">
-                {o.label}
-              </span>
-              {o.line && (
-                <span id={`${oid(o.value)}-rad`} className="text-body text-text-muted">
-                  {o.line}
-                </span>
-              )}
-            </span>
+            <span className="min-w-0 font-bold">{o.label}</span>
           </label>
         ))}
       </div>
@@ -430,7 +416,7 @@ function NewDeviationModal({ form, onClose }: { form: CdevForm; onClose: () => v
             value={f.type}
             onChange={set("type")}
             error={err.type}
-            options={CD_TYPES.map((x) => ({ value: x.value, label: x.label, line: typeLineOf(form, x.value) || undefined }))}
+            options={CD_TYPES.map((x) => ({ value: x.value, label: x.label }))}
           />
           <Field label="Vem påtalade eller upptäckte avvikelsen?" id="cd-source" required error={err.source}>
             <Select value={f.source} onValueChange={set("source")} placeholder="Välj källa" options={CD_SOURCES.map((x) => ({ value: x.value, label: x.label }))} />
@@ -445,7 +431,7 @@ function NewDeviationModal({ form, onClose }: { form: CdevForm; onClose: () => v
             value={f.level}
             onChange={set("level")}
             error={err.level}
-            options={CD_LEVELS.map((x) => ({ value: x.value, label: x.label, line: x.help }))}
+            options={CD_LEVELS.map((x) => ({ value: x.value, label: x.label }))}
           />
           <Field label="Steg i eskaleringstrappan" id="cd-step">
             <Select value={f.escalationStep} onValueChange={set("escalationStep")} placeholder="Välj steg" options={form.ladder.map((s) => ({ value: String(s.step), label: stepLabel(form.ladder, s.step) }))} />
@@ -466,12 +452,12 @@ function NewDeviationModal({ form, onClose }: { form: CdevForm; onClose: () => v
             <DateInput value={f.actionPlanDue} onValueChange={set("actionPlanDue")} />
           </Field>
           {/* Sanktionerna är en grupp: avsnittsetiketten är legenden. Den som inte får registrera dem ser dem avstängda – skälet står
-              i legenden i vanlig text (16 px) och de avstängda valen pekar på det (aria-describedby), så att skärmläsaren läser det. */}
+              i legenden i vanlig text (16 px) och är en del av gruppens namn, så skärmläsaren läser det med valen i gruppen. */}
           <fieldset className="col-span-full m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
             <legend className="mb-1 p-0">
               <span className="block text-label font-extrabold tracking-[0.1em] text-text-muted uppercase">Sanktioner från kommunen</span>
               {!can && (
-                <span id="cd-sanctions-who" className="mt-1 block text-body">
+                <span className="mt-1 block text-body">
                   Registreras av avtalsansvarig eller chef
                 </span>
               )}
@@ -481,7 +467,6 @@ function NewDeviationModal({ form, onClose }: { form: CdevForm; onClose: () => v
               checked={f.warningIssued}
               disabled={!(step != null && isWarnStep(step)) || !can}
               onCheckedChange={set("warningIssued")}
-              aria-describedby={can ? undefined : "cd-sanctions-who"}
             >
               Kommunen har gett en skriftlig varning (räknas mot {form.warningsBeforeTermination})
               {can && !(step != null && isWarnStep(step)) ? ` – bara på steg ${ws.min}–${ws.max}` : ""}
@@ -494,7 +479,6 @@ function NewDeviationModal({ form, onClose }: { form: CdevForm; onClose: () => v
                   onValueChange={(v) => set("penaltyKind")(v as Penalty)}
                   disabled={!can}
                   options={PENALTY_OPTIONS}
-                  aria-describedby={can ? undefined : "cd-sanctions-who"}
                 />
               </Field>
             )}
@@ -503,7 +487,7 @@ function NewDeviationModal({ form, onClose }: { form: CdevForm; onClose: () => v
                 <Select value={f.penaltyOffsetMonth} onValueChange={set("penaltyOffsetMonth")} placeholder="Inte bestämt" options={monthOptions(form.offsetMonths)} />
               </Field>
             )}
-            <Check id="cd-stop" checked={f.orderStop} disabled={!can} onCheckedChange={set("orderStop")} aria-describedby={can ? undefined : "cd-sanctions-who"}>
+            <Check id="cd-stop" checked={f.orderStop} disabled={!can} onCheckedChange={set("orderStop")}>
               Kommunen har beslutat om avropsstopp
             </Check>
           </fieldset>

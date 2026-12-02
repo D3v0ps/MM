@@ -931,7 +931,6 @@ function NotesPanel({ v, summary = "", added = [], onAdd }: { v: Ok; summary?: s
               // Tillagd nu, eller texten finns redan i sammanfattningen (till exempel efter omladdning).
               const done = added.includes(n.id) || noteInSummary(summary, n.body);
               const fits = canAppendToSummary(summary, n.body);
-              const tooLongId = `note-${n.id}-too-long`;
               return (
                 <li key={n.id} className="flex flex-col gap-1.5 rounded-mb border border-ljusgra px-3.5 py-3">
                   <div className="text-body text-text-muted">
@@ -947,7 +946,7 @@ function NotesPanel({ v, summary = "", added = [], onAdd }: { v: Ok; summary?: s
                         <Button
                           icon="plus"
                           aria-disabled={fits ? undefined : "true"}
-                          aria-describedby={fits ? undefined : tooLongId}
+                          aria-describedby={fits ? undefined : `note-${n.id}-fel`}
                           onClick={() => {
                             if (fits) onAdd(n.id, n.body);
                           }}
@@ -955,7 +954,7 @@ function NotesPanel({ v, summary = "", added = [], onAdd }: { v: Ok; summary?: s
                           Lägg till i sammanfattningen
                         </Button>
                       )}
-                      {!done && !fits && <span id={tooLongId} className="text-body font-bold">{SUMMARY_TOO_LONG}</span>}
+                      {!done && !fits && <span id={`note-${n.id}-fel`} className="text-body font-bold">{SUMMARY_TOO_LONG}</span>}
                     </div>
                   )}
                 </li>

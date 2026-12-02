@@ -235,7 +235,6 @@ function Individuals({
         <Stack gap="xs" className="max-h-[420px] overflow-y-auto rounded-mb border border-ljusgra px-3 py-1">
           {shown.map((c) => {
             const block = candidateBlock(c, day, already);
-            const descId = `${prefix}-${c.caseId}-info`;
             return (
               <div key={c.caseId} className="border-b border-ljusgra last:border-b-0">
                 <Check
@@ -244,10 +243,9 @@ function Individuals({
                   // En vald deltagare som inte längre kan väljas (t.ex. efter att datumet ändrats) går att kryssa ur.
                   disabled={!!block && !selected.has(c.caseId)}
                   onCheckedChange={(on) => toggle(c.caseId, on)}
-                  aria-describedby={descId}
                 >
                   <span className="font-bold">{c.name}</span> <span className="tabular-nums text-text-muted">{c.caseNumber}</span>
-                  <span id={descId} className="block text-body text-text-muted">
+                  <span className="block text-body text-text-muted">
                     {block ?? (c.leadCoachName ? `Huvudcoach ${c.leadCoachName}` : "Ingen huvudcoach")}
                   </span>
                 </Check>

@@ -138,8 +138,9 @@ Regler för skärmar:
 - Svenska i klarspråk. Kommunportalen: korta meningar, inga förkortningar, en sak per skärm, 18 px text. Inga hjälptexter, taglines,
   överrubriker eller ingresser någonstans – också i kommunportalen och på deltagarens sidor (Karims designregel 2026-11-11, igen 2026-11-27):
   etiketten blir en fråga, felet säger vad som gäller eller åtgärden får ett bekräftelsesteg. Text i innehållet är minst 16 px (portalen 18 px).
-  `src/ui/no-help-texts.test.ts` stoppar `help=`, `lead=`, `eyebrow=` och förklarande text i `Notice` i skärmarna; undantagen (lagkrav,
-  säkerhet, samtyckestexten) står i testet med skäl.
+  `src/ui/no-help-texts.test.ts` stoppar `help=`, `lead=`, `eyebrow=`, förklarande text i `Notice`, en rad under ett val och
+  `aria-describedby` som pekar på annat än ett fel eller en räknare i skärmarna; undantagen (lagkrav, säkerhet, samtyckestexten) står i
+  testet med skäl.
 - Tillgänglighet: varje fält har `id` + `label`, klickytor minst 44 × 44 px, allt fungerar med tangentbord, status alltid text + ikon.
 - Visningslogg (`useAuditView` i `src/ui/case.tsx`): deltagarkort, rapport och transkript loggas **en gång per sidbesök** – minnet (`src/shell/audit-views.ts`) töms av skalet när en annan sida visas, inte vid flikbyte. Röstmeddelandenas text loggas vid **varje utfällning** (`rost.notesSeen` körs när "Läs" trycks eller när `?visa=rost` fäller ut raden – inte när kortet laddas); "nytt" räknas bort först när coachen markerar som granskat. Beslut 2026-10-02.
 - Färger bara via temat (`antracit`, `rod`, `ljusgra`, `bla`, `vit` och `-ton`-varianterna). Inget grönt.
