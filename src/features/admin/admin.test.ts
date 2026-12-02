@@ -8,7 +8,7 @@ import { notificationsFor, progressionWatch } from "@/core/progression";
 import "./handlers";
 import {
   adminAuditLog, adminContract, adminIntegrations, adminInviteCustomer, adminInviteStaff, adminLogCheck, adminOrgRules, adminRunJob, adminSaveTemplate,
-  adminSetContractManager, adminSetCustomerActive, adminSetOrgRule, adminSetStaffActive, adminSetStaffRoles, adminTemplates, adminUsers,
+  adminSetContractManager, adminSetCustomerActive, adminSetCustomerRole, adminSetOrgRule, adminSetStaffActive, adminSetStaffRoles, adminTemplates, adminUsers,
 } from "./api";
 import { detailText, type AuditLookups } from "./audit-text";
 import { findUnset } from "./contract-text";
@@ -179,6 +179,41 @@ describe("användare och roller", () => {
     expect(await rt.command(adminSetCustomerActive, { userId: "k-sanna", active: true }, johan())).toEqual({ ok: true });
     expect(rt.rows("memberships").filter((m) => m.userId === "k-sanna").map((m) => m.role)).toEqual(["kommun_enhetschef"]);
     expect(rt.rows("audit_log").filter((l) => l.entityId === "k-sanna").map((l) => l.action)).toEqual(["customer_user.blocked", "customer_user.reactivated"]);
+  });
+
+  it("bara systemadministratören ger och tar rollen Kommunens enhetschef – medlemskapet byter roll och loggen har bara id:n och rollerna", async () => {
+    const roles = (userId: string) => rt.rows("memberships").filter((m) => m.userId === userId && m.contractId === "c-bot").map((m) => m.role);
+    const roleLog = () => rt.rows("audit_log").filter((l) => l.action === "customer_user.role_changed");
+    // Ge: Maria blir enhetschef – samma medlemskap, inget andra.
+    const msId = rt.rows("memberships").find((m) => m.userId === "k-maria" && m.contractId === "c-bot")!.id;
+    expect(await rt.command(adminSetCustomerRole, { userId: "k-maria", role: "kommun_enhetschef" }, robin())).toEqual({ ok: true });
+    expect(roles("k-maria")).toEqual(["kommun_enhetschef"]);
+    expect(rt.rows("memberships").find((m) => m.userId === "k-maria" && m.contractId === "c-bot")!.id).toBe(msId);
+    expect(roleLog().at(-1)).toMatchObject({ actorId: "u-robin", entity: "profile", entityId: "k-maria", contractId: "c-bot" });
+    expect(roleLog().at(-1)!.details).toEqual({ from: "kommun_handlaggare", to: "kommun_enhetschef" });
+    // Samma roll igen: oförändrat, ingen ny loggrad.
+    const n = roleLog().length;
+    expect(await rt.command(adminSetCustomerRole, { userId: "k-maria", role: "kommun_enhetschef" }, robin())).toMatchObject({ ok: false, error: "unchanged" });
+    expect(roleLog()).toHaveLength(n);
+    // Ta: tillbaka till handläggare, med en loggrad.
+    expect(await rt.command(adminSetCustomerRole, { userId: "k-maria", role: "kommun_handlaggare" }, robin())).toEqual({ ok: true });
+    expect(roles("k-maria")).toEqual(["kommun_handlaggare"]);
+    expect(roleLog().at(-1)).toMatchObject({ entityId: "k-maria", details: { from: "kommun_enhetschef", to: "kommun_handlaggare" } });
+    expect(await rt.command(adminSetCustomerRole, { userId: "k-maria", role: "kommun_handlaggare" }, robin())).toMatchObject({ ok: false, error: "unchanged" });
+    // Inga namn eller adresser i loggen.
+    for (const l of roleLog()) expect(JSON.stringify(l.details)).not.toMatch(/Maria|Ekdahl|@/);
+    // Personalen och någon som inte finns: not_found.
+    expect(await rt.command(adminSetCustomerRole, { userId: "u-sara", role: "kommun_enhetschef" }, robin())).toMatchObject({ ok: false, error: "not_found" });
+    expect(await rt.command(adminSetCustomerRole, { userId: "k-finns-inte", role: "kommun_enhetschef" }, robin())).toMatchObject({ ok: false, error: "not_found" });
+    // Avtalsansvarig, samordnaren, coachen, chefen och kommunen nekas – rollen är oförändrad och inget loggas.
+    const before = roleLog().length;
+    for (const a of [johan(), sara(), amira(), karin(), rt.as("k-sanna"), rt.as("k-maria")]) {
+      await forbidden(rt.command(adminSetCustomerRole, { userId: "k-ahmed", role: "kommun_enhetschef" }, a));
+      await forbidden(rt.command(adminSetCustomerRole, { userId: "k-sanna", role: "kommun_handlaggare" }, a));
+    }
+    expect(roles("k-ahmed")).toEqual(["kommun_handlaggare"]);
+    expect(roles("k-sanna")).toEqual(["kommun_enhetschef"]);
+    expect(roleLog()).toHaveLength(before);
   });
 
   it("inbjudan: bara tillåten domän, unik adress och enhet – alltid handläggare, mejlet utan personuppgifter", async () => {
