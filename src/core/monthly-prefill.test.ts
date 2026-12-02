@@ -214,12 +214,12 @@ describe("applyAiDraft: observationen fylls i automatiskt från AI-utkastet (Kar
 
   it("nivån: coachens val och ett förslag som coachen godtog själv rörs aldrig; aldrig samlad status", () => {
     const coach: AreaAssessment = { ...autoArea(), level: 1, levelSource: "coach" };
-    const accepted: AreaAssessment = { ...autoArea(), level: 1, levelSource: "ai", aiLevelSuggestion: 1 };
+    const accepted: AreaAssessment = { ...autoArea(), level: 1, levelSource: "ai", aiLevelSuggestion: 1, aiLevelEvidence: ev };
     const ma = base({ a: coach, b: accepted }, { overallStatus: null });
     const out = applyAiDraft(ma, null, draft({ a: { observation: obs("AI a."), suggestion: { ...sug, level: 3 } }, b: { observation: obs("AI b."), suggestion: { ...sug, level: 3 } } }));
     expect(out.ma.areas.a).toMatchObject({ level: 1, levelSource: "coach", aiLevelSuggestion: 3 });
     // Den godtagna nivån behåller sitt förslag (granskningen): en nivå från AI har alltid förslaget bakom sig.
-    expect(out.ma.areas.b).toMatchObject({ level: 1, levelSource: "ai", aiLevelSuggestion: 1 });
+    expect(out.ma.areas.b).toMatchObject({ level: 1, levelSource: "ai", aiLevelSuggestion: 1, aiLevelEvidence: ev });
     expect(out.ma.prefill.areas?.a?.level).toBeUndefined();
     expect(out.ma.prefill.areas?.b?.level).toBeUndefined();
     expect(out.applied.levels).toEqual([]);
@@ -424,6 +424,13 @@ describe("applyAiDraft: observationen fylls i automatiskt från AI-utkastet (Kar
       n++;
     }
     expect(n).toBeGreaterThan(100);
+  });
+
+  it("en äldre rad där förslaget bakom en godtagen nivå redan är ett annat (före granskningen): det nya förslaget gäller, inget gammalt hålls kvar", () => {
+    const stale: AreaAssessment = { ...autoArea(), level: 1, levelSource: "ai", observation: "Godtagen.", aiLevelSuggestion: 3, aiLevelEvidence: ev };
+    const ev2 = { ...ev, quote: "Har sökt två jobb på egen hand." };
+    const out = applyAiDraft(base({ a: stale }), null, draft({ a: { observation: obs("Ny text."), suggestion: { level: 2, evidence: ev2 } } }));
+    expect(out.ma.areas.a).toMatchObject({ level: 1, levelSource: "ai", aiLevelSuggestion: 2, aiLevelEvidence: ev2, observation: "Godtagen." });
   });
 });
 

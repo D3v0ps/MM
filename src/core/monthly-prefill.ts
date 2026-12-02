@@ -468,11 +468,12 @@ export function applyAiDraft(
         delete mark.level;
         visible = true;
       }
-    } else if (src === "ai" && (cur.level ?? 0) >= 1 && suggestion?.level !== cur.level) {
+    } else if (src === "ai" && (cur.level ?? 0) >= 1 && suggestion?.level !== cur.level && cur.aiLevelSuggestion === cur.level && cur.aiLevelEvidence) {
       // En AI-nivå som står kvar (ifylld och coachen har ändrat observationen, eller godtagen med Godta): förslaget och citatet bakom
-      // nivån står kvar – en nivå märkt som AI:s har alltid sitt kontrollerade citat. Det nya utkastets förslag visas inte.
-      next.aiLevelSuggestion = cur.aiLevelSuggestion ?? null;
-      next.aiLevelEvidence = cur.aiLevelEvidence ?? null;
+      // nivån står kvar – en nivå märkt som AI:s har alltid sitt kontrollerade citat. Det nya utkastets förslag visas inte. (En äldre
+      // rad där förslaget redan inte är nivån får det nya förslaget.)
+      next.aiLevelSuggestion = cur.aiLevelSuggestion;
+      next.aiLevelEvidence = cur.aiLevelEvidence;
     }
     if (Object.keys(mark).length) areaMarks[k] = mark;
     else delete areaMarks[k];

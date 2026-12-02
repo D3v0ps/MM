@@ -246,7 +246,7 @@ describe("granskningen av grenen: coachens text, AI-nivåer som står kvar och �
     for (const k of withLevel) expect(applied?.levels ?? []).not.toContain(k);
   });
 
-  it("en ifylld nivå där coachen skrev om observationen behåller sitt citat vid en ny körning; sidan visar citatet bakom nivån", async () => {
+  it("en ifylld nivå där coachen skrev om observationen behåller sin märkning och sitt citat; sidan visar citatet också när det senaste utkastet saknar belägg", async () => {
     resetToAuto();
     await draftJob();
     const k = Object.entries(maOf(MEHMET).areas).find(([, a]) => a.levelSource === "ai")![0];
@@ -327,6 +327,19 @@ describe("samtycket till AI återkallas efter att utkastet fyllts i (granskninge
     // En godkänd bedömning rörs aldrig.
     const approved = rows("monthly_assessments").filter((m) => m.caseId === MEHMET && m.status === "approved");
     expect(approved.every((m) => !log("assessment.ai_reverted").some((l) => l.entityId === m.id))).toBe(true);
+  });
+
+  it("samordnaren avböjer samtycket: samma återställning (RLS och policyn låter samordnaren skriva bedömningen)", async () => {
+    resetToAuto();
+    await draftJob();
+    const before = structuredClone(maOf(MEHMET));
+    expect(Object.keys(before.prefill.areas ?? {}).length).toBeGreaterThan(0);
+    const samordnare = listPersonas(rt.raw()).find((x) => x.actor.role === "samordnare")!.actor;
+    expect(await run(consentSet, { caseId: MEHMET, value: "declined" }, samordnare)).toMatchObject({ ok: true });
+    const ma = maOf(MEHMET);
+    expect(ma.version).toBe(before.version + 1);
+    expect(ma.prefill.areas).toBeUndefined();
+    expect(log("assessment.ai_reverted").at(-1)).toMatchObject({ entityId: ma.id, actorId: samordnare.userId, details: { consent: "declined" } });
   });
 
   it("godkännandet stoppas när AI-ifyllda uppgifter står kvar utan samtycke – med samtycke går det igenom", async () => {

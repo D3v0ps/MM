@@ -507,6 +507,7 @@ Kontroll efteråt (efter några minuter, i SQL Editor):
 1. **`supabase/manual/2026-12-ai-ifyllt-aterstall.sql`** i *SQL Editor* (hela filen, tål att köras igen) – **FÖRE** den förra koden. Den förra koden känner inte till märkningen `prefill.areas`: den visar en nivå som AI fyllt i som "Ditt val (AI-förslag godtaget)" och AI:s observation som vanlig text, och coachens första sparning tar bort märkningen för gott – efter en ny driftsättning skulle de räknas som godtagna av coachen. Filen gör det som AI fyllt i och coachen inte rört automatiskt igen i bedömningar som inte är godkända (nivå 0 automatiskt; observationen "Ingen förändring noterad denna månad." utan källor, utom under en nivå 1–3 som coachen valt själv), tar bort märkningen, räknar upp versionen och loggar bedömningarnas id:n (`job.run_manual`, `ai-ifyllt-aterstall`). Godkända bedömningar, coachens val och text, godtagna förslag, samlad status, sammanfattningen och planen rörs inte.
    - Kontroll: `select count(*) from public.monthly_assessments where status <> 'approved' and prefill ? 'areas';` svarar 0.
 2. **Den förra versionen av koden** driftsätts. Källorna (`observationSources`) ligger kvar i jsonb men läses inte av den äldre koden.
+3. **Kontrollen en gång till** direkt efter driftsättningen: AI-utkast som låg i kön under den nya koden kan ha fyllt i något mellan steg 1 och 2. Svarar `select count(*) from public.monthly_assessments where status <> 'approved' and prefill ? 'areas';` något annat än 0: kör filen i steg 1 igen.
 
 ### Så läggs kollegor till (ingen SQL)
 
