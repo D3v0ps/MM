@@ -18,6 +18,9 @@ export const VIEW_EVENTS = {
   "transcript.view": "check_in",
   // Aktivitetsvyn visar deltagarnas namn, närvaro och dagens anteckningar (coachmötet 2026-10-09) – loggas som deltagarkortet.
   "group_activity.view": "group_activity",
+  // Redovisningsunderlaget för progression och resultat i kommunens vy (Karims beslut 2026-12-02): bonus.underlag är ett kommando
+  // och nekas i vyn, så visningen loggas här – samma händelse som bonus.underlag {purpose: "view"} utanför vyn.
+  "bonus_claim.underlag_viewed": "bonus_claim",
   "export.audit_log": "audit_log",
   "export.contract_deviations": "contract_deviation",
 } as const;

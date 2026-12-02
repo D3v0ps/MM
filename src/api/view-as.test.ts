@@ -152,6 +152,34 @@ describe("kommunens vy: bara läsning", () => {
     expect(rows("outbound_messages").length).toBe(out);
     expect(rows("user_notifications").length).toBe(notes);
   });
+
+  it("rapporten och redovisningsunderlaget loggas på den som tittar med details.viewAs – aldrig ett objekt som kommunanvändaren inte ser", async () => {
+    const claim = rows("bonus_claims").find((k) => k.id === "bonus-case-260027-3-1")!;
+    expect(rows("cases").find((c) => c.id === claim.caseId)?.referrerId).toBe("k-maria");
+    expect(claim.snapshot).toBeTruthy();
+    const report = mariaReport();
+    for (const reader of ["u-robin", "u-johan"] as const) {
+      const viewer = actor(reader);
+      expect(await rt.run("command", "session.auditView", { action: "report.view", entity: "report", entityId: report }, viewer, "k-maria")).toMatchObject({ ok: true });
+      expect(rows("audit_log").at(-1)).toMatchObject({ actorId: reader, action: "report.view", entity: "report", entityId: report, contractId: "c-bot", details: { viewAs: "k-maria" } });
+      expect(await rt.run("command", "session.auditView", { action: "bonus_claim.underlag_viewed", entity: "bonus_claim", entityId: claim.id }, viewer, "k-maria")).toMatchObject({ ok: true });
+      expect(rows("audit_log").at(-1)).toMatchObject({
+        actorId: reader, action: "bonus_claim.underlag_viewed", entity: "bonus_claim", entityId: claim.id, contractId: "c-bot",
+        details: { caseId: claim.caseId, step: claim.step, frozen: true, viewAs: "k-maria" },
+      });
+      // Detaljerna slås upp av servern – inget ur anropet följer med.
+      expect(Object.keys(rows("audit_log").at(-1)!.details).sort()).toEqual(["caseId", "frozen", "step", "viewAs"]);
+      // Omar ser bara sina egna beställningar: Marias rapport och anspråk loggas inte i hans vy.
+      const n = rows("audit_log").length;
+      expect(await rt.run("command", "session.auditView", { action: "bonus_claim.underlag_viewed", entity: "bonus_claim", entityId: claim.id }, viewer, "k-omar")).toMatchObject({ ok: false });
+      expect(await rt.run("command", "session.auditView", { action: "report.view", entity: "report", entityId: report }, viewer, "k-omar")).toMatchObject({ ok: false });
+      expect(rows("audit_log").length).toBe(n);
+    }
+    // Utanför vyn: handläggaren själv loggar samma händelse, med sig själv som aktör och utan viewAs.
+    expect(await rt.run("command", "session.auditView", { action: "bonus_claim.underlag_viewed", entity: "bonus_claim", entityId: claim.id }, actor("k-maria"))).toMatchObject({ ok: true });
+    expect(rows("audit_log").at(-1)).toMatchObject({ actorId: "k-maria", action: "bonus_claim.underlag_viewed", entityId: claim.id });
+    expect(rows("audit_log").at(-1)!.details).not.toHaveProperty("viewAs");
+  });
 });
 
 describe("kommunens vy: bara systemadministratören och avtalsansvarig", () => {

@@ -8,7 +8,7 @@
 // servern med ett fel, och vad som händer står i bekräftelsen före beslutet. Underlagets avsnitt 1 har steget, deltagaren,
 // ärendenumret och när det skickades, så de står inte en gång till ovanför. Beslutssteget har ärendenumret i rubriken, och
 // det beslutade läget (utan underlaget) har deltagaren och ärendenumret som uppgifter under beskedet. Inga belopp och inga
-// dokument: intygen skickas på annat sätt. Visningen av underlaget loggas en gång per sidbesök.
+// dokument: intygen skickas på annat sätt. Visningen av underlaget loggas en gång per sidbesök – också i kommunens vy.
 import { useState } from "react";
 import { useCommand, useQuery } from "@/shell/backend";
 import { useReadOnly } from "@/shell/view-as";
@@ -19,6 +19,7 @@ import type { ScreenProps } from "@/shell/routes";
 import { fmtDateFull } from "@/core/time";
 import { Button, Card, ErrorNotice, Field, Kv, Loading, Notice, Row, Seg, Stack, TextArea, useAuditView } from "@/ui";
 import { KomHead, KomPage } from "@/features/kommun/screens/parts";
+import { auditView } from "@/features/session/api";
 import { bonusDecide, bonusPortal, bonusUnderlag, type BonusPortalView } from "../api";
 import { BonusStatusBadge } from "./kort-bonus";
 import { UnderlagPaper, UnderlagPdfButton } from "./underlag";
@@ -51,10 +52,17 @@ export function PortalBonusScreen({ params, query }: ScreenProps) {
 function Content({ v, step }: { v: BonusPortalView; step: (typeof STEPS)[number] }) {
   usePageTitle(`Progression och resultat ${v.caseNumber} · steg ${v.step}`);
   const view = useCommand(bonusUnderlag);
-  // Kommunens vy (Miljonbemanning, Karims beslut 2026-12-02): bara läsning – inget beslut, ingen nedladdning och inget kommando.
+  const logView = useCommand(auditView);
+  // Kommunens vy (Miljonbemanning, Karims beslut 2026-12-02): bara läsning – inget beslut och ingen nedladdning. Visningen loggas
+  // ändå (CLAUDE.md punkt 3): med session.auditView och den som tittar som aktör, eftersom bonus.underlag nekas i vyn.
   const readOnly = useReadOnly();
   const canDecide = v.canDecide && !readOnly;
-  useAuditView(readOnly ? null : `bonus:${v.claimId}`, () => view.run({ claimId: v.claimId, purpose: "view" }).catch(() => undefined));
+  useAuditView(`bonus:${v.claimId}`, () =>
+    (readOnly
+      ? logView.run({ action: "bonus_claim.underlag_viewed", entity: "bonus_claim", entityId: v.claimId })
+      : view.run({ claimId: v.claimId, purpose: "view" })
+    ).catch(() => undefined),
+  );
   const patch = useQueryPatch();
   const [decision, setDecision] = useState<Decision | null>(null);
   const [note, setNote] = useState("");
