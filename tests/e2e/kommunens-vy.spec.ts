@@ -4,6 +4,7 @@
 //   2. Kommunens enhetschef (påhittad testperson) väljer "Visa" – alla handläggare eller en – och ser en annan handläggares
 //      beställning utan något som skriver. Hon beställer och skriver i sina egna (servern och databasen prövar det,
 //      src/data/supabase/rls-parity.test.ts och src/api/view-as.test.ts).
+//   3. Bara systemadministratören ger och tar rollen (Användare och roller) – avtalsansvarig har inga knappar.
 import { expect, test, type Page } from "@playwright/test";
 import { open } from "./helpers";
 
@@ -102,5 +103,25 @@ test("3. kommunens enhetschef: Visa alla handläggare eller en – andra handlä
   await expect(page.getByRole("heading", { level: 1, name: /Välkommen, Sanna/i })).toBeVisible();
   await expect(main(page).getByRole("link", { name: "Beställ ny insats" })).toHaveCount(1);
   await expect(page.getByLabel("Visa", { exact: true })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("4. bara systemadministratören ger och tar rollen Kommunens enhetschef – avtalsansvarig har inga knappar", async ({ page }, info) => {
+  const errors = await open(page, info, "/admin/anvandare", JOHAN);
+  await settle(page);
+  const table = page.getByRole("table", { name: "Kommunens användare" });
+  await expect(table).toContainText("Enhetschef");
+  await expect(main(page).getByRole("button", { name: /Gör till/ })).toHaveCount(0);
+
+  await open(page, info, "/admin/anvandare", ROBIN);
+  await settle(page);
+  await page.getByRole("tab", { name: /Botkyrka/ }).click();
+  const linda = table.getByRole("row", { name: /Linda/ });
+  await expect(linda).toContainText("Handläggare");
+  await linda.getByRole("button", { name: "Gör till enhetschef" }).click();
+  await expect(linda).toContainText("Enhetschef");
+  await linda.getByRole("button", { name: "Gör till handläggare" }).click();
+  await expect(linda).toContainText("Handläggare");
+  await expect(linda.getByRole("button", { name: "Gör till enhetschef" })).toBeVisible();
   expect(errors).toEqual([]);
 });
