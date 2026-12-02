@@ -22,7 +22,7 @@ import { by, groupBy, sum, uniq } from "@/core/util";
 import type { AttendanceStatus, Case, Db, MonthlyAssessment, MonthlyPlan, Person, Report, ReportKind, TrafficLight } from "@/data/schema";
 import { buildStatistics, type Statistics } from "@/core/statistics";
 import { cleanStoredAiText } from "@/core/monthly-prefill";
-import { servedDraftCompare } from "@/features/_shared/ai-port";
+import { STORED_TEXT_CLEANERS, stripSourceRefsLight } from "@/features/_shared/ai-port";
 import { dayMonth, dFull, dtFull, goalSentence, isDelivered, joinSv, lcfirst, plain, smallN, ucfirst, wdFull } from "./report-helpers";
 // Beställarrapportens förslag i utkastet (egen rad – importen ovan delas med månads- och slutrapporten).
 import { isDraftDoc } from "./report-helpers";
@@ -249,9 +249,10 @@ type Src = {
 
 /**
  * Datakällan. asOf = leveranstidpunkten (bara uppgifter som fanns då räknas). since = räkna också med uppgifter som
- * ändrats efter den tidpunkten (för att upptäcka att underlaget ändrats efter att rapporten frystes).
+ * ändrats efter den tidpunkten (för att upptäcka att underlaget ändrats efter att rapporten frystes). cleanAiText: AI-texten städas
+ * med den lätta städningen (se nedan) – alltid i ett utkast (asOf null) och när rapporten fryses vid leveransen (atDelivery).
  */
-function makeSrc(all: ReportDb, env: ReportEnv, asOf: LocalDateTime | null, since: LocalDateTime | null = null): Src {
+function makeSrc(all: ReportDb, env: ReportEnv, asOf: LocalDateTime | null, since: LocalDateTime | null = null, opts: { cleanAiText?: boolean } = {}): Src {
   const ok = (t: string | null | undefined) => !asOf || !t || t <= asOf || (since != null && t >= since);
   // Rapporter byggs bara av godkända uppgifter (CLAUDE.md punkt 6, granskningen 2026-12-02): en avvikelse som hör till en mötesrapport
   // (röd samlad status) räknas först när mötesrapporten är godkänd (vid leveranstidpunkten) – aldrig från ett utkast eller en
@@ -275,14 +276,17 @@ function makeSrc(all: ReportDb, env: ReportEnv, asOf: LocalDateTime | null, sinc
   for (const p of db.monthly_plans) plans.set(`${p.caseId}:${p.month}`, p);
   const tasks = new Map<string, ReportDb["tasks"][number]>();
   for (const t of db.tasks) if (t.deviationId) tasks.set(t.deviationId, t);
-  // AI-text i bedömningen och planen städad från källhänvisningar (cleanStoredAiText – granskningen efter Karims beslut 2026-12-02,
-  // fynd 6 och 7): lagrad text från äldre utkast når aldrig kommunen med "(9 nov)" eller "Vid mötet den 24 november …". Coachens egen
-  // text rörs inte. En fryst rapport visas ur ögonblicksbilden som förut (reportModel); jämförelsen med den görs utan hänvisningarna
-  // (driftedSinceDelivery).
+  // AI-text i bedömningen och planen städad från källhänvisningar (cleanStoredAiText med opts.report – granskningen efter Karims beslut
+  // 2026-12-02, fynd 1, 6 och 7): bara den lätta städningen – parenteser och "enligt <källa>" – eftersom bedömningen är godkänd och
+  // coachen har gått igenom texten. Ingen mening tas bort eller skrivs om och ingen text blir "Ingen förändring noterad denna månad."
+  // under en nivå. Coachens egen text rörs inte. Städas bara i ett utkast och när rapporten fryses vid leveransen (cleanAiText): en
+  // levererad rapport utan ögonblicksbild (levererad före städningen) byggs exakt som den levererades och fryses så när den öppnas.
+  const cleanAi = asOf == null || !!opts.cleanAiText;
   const cleaned = new Map<string, { ma: MonthlyAssessment; plan: MonthlyPlan | null }>();
   const clean = (m: MonthlyAssessment) => {
+    if (!cleanAi) return { ma: m, plan: plans.get(`${m.caseId}:${m.month}`) ?? null };
     let x = cleaned.get(m.id);
-    if (!x) cleaned.set(m.id, (x = cleanStoredAiText(m, plans.get(`${m.caseId}:${m.month}`) ?? null, servedDraftCompare)));
+    if (!x) cleaned.set(m.id, (x = cleanStoredAiText(m, plans.get(`${m.caseId}:${m.month}`) ?? null, STORED_TEXT_CLEANERS, { report: true })));
     return x;
   };
   const src: Src = {
@@ -663,10 +667,14 @@ export function frozenFacts(db: ReportDb, r: Report, env: ReportEnv): ReportFact
   return buildFacts(makeSrc(db, env, r.deliveredAt), env, r);
 }
 
-/** Modellen och fakta i samma pass och med samma datakälla (frysningen vid leveransen). */
-export function frozenModelAndFacts(db: ReportDb, r: Report, env: ReportEnv): { model: ReportModel | null; facts: ReportFacts | null } {
+/**
+ * Modellen och fakta i samma pass och med samma datakälla (frysningen). atDelivery: frysningen vid leveransen (report.deliver) – AI-texten
+ * städas som i utkastet kommunen fick (cleanAiText). Annars (första öppningen av en äldre leverans utan ögonblicksbild, exporten)
+ * byggs rapporten exakt som den levererades.
+ */
+export function frozenModelAndFacts(db: ReportDb, r: Report, env: ReportEnv, opts: { atDelivery?: boolean } = {}): { model: ReportModel | null; facts: ReportFacts | null } {
   if (!hasDocument(r.kind) || !isDelivered(r)) return { model: null, facts: null };
-  const src = makeSrc(db, env, r.deliveredAt);
+  const src = makeSrc(db, env, r.deliveredAt, null, { cleanAiText: !!opts.atDelivery });
   return { model: build(src, env, r, true), facts: hasFacts(r.kind) ? buildFacts(src, env, r) : null };
 }
 
@@ -905,10 +913,10 @@ export function reportModel(db: ReportDb, r: Report, env: ReportEnv, opts: { liv
   return build(makeSrc(db, env, r.deliveredAt), env, r, true);
 }
 
-/** Innehållet som fryses i ögonblicksbilden: det som gällde vid leveransen. */
-export function frozenModel(db: ReportDb, r: Report, env: ReportEnv): ReportModel | null {
+/** Innehållet som fryses i ögonblicksbilden: det som gällde vid leveransen (atDelivery: frysningen vid leveransen – frozenModelAndFacts). */
+export function frozenModel(db: ReportDb, r: Report, env: ReportEnv, opts: { atDelivery?: boolean } = {}): ReportModel | null {
   if (!hasDocument(r.kind) || !isDelivered(r)) return null;
-  return build(makeSrc(db, env, r.deliveredAt), env, r, true);
+  return build(makeSrc(db, env, r.deliveredAt, null, { cleanAiText: !!opts.atDelivery }), env, r, true);
 }
 
 /** JSON med sorterade nycklar – jämförelsen får inte bero på nycklarnas ordning (jsonb sorterar om dem). */
@@ -955,12 +963,13 @@ function likeSnapshot(built: ReportModel, frozen: ReportModel): ReportModel {
 }
 
 /**
- * Texterna i en månads- eller slutrapport utan källhänvisningar (servedDraftCompare) – bara för jämförelsen i driftedSinceDelivery: en
- * ögonblicksbild från före städningen (granskningen efter Karims beslut 2026-12-02, fynd 6 och 7) har ändrats bara om något annat än
- * hänvisningarna skiljer.
+ * Texterna i en månads- eller slutrapport med den lätta städningen (stripSourceRefsLight, samma som rapporten) – bara för jämförelsen i
+ * driftedSinceDelivery: en ögonblicksbild från före städningen (granskningen efter Karims beslut 2026-12-02, fynd 1, 6 och 7) har
+ * ändrats bara om något annat än hänvisningarna skiljer. Den lätta städningen ändrar inte det den redan städat, så en ögonblicksbild
+ * som frystes städad och en som frystes ostädad jämförs lika.
  */
 function withoutSourceRefs(m: ReportModel): ReportModel {
-  const t = (x: string) => servedDraftCompare(x);
+  const t = (x: string) => stripSourceRefsLight(x);
   if (m.kind === "monthly") {
     return {
       ...m,

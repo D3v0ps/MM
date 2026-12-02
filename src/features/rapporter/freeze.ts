@@ -37,17 +37,23 @@ export function factsFromPick(r: Pick<Report, "id" | "kind"> & { facts: unknown;
 }
 
 type Frozen = { frozen: boolean; facts: ReportFacts | null };
+/**
+ * atDelivery: frysningen vid leveransen (report.deliver) – AI-texten städas med den lätta städningen, som i utkastet (granskningen efter
+ * Karims beslut 2026-12-02, fynd 1). Alla andra frysningar (första öppningen, exporten, orderbekräftelsen) bygger rapporten exakt som den
+ * levererades. Misslyckas frysningen vid leveransen fryses rapporten i stället när den öppnas – då utan städningen (docs/DRIFT.md).
+ */
+type FreezeOpts = { atDelivery?: boolean };
 
 /**
  * Frys en rapport med underlaget db: utan ögonblicksbild sparas modellen och fakta. Med ögonblicksbild men utan (giltiga)
  * fakta räknas fakta fram med asOf = leveransen, och ärendefälten och siffrorna (närvaro, avstämningar, bedömningen,
  * händelser, avvikelser) tas ur den frysta modellen (reconcile*Facts i facts.ts) – det kommunen fick. Modellen lämnas orörd. Fält som inte går att föra tillbaka loggas som report.facts_drift (bara fältnamn, aldrig värden).
  */
-async function freezeWith(ctx: Ctx, r: Report, db: ReportDb, info: ContractInfo): Promise<Frozen> {
+async function freezeWith(ctx: Ctx, r: Report, db: ReportDb, info: ContractInfo, opts: FreezeOpts = {}): Promise<Frozen> {
   if (!isDelivered(r) || !hasDocument(r.kind)) return { frozen: false, facts: null };
   const env = { ...info.env, now: ctx.now() };
   if (!hasSnapshot(r)) {
-    const { model, facts } = frozenModelAndFacts(db, r, env);
+    const { model, facts } = frozenModelAndFacts(db, r, env, opts);
     if (!model) return { frozen: false, facts: null };
     const snapshot: ReportSnapshot = { reportId: r.id, takenAt: ctx.now(), deliveredAt: r.deliveredAt, model: J(model), ...(facts ? { facts: J(facts) } : {}) };
     await ctx.system.table("reports").update(r.id, { snapshot });
@@ -78,12 +84,12 @@ async function freezeWith(ctx: Ctx, r: Report, db: ReportDb, info: ContractInfo)
 }
 
 /** Spara innehållet som gällde vid leveransen. Returnerar true om rapporten frystes nu (false: inte levererad, redan fryst). */
-export async function freezeReport(ctx: Ctx, reportOrId: Report | string): Promise<boolean> {
+export async function freezeReport(ctx: Ctx, reportOrId: Report | string, opts: FreezeOpts = {}): Promise<boolean> {
   const r = typeof reportOrId === "string" ? await ctx.system.table("reports").get(reportOrId) : reportOrId;
   if (!r || !isDelivered(r) || !hasDocument(r.kind) || hasSnapshot(r)) return false;
   const info = await contractInfo(ctx, r.contractId);
   const db = await loadReportDb(ctx, r, info);
-  return (await freezeWith(ctx, r, db, info)).frozen;
+  return (await freezeWith(ctx, r, db, info, opts)).frozen;
 }
 
 /**

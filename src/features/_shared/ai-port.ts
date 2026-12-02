@@ -28,6 +28,7 @@ import { ApiError, type Ctx } from "@/api/server";
 import { recordingEnabled, type ContractConfig, type RecordingKind } from "@/core/config";
 import { dayOf, fmtDateShort, monthKey, type LocalDate, type LocalDateTime, type MonthKey } from "@/core/time";
 import { looksLikePnr, PNR_SCRUBBED, scrubPnr } from "@/core/validation";
+import type { StoredTextCleaners } from "@/core/monthly-prefill";
 import {
   CASE_NOTE_KINDS, CASE_NOTE_MAX, EMPLOYER_CONTACT_COUNTS, GOAL_STATUSES,
   type AiConsentStatus, type AiLevelEvidence, type AiRun, type AiRunKind, type AiRunStatus, type AttendanceStatus, type CaseNote, type CaseNoteKind, type CheckIn,
@@ -811,6 +812,12 @@ export function servedDraftText(text: string | null | undefined, sources?: reado
 }
 /** servedDraftText som (text) => text för jämförelserna (tom sträng när ingen text är kvar). */
 export const servedDraftCompare = (text: string, sources?: readonly string[] | null, keepForLevel = false): string => servedDraftText(text, sources, keepForLevel) ?? "";
+
+/**
+ * Städningen av lagrad text i månadsbedömningen och rapporterna (cleanStoredAiText i src/core/monthly-prefill.ts): den hela med dagarna
+ * i utkastets egna källor och den lätta. Samma i sidan, coachens sparning och kommunens rapporter.
+ */
+export const STORED_TEXT_CLEANERS: StoredTextCleaners = { full: (text, sources) => servedDraftCompare(text, sources), light: stripSourceRefsLight };
 
 /** Hänvisar texten till underlaget (datum för anteckningar eller mötesrapporter, "enligt anteckningen", citat)? */
 export const hasSourceRefs = (text: string): boolean => stripSourceRefs(text) !== text.trim().replace(/\s{2,}/g, " ");

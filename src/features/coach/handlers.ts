@@ -1,6 +1,6 @@
 // Hanterare för området coach (frågor och kommandon). Registreras via src/api/handlers.ts – importeras aldrig av skärmar.
 import { fail, ok } from "@/api/contract";
-import { AI_OFF_TEXT, aiOff, internalNoteIds, servedDraftCompare } from "@/features/_shared/ai-port";
+import { AI_OFF_TEXT, aiOff, internalNoteIds, servedDraftCompare, STORED_TEXT_CLEANERS } from "@/features/_shared/ai-port";
 import type { Role } from "@/api/roles";
 import { handleCommand, type Ctx } from "@/api/server";
 import { aiAllowed } from "@/core/cases";
@@ -544,7 +544,7 @@ handleCommand(assessmentSave, { roles: ["coach"] }, async (ctx, p) => {
   const storedPlan = await plans.first({ caseId: c.id, month: p.month });
   // Lagrad AI-text städad från källhänvisningar som sidan visade den (cleanStoredAiText – granskningen efter Karims beslut 2026-12-02,
   // fynd 6 och 7) innan den jämförs: AI:s text som coachen inte rört ser då inte ut som coachens ändring, och raden sparas städad.
-  const stored = existing ? cleanStoredAiText(existing, storedPlan, servedDraftCompare) : null;
+  const stored = existing ? cleanStoredAiText(existing, storedPlan, STORED_TEXT_CLEANERS) : null;
   const cur0 = stored?.ma ?? null;
   const curPlan = stored ? stored.plan : storedPlan;
   // Första sparningen från en sida som visade förifyllnaden: samma förifyllnad som jobbet (märkningen för de fält som sparas

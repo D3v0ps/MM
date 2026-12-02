@@ -16,7 +16,7 @@ import { canRegisterNoShow, currentNoShow, firstMeetingPassed, noShowOpen, noSho
 import {
   ABSENCE_REASONS, areaName, caseNoteKindLabel, END_REASONS, END_REASON_LABEL, EVENT_KINDS, EVENT_LABEL, eventLabel, personName, phaseLabel, phaseName, reportStatusLabel,
 } from "@/core/labels";
-import { cleanStoredAiText, hasPrefill, levelSourceOf, withAutoAreas } from "@/core/monthly-prefill";
+import { cleanStoredAiText, draftSourceLabels, hasPrefill, hasVerifiedSuggestion, levelSourceOf, withAutoAreas } from "@/core/monthly-prefill";
 import { notificationsFor, progressionWatch } from "@/core/progression";
 import { monthReportNeed } from "@/core/report-schedule";
 import { scopeToContract } from "@/core/scope";
@@ -31,7 +31,7 @@ import type { Case, CheckIn, Contract, MonthlyPrefill, Person, Report } from "@/
 import { ACTIVITY_TYPES, GOALS, OBSTACLES, TRACKS } from "@/data/seed/constants";
 import { orgSettingsFor } from "../_shared/context";
 import { ordersToReceive } from "../_shared/intake";
-import { aiOff, DRAFT_NOT_FOUND_TEXT, internalNoteIds, RECORDING_BLOCK_TEXT, recordingBlock, servedDraftCompare, servedDraftText } from "../_shared/ai-port";
+import { aiOff, DRAFT_NOT_FOUND_TEXT, internalNoteIds, RECORDING_BLOCK_TEXT, recordingBlock, servedDraftText, STORED_TEXT_CLEANERS } from "../_shared/ai-port";
 import { recordingOffered } from "../_shared/ai-types";
 import { aiRunError, type MonthlyDraftOutput } from "../_shared/voice-jobs";
 import { loadPrefill } from "../_shared/monthly-prefill";
@@ -664,12 +664,13 @@ handleQuery(assessmentPage, { roles: ["coach"] }, async (ctx, p) => {
   const db = await loadDb(ctx.repo, ["monthly_assessments", "monthly_plans", "check_ins", "activities", "attendance", "outcome_events", "reports"], {
     monthly_assessments: byCase, monthly_plans: byCase, check_ins: byCase, activities: byCase, attendance: byCase, outcome_events: byCase, reports: { caseId: c.id, kind: "monthly", month },
   });
-  // Lagrad AI-text visas städad från källhänvisningar (cleanStoredAiText – granskningen efter Karims beslut 2026-12-02, fynd 6 och 7),
-  // som kommunens rapport visar den. Coachens sparning städar raden på samma sätt innan den jämförs.
+  // Lagrad AI-text visas städad från källhänvisningar (cleanStoredAiText – granskningen efter Karims beslut 2026-12-02, fynd 1, 6 och
+  // 7): den hela städningen i en bedömning som inte är godkänd (det coachen går igenom), den lätta under en nivå och i en godkänd
+  // bedömning (som kommunens rapport visar den). Coachens sparning städar raden på samma sätt innan den jämförs.
   const stored = (() => {
     const m = assessmentFor(db, c.id, month);
     const pl = planOf(db, c.id, month);
-    return m ? cleanStoredAiText(m, pl, servedDraftCompare) : { ma: null, plan: pl };
+    return m ? cleanStoredAiText(m, pl, STORED_TEXT_CLEANERS) : { ma: null, plan: pl };
   })();
   const ma = stored.ma;
   const plan = stored.plan;
@@ -710,9 +711,11 @@ handleQuery(assessmentPage, { roles: ["coach"] }, async (ctx, p) => {
     progressionRule: { clearFromLevel: prog.clearFromLevel, anyFromLevel: prog.anyFromLevel, ...progressionRuleText(env.cfg) },
     areas: prog.areas.map((key) => {
       const a = areaRows[key];
-      // Utkastets text städad från källhänvisningar (servedDraftText – utkast från före städningen); blir ingen text kvar är utkastet
-      // "Framgår inte".
-      const obsText = a?.aiObservationDraft ? (a.aiObservationDraft.noEvidence ? a.aiObservationDraft.text : servedDraftText(a.aiObservationDraft.text)) : null;
+      // Utkastets text städad från källhänvisningar (servedDraftText med dagarna i utkastets egna källor – utkast från före städningen);
+      // blir ingen text kvar är utkastet "Framgår inte" – utom med ett kontrollerat nivåförslag (nivåns belägg försvinner aldrig).
+      const obsText = a?.aiObservationDraft
+        ? (a.aiObservationDraft.noEvidence ? a.aiObservationDraft.text : servedDraftText(a.aiObservationDraft.text, a.aiObservationDraft.sources, hasVerifiedSuggestion(a)))
+        : null;
       const obs = aiOk && a?.aiObservationDraft
         ? obsText
           ? { text: obsText, sources: [...(a.aiObservationDraft.sources ?? [])], noEvidence: !!a.aiObservationDraft.noEvidence }
@@ -735,7 +738,7 @@ handleQuery(assessmentPage, { roles: ["coach"] }, async (ctx, p) => {
     }),
     assessment: ma
       ? {
-          status: ma.status, decidedAt: ma.decidedAt, summary: ma.summary ?? "", aiSummaryDraft: aiOk ? servedDraftText(ma.aiSummaryDraft) : null, overallStatus: ma.overallStatus, version: ma.version,
+          status: ma.status, decidedAt: ma.decidedAt, summary: ma.summary ?? "", aiSummaryDraft: aiOk ? servedDraftText(ma.aiSummaryDraft, draftSourceLabels(ma)) : null, overallStatus: ma.overallStatus, version: ma.version,
           saved: true, prefill: marks, overallFrom: marks.overallStatus?.heldAt ?? null,
         }
       : pre
@@ -796,7 +799,7 @@ async function latestMonthlyDraft(ctx: Ctx, caseId: string, month: MonthKey, las
   // Texten städad som utkasten i bedömningen (servedDraftText) – Använd kopierar den till planen.
   const draft = (d: MonthlyDraftOutput["plan"] | undefined) => {
     if (!d) return null;
-    const text = d.noEvidence ? d.text : servedDraftText(d.text);
+    const text = d.noEvidence ? d.text : servedDraftText(d.text, d.sources);
     return text ? { text, sources: [...d.sources], noEvidence: d.noEvidence } : { text: DRAFT_NOT_FOUND_TEXT, sources: [], noEvidence: true };
   };
   return {

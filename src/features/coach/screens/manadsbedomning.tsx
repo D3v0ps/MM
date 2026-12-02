@@ -363,11 +363,16 @@ function ManadForm({ v }: { v: Ok }) {
   };
   // Raden ändrades på servern medan sidan var öppen (AI-utkastet fylldes i – Skapa nytt AI-utkast eller jobbet – eller förifyllnaden
   // uppdaterades) och formuläret har inga osparade ändringar: serverns värden och version gäller, så att det ifyllda syns och nästa
-  // sparning inte får "ändrats i en annan flik". Med osparade ändringar står formuläret kvar och sparningen säger till.
+  // sparning inte får "ändrats i en annan flik". Med osparade ändringar står formuläret kvar och sparningen säger till. Det coachen
+  // gått igenom gäller inte längre: "Jag har gått igenom bedömningen" kryssas ur, så att Godkänn kräver en ny genomgång av det som
+  // fylldes i (granskningen efter Karims beslut 2026-12-02, fynd 5). Coachens egen sparning (rememberVersion) ändrar inte krysset.
   const serverVersion = ma0?.version ?? null;
   useEffect(() => {
     if (approved || dirty || serverVersion == null) return;
-    if (versionRef.current == null || serverVersion > versionRef.current) restartDraft();
+    if (versionRef.current == null || serverVersion > versionRef.current) {
+      restartDraft();
+      setReviewed(false);
+    }
     // Bara när serverns version ändras.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serverVersion]);

@@ -555,7 +555,7 @@ describe("kommunens veckorapport om närvaro: bara närvarograden per deltagare 
   });
 });
 
-describe("lagrad AI-text med källhänvisningar når aldrig kommunen – frysta rapporter visas som de levererades (granskningen efter Karims beslut 2026-12-02, fynd 6 och 7)", () => {
+describe("lagrad AI-text i kommunens rapport: bara den lätta städningen – frysta och äldre levererade rapporter visas som de levererades (granskningen efter Karims beslut 2026-12-02, fynd 1, 6 och 7)", () => {
   const dec = rep("rep-16008");
   const maRow = db.monthly_assessments.find((m) => m.caseId === dec.caseId && m.month === dec.month)!;
   const [kAi, kOld, kCoach] = env.cfg.progression.areas;
@@ -582,22 +582,47 @@ describe("lagrad AI-text med källhänvisningar når aldrig kommunen – frysta 
   };
   const obs = (m: MonthlyModel, k: string) => m.progression!.rows.find((r) => r.key === k)!.observation;
 
-  it("en rapport som byggs nu (utkast och frysningen vid leveransen): AI:s text städad, coachens egen text som den skrevs", () => {
+  it("en rapport som byggs nu (utkast och frysningen vid leveransen): bara parenteser och \"enligt <källa>\" bort – ingen mening skrivs om eller försvinner", () => {
     expect(maRow.status).toBe("approved");
     const draft: Report = { ...dec, status: "draft", deliveredAt: null, snapshot: null };
-    for (const m of [reportModel(raw, draft, env), frozenModel(raw, dec, env)] as MonthlyModel[]) {
-      expect(obs(m, kAi)).toBe("Deltagaren berättade om en intervju. Deltagaren har uppdaterat sitt CV.");
-      expect(obs(m, kOld)).toBe("Deltagaren har sökt två jobb.");
+    for (const m of [reportModel(raw, draft, env), frozenModel(raw, dec, env, { atDelivery: true })] as MonthlyModel[]) {
+      expect(obs(m, kAi)).toBe("Vid mötet den 24 november berättade deltagaren om en intervju. Deltagaren har uppdaterat sitt CV.");
+      expect(obs(m, kOld)).toBe(RAW_OLD);
       expect(obs(m, kCoach)).toBe(COACH);
       expect(m.assessment?.summary).toBe("Deltagaren har sökt tre jobb. Deltagaren kom i tid alla dagar.");
-      expect(canonicalJson(m)).not.toMatch(/Vid mötet den 24 november|\(9 nov\)|Enligt anteckningen|Coachen noterade att deltagaren/);
+      expect(canonicalJson(m)).not.toMatch(/\(9 nov\)|Enligt anteckningen/);
     }
     // Raden i databasen rörs inte (en godkänd bedömning ändras aldrig).
     expect(raw.monthly_assessments.find((m) => m.id === maRow.id)?.areas[kAi].observation).toBe(RAW_AI);
-    // En levererad rapport utan ögonblicksbild (frysningen misslyckades vid leveransen) visas som den fryses första gången den
-    // öppnas – samma städade text i båda.
+  });
+
+  it("en levererad rapport utan ögonblicksbild (levererad före städningen) byggs exakt som den levererades och fryses så när den öppnas", () => {
     expect(dec.snapshot ?? null).toBeNull();
+    for (const m of [reportModel(raw, dec, env), frozenModel(raw, dec, env)] as MonthlyModel[]) {
+      expect(obs(m, kAi)).toBe(RAW_AI);
+      expect(obs(m, kOld)).toBe(RAW_OLD);
+      expect(m.assessment?.summary).toBe(RAW_SUMMARY);
+    }
     expect(J(reportModel(raw, dec, env))).toEqual(J(frozenModel(raw, dec, env)));
+  });
+
+  it("granskningens prov på rep-16008: en godkänd nivå 2 från Godta med AI:s text når kommunen som den godkändes – aldrig \"Ingen förändring noterad\"", () => {
+    const TEXT = "Det framgår av mötesrapporten att deltagaren har ringt tre arbetsgivare och fått en intervju.";
+    const ev = { quote: "Har ringt tre arbetsgivare och fått en intervju.", source: "Mötesrapport 24 nov", date: "2026-11-24" };
+    const probe: Db = {
+      ...db,
+      monthly_assessments: db.monthly_assessments.map((m) => (m.id !== maRow.id ? m : {
+        ...m,
+        areas: { ...m.areas, [kAi]: { ...m.areas[kAi], level: 2, levelSource: "ai", observation: TEXT, observationSources: null, aiObservationDraft: { text: TEXT, sources: ["Mötesrapport 24 nov"], noEvidence: false }, aiLevelSuggestion: 2, aiLevelEvidence: ev } },
+      })),
+    };
+    const draft: Report = { ...dec, status: "draft", deliveredAt: null, snapshot: null };
+    for (const m of [reportModel(probe, draft, env), frozenModel(probe, dec, env, { atDelivery: true }), reportModel(probe, dec, env)] as MonthlyModel[]) {
+      for (const view of [m, customerMonthlyModel(m)]) {
+        const row = view.progression!.rows.find((r) => r.key === kAi)!;
+        expect(row).toMatchObject({ level: "2 – tydlig", observation: TEXT });
+      }
+    }
   });
 
   it("en rapport som frystes med hänvisningarna (före städningen) visas exakt som den levererades och ser inte ändrad ut", () => {

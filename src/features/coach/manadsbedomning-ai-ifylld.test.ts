@@ -17,7 +17,7 @@ import { createMemoryRuntime, demoClock, type MemoryRuntime } from "@/data/memor
 import type { AppRepo, MonthlyAssessment, TableName, Tables } from "@/data/schema";
 import { createSeed, DEMO_START } from "@/data/seed";
 import { enqueueVoiceJob } from "@/features/_shared/voice-jobs";
-import { reportApprove, reportDeliver, reportDocument } from "@/features/rapporter/api";
+import { reportApprove, reportDeliver, reportDocument, reportSnapshot } from "@/features/rapporter/api";
 import { consentSet } from "@/features/arenden/api";
 import { assessmentPage, assessmentSave } from "./api";
 import { autoDraftIds } from "./ensure-assessments";
@@ -300,7 +300,7 @@ describe("granskningen av grenen: coachens text, AI-nivåer som står kvar och �
     expect(maOf(MEHMET).areas[k].observationSources).toEqual(["Mötesrapport 24 nov"]);
   });
 
-  it("granskningen (fynd 6 och 7): lagrad AI-text med hänvisningar utan dagar visas städad, sparningen behåller AI-märkningen och sparar raden städad – coachens text rörs aldrig", async () => {
+  it("granskningen (fynd 6 och 7): lagrad AI-text med hänvisningar utan dagar visas städad, sparningen behåller AI-märkningen och sparar raden städad – under coachens nivå bara den lätta städningen, coachens text rörs aldrig", async () => {
     const ma = maOf(MEHMET);
     const [kAi, kOld, kCoach] = BOTKYRKA_CONFIG.progression.areas;
     const RAW_AI = "Vid mötet den 24 november berättade deltagaren om en intervju.";
@@ -325,7 +325,8 @@ describe("granskningen av grenen: coachens text, AI-nivåer som står kvar och �
     if (v.kind !== "ok") throw new Error("gate");
     const area = (k: string) => v.areas.find((a) => a.key === k)!;
     expect(area(kAi).observation).toBe("Deltagaren berättade om en intervju.");
-    expect(area(kOld).observation).toBe("Deltagaren har sökt två jobb.");
+    // Under coachens nivå (2) är texten belägg för nivån: bara den lätta städningen – meningen skrivs inte om (fynd 7).
+    expect(area(kOld).observation).toBe(RAW_OLD);
     expect(area(kCoach).observation).toBe(COACH);
     expect(v.assessment?.summary).toBe("Deltagaren har sökt tre jobb. Deltagaren kom i tid alla dagar.");
     expect(v.plan?.plannedActivities).toBe("Deltagaren ska söka fem jobb.");
@@ -337,7 +338,7 @@ describe("granskningen av grenen: coachens text, AI-nivåer som står kvar och �
     const after = maOf(MEHMET);
     expect(after.areas[kAi]).toMatchObject({ observation: "Deltagaren berättade om en intervju.", observationSources: ["Mötesrapport 24 nov"], levelSource: "auto" });
     expect(after.prefill.areas?.[kAi]?.observation).toBe("ai");
-    expect(after.areas[kOld]).toMatchObject({ observation: "Deltagaren har sökt två jobb.", level: 2, levelSource: "coach" });
+    expect(after.areas[kOld]).toMatchObject({ observation: RAW_OLD, level: 2, levelSource: "coach" });
     expect(after.areas[kCoach]).toMatchObject({ observation: COACH, level: 1, levelSource: "coach" });
     expect(after.summary).toBe("Deltagaren har sökt tre jobb. Deltagaren kom i tid alla dagar.");
     expect(rows("monthly_plans").find((p) => p.id === planRow.id)?.plannedActivities).toBe("Deltagaren ska söka fem jobb.");
@@ -487,6 +488,53 @@ describe("AI-utkasten på nytt för en månad (redraft_monthly – samordnarens 
   it("AI-stödet av: ingenting läggs", async () => {
     const res = await redraftMonthlyAssessments({ ...sys(), ai: undefined }, { month: JAN, run: "r4" }, { jobId: "job-w" });
     expect(res.queued).toEqual([]);
+  });
+});
+
+describe("kommunens månadsrapport efter granskningen (fynd 1): det godkända når kommunen som det godkändes, en äldre leverans som den levererades", () => {
+  const [kAi] = BOTKYRKA_CONFIG.progression.areas;
+  const RAW = "Deltagaren har sökt tre jobb (9 nov). Hen var på intervju den 24 november.";
+  const LIGHT = "Deltagaren har sökt tre jobb. Hen var på intervju den 24 november.";
+  /** En godkänd bedömning från före städningen: AI-texten med en parentes, tagen med Godta (nivå 2 "ai", ingen märkning). */
+  const approvedBefore = (caseId: string, month: string) => {
+    const ma = maOf(caseId, month);
+    rt.store.updateRow("monthly_assessments", ma.id, {
+      status: "approved",
+      areas: {
+        ...ma.areas,
+        [kAi]: {
+          ...ma.areas[kAi], level: 2, levelSource: "ai", observation: RAW, observationSources: null,
+          aiObservationDraft: { text: RAW, sources: ["Anteckning 9 nov", "Mötesrapport 24 nov"], noEvidence: false }, aiLevelSuggestion: 2,
+          aiLevelEvidence: { quote: "Var på intervju hos lagret och fick ett bra bemötande.", source: "Mötesrapport 24 nov", date: "2026-11-24" },
+        },
+      },
+    });
+  };
+  const snapshotRow = (reportId: string) => {
+    const m = rows("reports").find((r) => r.id === reportId)?.snapshot?.model as { progression: { rows: { key: string; level: string; observation: string }[] } | null } | undefined;
+    return m?.progression?.rows.find((r) => r.key === kAi);
+  };
+  const snapshotObs = (reportId: string) => snapshotRow(reportId)?.observation;
+
+  it("leveransen fryser rapporten med den lätta städningen: parentesen bort, intervjun och nivån står kvar – aldrig \"Ingen förändring noterad\" under nivå 2", async () => {
+    expect(await run(assessmentSave, { caseId: NADIA, month: JAN, approve: true, reviewed: true, expectedVersion: maOf(NADIA).version }, amira())).toMatchObject({ ok: true });
+    approvedBefore(NADIA, JAN);
+    expect(await run(reportApprove, { reportId: NADIA_JAN }, amira())).toMatchObject({ ok: true });
+    expect(await run(reportDeliver, { reportId: NADIA_JAN }, amira())).toMatchObject({ ok: true });
+    expect(snapshotRow(NADIA_JAN)).toMatchObject({ level: "2 – tydlig", observation: LIGHT });
+    const d = await q(reportDocument, { reportId: NADIA_JAN }, maria());
+    if (!d.ok) throw new Error(`Rapporten visas inte: ${d.reason}`);
+    expect(JSON.stringify(d)).toContain(LIGHT);
+    // Den godkända raden i databasen rörs inte.
+    expect(maOf(NADIA).areas[kAi].observation).toBe(RAW);
+  });
+
+  it("en levererad rapport utan ögonblicksbild (levererad före städningen) fryses exakt som den levererades när den öppnas", async () => {
+    const old = rows("reports").find((r) => r.id === "rep-16008")!;
+    expect(old.deliveredAt && !old.snapshot).toBeTruthy();
+    approvedBefore(old.caseId!, old.month!);
+    expect(await run(reportSnapshot, { reportIds: [old.id] }, amira())).toMatchObject({ ok: true });
+    expect(snapshotObs(old.id)).toBe(RAW);
   });
 });
 

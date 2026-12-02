@@ -329,14 +329,23 @@ test("månadsbedömningen: AI fyller i text och nivå – nivån bara med citat 
   await rows.nth(emp).locator("textarea").fill("");
   await btn(page, "Spara utkast").click();
   await expect(page.getByText("Utkastet är sparat.").first()).toBeVisible();
+  // Granskningen efter beslutet (fynd 5): coachen har kryssat "Jag har gått igenom bedömningen" – när AI-utkastet fyller i något nytt
+  // gäller inte genomgången längre och krysset tas bort, så att Godkänn kräver en ny genomgång.
+  const reviewed = page.getByRole("checkbox", { name: "Jag har gått igenom bedömningen" });
+  await reviewed.check();
+  await expect(reviewed).toBeChecked();
   await btn(draft, "Skapa nytt AI-utkast").click();
   await expect(page.getByText(/^AI-utkasten är ifyllda\. |^AI skriver utkasten/).first()).toBeVisible({ timeout: 20_000 });
   await expect(rows.nth(emp).locator("textarea")).toHaveValue(aiText, { timeout: 20_000 });
   await expect(rows.nth(emp).getByTestId("omrade-ai-ifyllt")).toHaveCount(1);
+  await expect(reviewed).not.toBeChecked();
+  // Coachens egen sparning tar inte bort krysset.
+  await reviewed.check();
   await rows.nth(emp).locator("textarea").fill(`${aiText} Coachen har lagt till en mening.`);
   await btn(page, "Spara utkast").click();
   await expect(page.getByText(/ändrats i en annan flik/)).toHaveCount(0);
   await expect(page.getByText("Utkastet är sparat.").first()).toBeVisible();
+  await expect(reviewed).toBeChecked();
   await page.reload();
   await expect(rows.nth(emp).locator("textarea")).toHaveValue(`${aiText} Coachen har lagt till en mening.`);
 

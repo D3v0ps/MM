@@ -361,6 +361,17 @@ const coachChoseLevel = (a: Pick<AreaAssessment, "level" | "levelSource">, mark:
   return (s === "coach" || (s === "ai" && mark.level !== "ai")) && (a.level ?? 0) >= 1;
 };
 
+/** Har området ett kontrollerat nivåförslag (förslaget och citatet)? Då försvinner utkastets text aldrig i städningen (servedDraftText). */
+export const hasVerifiedSuggestion = (a: Partial<Pick<AreaAssessment, "aiLevelSuggestion" | "aiLevelEvidence">> | null | undefined): boolean =>
+  a?.aiLevelSuggestion != null && a.aiLevelSuggestion >= 1 && !!a.aiLevelEvidence;
+
+/**
+ * Städningen som sidan gör när den visar ett lagrat utkast (servedDraftText i AI-porten): dagarna ur utkastets egna källor, och
+ * keepForLevel när området har ett kontrollerat nivåförslag. Samma funktion i sidan, coachens sparning, jobbet och rapporterna, så att
+ * AI:s text alltid känns igen.
+ */
+export type ServedText = (text: string, sources?: readonly string[] | null, keepForLevel?: boolean) => string;
+
 /**
  * AI-utkastet in i en månadsbedömning som inte är godkänd (Karims beslut 2026-10-22 och 2026-12-02 a). Ren funktion – samma regel i
  * jobbet, testdatat och testerna. Idempotent: samma utkast en gång till ändrar ingenting.
@@ -370,8 +381,9 @@ const coachChoseLevel = (a: Pick<AreaAssessment, "level" | "levelSource">, mark:
  *                  text (coachen har inte ändrat den). Coachens egen text rörs aldrig. Ett område utan belägg (noEvidence) får
  *                  ingen text; stod förra utkastets ifyllda text kvar oförändrad och märkt blir observationen den automatiska
  *                  igen – utom när coachen själv valt en nivå från 1 (observationen är då coachens belägg och står kvar).
- *                  Under en nivå som coachen valt eller godtagit själv (från 1) står förra utkastets text kvar (städad) – den är
- *                  coachens belägg för nivån.
+ *                  Under en nivå som coachen valt eller godtagit själv (från 1) står förra utkastets text kvar – den är coachens
+ *                  belägg för nivån och får bara den lätta städningen (light: parenteser och "enligt <källa>", aldrig en mening –
+ *                  granskningen efter Karims beslut 2026-12-02, fynd 7).
  *   nivån          AI:s kontrollerade förslag (1–3 med citat) skrivs in (levelSource "ai", märkningen
  *                  MonthlyPrefill.areas[k].level "ai") där både nivån och observationen fortfarande är AI:s: nivån automatisk (0,
  *                  "auto") eller ett tidigare ifyllt AI-förslag (märkt), och observationen inte coachens egen text. Har det nya
@@ -394,16 +406,18 @@ export function applyAiDraft(
    * utkastet inte ersätter den – så att en ny körning aldrig lämnar kvar "(9 nov)" eller "enligt anteckningen". Coachens text rörs aldrig.
    */
   /**
-   * served: städningen som sidan gör när den visar ett lagrat utkast (stripSourceRefs utan underlag) – en observation som coachen tog
-   * med Godta eller Använd är då utkastets städade text och räknas fortfarande som förra utkastets text.
+   * light: den lätta städningen (stripSourceRefsLight) – för text under en nivå som coachen valt eller godtagit.
+   * served: städningen som sidan gör när den visar ett lagrat utkast (servedDraftText med utkastets källor) – en observation som coachen
+   * tog med Godta eller Använd är då utkastets städade text och räknas fortfarande som förra utkastets text.
    */
-  opts: { clean?: (text: string) => string; served?: (text: string) => string } = {},
+  opts: { clean?: (text: string) => string; light?: (text: string) => string; served?: ServedText } = {},
 ): { ma: MonthlyAssessment; plan: PlanFields | null; visible: boolean; applied: AiApplied } {
-  const cleanKept = (t: string): string | null => {
-    if (!opts.clean) return null;
-    const c = opts.clean(t).trim();
+  const kept = (fn: ((text: string) => string) | undefined, t: string): string | null => {
+    if (!fn) return null;
+    const c = fn(t).trim();
     return c && c !== t.trim() ? c : null;
   };
+  const cleanKept = (t: string) => kept(opts.clean, t);
   const areas: Record<string, AreaAssessment> = { ...ma.areas };
   const marks: MonthlyPrefill = { ...ma.prefill, ...(ma.prefill.plan ? { plan: { ...ma.prefill.plan } } : {}) };
   const areaMarks: Record<string, AreaPrefill> = Object.fromEntries(Object.entries(ma.prefill.areas ?? {}).map(([k, m]) => [k, { ...m }]));
@@ -418,7 +432,7 @@ export function applyAiDraft(
     const obs = (cur.observation ?? "").trim();
     const obsAuto = !obs || isAutoObservation(obs);
     // Förra AI-utkastets text, som den lagrades eller som sidan visade den (städad – coachen kan ha tagit den med Godta eller Använd).
-    const obsIsPrev = prev != null && (obs === prev || (!!opts.served && obs === opts.served(prev).trim()));
+    const obsIsPrev = prev != null && (obs === prev || (!!opts.served && obs === opts.served(prev, cur.aiObservationDraft?.sources, hasVerifiedSuggestion(cur)).trim()));
     // Observationen är AI:s att skriva: tom, den automatiska texten, eller exakt förra AI-utkastets text (coachen har inte ändrat den)
     // – men aldrig texten under en nivå som coachen valt eller godtagit själv (från 1): den är då coachens belägg för nivån.
     const aiOwnsObservation = obsAuto || (obsIsPrev && !coachChoseLevel(cur, mark));
@@ -440,8 +454,9 @@ export function applyAiDraft(
       visible = true;
     } else if (obsIsPrev) {
       // Förra utkastets text står kvar (coachen har valt eller godtagit nivån själv, eller det nya utkastet ersätter den inte):
-      // städad från källhänvisningar.
-      const c = cleanKept(obs);
+      // städad från källhänvisningar. Under coachens nivå är texten coachens belägg: bara den lätta städningen – aldrig en mening
+      // (fynd 7), så att det coachen gått igenom inte ändras tyst.
+      const c = coachChoseLevel(cur, mark) ? kept(opts.light, obs) : cleanKept(obs);
       if (c) {
         next.observation = c;
         visible = true;
@@ -563,22 +578,45 @@ export function isAiObservation(a: Pick<AreaAssessment, "observation" | "observa
 }
 
 /**
- * Lagrad AI-text städad från källhänvisningar (granskningen efter Karims beslut 2026-12-02, fynd 6 och 7). Utkast som skrevs före
+ * Städningen av lagrad text (cleanStoredAiText). full: den hela (stripSourceRefs med dagarna i utkastets egna källor – sources). light:
+ * den lätta (stripSourceRefsLight – bara parenteser och "enligt <källa>", tömmer aldrig något).
+ */
+export type StoredTextCleaners = { full: (text: string, sources?: readonly string[] | null) => string; light: (text: string) => string };
+
+/** Källorna i alla utkast i bedömningen ("Mötesrapport 24 nov", "Anteckning 9 nov") – dagarna för sammanfattningen och planen. */
+export function draftSourceLabels(ma: Pick<MonthlyAssessment, "areas">): string[] {
+  const out = new Set<string>();
+  for (const a of Object.values(ma.areas)) {
+    for (const s of a?.aiObservationDraft?.sources ?? []) out.add(s);
+    for (const s of a?.observationSources ?? []) out.add(s);
+    if (a?.aiLevelEvidence?.source) out.add(a.aiLevelEvidence.source);
+  }
+  return [...out];
+}
+
+/**
+ * Lagrad AI-text städad från källhänvisningar (granskningen efter Karims beslut 2026-12-02, fynd 1, 6 och 7). Utkast som skrevs före
  * städningen – eller före de senaste reglerna – kan ha tagits in i bedömningen med "(9 nov)" eller "Vid mötet den 24 november …" kvar:
- * med Godta eller Använd i den äldre koden, eller ifyllda och märkta. Den här funktionen städar det som är AI:s text, på samma sätt
- * som sidan visar utkasten (clean = servedDraftCompare, utan underlag):
- *   observationen   AI-utkastets text (isAiObservation); blir ingen text kvar blir den den automatiska texten utan källor
+ * med Godta eller Använd i den äldre koden, eller ifyllda och märkta. Den här funktionen städar det som är AI:s text:
+ *   observationen   AI-utkastets text (isAiObservation)
  *   sammanfattningen märkt "ai" eller exakt det lagrade utkastet (aiSummaryDraft)
  *   planen          planerade aktiviteter märkta "ai" (en plan som togs med Använd i den äldre koden går inte att känna igen i raden)
+ * Vilken städning:
+ *   den lätta       i kommunens rapport (opts.report), i en godkänd bedömning och för en observation under en nivå (1–3 – coachens val,
+ *                   ett godtaget eller ett ifyllt förslag): texten är nivåns belägg och det coachen gått igenom. Bara parenteser och
+ *                   "enligt <källa>" – aldrig en mening, aldrig tom (fynd 1 och 7).
+ *   den hela        annars (sidan och coachens sparning, en bedömning som inte är godkänd och en observation på nivå 0): det coachen
+ *                   ser innan hen godkänner. Blir ingen observation kvar blir den den automatiska texten utan källor.
  * Coachens egen text, nivåerna, märkningen i övrigt och raden i databasen rörs inte – anroparen bestämmer vad som sparas. Samma
- * funktion i månadsbedömningen (sidan och coachens sparning) och i kommunens rapporter (rapporter/model.ts), så att lagrad text aldrig
- * når kommunen med källhänvisningar. changed = något städades.
+ * funktion i månadsbedömningen (sidan och coachens sparning) och i kommunens rapporter (rapporter/model.ts). changed = något städades.
  */
 export function cleanStoredAiText<P extends Pick<MonthlyPlan, "plannedActivities">>(
   ma: MonthlyAssessment,
   plan: P | null,
-  clean: (text: string) => string,
+  cleaners: StoredTextCleaners,
+  opts: { report?: boolean } = {},
 ): { ma: MonthlyAssessment; plan: P | null; changed: boolean } {
+  const lightOnly = !!opts.report || ma.status === "approved";
   const marks = ma.prefill ?? {};
   let changed = false;
   const areaMarks: Record<string, AreaPrefill> = Object.fromEntries(Object.entries(marks.areas ?? {}).map(([k, m]) => [k, { ...m }]));
@@ -586,7 +624,8 @@ export function cleanStoredAiText<P extends Pick<MonthlyPlan, "plannedActivities
   for (const [k, a] of Object.entries(ma.areas)) {
     if (!a || !isAiObservation(a, areaMarks[k])) continue;
     const obs = (a.observation ?? "").trim();
-    const c = clean(obs).trim();
+    const light = lightOnly || (a.level ?? 0) >= 1;
+    const c = (light ? cleaners.light(obs) : cleaners.full(obs, a.observationSources?.length ? a.observationSources : a.aiObservationDraft?.sources)).trim();
     if (c === obs) continue;
     changed = true;
     if (c) areas[k] = { ...a, observation: c };
@@ -601,10 +640,12 @@ export function cleanStoredAiText<P extends Pick<MonthlyPlan, "plannedActivities
   const out: MonthlyPrefill = { ...marks, ...(marks.plan ? { plan: { ...marks.plan } } : {}) };
   if (Object.keys(areaMarks).length) out.areas = areaMarks;
   else delete out.areas;
+  const labels = lightOnly ? [] : draftSourceLabels(ma);
+  const cleanText = (t: string) => (lightOnly ? cleaners.light(t) : cleaners.full(t, labels)).trim();
   let summary = ma.summary ?? "";
   const draft = ma.aiSummaryDraft?.trim();
   if (summary.trim() && (marks.summary === "ai" || (!!draft && summary.trim() === draft))) {
-    const c = clean(summary.trim()).trim();
+    const c = cleanText(summary.trim());
     if (c !== summary.trim()) {
       changed = true;
       summary = c;
@@ -613,7 +654,7 @@ export function cleanStoredAiText<P extends Pick<MonthlyPlan, "plannedActivities
   }
   let nextPlan = plan;
   if (plan && marks.plan?.plannedActivities === "ai" && plan.plannedActivities.trim()) {
-    const c = clean(plan.plannedActivities.trim()).trim();
+    const c = cleanText(plan.plannedActivities.trim());
     if (c !== plan.plannedActivities.trim()) {
       changed = true;
       nextPlan = { ...plan, plannedActivities: c };
@@ -635,13 +676,13 @@ export const hasAiFilledAreas = (marks: MonthlyPrefill): boolean => Object.value
  * ifyllda stå kvar) gäller utkastets källor – annars är texten coachens egen och har inga källor.
  */
 export function observationSourcesFor(
-  a: Pick<AreaAssessment, "observation" | "aiObservationDraft">,
-  /** served: städningen som sidan gör när den visar utkastet – coachen tog då den städade texten. */
-  served?: (text: string) => string,
+  a: Pick<AreaAssessment, "observation" | "aiObservationDraft"> & Partial<Pick<AreaAssessment, "aiLevelSuggestion" | "aiLevelEvidence">>,
+  /** served: städningen som sidan gör när den visar utkastet (med utkastets källor) – coachen tog då den städade texten. */
+  served?: ServedText,
 ): string[] | null {
   const d = a.aiObservationDraft;
   if (!d || d.noEvidence) return null;
   const obs = (a.observation ?? "").trim();
   if (!obs) return null;
-  return obs === d.text.trim() || (!!served && obs === served(d.text).trim()) ? [...d.sources] : null;
+  return obs === d.text.trim() || (!!served && obs === served(d.text, d.sources, hasVerifiedSuggestion(a)).trim()) ? [...d.sources] : null;
 }
