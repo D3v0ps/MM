@@ -617,7 +617,8 @@ describe("coach.checkinSave (checkin.save)", () => {
       { aiRunId: ai.runId, field: "goalStatus", decision: "accepted", changed: false, decidedBy: "u-amira" },
     ]);
     expect((row("ai_runs", ai.runId)!.output as { transcript: unknown[] }).transcript).toEqual([]);
-    expect(rows("audit_log").map((x) => x.action).slice(-2)).toEqual(["transcript.deleted", "check_in.approved"]);
+    // Godkännandet prövar ärendet för Progression och resultat (Karims beslut 2026-12-02) – förslagen loggas efter godkännandet.
+    expect(rows("audit_log").map((x) => x.action).filter((a) => a !== "bonus_claim.suggested").slice(-2)).toEqual(["transcript.deleted", "check_in.approved"]);
   });
 });
 

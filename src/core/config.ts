@@ -7,6 +7,8 @@
 // "ATT_FASTSTÄLLA (förslag: 5 arbetsdagar)". En regel med det värdet ska inte aktiveras – visa "Ej fastställt".
 import { z } from "zod";
 import { OUTCOME_EVENT_KINDS, STEP_ITEMS } from "@/data/schema";
+// Mötesrapportens aktivitetstyper (mall 02) – den enda listan; konfigurationen får bara namnge typer som finns i den.
+import { ACTIVITY_TYPES } from "@/data/seed/constants";
 import { SWEDISH_E164 } from "./phone";
 import { emailValid } from "./email";
 
@@ -375,8 +377,19 @@ const BonusSchema = z
      * kräver två.
      */
     stepItemMin: z.partialRecord(z.enum(STEP_ITEMS), z.int().min(1).max(20)).optional(),
+    /**
+     * Aktiviteter före progressionsersättning (Karims beslut 2026-12-02: "All progression ska speglas i aktiviteter, aktiviteter
+     * måste vara ikryssat innan det ens är möjligt att begära progressionsersättning"): per punkt i steg 1–2 de aktivitetstyper
+     * (mötesrapportens Genomförda aktiviteter, ACTIVITY_TYPES) varav minst en ska vara ikryssad i en godkänd mötesrapport för att
+     * punkten ska räknas (src/core/step-activities.ts). En punkt som inte står här kräver ingen aktivitet; saknas avsnittet gäller
+     * regeln inte alls (som före beslutet).
+     */
+    stepItemActivities: z.partialRecord(z.enum(STEP_ITEMS), z.array(z.enum(ACTIVITY_TYPES)).min(1).max(ACTIVITY_TYPES.length)).optional(),
   })
   .superRefine((b, ctx) => {
+    for (const [item, types] of Object.entries(b.stepItemActivities ?? {})) {
+      if (types && new Set(types).size !== types.length) ctx.addIssue({ code: "custom", message: "Samma aktivitet står två gånger för punkten", path: ["stepItemActivities", item] });
+    }
     if (!b.enabled) return;
     if (isUnset(b.model)) ctx.addIssue({ code: "custom", message: "Bonus kan inte slås på medan modellen inte är fastställd", path: ["model"] });
     const required = ["capOre", "offset", "attendanceMinPercent", "speedWeeks", "sustainMonths", "resultWindowMonthsAfterEnd", "step2EventKinds", "step3EventKinds", "steps"] as const;
@@ -761,7 +774,12 @@ export type BonusSection = OperationalConfig["bonus"];
  * kommunens version av avtalet saknar det (mm.customer_safe_config, customerSafeConfig nedan) – bara faktureringen behöver det
  * (BonusBillingModel).
  */
-export type BonusModel = Required<Omit<BonusSection, "capOre" | "stepItemMin">> & { enabled: true; capOre?: number; stepItemMin?: NonNullable<BonusSection>["stepItemMin"] };
+export type BonusModel = Required<Omit<BonusSection, "capOre" | "stepItemMin" | "stepItemActivities">> & {
+  enabled: true;
+  capOre?: number;
+  stepItemMin?: NonNullable<BonusSection>["stepItemMin"];
+  stepItemActivities?: NonNullable<BonusSection>["stepItemActivities"];
+};
 /** Bonusmodellen med taket – för faktureringen och prislistan (bara ekonomen, som läser hela avtalet). */
 export type BonusBillingModel = BonusModel & { capOre: number };
 const BONUS_RULE_KEYS = ["offset", "attendanceMinPercent", "speedWeeks", "sustainMonths", "resultWindowMonthsAfterEnd", "step2EventKinds", "step3EventKinds", "steps"] as const;
@@ -1224,6 +1242,21 @@ export const BOTKYRKA_CONFIG: OperationalConfig = /*#__PURE__*/ deepFreeze(
       // Delmålen (Karims beslut 2026-11-11): förbättrade ansökningshandlingar kräver två uppnådda delmål, övriga punkter ett.
       // Produktionen: supabase/manual/2026-11-delmal-botkyrka.sql.
       stepItemMin: { ansokningshandlingar: 2 },
+      // Aktiviteter före progressionsersättning (Karims beslut 2026-12-02, mappningen godkänd av Karim): en punkt räknas bara när minst
+      // en av aktiviteterna är ikryssad i en godkänd mötesrapport. Produktionen: supabase/manual/2026-12-aktiviteter-progression-botkyrka.sql.
+      stepItemActivities: {
+        individuell_plan: ["Kartläggning och individuell planering"],
+        ansokningshandlingar: ["CV och ansökningar"],
+        branschintroduktion: ["Yrkesförberedande träning"],
+        arbetsgivarnara: ["Studiebesök och arbetsplatsbesök", "Matchning mot arbetsgivare"],
+        praktik: ["Praktik/APL"],
+        validering: ["Vägledning om studier och validering"],
+        utbildning: ["Vägledning om studier och validering"],
+        jobbspar: ["Vägledning om studier och validering"],
+        branschintyg: ["Yrkesspecifika moment"],
+        arbetsintervju: ["Intervjuträning", "Matchning mot arbetsgivare"],
+        teknisk_kompetens: ["Yrkesförberedande träning"],
+      },
     },
     // Puls & kvalitetsmätningen (Karims beslut 2026-11-25): skalan 1–6 (nöjd 4–6) och decemberutskicket – mejl måndag 14 december
     // 09.00, påminnelse 21 december, länken gäller till och med 3 januari. Produktionen: supabase/manual/2026-12-puls-kvalitet-botkyrka.sql.

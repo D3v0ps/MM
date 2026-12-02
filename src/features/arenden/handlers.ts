@@ -1535,8 +1535,8 @@ handleQuery(caseCheckIns, { roles: CASE_ROLES }, async (ctx, p) => {
   const db = await loadDb(ctx.repo, ["check_ins"], { check_ins: { caseId: L.c.id } });
   return {
     checkIns: checkInsOf(db, L.c.id).map((x) => ({
-      id: x.id, heldAt: x.heldAt, mode: x.mode, goalStatus: x.goalStatus, phase: x.phase, overallStatus: x.overallStatus, obstacles: x.obstacles, note: x.note,
-      approved: x.status === "approved", ai: !!x.ai,
+      id: x.id, heldAt: x.heldAt, mode: x.mode, goalStatus: x.goalStatus, phase: x.phase, overallStatus: x.overallStatus, obstacles: x.obstacles,
+      otherObstacle: x.status === "approved" ? (x.otherObstacle ?? "") : "", note: x.note, approved: x.status === "approved", ai: !!x.ai,
     })),
   };
 });
@@ -1980,7 +1980,10 @@ handleQuery(caseTimelineText, { roles: CASE_ROLES }, async (ctx, p): Promise<Tim
   const ci = await ctx.repo.table("check_ins").get(rawId);
   if (!ci || ci.caseId !== L.c.id) return null;
   const approved = ci.status === "approved";
-  return { kind: "check_in", heldAt: ci.heldAt, approved, note: approved ? ci.note : "", obstacles: ci.obstacles, attendanceComment: approved ? (ci.attendanceComment ?? "") : "" };
+  return {
+    kind: "check_in", heldAt: ci.heldAt, approved, note: approved ? ci.note : "", obstacles: ci.obstacles, otherObstacle: approved ? (ci.otherObstacle ?? "") : "",
+    attendanceComment: approved ? (ci.attendanceComment ?? "") : "",
+  };
 });
 
 // ---------------------------------------------------------------- Flik: Historik
@@ -2000,6 +2003,7 @@ const AUDIT_TEXT: Record<string, string> = {
   "check_in.saved": "Avstämning sparades som utkast", "check_in.approved": "Avstämning godkändes", "assessment.saved": "Månadsbedömning sparades", "assessment.approved": "Månadsbedömning godkändes",
   "assessment.prefilled": "Månadsbedömningen fylldes i automatiskt", "assessment.ai_accepted": "AI-förslag till nivå godtogs",
   "intake.saved": "Kartläggning sparades", "intake.approved": "Kartläggning godkändes", "event.added": "Händelse registrerades", "result.verified": "Resultat verifierades",
+  "check_in.discarded": "Utkast till mötesrapport togs bort", "intake.discarded": "Utkast till kartläggning togs bort",
   "attendance.registered": "Närvaro registrerades", "attendance.registered_all": "Närvaro registrerades för flera tillfällen samma dag", "report.approved": "Rapport godkändes", "report.delivered": "Rapport levererades", "report.corrected": "Rapport rättades", "report.view": "Rapport öppnades", "report.published": "Rapport publicerades",
   "transcript.deleted": "Råtranskript raderades", "ai.run": "AI-körning", "audio.deleted": "Ljudfil raderades", "notify.email": "E-post skickades",
   "voice_note.view": "Visade röstmeddelanden",

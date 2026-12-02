@@ -83,7 +83,11 @@ export type StepItemGoalView = {
  * key och options bara på kortet, när punkten räknas fram ur dagens delmål (inte det som frystes i ett skickat anspråk): avtalets
  * aktiva delmål som räknas mot punkten (och inaktiverade som ärendet har ett läge för), i katalogens ordning.
  */
-export type StepItemView = { label: string; fulfilled: boolean; need: number; goals: string[]; key?: StepItem; options?: StepItemGoalView[] };
+/**
+ * En punkt i steg 1–2. missingActivity (Karims beslut 2026-12-02): felet när ingen av punktens aktiviteter är ikryssad i en godkänd
+ * mötesrapport ("Aktiviteten CV och ansökningar är inte ikryssad i någon godkänd mötesrapport."), annars null. Saknas i frysta anspråk.
+ */
+export type StepItemView = { label: string; fulfilled: boolean; need: number; goals: string[]; key?: StepItem; options?: StepItemGoalView[]; missingActivity?: string | null };
 
 // ---------------------------------------------------------------- Deltagarkortet: kortet Bonus
 export type BonusStepRow = {

@@ -1035,7 +1035,10 @@ export const caseIntake = query("arenden.kortKartlaggning", CaseParams).returns<
 
 export type CaseCheckInRow = {
   id: string; heldAt: string; mode: CheckInMode | null; goalStatus: GoalStatus | null; phase: number | null; overallStatus: TrafficLight | null;
-  obstacles: string[]; note: string; approved: boolean; ai: boolean;
+  obstacles: string[];
+  /** Annat hinder (Karims beslut 2026-12-02) – bara i en godkänd mötesrapport, som anteckningen. */
+  otherObstacle: string;
+  note: string; approved: boolean; ai: boolean;
 };
 export const caseCheckIns = query("arenden.kortAvstamningar", CaseParams).returns<{ checkIns: CaseCheckInRow[] } | null>();
 
@@ -1140,8 +1143,11 @@ export const TIMELINE_TEXT_ID = /^(msg|ci):[A-Za-z0-9_-]{1,64}$/;
 export type TimelineText =
   /** unreadByMe: meddelandet från kommunen är oläst av den som tittar – skärmen kör arenden.messageRead när texten fälls ut. */
   | { kind: "message"; senderName: string; orgName: string; createdAt: LocalDateTime; meetingRequest: boolean; body: string; readText: string; unreadByMe: boolean }
-  /** note och attendanceComment bara när avstämningen är godkänd (utkast: tomma, som fliken – "Granskas av coachen"); hindren alltid. */
-  | { kind: "check_in"; heldAt: LocalDateTime; approved: boolean; note: string; obstacles: string[]; attendanceComment: string };
+  /**
+   * note, otherObstacle (Annat hinder) och attendanceComment bara när avstämningen är godkänd (utkast: tomma, som fliken – "Granskas av
+   * coachen"); hindrens kategorier alltid.
+   */
+  | { kind: "check_in"; heldAt: LocalDateTime; approved: boolean; note: string; obstacles: string[]; otherObstacle: string; attendanceComment: string };
 /**
  * Texten som fälls ut i tidslinjen (beslut 2026-10-02, Karim): hämtas först när posten fälls ut – aldrig i grundfrågan.
  * Samma åtkomst som fliken (teamet och kommunen: null). Ingen extra loggning – flikarna loggar inte heller visning.

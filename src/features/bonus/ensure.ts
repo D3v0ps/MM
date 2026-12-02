@@ -46,14 +46,17 @@ export async function ensureBonusClaims(ctx: Ctx, opts: { floor: LocalDateTime |
     const cases = (await s.table("cases").list({ contractId: contract.id, ...(only ? { id: { in: [...only] } } : {}) })).filter((c) => !!c.startDate && ["active", "paused", "closed"].includes(c.status));
     if (!cases.length) continue;
     const ids = { in: cases.map((c) => c.id) };
-    const [activities, attendance, assessments, events, claims, goals, caseGoals] = await Promise.all([
+    const [activities, attendance, assessments, events, claims, goals, caseGoals, checkIns] = await Promise.all([
       s.table("activities").list({ caseId: ids }), s.table("attendance").list({ caseId: ids }), s.table("monthly_assessments").list({ caseId: ids, status: "approved" }),
       s.table("outcome_events").list({ caseId: ids }), s.table("bonus_claims").list({ contractId: contract.id }),
       // Delmålen (Karims beslut 2026-11-11): punkterna i steg 1–2 räknas fram ur de uppnådda delmålen.
       s.table("progress_goals").list({ contractId: contract.id }), s.table("case_progress_goals").list({ caseId: ids, status: "achieved" }),
+      // Aktiviteterna före progressionsersättning (Karims beslut 2026-12-02): de godkända mötesrapporternas ikryssade aktiviteter.
+      s.table("check_ins").pick(["caseId", "status", "heldAt", "activitiesDone"], { caseId: ids, status: "approved" }),
     ]);
     const suggestions = bonusSuggestions(
-      { cases, activities, attendance, monthly_assessments: assessments, outcome_events: events, bonus_claims: claims, progress_goals: goals, case_progress_goals: caseGoals }, m, { now },
+      { cases, activities, attendance, monthly_assessments: assessments, outcome_events: events, bonus_claims: claims, progress_goals: goals, case_progress_goals: caseGoals, check_ins: checkIns },
+      m, { now },
     );
     // Steg 3 som skapas i samma omgång (steg 5 bygger på det).
     const newStep3 = new Map<string, string | null>();
