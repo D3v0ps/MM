@@ -31,7 +31,7 @@ export function KV({ items, label = 170 }: { items: readonly (readonly [ReactNod
     <dl className="m-0">
       {rows.map(([k, v], i) => (
         <div key={i} className={cn("flex flex-wrap gap-x-4 gap-y-0.5 pb-[9px]", i > 0 && "border-t border-ljusgra pt-[9px]")}>
-          <dt className="text-[0.9375rem] font-semibold text-text-muted" style={{ flex: `1 1 ${label}px`, maxWidth: `${label + 70}px` }}>
+          <dt className="font-semibold text-text-muted" style={{ flex: `1 1 ${label}px`, maxWidth: `${label + 70}px` }}>
             {k}
           </dt>
           <dd className="m-0 min-w-0 [overflow-wrap:anywhere]" style={{ flex: "999 1 200px" }}>
@@ -56,19 +56,13 @@ export function Masonry({ items }: { items: readonly ReactNode[] }) {
   );
 }
 
-/** Grupp av kryssrutor med rubrik (legend), hjälptext och felmeddelande. */
-export function Group({ legend, help, error, children, id }: { legend: ReactNode; help?: ReactNode; error?: ReactNode; children?: ReactNode; id?: string }) {
+/** Grupp av kryssrutor med rubrik (legend) och felmeddelande. Ingen hjälptext (Karims designregel) – legenden är frågan. */
+export function Group({ legend, error, children, id }: { legend: ReactNode; error?: ReactNode; children?: ReactNode; id?: string }) {
   const auto = useId();
   const base = id ?? `g${auto.replace(/[^a-zA-Z0-9_-]/g, "")}`;
-  const describedBy = [help ? `${base}-help` : null, error ? `${base}-error` : null].filter(Boolean).join(" ") || undefined;
   return (
-    <fieldset className="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0" aria-describedby={describedBy} aria-invalid={error ? true : undefined}>
+    <fieldset className="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0" aria-describedby={error ? `${base}-error` : undefined} aria-invalid={error ? true : undefined}>
       <legend className="mb-1.5 p-0 text-ui font-bold">{legend}</legend>
-      {help && (
-        <div id={`${base}-help`} className="-mt-1 mb-1 text-small leading-[1.45] text-text-muted">
-          {help}
-        </div>
-      )}
       <div>{children}</div>
       {error && (
         <div id={`${base}-error`} role="alert" className="flex items-start gap-1.5 text-small font-bold text-antracit">
@@ -101,7 +95,7 @@ export function Details({ summary, children }: { summary: string; children?: Rea
 /** Förformaterad text (JSON). */
 export function Pre({ text }: { text: string }) {
   return (
-    <pre className="m-0 max-h-[480px] overflow-auto rounded-mb bg-ljusgra-ton px-3.5 py-3 text-meta leading-[1.45] whitespace-pre-wrap [overflow-wrap:anywhere]">
+    <pre className="m-0 max-h-[480px] overflow-auto rounded-mb bg-ljusgra-ton px-3.5 py-3 text-body leading-[1.45] whitespace-pre-wrap [overflow-wrap:anywhere]">
       {text}
     </pre>
   );
@@ -117,15 +111,18 @@ export function YesNo({ v, yes = "Ja", no = "Nej" }: { v: boolean; yes?: string;
   );
 }
 
-/** Värde som inte är fastställt: märke och förklaring ("Förslag: 5 arbetsdagar"). */
+/**
+ * Värde som inte är fastställt: märke och förslaget ("Förslag: 5 arbetsdagar"). Grått märke med ikon – sidans röda signal är
+ * rutan överst med alla ej fastställda värden (Karims designregel: ett rött ämne per sida).
+ */
 export function Unset({ v }: { v: unknown }) {
   const h = unsetHint(v);
   return (
     <span className="inline-flex flex-col items-start gap-1">
-      <Badge tone="red" icon="alert">
+      <Badge tone="grey" icon="alert">
         {UNSET_TEXT}
       </Badge>
-      {h && <span className="text-small text-text-muted">{h}</span>}
+      {h && <span className="text-text-muted">{h}</span>}
     </span>
   );
 }
@@ -153,7 +150,7 @@ const MOBILE_LABEL =
 export function StackTable({ caption, columns, rows, empty }: { caption: string; columns: StackColumn[]; rows: StackRow[]; empty?: ReactNode }) {
   return (
     <div className="overflow-x-auto rounded-card max-[720px]:overflow-visible">
-      <table className="w-full border-collapse text-ui max-[720px]:block">
+      <table className="w-full border-collapse text-body max-[720px]:block">
         <caption className="sr-only">{caption}</caption>
         <thead className="max-[720px]:sr-only">
           <tr>
@@ -178,7 +175,7 @@ export function StackTable({ caption, columns, rows, empty }: { caption: string;
                 const c = columns[i];
                 if (c.rowHeader) {
                   return (
-                    <th key={i} scope="row" className={cn(TD, "text-left align-top text-[0.9375rem] font-bold whitespace-normal text-antracit max-[720px]:block")}>
+                    <th key={i} scope="row" className={cn(TD, "text-left align-top font-bold whitespace-normal text-antracit max-[720px]:block")}>
                       {cell}
                     </th>
                   );

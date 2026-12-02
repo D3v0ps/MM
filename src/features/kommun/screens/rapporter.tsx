@@ -3,7 +3,8 @@
 // Utan reportId: handläggarens rapporter och meddelanden (flikar, ?flik=meddelanden, ?filter=olasta …). Med reportId:
 // rapportsidan (PortalReport från området rapporter). Beställarrapporten visas inte i portalen (beslut 2026-10-07).
 // Beslut 2026-10-09 ("Vi behöver inte visa så mycket till kommunens handläggare"): inga rutor om rapporter på väg, ingen
-// sökning och bara filtren Olästa och Alla.
+// sökning och bara filtren Olästa och Alla. Karims designregel (2026-11-11, 2026-11-27): ingen överrubrik, ingress eller
+// förklarande text – olästa har märket "Ny" (text, ingen extra kant), och knappen säger vad den gör.
 import { PortalReport } from "@/features/rapporter/components/portal-report";
 import { useQuery } from "@/shell/backend";
 import { path, useNav } from "@/shell/nav";
@@ -13,7 +14,7 @@ import { pickInt, useQueryPatch } from "@/shell/url-state";
 import { Badge, Button, Card, Empty, ErrorNotice, List, ListItem, Loading, PerspectiveLink, Seg, Stack, TabPanel, Tabs } from "@/ui";
 import { kommunReports, type KomReports } from "../api";
 import { fDT, trunc } from "../texts";
-import { KOM_TABS, KomHead, KomPage, LeadIcon, MoreButton, ReportRowItem, SubLine, TitleRow, UNREAD_EDGE } from "./parts";
+import { KOM_TABS, KomHead, KomPage, LeadIcon, MoreButton, ReportRowItem, TitleRow } from "./parts";
 
 type Filter = "olasta" | "alla";
 const REP_FILTERS: [Filter, string][] = [
@@ -73,12 +74,7 @@ function Reports({ d, query }: { d: KomReports; query: URLSearchParams }) {
   const filterOptions = REP_FILTERS.map(([k, l]) => ({ value: k, label: `${l} (${count(k)})` }));
   return (
     <KomPage>
-      <KomHead
-        eyebrow={d.customerName}
-        title="Rapporter och meddelanden"
-        back={{ label: "Till start", to: "/portal" }}
-        lead="Olästa visas först. Du får ett mejl utan personuppgifter när något nytt kommer."
-      />
+      <KomHead title="Rapporter och meddelanden" back={{ label: "Till start", to: "/portal" }} />
       <Tabs
         id="kom-rapporter"
         ariaLabel="Rapporter eller meddelanden"
@@ -106,24 +102,20 @@ function Reports({ d, query }: { d: KomReports; query: URLSearchParams }) {
               )}
               <MoreButton shown={Math.min(limit, list.length)} total={list.length} onMore={() => setLimit(limit + PAGE)} />
             </Card>
-            <p className="text-text-muted">Rapporterna byggs bara av uppgifter som coachen har godkänt. En rapport räknas som läst när du har öppnat den.</p>
           </Stack>
         ) : (
           <Stack>
             <Card flush title="Meddelanden per deltagare" icon="message">
               {d.threads.length === 0 ? (
-                <Empty icon="message" title="Inga meddelanden än">
-                  Öppna en deltagare under Mina deltagare för att skriva till Miljonbemanning.
-                </Empty>
+                <Empty icon="message" title="Inga meddelanden än" />
               ) : (
                 <List>
                   {d.threads.map((t) => (
                     <ListItem
                       key={t.caseId}
                       to={path(`/portal/deltagare/${encodeURIComponent(t.caseId)}`, { flik: "meddelanden" })}
-                      className={t.unread > 0 ? UNREAD_EDGE : undefined}
                       chevron
-                      lead={<LeadIcon name={t.meeting ? "calendar" : "message"} />}
+                      leading={<LeadIcon name={t.meeting ? "calendar" : "message"} />}
                       title={
                         <TitleRow>
                           <span>
@@ -137,19 +129,14 @@ function Reports({ d, query }: { d: KomReports; query: URLSearchParams }) {
                         </TitleRow>
                       }
                       sub={`${t.lastSender}, ${fDT(t.lastAt)}: ”${trunc(t.lastBody, 90)}”`}
-                    >
-                      <SubLine>
-                        {t.count} {t.count === 1 ? "meddelande" : "meddelanden"} i tråden
-                      </SubLine>
-                    </ListItem>
+                    />
                   ))}
                 </List>
               )}
             </Card>
-            <p className="text-text-muted">Vill du skriva om en deltagare som inte finns i listan? Öppna deltagaren under Mina deltagare.</p>
             <span>
-              <Button iconRight="arrow-right" to="/portal/deltagare">
-                Mina deltagare
+              <Button icon="message" to="/portal/deltagare">
+                Skriv om en deltagare
               </Button>
             </span>
           </Stack>

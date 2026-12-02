@@ -1,11 +1,13 @@
 "use client";
 // Interna regler för Miljonbemanning (fliken på /admin/avtal?flik=interna): påminnelser och eskalering vid utebliven
 // progression och kanaler för notiser. Inte avtalskrav – sparas i org_settings och slår igenom direkt i notiser och flaggor.
+// Karims designregel (2026-11-11, 2026-11-27): etiketterna är frågor, inga hjälptexter eller förklarande rutor. Att reglerna
+// är Miljonbemannings egna (inte avtalskrav) säger fliken "Interna regler (Miljonbemanning)".
 import { useState } from "react";
 import { fmtDateTime as fmt } from "@/core/time";
 import { useCommand, useQuery } from "@/shell/backend";
 import { DemoOnly } from "@/shell/runtime";
-import { Button, Card, Check, Field, FormGrid, Icon, Kpi, Notice, PerspectiveLink, QueryView, Row, Select, Split, Stack, toast } from "@/ui";
+import { Button, Card, Check, Field, FormGrid, Icon, Kpi, PerspectiveLink, QueryView, Row, Select, Split, Stack, toast } from "@/ui";
 import { escWord, weeksWord } from "../audit-text";
 import { adminOrgRules, adminSetOrgRule, type OrgRulesView, type RuleSnapshot } from "../api";
 import { Details, Group, Pre, Small } from "./parts";
@@ -43,9 +45,6 @@ function RulesForm({ d }: { d: OrgRulesView }) {
   };
   return (
     <Stack gap="lg">
-      <Notice tone="info" title="Interna regler för Miljonbemanning – inte avtalskrav">
-        Reglerna styr hur vi själva följer upp ärenden i alla avtal.
-      </Notice>
       <Split wide>
         <Card
           title="Påminnelser och eskalering"
@@ -60,38 +59,38 @@ function RulesForm({ d }: { d: OrgRulesView }) {
                   Ångra ändringarna
                 </Button>
               ) : (
-                <span className="text-small text-text-muted">Inga osparade ändringar.</span>
+                <span className="text-text-muted">Inga osparade ändringar.</span>
               )}
             </>
           }
         >
           <Stack>
             <FormGrid>
-              <Field id="rule-remind" label="Påminn coachen efter" help="Veckor utan progression: veckomålet är inte uppnått eller ingen mötesrapport är godkänd.">
+              <Field id="rule-remind" label="Efter hur lång tid utan progression ska coachen påminnas?">
                 <Select value={String(f.remind)} onValueChange={(v) => setF((x) => ({ ...x, remind: Number(v) }))} options={[1, 2, 3, 4].map((w) => ({ value: String(w), label: weeksWord(w) }))} />
               </Field>
-              <Field id="rule-esc" label="Eskalera efter" help="Veckor i rad utan progression innan ärendet eskaleras." error={errs.esc}>
+              <Field id="rule-esc" label="Efter hur många veckor i rad utan progression ska ärendet eskaleras?" error={errs.esc}>
                 <Select value={String(f.esc)} onValueChange={(v) => setF((x) => ({ ...x, esc: Number(v) }))} options={[2, 3, 4, 5, 6].map((w) => ({ value: String(w), label: `${w} veckor i rad` }))} />
               </Field>
             </FormGrid>
-            <Group id="rule-to" legend="Mottagare av eskaleringen" help="Varje notis har exakt en mottagare. Coachen kan inte väljas." error={errs.to}>
+            <Group id="rule-to" legend="Vem ska få eskaleringen?" error={errs.to}>
               {d.recipients.map((r) => (
                 <Check key={r.role} id={`rule-to-${r.role}`} checked={f.to.includes(r.role)} onCheckedChange={() => toggle("to", r.role)}>
-                  {r.label} {r.names && <span className="text-text-muted">({r.names})</span>}
+                  {r.label} {r.names && <span>({r.names})</span>}
                 </Check>
               ))}
               <Check id="rule-to-coach" checked={false} disabled>
-                Coach <span className="text-text-muted">– kan inte väljas</span>
+                Coach – kan inte väljas
               </Check>
             </Group>
-            <Group id="rule-ch" legend="Kanaler för påminnelser och eskaleringar" help="E-posten innehåller bara ärendenumret och en uppmaning att logga in." error={errs.channels}>
+            <Group id="rule-ch" legend="Hur ska påminnelser och eskaleringar skickas?" error={errs.channels}>
               {CHANNEL_OPTS.map(([c, label]) => (
                 <Check key={c} id={`rule-ch-${c}`} checked={f.channels.includes(c)} onCheckedChange={() => toggle("channels", c)}>
                   {label}
                 </Check>
               ))}
             </Group>
-            <Group id="rule-as" legend="Kanaler för notis vid tilldelning" help="Huvudcoach och team får notis när ett ärende tilldelas eller coach byts." error={errs.assign}>
+            <Group id="rule-as" legend="Hur ska huvudcoach och team få notis när ett ärende tilldelas?" error={errs.assign}>
               {CHANNEL_OPTS.map(([c, label]) => (
                 <Check key={c} id={`rule-as-${c}`} checked={f.assign.includes(c)} onCheckedChange={() => toggle("assign", c)}>
                   {label}
@@ -105,10 +104,7 @@ function RulesForm({ d }: { d: OrgRulesView }) {
               <div role="note" aria-labelledby="rule-visible-label" className="flex min-h-11 items-center gap-1.5 rounded-mb border-[1.5px] border-dashed border-line-strong bg-ljusgra-ton px-3 py-2">
                 <Icon name="lock" />
                 <b>Nej</b>
-                <span className="text-text-muted">– låst</span>
-              </div>
-              <div className="text-small leading-[1.45] text-text-muted">
-                Styrs av behörigheten, inte av en inställning. En eskalering kan bara läsas av sina mottagare – aldrig av coachen. Coachen ser sina egna påminnelser.
+                <span>– låst</span>
               </div>
             </div>
           </Stack>
@@ -130,7 +126,7 @@ function RulesForm({ d }: { d: OrgRulesView }) {
                   Med de sparade reglerna: {count(saved.remind)} påminnelser och {count(saved.esc)} eskaleringar.
                 </Small>
               )}
-              <Small>Påminnelsen skickas {d.reminderSchedule}. Ändringen slår igenom direkt i notiser och flaggor.</Small>
+              <Small>Påminnelsen skickas {d.reminderSchedule}.</Small>
               <DemoOnly>
                 <Row gap="sm">
                   <PerspectiveLink role="coach" to="/notiser" label="Se coachens notiser" />
@@ -141,12 +137,12 @@ function RulesForm({ d }: { d: OrgRulesView }) {
           </Card>
           <Card title="Ändringshistorik" icon="book">
             {d.history.length === 0 ? (
-              <p className="text-text-muted">Inga ändringar sedan avtalsstart. Varje ändring loggas i revisionsloggen.</p>
+              <p>Inga ändringar sedan avtalsstart.</p>
             ) : (
               <Stack gap="sm">
                 {d.history.map((a) => (
                   <div key={a.id} className="flex flex-col gap-0.5 border-b border-ljusgra pb-2">
-                    <div className="text-small text-text-muted">
+                    <div>
                       {fmt(a.at)} · {a.actorName}
                       {a.byTester && <DemoOnly> · gjort av dig i prototypen</DemoOnly>}
                     </div>

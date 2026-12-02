@@ -22,6 +22,8 @@ import { ROUTE_STATUS_ID } from "./page-effects";
 import { cancelLeaveDocument, confirmLeaveDocument, Link, useNav } from "./nav";
 import { activePath, navFor, NOTIFICATIONS_ITEM, PORTAL_LOGIN_PATH, PORTAL_START_PATH, portalNavFor, type NavItem } from "./nav-config";
 import { HELP_PATH, PORTAL_HELP_PATH } from "@/features/hjalp/routes";
+import { CONTACT_PHONE } from "@/features/_shared/contact";
+import { toE164 } from "@/core/phone";
 import { startPathFor, type RouteMatch } from "./routes";
 import { useRuntime } from "./runtime";
 import { useSession } from "./session";
@@ -258,7 +260,8 @@ function Sidebar() {
           <Avatar name={user.name} onDark />
           <div className="min-w-0 flex-1">
             <div className="text-ui leading-[1.2] font-bold">{user.name}</div>
-            <div className="text-meta text-vit/80">{ROLE_LABEL[actor.role]}</div>
+            {/* Rollen som visas (inte en underrad) – 16 px som menyn. */}
+            <div className="text-ui leading-[1.2] text-vit/80">{ROLE_LABEL[actor.role]}</div>
           </div>
           {session.signOut && (
             <button
@@ -396,21 +399,29 @@ function PortalLayout({ match, children }: { match: RouteMatch; children: ReactN
   );
 }
 
-/** Portalens sidfot: Hjälp – lathunden för handläggare och mallen för beställning via mejl (docs/lathund). Inte på inloggningssidan. */
+/**
+ * Portalens sidfot: Hjälp – lathunden för handläggare och mallen för beställning via mejl (docs/lathund) – och Miljonbemannings
+ * telefonnummer som en länk att ringa. Inte på inloggningssidan. Bara Hjälp och numret, utan förklarande mening (Karims
+ * designregel 2026-11-27: inga sekundära etiketter); skärmläsaren hör "Ring Miljonbemanning på" före numret.
+ */
 function PortalFooter({ match }: { match: RouteMatch }) {
   const session = useSession();
   if (match.route.path === PORTAL_LOGIN_PATH || !isCustomerRole(session.actor.role)) return null;
+  const tel = toE164(CONTACT_PHONE);
+  const item = "inline-flex min-h-11 items-center gap-2 rounded-mb px-1 text-body font-bold text-antracit portal:text-body";
   return (
     <footer data-print="hide" className="border-t border-ljusgra bg-vit">
       <div className="mx-auto flex max-w-[860px] flex-wrap items-center gap-x-5 gap-y-2 px-6 py-4 max-[620px]:px-4">
-        <Link
-          to={PORTAL_HELP_PATH}
-          aria-current={match.route.path === PORTAL_HELP_PATH ? "page" : undefined}
-          className="inline-flex min-h-11 items-center gap-2 rounded-mb px-1 text-body font-bold text-antracit portal:text-body"
-        >
+        <Link to={PORTAL_HELP_PATH} aria-current={match.route.path === PORTAL_HELP_PATH ? "page" : undefined} className={item}>
           <Icon name="help" />
-          Hjälp – så beställer du, och mallen för beställning via mejl
+          Hjälp
         </Link>
+        {CONTACT_PHONE && tel && (
+          <a href={`tel:${tel}`} className={cn(item, "whitespace-nowrap")}>
+            <Icon name="phone" />
+            <span className="sr-only">Ring Miljonbemanning på</span> {CONTACT_PHONE}
+          </a>
+        )}
       </div>
     </footer>
   );
@@ -448,7 +459,6 @@ function PortalHeader({ match }: { match: RouteMatch }) {
     return (
       <header className={header} data-print="hide">
         <Brand name="Miljonbemanning" />
-        <span className="text-body text-text-muted max-[1360px]:hidden">Portal för beställare</span>
       </header>
     );
   }

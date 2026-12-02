@@ -19,7 +19,7 @@ import { useCommand, useQuery } from "@/shell/backend";
 import { dropStaleDraft, useDraft, useDraftMemory, useUnsavedGuard } from "@/shell/guard";
 import type { ScreenProps } from "@/shell/routes";
 import {
-  AiBox, AiTag, AutosaveStatus, Badge, Button, Card, Check, cn, DateInput, Divider, Field, Grid, Icon, Input, Kpi, Kv, Notice, Page, Row, Seg, Select, Split, Stack, Status,
+  AiBox, AiTag, AutosaveStatus, Badge, Button, Card, Check, cn, DateInput, Field, Grid, Icon, Input, Kpi, Notice, Page, Row, Seg, Select, Split, Stack, Status,
   STATUS_ICON, STATUS_TEXT, Table, TextArea, toast, type SegOption,
 } from "@/ui";
 import { appendToSummary, ASSESSMENT_SUMMARY_MAX, assessmentPage, assessmentSave, canAppendToSummary, deviationSave, minVecka, monthlyDraft, noteInSummary, type AssessmentPage } from "../api";
@@ -30,8 +30,6 @@ type Rag = "green" | "yellow" | "red";
 type Level = 0 | 1 | 2 | 3;
 const STATUS_OPTIONS: SegOption<Rag>[] = (["green", "yellow", "red"] as const).map((v) => ({ value: v, label: STATUS_TEXT[v], icon: STATUS_ICON[v], tone: v }));
 const monShort = (mk: string) => MONTHS[Number(mk.slice(5, 7)) - 1];
-/** "Minst ett område …" -> "minst ett område …" (texterna från avtalet i en mening). */
-const lcfirst = (s: string) => (s ? s.charAt(0).toLowerCase() + s.slice(1) : s);
 
 export function ManadsbedomningScreen({ params, query }: ScreenProps) {
   const month = query.get("manad") || undefined;
@@ -41,7 +39,11 @@ export function ManadsbedomningScreen({ params, query }: ScreenProps) {
         kind="manad"
         month={month}
         title={(m) => `Månadsbedömning ${monthName(m)}`}
-        lead={(x) => `Välj deltagare. Bedömningarna bör vara klara senast ${fmtWeekday(x.monthDueAt)}.`}
+        actions={(x) => (
+          <Badge tone="plan" icon="clock" title={x.monthDueNote}>
+            Förslag: senast {fmtWeekday(x.monthDueAt)}
+          </Badge>
+        )}
         basePath="/manadsbedomning"
         actionLabel="Bedöm"
       />
@@ -74,10 +76,9 @@ function Manad({ caseId, month }: { caseId: string; month?: string }) {
 function NotNeeded({ v, n }: { v: Ok; n: NonNullable<Ok["notNeeded"]> }) {
   useCaseView(v.head.caseId);
   return (
-    <Page title={`Månadsbedömning ${monthName(v.month)}`} eyebrow={`${v.head.name} · ${v.head.caseNumber}`} crumbs={caseCrumbs(v.head, `Månadsbedömning ${monShort(v.month)}`)}>
+    <Page title={`Månadsbedömning ${monthName(v.month)}`} crumbs={caseCrumbs(v.head, `Månadsbedömning ${monShort(v.month)}`)}>
       <Notice tone="info" title={`Ingen månadsbedömning för ${monthName(v.month)}`}>
-        Insatsen har {plural(n.enrolledDays, "inskriven dag", "inskrivna dagar")} i {monShort(v.month)}. Månadsbedömning och månadsrapport görs för en månad med minst{" "}
-        {n.minDays} inskrivna dagar. Dagarna kommer med i veckorapporterna och i slutrapporten.
+        {plural(n.enrolledDays, "inskriven dag", "inskrivna dagar")} i {monShort(v.month)} – minst {n.minDays} krävs.
       </Notice>
       <Row>
         <ToCaseButton caseId={v.head.caseId} kind="primary" />
@@ -404,10 +405,9 @@ function ManadForm({ v }: { v: Ok }) {
   const crumbs = caseCrumbs(c, `Månadsbedömning ${monShort(month)}`);
   if (approved && ma0) {
     return (
-      <Page title={`Månadsbedömning ${monthName(month)}`} eyebrow={`${c.name} · ${c.caseNumber}`} crumbs={crumbs}>
+      <Page title={`Månadsbedömning ${monthName(month)}`} crumbs={crumbs}>
         <Notice tone="ok" title={approvedNow ? "Bedömningen är godkänd" : `Godkänd ${ma0.decidedAt ? fmtDateTime(ma0.decidedAt) : ""}`}>
-          Månadsrapporten byggs av den godkända bedömningen. {v.report ? `Rapportens status: ${v.report.statusLabel.toLowerCase()}.` : ""} En godkänd bedömning ändras genom en
-          rättad rapportversion.
+          {v.report ? `Rapportens status: ${v.report.statusLabel.toLowerCase()}.` : undefined}
         </Notice>
         <Row>
           {v.report && (
@@ -430,7 +430,7 @@ function ManadForm({ v }: { v: Ok }) {
             columns={[
               { key: "a", label: "Område", render: (r) => <span className="font-bold">{r.label}</span> },
               { key: "l", label: "Progressionsnivå", nowrap: true, render: (r) => (r.level != null ? `${r.level} – ${v.scale[r.level]}` : "–") },
-              { key: "o", label: "Konkret observation", render: (r) => r.observation || <span className="text-text-muted">–</span> },
+              { key: "o", label: "Konkret observation", render: (r) => r.observation || "–" },
               { key: "n", label: "Nästa steg", render: (r) => r.nextStep || "–" },
             ]}
           />
@@ -452,69 +452,42 @@ function ManadForm({ v }: { v: Ok }) {
   return (
     <Page
       title={`Månadsbedömning ${monthName(month)}`}
-      eyebrow={`${c.name} · ${c.caseNumber}`}
       crumbs={crumbs}
-      lead={`Bedöm förändringen jämfört med föregående månad. Konkret observation krävs från progressionsnivå ${reqFrom}.`}
       actions={
         <Badge tone="plan" icon="clock" title={v.dueNote}>
           Förslag: senast {fmtWeekday(v.dueAt)}
         </Badge>
       }
     >
-      <Notice tone="info" icon="sparkles">
-        Bedömningen är ifylld automatiskt. Gå igenom varje område och ändra det som inte stämmer.
-      </Notice>
+      {/* Varje automatiskt värde är märkt där det står (SourceChip, PrefillMark) – ingen ruta som förklarar det (Karims designregel). */}
       {restored && dirty && (
         <Notice tone="info" icon="edit" title="Ditt osparade utkast är återställt">
-          <Row gap="sm">
-            <span>Det du fyllde i senast finns kvar. Det är inte sparat ännu.</span>
-            <Button kind="ghost" icon="reset" onClick={restartDraft}>
-              Börja om
-            </Button>
-          </Row>
+          <Button kind="ghost" icon="reset" onClick={restartDraft}>
+            Börja om
+          </Button>
         </Notice>
       )}
-      <Split wide>
-        <Card title="Underlag för månaden" icon="book">
-          <Stack>
-            <CaseHeadView head={c} />
-            <Grid cols={3}>
-              <Kpi label="Godkända mötesrapporter" value={String(b.checkIns.length)} sub={b.checkIns.length ? b.checkIns.map((x) => fmtDateShort(x)).join(", ") : "Inga i månaden"} />
-              <Kpi
-                label="Närvarograd"
-                value={b.attendance.rate != null ? pct(b.attendance.rate, 0) : "–"}
-                sub={`${b.attendance.present + b.attendance.late} av ${b.attendance.planned - b.attendance.unregistered} tillfällen`}
-              />
-              <Kpi label="Händelser" value={String(b.events.length)} sub={b.events.length ? b.events.join(", ") : "Inga registrerade"} />
-            </Grid>
-            <p className="text-body text-text-muted">{v.dueNote}. Rapporten byggs bara av godkända uppgifter – aldrig av råtranskript.</p>
-          </Stack>
-        </Card>
-        <Card title="Skala och statistik" icon="info">
-          <Stack gap="sm">
-            <Kv items={([0, 1, 2, 3] as const).map((n) => [`Progressionsnivå ${n}`, v.scale[n]] as const)} />
-            <Divider />
-            <p className="text-body">
-              <b>Tydlig progression</b> = {lcfirst(rule.clear)}. <b>Någon progression</b> = {lcfirst(rule.any)}. Bara de obligatoriska områdena räknas. Gränserna står i avtalet.
-            </p>
-            <Row gap="sm">
-              <Badge tone={clear ? "blue" : "outline"} icon={clear ? "check" : "minus"}>
-                Tydlig: {clear ? "ja" : "nej"}
-              </Badge>
-              <Badge tone={any ? "bluetone" : "outline"} icon={any ? "check" : "minus"}>
-                Någon: {any ? "ja" : "nej"}
-              </Badge>
-              <span className="text-small text-text-muted">med dina val hittills</span>
-            </Row>
-          </Stack>
-        </Card>
-      </Split>
+      <Card title="Underlag för månaden" icon="book">
+        <Stack>
+          <CaseHeadView head={c} />
+          <Grid cols={3}>
+            <Kpi label="Godkända mötesrapporter" value={String(b.checkIns.length)} sub={b.checkIns.length ? b.checkIns.map((x) => fmtDateShort(x)).join(", ") : "Inga i månaden"} />
+            <Kpi
+              label="Närvarograd"
+              value={b.attendance.rate != null ? pct(b.attendance.rate, 0) : "–"}
+              sub={`${b.attendance.present + b.attendance.late} av ${b.attendance.planned - b.attendance.unregistered} tillfällen`}
+            />
+            <Kpi label="Händelser" value={String(b.events.length)} sub={b.events.length ? b.events.join(", ") : "Inga registrerade"} />
+          </Grid>
+        </Stack>
+      </Card>
 
       {v.aiOk ? (
         <AiDraftCard v={v} />
       ) : (
-        <p className="text-body text-text-muted">
-          AI-stöd används inte i det här ärendet{c.protected ? "" : " eftersom deltagaren inte har samtyckt"}. Dokumentera manuellt.
+        <p className="m-0 flex items-start gap-1.5 text-body">
+          <Icon name="minus-circle" className="mt-1 flex-none" />
+          {c.protected ? "AI-stöd används inte i det här ärendet." : "AI-stöd används inte – deltagaren har inte samtyckt."}
         </p>
       )}
 
@@ -524,7 +497,18 @@ function ManadForm({ v }: { v: Ok }) {
         flush
         actions={
           <Row gap="sm">
-            <span className="text-small text-text-muted">{chosen} av {v.areas.length} valda av dig</span>
+            {/* Tydlig och någon progression med valen hittills (avtalets gränser) – statusen som text och ikon, en gång. */}
+            <span data-testid="progression-lage" className="inline-flex flex-wrap items-center gap-x-3 text-body">
+              <span className="inline-flex items-center gap-1">
+                <Icon name={clear ? "check" : "minus"} className="flex-none" />
+                Tydlig progression: {clear ? "ja" : "nej"}
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <Icon name={any ? "check" : "minus"} className="flex-none" />
+                Någon progression: {any ? "ja" : "nej"}
+              </span>
+            </span>
+            <span className="text-body text-text-muted">{chosen} av {v.areas.length} valda av dig</span>
             {/* Knappen ligger kvar när alla är godtagna (aria-disabled): fokus stannar på den och skärmläsaren hör det nya läget. */}
             {(pendingAi.length > 0 || anyAi) && (
               <Button
@@ -591,7 +575,7 @@ function ManadForm({ v }: { v: Ok }) {
                         </span>
                         {/* Delmål som uppnåddes i månaden (Karims beslut 2026-11-11) – belägg för coachen, aldrig en nivå. */}
                         {src.achievedGoals.length > 0 && (
-                          <ul data-testid="omrade-delmal" className="m-0 flex list-none flex-col gap-1 p-0 text-[0.875rem] leading-normal font-normal">
+                          <ul data-testid="omrade-delmal" className="m-0 flex list-none flex-col gap-1 p-0 text-body leading-normal font-normal">
                             {src.achievedGoals.map((g, i) => (
                               <li key={`${g.achievedOn}-${i}`} className="flex items-start gap-1.5">
                                 <Icon name="check-circle" size="sm" className="mt-0.5" />
@@ -621,7 +605,7 @@ function ManadForm({ v }: { v: Ok }) {
                           options={([0, 1, 2, 3] as const).map((n) => ({ value: String(n), label: `${n} – ${v.scale[n]}` }))}
                         />
                         {aiLvl != null && ev && (
-                          <div data-testid="ai-nivaforslag" className="flex flex-col gap-1.5 rounded-mb border border-bla bg-bla-ton2 px-2.5 py-2 text-[0.875rem] leading-normal">
+                          <div data-testid="ai-nivaforslag" className="flex flex-col gap-1.5 rounded-mb border border-bla bg-bla-ton2 px-2.5 py-2 text-body leading-normal">
                             <span>
                               <span className="mr-1.5 align-[1px]">
                                 <AiTag>AI</AiTag>
@@ -651,7 +635,7 @@ function ManadForm({ v }: { v: Ok }) {
                           </div>
                         )}
                         {noEv && (
-                          <div className="block text-[0.875rem] leading-normal">
+                          <div className="block text-body leading-normal">
                             <span className="mr-1.5 align-[1px]">
                               <AiTag>AI</AiTag>
                             </span>
@@ -684,7 +668,7 @@ function ManadForm({ v }: { v: Ok }) {
                           <AiBox>
                             <Row gap="sm">
                               <AiTag>AI-utkast</AiTag>
-                              <span className="text-small text-text-muted">Källa: {aiObs.sources.join(", ") || "godkända mötesrapporter"}</span>
+                              <span className="text-body text-text-muted">Källa: {aiObs.sources.join(", ") || "godkända mötesrapporter"}</span>
                             </Row>
                             <div>{aiObs.text}</div>
                             <div>
@@ -700,9 +684,7 @@ function ManadForm({ v }: { v: Ok }) {
                               <AiTag>AI-utkast</AiTag>
                               <span className="font-bold">Framgår inte</span>
                             </Row>
-                            <div className="text-body text-text-muted">
-                              {aiObs?.text || "Framgår inte av månadens godkända mötesrapporter."} Skriv din egen observation om du bedömer området.
-                            </div>
+                            {aiObs?.text && aiObs.text !== "Framgår inte" ? <div className="text-body text-text-muted">{aiObs.text}</div> : null}
                           </AiBox>
                         )}
                       </Stack>
@@ -737,20 +719,8 @@ function ManadForm({ v }: { v: Ok }) {
       <Split>
         <Card title="Samlad status och sammanfattning" icon="clipboard">
           <Stack>
-            <Field
-              label="Samlad status"
-              id="cm-overall"
-              required
-              error={errors.overall}
-              // Meningen om mötesrapporten bara medan statusen är den förifyllda (märkt) – annars har coachen valt själv.
-              help={
-                marks.overallStatus && overall === start.overall
-                  ? "Din senaste godkända mötesrapport gav statusen. Ändra om den inte stämmer för hela månaden."
-                  : !overall && !marks.overallStatus
-                    ? "Ingen godkänd mötesrapport i månaden – välj själv."
-                    : "Välj den status som stämmer för hela månaden."
-              }
-            >
+            {/* Den förifyllda statusen märks "Från mötesrapporten …" (PrefillMark) – ingen hjälptext. */}
+            <Field label="Samlad status" id="cm-overall" required error={errors.overall}>
               <Seg<Rag>
                 id="cm-overall"
                 ariaLabel="Samlad status"
@@ -771,12 +741,8 @@ function ManadForm({ v }: { v: Ok }) {
                 </div>
               )}
             </Field>
-            <Field
-              label="Kort sammanfattning"
-              id="cm-summary"
-              help="Två till fyra meningar om månaden. Sakligt och funktionellt."
-              error={summaryTooLong ? SUMMARY_TOO_LONG : undefined}
-            >
+            {/* Etiketten säger vem som läser texten (granskningen 2026-12-01): sammanfattningen går till kommunen – anteckningarna gör det inte. */}
+            <Field label="Sammanfattning i månadsrapporten till kommunen" id="cm-summary" error={summaryTooLong ? SUMMARY_TOO_LONG : undefined}>
               <TextArea rows={4} value={summary} onValueChange={setSummary} aria-describedby="cm-summary-count" />
               {marks.summary && summary === start.summary && (
                 <div>
@@ -784,7 +750,7 @@ function ManadForm({ v }: { v: Ok }) {
                 </div>
               )}
               {/* Räknaren läses som beskrivning av fältet – inte vid varje tangenttryckning. Över gränsen läses felet upp (role=alert i Field). */}
-              <div id="cm-summary-count" className={cn("text-small", summaryTooLong ? "font-bold" : "text-text-muted")}>
+              <div id="cm-summary-count" className={cn("text-body", summaryTooLong ? "font-bold" : "text-text-muted")}>
                 {summary.length} av {ASSESSMENT_SUMMARY_MAX} tecken
               </div>
             </Field>
@@ -792,7 +758,6 @@ function ManadForm({ v }: { v: Ok }) {
               <AiBox>
                 <Row gap="sm">
                   <AiTag>AI-utkast</AiTag>
-                  <span className="text-small text-text-muted">Bygger bara på godkända mötesrapporter, registrerad närvaro och anteckningarna i deltagarkortet</span>
                 </Row>
                 <div>{ma0.aiSummaryDraft}</div>
                 <div>
@@ -806,11 +771,11 @@ function ManadForm({ v }: { v: Ok }) {
         </Card>
         <Card title={`Plan för ${monthName(nextMonth)}`} icon="target">
           <Stack>
-            <Field label="Mål 1" id="pl-g1" help="Det viktigaste målet nästa månad.">
+            <Field label="Mål 1" id="pl-g1">
               <Input value={plan.goal1} onValueChange={(x) => setP("goal1", x)} maxLength={140} />
               {planMark("goal1")}
             </Field>
-            <Field label="Mål 2" id="pl-g2" help="Ett andra mål, gärna kopplat till yrkesspåret.">
+            <Field label="Mål 2" id="pl-g2">
               <Input value={plan.goal2} onValueChange={(x) => setP("goal2", x)} maxLength={140} />
               {planMark("goal2")}
             </Field>
@@ -819,25 +784,24 @@ function ManadForm({ v }: { v: Ok }) {
               <AiBox>
                 <Row gap="sm">
                   <AiTag>AI-utkast</AiTag>
-                  <span className="text-small text-text-muted">Källa: {v.aiDraft.plan.sources.join(", ") || "godkända mötesrapporter"}</span>
+                  <span className="text-body text-text-muted">Källa: {v.aiDraft.plan.sources.join(", ") || "godkända mötesrapporter"}</span>
                 </Row>
                 <div>{v.aiDraft.plan.text}</div>
-                <span className="text-body text-text-muted">Underlag för planen – skriv målen och aktiviteterna själv.</span>
               </AiBox>
             )}
-            <Field label="Planerade aktiviteter" id="pl-act" help="Vad deltagaren ska göra och hur ofta.">
+            <Field label="Planerade aktiviteter" id="pl-act">
               <TextArea rows={3} value={plan.plannedActivities} onValueChange={(x) => setP("plannedActivities", x)} maxLength={2000} />
               {planMark("plannedActivities")}
             </Field>
-            <Field label="Planerad arbetsgivarkontakt" id="pl-emp" help="Till exempel studiebesök, intervju eller praktikstart.">
+            <Field label="Planerad arbetsgivarkontakt" id="pl-emp">
               <Input value={plan.plannedEmployerContact} onValueChange={(x) => setP("plannedEmployerContact", x)} maxLength={200} />
               {planMark("plannedEmployerContact")}
             </Field>
-            <Field label="Planerad anpassning" id="pl-adapt" help="Beskriv funktionellt, aldrig diagnos. Lämna tomt om ingen behövs.">
+            <Field label="Planerad anpassning" id="pl-adapt">
               <Input value={plan.plannedAdaptation} onValueChange={(x) => setP("plannedAdaptation", x)} maxLength={200} />
               {planMark("plannedAdaptation")}
             </Field>
-            <Field label="Nästa möte med kommunen" id="pl-meet" help="Datum för uppföljning med handläggaren, om det är bokat.">
+            <Field label="Nästa möte med kommunen" id="pl-meet">
               <DateInput value={plan.nextCustomerMeeting} onValueChange={(x) => setP("nextCustomerMeeting", x)} />
             </Field>
           </Stack>
@@ -848,12 +812,9 @@ function ManadForm({ v }: { v: Ok }) {
       {Object.keys(errors).length > 0 && (
         <Notice tone="critical" title="Bedömningen är inte komplett">
           {plural(areaErrors, "område är markerat", "områden är markerade")}
-          {errors.overall ? " och samlad status saknas" : ""}. Mallen kräver alltid belägg eller exempel från progressionsnivå {reqFrom}.
+          {errors.overall ? " och samlad status saknas" : ""}.
         </Notice>
       )}
-      <p id="cm-reviewed-help" className="m-0 text-body text-text-muted">
-        Kontrollera varje område, den samlade statusen, sammanfattningen och planen. Kryssa sedan i att du har gått igenom bedömningen och godkänn.
-      </p>
       {/* Kryssrutan och knapparna ligger kvar längst ned på skärmen medan man skrollar – som i mötet. */}
       <div data-print="hide" data-testid="manad-knapprad" className="sticky bottom-0 z-10 -mx-1 border-t border-ljusgra bg-vit px-1 py-2 shadow-[0_-6px_12px_-8px_rgb(30_37_43/0.25)]">
         <div className="flex flex-col gap-1">
@@ -862,7 +823,7 @@ function ManadForm({ v }: { v: Ok }) {
             checked={reviewed}
             onCheckedChange={setReviewed}
             invalid={reviewError}
-            aria-describedby={reviewError ? "cm-reviewed-fel cm-reviewed-help" : "cm-reviewed-help"}
+            aria-describedby={reviewError ? "cm-reviewed-fel" : undefined}
             className="self-start pr-2"
           >
             <b>Jag har gått igenom bedömningen</b>
@@ -960,16 +921,8 @@ const SUMMARY_TOO_LONG = `Sammanfattningen får vara högst ${ASSESSMENT_SUMMARY
 function NotesPanel({ v, summary = "", added = [], onAdd }: { v: Ok; summary?: string; added?: string[]; onAdd?: (id: string, text: string) => void }) {
   const word = MONTHS[Number(v.month.slice(5, 7)) - 1];
   return (
-    <Card title="Anteckningar från månaden" icon="edit">
+    <Card title={`Anteckningar från ${word}`} icon="edit">
       <Stack gap="sm">
-        {onAdd ? (
-          <p className="m-0">
-            Anteckningar från {word}. De kommer inte med i rapporten av sig själva. Lägg till det som behövs i sammanfattningen och skriv om texten så att den passar
-            kommunen. Det du godkänner kommer med i månadsrapporten.
-          </p>
-        ) : (
-          <p className="m-0">Anteckningar från {word}. Bedömningen är godkänd. Det som står i sammanfattningen kommer med i månadsrapporten.</p>
-        )}
         {v.notes.length === 0 ? (
           <p className="m-0 text-text-muted">Inga anteckningar från {word}.</p>
         ) : (
@@ -978,10 +931,9 @@ function NotesPanel({ v, summary = "", added = [], onAdd }: { v: Ok; summary?: s
               // Tillagd nu, eller texten finns redan i sammanfattningen (till exempel efter omladdning).
               const done = added.includes(n.id) || noteInSummary(summary, n.body);
               const fits = canAppendToSummary(summary, n.body);
-              const tooLongId = `note-${n.id}-too-long`;
               return (
                 <li key={n.id} className="flex flex-col gap-1.5 rounded-mb border border-ljusgra px-3.5 py-3">
-                  <div className="text-small text-text-muted">
+                  <div className="text-body text-text-muted">
                     <b className="text-antracit">{fmtDateShort(n.occurredOn)}</b> · {n.kindLabel} · {n.authorName}
                   </div>
                   <p className="m-0 whitespace-pre-line [overflow-wrap:anywhere]">{n.body}</p>
@@ -994,7 +946,7 @@ function NotesPanel({ v, summary = "", added = [], onAdd }: { v: Ok; summary?: s
                         <Button
                           icon="plus"
                           aria-disabled={fits ? undefined : "true"}
-                          aria-describedby={fits ? undefined : tooLongId}
+                          aria-describedby={fits ? undefined : `note-${n.id}-fel`}
                           onClick={() => {
                             if (fits) onAdd(n.id, n.body);
                           }}
@@ -1002,7 +954,7 @@ function NotesPanel({ v, summary = "", added = [], onAdd }: { v: Ok; summary?: s
                           Lägg till i sammanfattningen
                         </Button>
                       )}
-                      {!done && !fits && <span id={tooLongId} className="text-body font-bold">{SUMMARY_TOO_LONG}</span>}
+                      {!done && !fits && <span id={`note-${n.id}-fel`} className="text-body font-bold">{SUMMARY_TOO_LONG}</span>}
                     </div>
                   )}
                 </li>
@@ -1025,14 +977,11 @@ function NotesPanel({ v, summary = "", added = [], onAdd }: { v: Ok; summary?: s
 function AiDraftCard({ v }: { v: Ok }) {
   const draft = useCommand(monthlyDraft);
   const d = v.aiDraft;
-  const n = v.basis.checkIns.length;
   // AI av (produktion utan leverantör, beslut 2026-10-08): klartext i stället för en knapp som inte fungerar.
   if (v.aiOff) {
     return (
-      <Card title="AI-utkast från mötesrapporter och anteckningar" icon="sparkles">
-        <Notice tone="warn" title="Tal till text är inte kopplat ännu">
-          Skriv observationerna, sammanfattningen och planen själv så länge.
-        </Notice>
+      <Card title="AI-utkast" icon="sparkles">
+        <Notice tone="warn" title="Tal till text är inte kopplat ännu" />
       </Card>
     );
   }
@@ -1047,14 +996,8 @@ function AiDraftCard({ v }: { v: Ok }) {
     else toast("AI skriver utkasten. De visas här när de är klara.");
   };
   return (
-    <Card title="AI-utkast från mötesrapporter och anteckningar" icon="sparkles">
+    <Card title="AI-utkast" icon="sparkles">
       <Stack gap="sm">
-        <p>
-          AI skriver ett utkast till observation för varje område, en sammanfattning och ett underlag för planen. Underlaget är bara månadens{" "}
-          {n === 1 ? "godkända mötesrapport" : `${n} godkända mötesrapporter`}, den registrerade närvaron och anteckningarna i deltagarkortet – aldrig råtranskript,
-          aldrig vem som skrev anteckningen och aldrig nivå, grupper eller taggar. Personnummer tas bort. AI föreslår progressionsnivå 1–3 bara när ett citat
-          ur underlaget visar det – du godtar förslaget eller väljer själv. Den samlade statusen kommer från din senaste godkända mötesrapport.
-        </p>
         <Row gap="sm">
           <Button kind="secondary" icon="sparkles" pending={draft.pending || d?.status === "running"} onClick={() => void create()}>
             {d?.status === "succeeded" || v.areas.some((a) => a.aiObservationDraft) ? "Skapa nytt AI-utkast" : "Skapa AI-utkast"}
@@ -1065,14 +1008,14 @@ function AiDraftCard({ v }: { v: Ok }) {
             </span>
           )}
           {d?.status === "succeeded" && (
-            <span className="text-small text-text-muted">
+            <span className="text-body text-text-muted">
               <AiTag>AI-utkast</AiTag> Skapade {fmtDateTime(d.createdAt)}
             </span>
           )}
         </Row>
         {d?.status === "succeeded" && d.newerCheckIn && (
           <Notice tone="info" title="En mötesrapport har godkänts efter AI-utkastet">
-            Den finns inte med i utkastet. Skapa ett nytt AI-utkast om den ska komma med.
+            Den finns inte med i utkastet.
           </Notice>
         )}
         {d?.status === "failed" && (

@@ -98,7 +98,7 @@ export function Table<R>({ columns, rows, rowKey = "id" as keyof R, onRowClick, 
                 scope="col"
                 style={c.width ? { width: c.width } : undefined}
                 className={cn(
-                  "border-b-2 border-antracit bg-vit px-3 py-2.5 text-left text-label font-extrabold tracking-[0.08em] whitespace-nowrap text-text-muted uppercase portal:text-body",
+                  "border-b-2 border-antracit bg-vit px-3 py-2.5 text-left text-body font-bold whitespace-nowrap text-text-muted portal:text-portal",
                   c.num && "text-right tabular-nums",
                 )}
               >
@@ -163,7 +163,7 @@ export function Table<R>({ columns, rows, rowKey = "id" as keyof R, onRowClick, 
   );
 }
 
-/** Liten dämpad underrad i en tabellcell (prototypens cell-sub). */
+/** Dämpad underrad i en tabellcell (prototypens cell-sub), 16 px. */
 export function CellSub({ children, className }: { children?: ReactNode; className?: string }) {
-  return <div className={cn("text-small text-text-muted portal:text-portal", className)}>{children}</div>;
+  return <div className={cn("text-body text-text-muted portal:text-portal", className)}>{children}</div>;
 }

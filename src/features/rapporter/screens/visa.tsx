@@ -1,6 +1,8 @@
 "use client";
 // Rapportsidan för Miljonbemanning (prototypens rapport.visa, MbReport): status och nästa steg, godkänn, kvalitetsgranska,
 // leverera och rätta, förhandsvisningen av dokumentet, leveransen och versionerna. Kommunen ser samma dokument i portalen.
+// Karims designregel (2026-11-11, 2026-11-27): ingen överrubrik, ingress, hjälptext eller förklarande fotnot. Ärendet (förut
+// överraden) är en rad i statuskortet; tiderna för närvaron och publiceringen är rader; bekräftelsedialogerna står kvar.
 import { useState, type ReactNode } from "react";
 import { usePageTitle } from "@/shell/page-effects";
 import { fmtDateTime } from "@/core/time";
@@ -35,7 +37,7 @@ const provisionalShort = (s: string): string => {
 
 const LIST_CRUMB: Crumb = { label: "Rapporter", to: "/rapporter" };
 
-/** Överraden med ärendenumret som länk till deltagarkortet (eller ekonomens ärendevy – CaseLink väljer efter roll). */
+/** Ärendet med ärendenumret som länk till deltagarkortet (eller ekonomens ärendevy – CaseLink väljer efter roll). */
 function eyebrowWithCase(text: ReactNode, caseId: string | null | undefined, caseNumber: string | null | undefined): ReactNode {
   if (typeof text !== "string" || !caseId || !caseNumber || !text.includes(caseNumber)) return text;
   const [before, ...rest] = text.split(caseNumber);
@@ -62,7 +64,7 @@ function AfterDelivery({ currentId }: { currentId: string }) {
           Nästa rapport som väntar på leverans: {next.title} · {next.sub}
         </Button>
       ) : (
-        q.data && <span className="text-text-muted">Inga fler rapporter väntar på leverans.</span>
+        q.data && <span>Inga fler rapporter väntar på leverans.</span>
       )}
       <Button kind="ghost" icon="arrow-left" to="/rapporter?snabb=deliver">
         Tillbaka till listan
@@ -100,7 +102,7 @@ export function RapportVisaScreen({ params }: ScreenProps) {
     const [t, b] = DENIED[v.reason] ?? DENIED.role;
     const toCase = v.caseId && (v.reason === "handledare" || v.reason === "handledare_order");
     return (
-      <Page title={v.title} eyebrow={v.caseNumber ?? ""} crumbs={crumbs}>
+      <Page title={v.title} crumbs={crumbs}>
         <Card>
           <Empty
             icon={v.reason === "protected" ? "lock" : "eye-off"}
@@ -191,13 +193,12 @@ function MbReport({ v, doc }: { v: ReportView; doc: DocQuery }) {
   };
 
   return (
-    <Page title={v.title} eyebrow={eyebrowWithCase(v.eyebrow, v.caseId, v.caseNumber)} crumbs={crumbs} actions={persp} lead={v.lead}>
+    <Page title={v.title} crumbs={crumbs} actions={persp}>
       {justDelivered && <AfterDelivery currentId={v.id} />}
       <StatusCard v={v} doc={doc.data && doc.data.ok ? doc.data.doc : null} onDeliver={() => void onDeliver()} onCorrect={() => setCorrecting(true)} />
       {v.drift && (
         <Notice tone="warn" title="Underlaget har ändrats efter leveransen">
-          Uppgifter som rapporten bygger på har ändrats sedan rapporten levererades{v.deliveredAt ? ` ${fmtDateTime(v.deliveredAt)}` : ""}. Kommunen ser fortfarande den levererade versionen – den
-          ändras aldrig i efterhand.{v.drift.canCorrect ? " Rätta rapporten om ändringen ska redovisas för kommunen. Då skapas en ny version." : ""}
+          Kommunen ser fortfarande den levererade versionen{v.deliveredAt ? ` från ${fmtDateTime(v.deliveredAt)}` : ""}.
         </Notice>
       )}
       {v.waiting && <WaitingCard w={v.waiting} red={!v.overdue} />}
@@ -209,7 +210,7 @@ function MbReport({ v, doc }: { v: ReportView; doc: DocQuery }) {
             <Dot />
             Förhandsvisning
           </h2>
-          <span className="text-small text-text-muted">{v.delivered ? `Levererad version – låst sedan ${fmtDateTime(v.deliveredAt)}` : "Så ser dokumentet ut för mottagaren"}</span>
+          {v.delivered && <span>Levererad version – låst sedan {fmtDateTime(v.deliveredAt)}</span>}
         </Row>
         {doc.error ? (
           <ErrorNotice error={doc.error} />
@@ -250,7 +251,7 @@ function StatusCard({ v, doc, onDeliver, onCorrect }: { v: ReportView; doc: Repo
         "Förfaller",
         <Row gap="sm" key="due">
           <SlaBadge sla={v.due.sla} dueAt={v.due.dueAt} />
-          <span className="text-small">{v.due.long}</span>
+          <span>{v.due.long}</span>
         </Row>,
       ]
     : null;
@@ -286,6 +287,8 @@ function StatusCard({ v, doc, onDeliver, onCorrect }: { v: ReportView; doc: Repo
         <Split>
           <Kv
             items={[
+              // Ärendet (förut sidans överrad) – ärendenumret är en länk till deltagarkortet.
+              v.caseId ? ["Ärende", eyebrowWithCase(v.eyebrow, v.caseId, v.caseNumber)] : null,
               ["Nästa steg", v.next.label], dueRow, v.provisional ? ["Sista dag", provisionalShort(v.provisional)] : null, v.approved ? ["Godkänd", v.approved] : null,
               v.qualityReviewed ? ["Kvalitetsgranskad", v.qualityReviewed] : null,
             ]}
@@ -296,7 +299,7 @@ function StatusCard({ v, doc, onDeliver, onCorrect }: { v: ReportView; doc: Repo
           <Notice tone="warn" title="Rapporten kan inte godkännas ännu">
             <Stack gap="sm">
               <span>
-                Månadsbedömningen för {v.blocked.monthText} {v.blocked.missing ? "saknas" : "är inte godkänd"}. Rapporten byggs bara av godkända uppgifter.
+                Månadsbedömningen för {v.blocked.monthText} {v.blocked.missing ? "saknas" : "är inte godkänd"}.
               </span>
               {v.blocked.canOpen && (
                 <div>
@@ -309,16 +312,12 @@ function StatusCard({ v, doc, onDeliver, onCorrect }: { v: ReportView; doc: Repo
           </Notice>
         )}
         {v.missingRecommendation && (
-          <Notice tone="warn" title="Rekommenderad fortsättning saknas">
-            Rapporten kan inte levereras förrän coachen har skrivit rekommenderad fortsättning och godkänt texten. Texten skapas inte automatiskt.
-          </Notice>
+          <Notice tone="warn" title="Rekommenderad fortsättning saknas – rapporten kan inte levereras" />
         )}
         {v.pendingCorrection && (
           <Notice tone="info" title={`Rättelse pågår – version ${v.pendingCorrection.version} är ett utkast`}>
             <Stack gap="sm">
-              <span>
-                Kommunen ser version {v.version} tills version {v.pendingCorrection.version} har godkänts och levererats.
-              </span>
+              <Kv items={[["Kommunen ser", `Version ${v.version} tills version ${v.pendingCorrection.version} är levererad`]]} />
               <div>
                 <Button kind="secondary" iconRight="arrow-right" to={`/rapporter/${encodeURIComponent(v.pendingCorrection.id)}`}>
                   Öppna version {v.pendingCorrection.version}
@@ -328,9 +327,7 @@ function StatusCard({ v, doc, onDeliver, onCorrect }: { v: ReportView; doc: Repo
           </Notice>
         )}
         {v.superseded && (
-          <Notice tone="info" title="Den här versionen är ersatt">
-            En rättad version finns. Den här versionen sparas men ska inte användas.
-          </Notice>
+          <Notice tone="info" title="Den här versionen är ersatt" />
         )}
         {v.delivery.outside && !v.delivered && !v.superseded && (
           <Notice tone="info" icon="info" title="Lämnas utanför Miljonmatch">
@@ -364,7 +361,7 @@ function StatusCard({ v, doc, onDeliver, onCorrect }: { v: ReportView; doc: Repo
           </Row>
         ) : (
           <>
-            {v.idleText && <p className="text-text-muted">{v.idleText}</p>}
+            {v.idleText && <p>{v.idleText}</p>}
             <Row>{pdf}</Row>
           </>
         )}
@@ -379,10 +376,12 @@ function WaitingCard({ w, red }: { w: NonNullable<ReportView["waiting"]>; red: b
   return (
     <Card title="Väntar på närvaroregistrering" icon="clock" tone={red ? "red" : undefined}>
       <Stack>
-        <p>
-          Rapporten publiceras automatiskt när alla deltagare är registrerade. Närvaron ska vara registrerad senast {w.regDay} kl. {w.regTime}. Rapporten ska vara publicerad
-          senast {w.pubDay} kl. {w.pubTime}.
-        </p>
+        <Kv
+          items={[
+            ["Närvaron registrerad senast", `${w.regDay} kl. ${w.regTime}`],
+            ["Publiceras senast", `${w.pubDay} kl. ${w.pubTime}`],
+          ]}
+        />
         {w.byCoach.length === 0 ? (
           <p>Alla tillfällen är registrerade.</p>
         ) : (
@@ -390,7 +389,7 @@ function WaitingCard({ w, red }: { w: NonNullable<ReportView["waiting"]>; red: b
             {w.byCoach.map((x) => (
               <div key={x.coach} className="flex flex-col gap-0.5">
                 <div className="font-bold">{x.coach}</div>
-                <ul className="m-0 list-disc pl-5 text-small">
+                <ul className="m-0 list-disc pl-5">
                   {x.items.map((it) => (
                     <li key={it}>{it}</li>
                   ))}
@@ -431,10 +430,10 @@ function FinalTextCard({ v, f }: { v: ReportView; f: NonNullable<ReportView["fin
     <Card title="Coachens text till slutrapporten" icon="edit">
       {f.canEdit ? (
         <Stack>
-          <Field label="Kvarstående hinder" id="rap-final-obs" help="Beskriv funktionellt, till exempel språk, digital vana eller resor. Inga diagnoser.">
+          <Field label="Vilka hinder kvarstår?" id="rap-final-obs">
             <TextArea rows={2} value={obs} onValueChange={setObs} maxLength={400} />
           </Field>
-          <Field label="Rekommenderad fortsättning" id="rap-final-rec" required error={err ?? undefined} help="Vad rekommenderar du efter insatsen? Skriv kort och sakligt. Kommunen läser texten.">
+          <Field label="Vad rekommenderar du efter insatsen?" id="rap-final-rec" required error={err ?? undefined}>
             <TextArea
               rows={3}
               value={rec}
@@ -449,9 +448,6 @@ function FinalTextCard({ v, f }: { v: ReportView; f: NonNullable<ReportView["fin
             <Button kind="primary" icon="check" pending={save.pending} onClick={() => void onSave()}>
               Spara texten
             </Button>
-            <span className="text-small text-text-muted">
-              Rapporten blir granskad när texten är sparad. Därefter godkänner coachen rapporten. Texten sparas i den levererade rapporten och ändras inte i efterhand.
-            </span>
           </Row>
         </Stack>
       ) : (
@@ -494,7 +490,8 @@ function SummaryApprovalCard({ v, s }: { v: ReportView; s: NonNullable<ReportVie
         <AiBox>
           <Row gap="sm">
             <AiTag />
-            <span className="text-small text-text-muted">Utkast från rapportens siffror (avsnitt 1–6). Kontrollera innan du använder det.</span>
+            {/* Källan till förslaget (AI föreslår – människan bedömer): rapportens siffror. */}
+            <span>Från rapportens siffror (avsnitt 1–6)</span>
           </Row>
           <p>{s.suggestion}</p>
           {s.canApprove && (
@@ -515,7 +512,8 @@ function SummaryApprovalCard({ v, s }: { v: ReportView; s: NonNullable<ReportVie
         </AiBox>
         {s.canApprove ? (
           <>
-            <Field label="Sammanfattning till kommunen" id="rap-summary" required error={err ?? undefined} help="Kort och sakligt. Inga namn. Skriv aldrig det interna målet.">
+            {/* Spärren mot namn står i etiketten (det interna målet stoppas av kontrollen när texten sparas). */}
+            <Field label="Sammanfattning till kommunen, utan namn" id="rap-summary" required error={err ?? undefined}>
               <TextArea
                 rows={4}
                 value={text}
@@ -530,7 +528,6 @@ function SummaryApprovalCard({ v, s }: { v: ReportView; s: NonNullable<ReportVie
               <Button kind="primary" icon="check" pending={save.pending || approve.pending} onClick={() => void onApprove()}>
                 Godkänn beställarrapporten
               </Button>
-              <span className="text-small text-text-muted">Texten sparas i rapporten och ändras inte efter leveransen.</span>
             </Row>
           </>
         ) : (
@@ -545,19 +542,19 @@ function SummaryApprovalCard({ v, s }: { v: ReportView; s: NonNullable<ReportVie
 function DeliveryCard({ v }: { v: ReportView }) {
   const d = v.delivery;
   return (
-    <Card title="Så levereras rapporten" icon="send">
+    <Card title="Leverans" icon="send">
       <Stack>
         <Kv
           items={[
             ["Kanal", d.channel],
             ["Mottagare", d.recipientName ? v.recipient : "–"],
-            ["Kvittens", "Bara mottagaren kvitterar. Andra i kommunen kan läsa rapporten utan att den blir kvitterad."],
-            ...(d.email ? [["Bilaga i e-post", d.attachmentAllowed ? "Tillåten – kommunen har gett skriftlig instruktion" : "Avstängd. Kommunen har inte skriftligt begärt rapporter som bilaga."] as [string, string]] : []),
+            ["Kvitteras av", "Bara mottagaren"],
+            ...(d.email ? [["Bilaga i e-post", d.attachmentAllowed ? "Tillåten – kommunen har gett skriftlig instruktion" : "Avstängd"] as [string, string]] : []),
           ]}
         />
         {d.email && (
           <MailNote>
-            <b className="text-antracit">Mejlet till {d.recipientName || "mottagaren"} innehåller bara:</b> &quot;{d.notice}&quot; Inga namn eller personnummer.
+            <b className="text-antracit">Mejlet till {d.recipientName || "mottagaren"} innehåller bara:</b> &quot;{d.notice}&quot;
           </MailNote>
         )}
         <div>
@@ -590,9 +587,6 @@ function VersionsCard({ v }: { v: ReportView }) {
           />
         ))}
       </List>
-      <div className="border-t border-ljusgra px-[18px] py-4 text-text-muted">
-        Rättelse skapar en ny version. Den gamla sparas och syns här. Kommunen ser den senast levererade versionen.
-      </div>
     </Card>
   );
 }
@@ -638,7 +632,7 @@ function CorrectModal({ v, onClose, onCreated }: { v: ReportView; onClose: () =>
           En rättelse skapar version {v.version + 1} som utkast. Version {v.version} sparas och syns i versionshistoriken.
           {v.delivered ? ` Kommunen ser version ${v.version} tills den nya versionen har godkänts och levererats.` : ""}
         </p>
-        <Field label="Varför rättas rapporten?" id="rap-correct-reason" required error={err ?? undefined} help="Till exempel: fel datum för praktikstart. Skriv inga personuppgifter.">
+        <Field label="Varför rättas rapporten?" id="rap-correct-reason" required error={err ?? undefined}>
           <TextArea
             rows={3}
             value={reason}

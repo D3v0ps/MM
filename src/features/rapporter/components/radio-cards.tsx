@@ -1,9 +1,10 @@
 "use client";
-// Radioknappar som kort (etikett, hjälptext och ikon) – hela kortet är klickbart, minst 44 px högt, och valet syns med ram och
-// tonad yta (inte bara färg: radioknappen är ikryssad). Namnet är bara etiketten (aria-labelledby), hjälptexten är beskrivningen. Samma utseende som filtypsvalet på /portal/resultat.
+// Radioknappar som kort (etikett och ikon) – hela kortet är klickbart, minst 44 px högt, och valet syns med ram och tonad yta
+// (inte bara färg: radioknappen är ikryssad). Namnet är bara etiketten (aria-labelledby). Ingen hjälptext under etiketten
+// (Karims designregel) – behöver ett val förklaras skrivs etiketten om. Samma utseende som filtypsvalet på /portal/resultat.
 import { Icon, cn, type IconName } from "@/ui";
 
-export type RadioCardOption = { value: string; label: string; help?: string; icon?: IconName; disabled?: boolean };
+export type RadioCardOption = { value: string; label: string; icon?: IconName; disabled?: boolean };
 
 export function RadioCards({ name, legend, value, onChange, options }: {
   name: string; legend: string; value: string; onChange: (v: string) => void;
@@ -31,20 +32,12 @@ export function RadioCards({ name, legend, value, onChange, options }: {
             checked={value === o.value}
             disabled={o.disabled}
             aria-labelledby={`${id(o.value)}-label`}
-            aria-describedby={o.help ? `${id(o.value)}-help` : undefined}
             onChange={() => onChange(o.value)}
             className="m-0 mt-1 size-5 flex-none accent-antracit"
           />
-          <span className="flex min-w-0 flex-col gap-1">
-            <span id={`${id(o.value)}-label`} className="inline-flex items-center gap-1.5 font-bold">
-              {o.icon && <Icon name={o.icon} />}
-              {o.label}
-            </span>
-            {o.help && (
-              <span id={`${id(o.value)}-help`} className="text-text-muted">
-                {o.help}
-              </span>
-            )}
+          <span id={`${id(o.value)}-label`} className="inline-flex min-w-0 items-center gap-1.5 font-bold">
+            {o.icon && <Icon name={o.icon} />}
+            {o.label}
           </span>
         </label>
       ))}

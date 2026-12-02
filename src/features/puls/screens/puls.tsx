@@ -205,14 +205,14 @@ function Pulse({ link, token }: { link: PulseLinkView; token: string | undefined
       <PulsePhone lang="sv" dir="ltr" className="pulse-phone">
         <Row between>
           <Brand name="Miljonbemanning" size="sm" />
-          <span className="text-small">{link.location}</span>
+          <span className="text-body">{link.location}</span>
         </Row>
         {content}
       </PulsePhone>
       <DemoOnly>
         <div lang="sv" className="flex flex-col gap-2">
           <div className="flex flex-col gap-1">
-            <span className="text-small font-bold">Förhandsvisa länkens lägen</span>
+            <span className="text-body font-bold">Förhandsvisa länkens lägen</span>
             <Seg
               ariaLabel="Förhandsvisa länkens lägen"
               value={preview}

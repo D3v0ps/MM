@@ -1,15 +1,15 @@
 "use client";
 // Mina uppgifter i portalen (/portal/mina-uppgifter) – beslut 2026-10-07, synpunkt #2. Handläggaren fyller i namn,
-// telefonnummer och enhet. Efter självregistreringen kommer handläggaren hit direkt (?forsta=1) med en välkomsttext.
+// telefonnummer och enhet. Efter självregistreringen kommer handläggaren hit direkt (?forsta=1) med rubriken Välkommen.
 // Enheten är fritext (synpunkt #3). E-postadressen är inloggningen och går inte att ändra här.
+// Karims designregel (2026-11-11, 2026-11-27): ingen överrubrik, ingress, ruta om hur portalen fungerar eller hjälptext vid
+// fälten – etiketterna är frågor, och att e-postadressen är inloggningen står i radens etikett. Hjälpen finns i sidfoten.
 import { useEffect, useState } from "react";
 import { useCommand, useQuery } from "@/shell/backend";
-import { Link, useNav } from "@/shell/nav";
-import { PORTAL_HELP_PATH } from "@/features/hjalp/routes";
+import { useNav } from "@/shell/nav";
 import type { ScreenProps } from "@/shell/routes";
-import { Button, Card, ErrorNotice, Field, FormGrid, Input, Kv, Loading, Notice, focusFirstError, useToast } from "@/ui";
+import { Button, Card, ErrorNotice, Field, FormGrid, Input, Kv, Loading, focusFirstError, useToast } from "@/ui";
 import { kommunProfile, kommunProfileSave, type KomProfile } from "../api";
-import { CONTACT_PHONE } from "../texts";
 import { KomHead, KomPage } from "./parts";
 
 export function PortalProfileScreen({ query }: ScreenProps) {
@@ -59,21 +59,8 @@ function ProfileForm({ d, first }: { d: KomProfile; first: boolean }) {
 
   return (
     <KomPage narrow>
-      <KomHead
-        eyebrow={d.customerName}
-        title={first ? "Välkommen till Miljonmatch" : "Mina uppgifter"}
-        lead={first ? "Ditt konto är klart. Fyll i dina uppgifter innan du börjar." : "Uppgifterna används när vi kontaktar dig om dina beställningar."}
-        back={first ? undefined : { label: "Till startsidan", to: "/portal" }}
-      />
-      {first && (
-        <Notice tone="info" title="Så fungerar portalen">
-          <p className="m-0">Här beställer du insatser, följer dina deltagare och läser rapporter från Miljonbemanning.</p>
-          <p className="m-0 mt-2">
-            Under <Link to={PORTAL_HELP_PATH} className="font-bold underline">Hjälp</Link> finns lathunden för portalen och mallen för beställning via mejl.
-          </p>
-        </Notice>
-      )}
-      <Card title="Dina uppgifter" icon="user">
+      <KomHead title={first ? "Välkommen till Miljonmatch" : "Mina uppgifter"} back={first ? undefined : { label: "Till startsidan", to: "/portal" }} />
+      <Card>
         <form
           noValidate
           onSubmit={(ev) => {
@@ -83,20 +70,17 @@ function ProfileForm({ d, first }: { d: KomProfile; first: boolean }) {
           className="flex flex-col gap-5"
         >
           <FormGrid>
-            <Field id="kom-p-name" label="Ditt namn" required error={errors.name} help="För- och efternamn.">
+            <Field id="kom-p-name" label="Vad heter du?" required error={errors.name}>
               <Input value={name} onValueChange={setName} autoComplete="name" maxLength={120} />
             </Field>
-            <Field id="kom-p-phone" label="Ditt telefonnummer" required error={errors.phone} help="Hit ringer vi om vi har frågor om en beställning.">
+            <Field id="kom-p-phone" label="Vilket telefonnummer når vi dig på?" required error={errors.phone}>
               <Input type="tel" value={phone} onValueChange={setPhone} autoComplete="tel" maxLength={40} />
             </Field>
-            <Field id="kom-p-unit" label="Enhet" required error={errors.unit} help="Skriv vilken enhet du arbetar på, till exempel Arbetsmarknadsenheten Alby.">
+            <Field id="kom-p-unit" label="Vilken enhet arbetar du på?" required error={errors.unit}>
               <Input value={unit} onValueChange={setUnit} maxLength={120} />
             </Field>
           </FormGrid>
-          <Kv items={[["E-postadress", d.email || "Inte angiven"]]} />
-          <p className="m-0 text-text-muted">
-            Du loggar in med e-postadressen.{CONTACT_PHONE ? ` Behöver du byta den kan du ringa oss på ${CONTACT_PHONE}.` : " Behöver du byta den? Hör av dig till din kontakt på Miljonbemanning."}
-          </p>
+          <Kv items={[["Du loggar in med", d.email || "Inte angiven"]]} />
           <div className="flex flex-wrap items-center gap-3">
             <Button kind="primary" icon="check" type="submit" pending={busy}>
               Spara

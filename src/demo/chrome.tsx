@@ -172,7 +172,7 @@ function ScenarioBar() {
     <div role="region" aria-label="Pågående testscenario" className="bg-antracit px-4 py-2.5 text-vit [--mm-focus:var(--color-vit)]">
       <div className="mx-auto flex max-w-[1240px] flex-wrap items-center gap-x-4 gap-y-2.5">
         <div className="flex min-w-[min(100%,280px)] flex-1 flex-col gap-0.5">
-          <div className="text-small font-bold tracking-[0.06em] text-vit/80 uppercase">
+          <div className="text-label font-bold tracking-[0.06em] text-vit/80 uppercase">
             Scenario {scenarioNumber(def.id)}: {def.title} · steg {step + 1} av {def.steps.length} ·{" "}
             <Badge tone={persp === "kund" ? "blue" : persp === "deltagare" ? "grey" : "dark"} className="border-vit">
               {perspLabel}: {demoRole(st.role).label}

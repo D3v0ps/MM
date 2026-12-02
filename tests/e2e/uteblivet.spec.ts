@@ -62,7 +62,7 @@ test("deltagaren kom inte: coachen registrerar uteblev, bokar ett nytt första m
   await expect(toasts(page)).toContainText("Sparat: uteblev utan att meddela.");
   await expect(d).toHaveCount(0);
 
-  // Rutan på Översikt ersätter "starta insatsen" – med Boka nytt första möte och Avsluta.
+  // Rutan på Översikt ersätter "starta insatsen" – med Avsluta; Boka nytt första möte står i huvudet (en gång).
   await expect(m).toContainText("Kom inte till första mötet 29 jan kl. 14.00 – uteblev utan att meddela.");
   await expect(m).not.toContainText("Kommunen har inte fått något besked");
   await expect(m).not.toContainText("Första mötet har hållits – starta insatsen");

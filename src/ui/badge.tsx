@@ -51,7 +51,8 @@ const STATUS_TONE: Record<RagStatus | "none", string> = {
   red: "border-2 border-rod bg-vit text-antracit [&_svg]:text-rod",
   none: "border-[1.5px] border-dashed border-line-strong bg-vit text-text-muted",
 };
-const PILL = "inline-flex items-center gap-1.5 rounded-full py-[3px] pr-2.5 pl-1.5 text-small font-bold whitespace-nowrap portal:text-body [&_svg]:size-4";
+// Små märken får vara under 16 px (beslut B2) – text-meta, inte text-small (som är innehåll, 16 px).
+const PILL = "inline-flex items-center gap-1.5 rounded-full py-[3px] pr-2.5 pl-1.5 text-meta font-bold whitespace-nowrap portal:text-body [&_svg]:size-4";
 
 /** Samlad status. value null = "Ej bedömd". short = bara "Grön"/"Gul"/"Röd". */
 export function Status({ value, short }: { value: RagStatus | null | undefined; short?: boolean }) {
@@ -113,7 +114,7 @@ export function SlaBadge({ sla, dueAt, prefix }: { sla: SlaView; dueAt?: string 
     <span
       title={dueAt ? `Förfaller ${fmtDateTimeLong(dueAt)}` : undefined}
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full py-[3px] pr-2.5 pl-[7px] text-small font-bold whitespace-nowrap tabular-nums portal:text-body [&_svg]:size-[15px]",
+        "inline-flex items-center gap-1.5 rounded-full py-[3px] pr-2.5 pl-[7px] text-meta font-bold whitespace-nowrap tabular-nums portal:text-body [&_svg]:size-[15px]",
         SLA_TONE[sla.tone],
       )}
     >
@@ -170,7 +171,7 @@ export function BuildPhase({ fas, off }: { fas: number; off?: boolean }) {
 /** Märkning av AI-genererat innehåll. */
 export function AiTag({ children = "AI-förslag" }: { children?: ReactNode }) {
   return (
-    <span className="inline-flex items-center gap-[5px] rounded-[4px] bg-bla px-2 py-0.5 text-label font-extrabold tracking-[0.06em] whitespace-nowrap text-antracit uppercase [&_svg]:size-[13px]">
+    <span className="inline-flex items-center gap-[5px] rounded-[4px] bg-bla px-2 py-0.5 text-meta font-bold whitespace-nowrap text-antracit [&_svg]:size-[13px]">
       <Icon name="sparkles" />
       {children}
     </span>

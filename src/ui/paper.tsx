@@ -1,18 +1,20 @@
 // PDF-förhandsvisning i MB:s profil (prototypens Paper): logotyp överst, avtals- och ärendeinformation i högerställt block,
 // rubriker i versaler. Skriv innehållet med vanliga <h2>, <p>, <table> – de får rätt utseende här.
+// Dokumentets rubrik är en h2 (data-paper-title): förhandsvisningen ligger på en sida som redan har sin h1, och varje sida har
+// bara en h1. Avsnittens regler nedan gäller därför h2 utom rubriken.
 import type { ReactNode } from "react";
 import { cn } from "./cn";
 import { Brand } from "./layout";
 
 const PAPER_CONTENT = [
-  "[&_h2]:mt-1.5 [&_h2]:flex [&_h2]:items-center [&_h2]:gap-2 [&_h2]:border-b-2 [&_h2]:border-antracit [&_h2]:pb-[5px] [&_h2]:text-small [&_h2]:font-extrabold [&_h2]:tracking-[0.08em] [&_h2]:uppercase",
+  "[&_h2:not([data-paper-title])]:mt-1.5 [&_h2:not([data-paper-title])]:flex [&_h2:not([data-paper-title])]:items-center [&_h2:not([data-paper-title])]:gap-2 [&_h2:not([data-paper-title])]:border-b-2 [&_h2:not([data-paper-title])]:border-antracit [&_h2:not([data-paper-title])]:pb-[5px] [&_h2:not([data-paper-title])]:text-small [&_h2:not([data-paper-title])]:font-extrabold [&_h2:not([data-paper-title])]:tracking-[0.08em] [&_h2:not([data-paper-title])]:uppercase",
   "[&_table]:w-full [&_table]:border-collapse [&_table]:text-small",
   "[&_td]:border [&_td]:border-ljusgra [&_td]:px-2 [&_td]:py-1.5 [&_td]:text-left [&_td]:align-top",
   "[&_th]:border [&_th]:border-ljusgra [&_th]:bg-ljusgra-ton [&_th]:px-2 [&_th]:py-1.5 [&_th]:text-left [&_th]:align-top [&_th]:font-bold",
 ].join(" ");
 
 export type PaperProps = {
-  /** Dokumentets rubrik (versaler). */
+  /** Dokumentets rubrik (versaler, h2 – sidan har redan sin h1). */
   title: ReactNode;
   /** Högerställt informationsblock: [["Avtal", "332026110"], ["Ärende", "BOT-26-0143"]]. */
   info?: readonly (readonly [ReactNode, ReactNode])[];
@@ -49,7 +51,7 @@ export function Paper({ title, info = [], draft, children, className }: PaperPro
           )}
         </div>
         {draft && <div className="self-start border-2 border-dashed border-antracit px-2.5 py-[3px] text-label font-extrabold tracking-[0.1em] uppercase">{draft}</div>}
-        <h1 className="text-[1.25rem] font-extrabold tracking-[0.05em] uppercase">{title}</h1>
+        <h2 data-paper-title="" className="text-[1.25rem] font-extrabold tracking-[0.05em] uppercase">{title}</h2>
         {children}
       </article>
     </div>

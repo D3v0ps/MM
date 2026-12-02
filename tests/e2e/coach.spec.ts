@@ -85,14 +85,18 @@ test("Min vecka: Att göra i dag sorterad på tid, månadsbedömningar, Följ up
   const errors = await open(page, info, "/min-vecka", COACH);
   await expect(page.getByRole("heading", { level: 1, name: "Min vecka" })).toBeVisible();
   await noBadText(page);
-  // Närvaron med sista tid i dag 10.00 och regeln om automatisk närvaro i en rad. Alla coacher ser alla deltagare i avtalet
-  // (Karims beslut 2026-11-11), så det som är försenat i kollegornas ärenden (Munas insats att starta) står överst.
+  // Närvaron att registrera. Alla coacher ser alla deltagare i avtalet (Karims beslut 2026-11-11), så det som är försenat i
+  // kollegornas ärenden (Munas insats att starta) står överst.
   await expect(todo(page).first()).toContainText("Insats att starta");
   const first = todo(page).filter({ hasText: "Närvaro att registrera – vecka 4" });
   await expect(first).toHaveCount(1);
-  await expect(first).toContainText(/Senast i dag kl\. 10\.00\s*48 min kvar/);
+  // En sista tid, den som har verkan (granskningen 2026-12-01): automatisk närvaro kl. 18.00 (organisationens inställning) –
+  // inte veckans "Senast i dag kl. 10.00". SLA-märket räknar fortfarande mot veckans tid.
+  await expect(first).toContainText(/Registrera frånvaro senast kl\. 18\.00 samma dag\s*48 min kvar/);
+  await expect(first).not.toContainText("Senast i dag kl. 10.00");
   await expect(first).toContainText("6 tillfällen saknar närvaro");
-  await expect(first).toContainText("registreras automatiskt som närvarande");
+  // Inga regelmeningar under raden (Karims designregel).
+  await expect(first).not.toContainText("registreras automatiskt som närvarande");
   // "Förslag/ej fastställt" står en gång på sidan: i månadsbedömningarnas rad (förklaringen som verktygstips).
   await expect(page.getByText(/^Förslag: senast /).first()).toBeVisible();
   await expect(page.getByTitle("Sista dag ej fastställd – förslag 5:e arbetsdagen")).toHaveCount(1);
@@ -105,7 +109,7 @@ test("Min vecka: Att göra i dag sorterad på tid, månadsbedömningar, Följ up
   // Alla deltagare i avtalet (Karims beslut 2026-11-11): 100 bedömningar. Månadsrapporterna: bara de där Amira är huvudcoach
   // (granskningen 2026-11-11) – 14.
   await expect(manad).toContainText("52 av 100 godkända – 48 kvar att gå igenom");
-  await expect(manad).toContainText("Månadsrapporterna byggs av bedömningarna: 14 st · 11 väntar på din bedömning · 3 godkända, ska levereras");
+  await expect(manad).toContainText("Månadsrapporter: 14 · 11 väntar på din bedömning · 3 godkända, ska levereras");
   await expect(manad.getByRole("link", { name: /^Bedöm / })).toHaveCount(1);
   await manad.getByRole("button", { name: "Visa alla 48" }).click();
   await expect(manad.getByRole("list", { name: "Månadsbedömningar som återstår" }).locator("li")).toHaveCount(47);
@@ -145,6 +149,30 @@ test("Min vecka: Att göra i dag sorterad på tid, månadsbedömningar, Följ up
   await expect(page.getByTestId("kalender-dag")).toHaveCount(0);
   await page.getByRole("button", { name: /Visa hela veckan/ }).click();
   await expect(page.getByTestId("kalender-dag")).toHaveCount(5);
+  // Tid, typ, namn och dagens rader i kalendern är brödtext – minst 16 px (regel C, granskningen 2026-12-01). Undantag: dagens
+  // versala etikett och märket "I dag" (B2). Fem kolumner får plats vid 1280 och 1100 px: ingen ruta där texten går utanför och
+  // ingen sidledsskroll.
+  for (const w of [1280, 1100]) {
+    await page.setViewportSize({ width: w, height: 900 });
+    const small = await page.getByTestId("kalender-dag").evaluateAll((days) =>
+      days
+        .flatMap((d) => [...d.querySelectorAll<HTMLElement>("*")])
+        .filter((e) => [...e.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && (n.textContent ?? "").trim()))
+        .filter((e) => !e.classList.contains("sr-only") && !e.closest(".uppercase, .rounded-full"))
+        .filter((e) => parseFloat(getComputedStyle(e).fontSize) < 16)
+        .map((e) => (e.textContent ?? "").trim()),
+    );
+    expect(small, `${w} px`).toEqual([]);
+    const over = await page.getByTestId("kalender-dag").evaluateAll((days) =>
+      days
+        .flatMap((d) => [...d.querySelectorAll<HTMLElement>("a, button, a > span, button > span")])
+        .filter((e) => !e.classList.contains("sr-only") && e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1)
+        .map((e) => e.textContent),
+    );
+    expect(over, `${w} px: text utanför rutan`).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `${w} px`).toBeLessThanOrEqual(1);
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
   await first.getByRole("link", { name: "Registrera närvaro för vecka 4" }).click();
   await expect.poll(() => currentPath(page, info)).toBe("/narvaro?vecka=forra");
   await expect(page.getByRole("heading", { level: 1, name: "Närvaro" })).toBeVisible();
@@ -182,16 +210,24 @@ test("Min vecka visar att vecka 4 är klar när närvaron är registrerad", asyn
 test("Närvaro: snabbregistrering vecka 4 publicerar veckorapporterna automatiskt", async ({ page }, info) => {
   const errors = await open(page, info, "/narvaro?vecka=forra", COACH);
   await noBadText(page);
-  // Ingressen säger regeln med klockslaget från den automatiska närvarons inställning (paket 1, C4).
-  await expect(main(page)).toContainText("Registrera bara frånvaro och sen ankomst, senast kl. 18.00 samma dag. Övriga blir Närvarande automatiskt.");
-  await expect(page.getByTestId("narvaro-regel")).toContainText("Kl. 18.00 blir passerade tillfällen utan registrering Närvarande automatiskt");
+  // Karims designregel: ingen ingress, ingen ruta som förklarar registreringen och ingen märkning "Ej registrerad" på raderna.
+  await expect(main(page)).not.toContainText("Registrera bara frånvaro och sen ankomst");
+  await expect(page.getByTestId("narvaro-regel")).toHaveCount(0);
+  await expect(main(page).getByRole("heading", { name: "Så fungerar registreringen" })).toHaveCount(0);
   // Listan först – filtren bakom Filtrera, de valda som text.
   // Alla deltagare är förvalt (granskningen 2026-11-11: Mina deltagare eller Alla deltagare).
   await expect(page.getByTestId("narvaro-filtertext")).toHaveText("Visar: Förra veckan (v. 4) · Ej registrerade · Hela veckan · Alla deltagare");
   await expect(page.getByRole("group", { name: "Vecka" })).toBeHidden();
-  await expect(page.getByTestId("narvaro-raknare")).toContainText("6 tillfällen kvar – senast måndag 10.00");
+  // Räknarens sista tid är den som har verkan (C4, granskningen 2026-12-01): klockslaget från den automatiska närvarons
+  // inställning (kl. 18.00) – inte veckans "senast måndag 10.00", som inte hjälper när tillfällena redan blivit Närvarande.
+  await expect(page.getByTestId("narvaro-raknare")).toContainText("6 tillfällen kvar – registrera frånvaro senast kl. 18.00 samma dag");
+  await expect(page.getByTestId("narvaro-raknare")).not.toContainText("senast måndag 10.00");
   const rows = page.getByTestId("narvaro-rad");
   await expect(rows).toHaveCount(6);
+  // En sista tid på sidan: räknaren och SLA-märket, ingen andra mening "Registrera senast …".
+  await expect(page.getByTestId("narvaro-raknare")).not.toContainText("Registrera senast");
+  // "Ej registrerad" bara för skärmläsaren – ingen märkning på varje rad.
+  await expect(rows.first().getByText("Ej registrerad", { exact: true })).toHaveClass(/sr-only/);
   // Nadia onsdag: giltig frånvaro kräver orsak
   await btn(rows.nth(0), "Giltig frånvaro").click();
   await expect(page.getByRole("group", { name: "Orsak till giltig frånvaro" })).toBeVisible();
@@ -221,7 +257,7 @@ test("Närvaro: snabbregistrering vecka 4 publicerar veckorapporterna automatisk
 
 test("Närvaro: rollen handledare finns inte – Petra (coach utan egna ärenden) ser coachens vy med alla deltagare i avtalet", async ({ page }, info) => {
   const errors = await open(page, info, "/narvaro?vecka=forra", PETRA);
-  await expect(main(page)).toContainText("Snabbregistrering");
+  await expect(main(page).getByRole("heading", { level: 1, name: "Närvaro" })).toBeVisible();
   await expect(main(page)).not.toContainText("Handledare – dina teamärenden");
   await expect(main(page)).not.toContainText("där du ingår i teamet");
   // Alla coacher ser alla deltagare (Karims beslut 2026-11-11): förra veckans sex oregistrerade tillfällen, med huvudcoachen på raden.
@@ -232,7 +268,7 @@ test("Närvaro: rollen handledare finns inte – Petra (coach utan egna ärenden
 
 test("Närvaro: 'Markera övriga som närvarande' för hela den visade listan – bekräftelse med namnen, ett kommando per dag, enskilda rättas efteråt och chefen ser loggraderna", async ({ page }, info) => {
   const errors = await open(page, info, "/narvaro?vecka=forra", COACH);
-  await expect(page.getByTestId("narvaro-raknare")).toContainText("6 tillfällen kvar – senast måndag 10.00");
+  await expect(page.getByTestId("narvaro-raknare")).toContainText("6 tillfällen kvar – registrera frånvaro senast kl. 18.00 samma dag");
   // Smal skärm (390 px): knappen är minst 44 px hög och sidan skrollar inte i sidled.
   await page.setViewportSize({ width: 390, height: 844 });
   const markButton = page.getByRole("button", { name: "Markera övriga som närvarande (6)" });
@@ -262,11 +298,11 @@ test("Närvaro: 'Markera övriga som närvarande' för hela den visade listan �
   await expect(dialog).toContainText("Nadia Warsame (BOT-26-0143) · ons 27 jan");
   await expect(dialog).toContainText("Elif Yilmaz (BOT-27-0003)");
   await expect(dialog).toContainText("Amal Hassan (BOT-27-0012)");
-  await expect(dialog).toContainText("Tillfällen som redan är registrerade ändras inte.");
+  await expect(dialog).not.toContainText("Tillfällen som redan är registrerade ändras inte.");
   await dialog.getByRole("button", { name: "Markera 3 som närvarande" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByRole("status").filter({ hasText: "3 av 3 tillfällen markerade som närvarande" })).toBeVisible();
-  await expect(page.getByTestId("narvaro-raknare")).toContainText("3 tillfällen kvar – senast måndag 10.00");
+  await expect(page.getByTestId("narvaro-raknare")).toContainText("3 tillfällen kvar – registrera frånvaro senast kl. 18.00 samma dag");
   // De tre raderna står kvar med sina knappar: Närvarande valt – rättas med samma knappar som förut.
   const rows = page.getByTestId("narvaro-rad");
   await expect(rows).toHaveCount(3);
@@ -317,8 +353,12 @@ test("Veckoavstämning manuellt: röd status kräver avvikelse (Yusuf)", async (
   const errors = await open(page, info, `/avstamning/${SC.yusuf}`, COACH);
   await noBadText(page);
   await expect(page.getByText(/Påminnelse: ingen dokumenterad progression/)).toBeVisible();
-  await expect(page.getByText(/Dokumentationstid: \d+ min/).first()).toBeVisible();
-  await btn(group(page, "Veckomål uppnått"), "Nej").click();
+  // Ingen tickande dokumentationsklocka i formuläret (Karims designregel) – tiden mäts ändå och står i kvittot.
+  await expect(page.getByText(/Dokumentationstid: \d+ min/)).toHaveCount(0);
+  // Frågan med förra veckans mål är knappgruppens namn (granskningen 2026-12-01) – målet hörs med skärmläsare.
+  await expect(page.locator("#ci-goal")).toHaveAttribute("aria-label", /^Nådde deltagaren (målet ”[^”]+”|veckomålet)\?$/);
+  await expect(page.getByText(/^Förra veckans mål:/)).toHaveCount(0);
+  await btn(page.locator("#ci-goal"), "Nej").click();
   await page.getByRole("group", { name: "Förslag på veckomål" }).getByRole("button").first().click();
   await expect(page.locator("#ci-nextgoal")).toHaveValue("Skicka tre ansökningar");
   await btn(group(page, "Antal arbetsgivarkontakter"), "0").click();
@@ -345,7 +385,8 @@ test("Veckoavstämning manuellt: röd status kräver avvikelse (Yusuf)", async (
   await page.selectOption("#dev-owner", "u-amira");
   await page.getByRole("button", { name: /^Om en vecka/ }).click();
   await expect(page.locator("#dev-follow")).toHaveValue("2027-02-08");
-  await btn(group(page, "Behöver beslut från kommunen"), "Ja").click();
+  // Följden för kommunen står i valet – inte som hjälptext (granskningen 2026-12-01).
+  await btn(group(page, "Behöver kommunen fatta ett beslut?"), "Ja – handläggaren får en uppgift").click();
   await expect(page.getByText("Stopp: röd status kräver en avvikelse")).toHaveCount(0);
   await btn(page, "Godkänn mötesrapporten").click();
 
@@ -362,7 +403,7 @@ test("Veckoavstämning manuellt: röd status kräver avvikelse (Yusuf)", async (
   await expect(sent).toBeVisible();
   const notice = page.getByText(/^Föreslagen tid:/);
   await expect(notice).toContainText("Föreslagen tid: onsdag 3 feb 2027 kl. 10.00");
-  await expect(notice).toContainText("”Du har ett nytt meddelande om ärende BOT-26-0148 – logga in för att läsa.”");
+  await expect(notice).not.toContainText("Du har ett nytt meddelande om ärende");
   expect(await notice.innerText()).not.toMatch(/Yusuf|Abdi/);
   if (isDemo(info)) await expect(btn(page, "Se mötesförfrågan som kommunen")).toBeVisible();
   expect(errors).toEqual([]);
@@ -375,7 +416,7 @@ test("Mötesrapport utan starttid: dagen är förifylld och klockslaget tas frå
   await expect(page.locator("#ci-date")).toHaveValue("2027-02-01");
   await expect(page.locator("#ci-time")).toHaveCount(0);
   await expect(page.getByText("Starttid", { exact: true })).toHaveCount(0);
-  await btn(group(page, "Veckomål uppnått"), "Ja").click();
+  await btn(page.locator("#ci-goal"), "Ja").click();
   await page.getByRole("group", { name: "Förslag på veckomål" }).getByRole("button").first().click();
   await btn(group(page, "Antal arbetsgivarkontakter"), "0").click();
   await group(page, "Samlad status").getByRole("button", { name: /Grön/ }).click();
@@ -406,7 +447,7 @@ test("Veckoavstämning med AI-utkast: varje förslag bedöms och loggas (Mehmet)
   await expect(page.getByText("Ljudet är raderat")).toBeVisible();
   await btn(page, "Visa råtranskriptet").click();
   await expect(page.getByTestId("ratranskript")).toBeVisible();
-  await expect(page.getByText("Visningen loggas i revisionsloggen. Rapporter byggs aldrig från råtranskriptet.")).toBeVisible();
+  await expect(page.getByText("Visningen är loggad.")).toBeVisible();
   await group(page, "Samlad status").getByRole("button", { name: /Grön/ }).click();
   await btn(page, "Godkänn mötesrapporten").click();
   await expect(page.getByText(/Ta ställning till alla AI-förslag/)).toBeVisible();
@@ -414,11 +455,11 @@ test("Veckoavstämning med AI-utkast: varje förslag bedöms och loggas (Mehmet)
   await expect(page.locator("#ci-attc")).toHaveValue(/^Närvarande måndag, tisdag och torsdag\./);
   // Ändra men behåll värdet -> loggas som accepterat, och det syns
   await btn(aiGroup(page, "genomförda aktiviteter"), "Ändra").click();
-  await expect(aiGroup(page, "genomförda aktiviteter").getByText("Oförändrat – loggas som accepterat")).toBeVisible();
+  await expect(aiGroup(page, "genomförda aktiviteter").getByText("Oförändrat", { exact: true })).toBeVisible();
   await btn(aiGroup(page, "nytt veckomål"), "Ändra").click();
   await expect(page.locator("#ci-nextgoal")).toBeFocused();
   await page.locator("#ci-nextgoal").fill("Köra hela distributionsrundan själv på tisdag");
-  await expect(aiGroup(page, "nytt veckomål").getByText("Ändrat – loggas som ändrat")).toBeVisible();
+  await expect(aiGroup(page, "nytt veckomål").getByText("Ändrat", { exact: true })).toBeVisible();
   await btn(aiGroup(page, "hinder"), "Avvisa").click();
   await btn(page, "Godkänn mötesrapporten").click();
 
@@ -426,7 +467,7 @@ test("Veckoavstämning med AI-utkast: varje förslag bedöms och loggas (Mehmet)
   await expect(main(page)).toContainText(/AI-förslag\s*6 \/ 1 \/ 1/i);
   await expect(main(page)).toContainText(/Samlad status\s*Grön\s*Fas 3 · Yrkesspecifika moment/i);
   const log = card(page, "Loggade AI-beslut");
-  await expect(log.getByText("Du valde Ändra men behöll förslaget")).toBeVisible();
+  await expect(log.getByText("Du valde Ändra men behöll förslaget")).toHaveCount(0);
   await expect(log).toContainText(/Kommentar om närvaron\s*Förslag: Närvarande måndag, tisdag och torsdag\..*\s*Accepterat/);
   await expect(log).toContainText(/Veckomål uppnått\s*Förslag: Delvis\s*Accepterat/);
   await expect(log).toContainText(/Nytt veckomål\s*Förslag: .+ · Sparat: Köra hela distributionsrundan själv på tisdag\s*Ändrat/);
@@ -447,7 +488,13 @@ test("Veckoavstämning: AI-förslag från inklistrade anteckningar (Hodan)", asy
   const errors = await open(page, info, `/avstamning/${SC.hodan}`, COACH);
   await btn(page, "Med AI-stöd").click();
   await btn(page, "Inklistrade anteckningar").click();
+  // För kort text: felet vid fältet i stället för en avstängd knapp med hjälptext (Karims designregel) – inget tolkas.
+  await page.locator("#ai-notes").fill("Sjuk.");
+  await btn(page, "Tolka anteckningarna").click();
+  await expect(page.locator("#ai-notes-error")).toHaveText(/Skriv minst 20 tecken\./);
+  await expect(page.getByRole("group", { name: /^AI-förslag för / })).toHaveCount(0);
   await page.locator("#ai-notes").fill("Deltagaren var sjuk hela veckan och deltog inte i något. Ingen arbetsgivarkontakt.");
+  await expect(page.locator("#ai-notes-error")).toHaveCount(0);
   await btn(page, "Tolka anteckningarna").click();
   await aiGroup(page, "veckomål uppnått").waitFor({ timeout: 5000 });
   await expect(aiGroup(page, "veckomål uppnått").getByTestId("ai-forslag-varde")).toHaveText("Nej");
@@ -519,6 +566,23 @@ test("Veckoavstämning: nekat samtycke; kollegans ärende öppnas (beslut 2026-1
   await btn(page, "Med AI-stöd").click();
   await expect(page.getByText(/Deltagaren sa nej/)).toBeVisible();
   await expect(btn(page, "Starta inspelning")).toHaveCount(0);
+  // Efter ett nej frågar coachen inte igen (frivilligheten som layout, granskningen 2026-12-01): frågan ligger bakom en knapp som
+  // bara används när deltagaren själv vill ändra sitt svar.
+  await expect(btn(page, "Deltagaren säger ja")).toHaveCount(0);
+  await expect(page.locator("#cons-informed")).toHaveCount(0);
+  const change = btn(page, "Deltagaren vill ändra sitt svar");
+  await expect(change).toHaveAttribute("aria-expanded", "false");
+  await change.click();
+  await expect(change).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByText("Läs upp eller ge informationen i skrift")).toBeVisible();
+  await expect(page.locator("#cons-ask")).toBeFocused();
+  await expect(btn(page, "Deltagaren säger ja")).toBeDisabled();
+  // Stängs frågan börjar nästa gång från en tom kryssruta.
+  await page.locator("#cons-informed").check();
+  await change.click();
+  await expect(btn(page, "Deltagaren säger ja")).toHaveCount(0);
+  await change.click();
+  await expect(page.locator("#cons-informed")).not.toBeChecked();
   // Eriks ärende: Amira når avstämningen (alla på Miljonbemanning arbetar i alla ärenden i avtalet).
   await go(page, info, `/avstamning/${SC.skyddad}`);
   await expect(page.getByText("Du saknar åtkomst till ärendet")).toHaveCount(0);
@@ -534,7 +598,11 @@ test("Månadsbedömning januari: allt är ifyllt automatiskt – coachen går ig
   const errors = await open(page, info, `/manadsbedomning/${SC.nadia}?manad=2027-01`, COACH);
   await expect(page.getByRole("heading", { level: 1, name: "Månadsbedömning januari 2027" })).toBeVisible();
   await noBadText(page);
-  await expect(main(page)).toContainText("Bedömningen är ifylld automatiskt. Gå igenom varje område och ändra det som inte stämmer.");
+  // Ingen ruta som förklarar förifyllnaden och inget kort "Skala och statistik" (Karims designregel) – det automatiska är märkt
+  // där det står, och tydlig/någon progression står som text och ikon i områdenas rubrikrad.
+  await expect(main(page)).not.toContainText("Bedömningen är ifylld automatiskt");
+  await expect(card(page, "Skala och statistik")).toHaveCount(0);
+  await expect(page.getByTestId("progression-lage")).toContainText(/Tydlig progression: (ja|nej)\s*Någon progression: (ja|nej)/);
   const table = page.getByTestId("progressionsomraden");
   const selects = table.locator("select");
   await expect(selects).toHaveCount(10);
@@ -612,7 +680,10 @@ test("Månadsbedömning januari: allt är ifyllt automatiskt – coachen går ig
 test("Månadsbedömning januari: 'Lägg till i sammanfattningen' lägger in anteckningen, och den finns kvar efter sparning (Nadia)", async ({ page }, info) => {
   const errors = await open(page, info, `/manadsbedomning/${SC.nadia}?manad=2027-01`, COACH);
   await expect(page.getByRole("heading", { level: 1, name: "Månadsbedömning januari 2027" })).toBeVisible();
-  await expect(main(page)).toContainText("Anteckningar från januari. De kommer inte med i rapporten av sig själva.");
+  await expect(card(page, "Anteckningar från januari")).toBeVisible();
+  await expect(main(page)).not.toContainText("De kommer inte med i rapporten av sig själva.");
+  // Etiketten säger vem som läser sammanfattningen (granskningen 2026-12-01) – anteckningarna når inte kommunen av sig själva.
+  await expect(page.getByLabel("Sammanfattning i månadsrapporten till kommunen")).toHaveAttribute("id", "cm-summary");
   const note = "Handläggaren ringde och frågade om det planerade slutdatumet.";
   await expect(main(page)).toContainText(note);
   // Sammanfattningen är ifylld automatiskt (Karims beslut 2026-10-22) – anteckningen (hela texten, som börjar med note) läggs
@@ -697,6 +768,8 @@ test("Händelse och avslut: bonusunderlag, verifierat resultat, slutrapport och 
   await btn(group(page, "Verifiering"), "Anställningsbevis").click();
   await btn(page, "Bifoga fil").click();
   await expect(page.getByText("anstallningsbevis.pdf")).toBeVisible();
+  // Filens sanna läge vid märket, samma ord som i avslutet (granskningen 2026-12-01).
+  await expect(card(page, "Ny händelse").getByText(isDemo(info) ? "Simulerad fil." : "Filen laddas inte upp ännu.", { exact: true })).toBeVisible();
   await btn(page, "Registrera händelsen").click();
   await expect(events).toHaveCount(3);
   const row = events.filter({ hasText: "Arbete påbörjat" });
@@ -707,13 +780,16 @@ test("Händelse och avslut: bonusunderlag, verifierat resultat, slutrapport och 
 
   // Lägesväxlaren säger "Avslut" – "Avsluta insatsen" är bara den riktiga knappen i kortet.
   await btn(group(page, "Välj uppgift"), "Avslut").click();
-  await expect(page.getByText("Välj avslutsorsak för att se hur avslutet räknas.")).toBeVisible();
+  await expect(page.getByText("Ingen avslutsorsak vald.")).toBeVisible();
   await btn(group(page, "Avslutsorsak"), "Arbete").click();
   await expect(page.getByText("Resultat – preliminärt")).toBeVisible();
   await btn(group(page, "Finns verifiering"), "Ja, registrera nu").click();
   await btn(group(page, "Typ av verifiering"), "Anställningsbevis").click();
   await expect(page.getByText("Resultat – verifierat")).toBeVisible();
   await btn(card(page, "Avslut"), "Avsluta insatsen").click();
+  // Resultatklassen står i bekräftelsen (förklaringskortet "Vid avslut" är borta – Karims designregel).
+  await expect(page.getByRole("dialog")).toContainText("Räknas som: resultat – verifierat.");
+  await expect(card(page, "Vid avslut")).toHaveCount(0);
   await btn(page.getByRole("dialog"), "Avsluta insatsen").click();
   await page.getByText("Insatsen är avslutad").first().waitFor({ timeout: 3000 });
   await expect(main(page)).toContainText("Arbete · 1 feb 2027. Resultatklass: resultat (verifierat).");
@@ -776,7 +852,7 @@ test("Deltagarkortet: Spela in mötet öppnar sidan MÖTE med inspelningsläget 
   const src = page.getByRole("group", { name: "Källa" });
   await expect(btn(src, "Spela in mötet")).toHaveAttribute("aria-pressed", "true");
   await expect(btn(page, isDemo(info) ? "Simulera en inspelning" : "Starta inspelning")).toBeVisible();
-  await expect(main(page)).toContainText("Spela in mötet eller fyll i mötesrapporten själv.");
+  await expect(main(page)).not.toContainText("Spela in mötet eller fyll i mötesrapporten själv.");
   // Yusuf har sagt nej till inspelning: huvudknappen är Nytt möte och ingen inspelningsknapp visas (kortet och fliken Möten).
   await go(page, info, `/arenden/${SC.yusuf}`);
   const yusuf = page.getByRole("group", { name: "Åtgärder" });

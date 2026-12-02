@@ -3,17 +3,13 @@ import type { ReactNode } from "react";
 import { Link } from "@/shell/nav";
 import { cn } from "./cn";
 import { Icon, type IconName } from "./icons";
-import { Dot, Eyebrow } from "./layout";
+import { Dot } from "./layout";
 
 export type Crumb = { label: string; to?: string };
 
 export type PageProps = {
-  /** Sidrubrik (versaler, röd punkt). */
+  /** Sidrubrik (versaler, röd punkt). Inget ögonbryn och ingen ingress – Karims designregel (2026-11-11, 2026-11-27). */
   title: ReactNode;
-  /** Liten versal rad ovanför rubriken, t.ex. "Samordnare · Sara Lindqvist". */
-  eyebrow?: ReactNode;
-  /** Ingress under rubriken. */
-  lead?: ReactNode;
   /** Knappar till höger om rubriken. */
   actions?: ReactNode;
   /** Brödsmulor: [{ label: "Ärenden", to: "/arenden" }, { label: "BOT-26-0143" }]. */
@@ -23,7 +19,7 @@ export type PageProps = {
 };
 
 /** Sida i MB:s arbetsyta: max 1240 px bred, rubrik med röd punkt. Använd en Page per skärm. */
-export function Page({ title, eyebrow, lead, actions, crumbs, children, className }: PageProps) {
+export function Page({ title, actions, crumbs, children, className }: PageProps) {
   return (
     <div className={cn("mx-auto flex w-full max-w-[1240px] flex-col gap-6 px-8 pt-7 pb-24 max-[900px]:px-4 max-[900px]:pt-5", className)}>
       <div className="flex flex-wrap items-end justify-between gap-x-5 gap-y-3">
@@ -44,13 +40,11 @@ export function Page({ title, eyebrow, lead, actions, crumbs, children, classNam
               ))}
             </nav>
           )}
-          {eyebrow && <Eyebrow>{eyebrow}</Eyebrow>}
           {/* tabIndex -1 och data-page-title: skalet flyttar fokus hit vid sidbyte (src/shell/page-effects.tsx). */}
           <h1 tabIndex={-1} data-page-title="" className="flex items-center gap-2.5 text-h1 font-extrabold uppercase tracking-[0.03em]">
             <Dot className="size-2.5" />
             {title}
           </h1>
-          {lead && <p className="max-w-[70ch] text-text-muted">{lead}</p>}
         </div>
         {actions && <div className="flex flex-wrap items-center gap-3">{actions}</div>}
       </div>

@@ -72,7 +72,7 @@ function Saved({ s, justSaved, lockedStep }: { s: Saved; justSaved: boolean; loc
     try {
       const r = await shareCmd.run({ savedReportId: s.id, visibility });
       if (!r.ok) setActionError(r.message ?? "Delningen kunde inte ändras.");
-      else if (visibility !== s.visibility) toast(visibility === "mb" ? "Rapporten är delad med alla på Miljonbemanning i avtalet." : "Rapporten syns bara för dig.");
+      else if (visibility !== s.visibility) toast(visibility === "mb" ? "Rapporten är delad med samordnare, avtalsansvarig och chef." : "Rapporten syns bara för dig.");
       setSharing(false);
     } catch {
       setActionError("Delningen kunde inte ändras. Försök igen om en stund.");
@@ -100,7 +100,7 @@ function Saved({ s, justSaved, lockedStep }: { s: Saved; justSaved: boolean; loc
       )}
       {s.archived && <Notice tone="info" title="Rapporten är arkiverad." />}
       {lockedStep && s.lockedText && <Notice tone="info" title={s.lockedText} />}
-      {!lockedStep && !s.archived && !s.isOwner && s.lockedText && <p className="text-text-muted">{s.lockedText}</p>}
+      {!lockedStep && !s.archived && !s.isOwner && s.lockedText && <p>{s.lockedText}</p>}
       <Card>
         <Kv
           items={[
@@ -191,15 +191,14 @@ function Saved({ s, justSaved, lockedStep }: { s: Saved; justSaved: boolean; loc
         >
           <RadioCards
             name="sparad-vem"
-            legend="Vem ska se rapporten?"
+            legend="Vem på Miljonbemanning ska se rapporten?"
             value={shareChoice}
             onChange={setShareChoice}
             options={[
               { value: "private", label: VISIBILITY_LABEL.private, icon: VISIBILITY_ICON.private },
-              { value: "mb", label: "Alla på Miljonbemanning i avtalet", help: "Samordnare, avtalsansvarig och chef i avtalet.", icon: VISIBILITY_ICON.mb },
+              { value: "mb", label: VISIBILITY_LABEL.mb, icon: VISIBILITY_ICON.mb },
             ]}
           />
-          <p className="mt-3 text-text-muted">Sparade rapporter delas inte med kommunen. Ladda ned filen om rapporten ska lämnas till kommunen.</p>
         </Modal>
       )}
     </Page>

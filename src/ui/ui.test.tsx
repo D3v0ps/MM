@@ -6,7 +6,7 @@ import type { Role } from "@/api/roles";
 import { NavProvider, type LinkImpl, type Nav } from "@/shell/nav";
 import { RuntimeProvider, type RuntimeMode } from "@/shell/runtime";
 import { SessionProvider, type Session } from "@/shell/session";
-import { weekEyebrow } from "@/ui/vecka";
+import { weekLead } from "@/ui/vecka";
 import {
   CaseLink,
   CaseStatusBadge,
@@ -413,17 +413,11 @@ describe("toast, bekräftelse och laddning", () => {
   });
 });
 
-describe("Min vecka – ögonbrynet (weekEyebrow)", () => {
-  it("titeln när den finns och kollegan har en roll", () => {
-    expect(weekEyebrow({ name: "Amira Haddad", title: "Jobbcoach" }, "coach", ["coach"])).toBe("Amira Haddad · Jobbcoach");
+describe("Min vecka – dagen och veckan (weekLead)", () => {
+  it("bara dagen och veckan – ingen ingress (Karims designregel)", () => {
+    expect(weekLead("2027-02-01")).toBe("Måndag 1 februari · vecka 5");
   });
-  it("rollens etikett när titeln saknas, är ett rollnamn eller när kollegan har flera roller", () => {
-    expect(weekEyebrow({ name: "Sara Salah", title: "" }, "samordnare", ["samordnare"])).toBe("Sara Salah · Operativ samordnare");
-    expect(weekEyebrow({ name: "Sara Salah", title: null }, "samordnare", undefined)).toBe("Sara Salah · Operativ samordnare");
-    expect(weekEyebrow({ name: "Sara Salah", title: "Systemadministratör" }, "samordnare", ["samordnare"])).toBe("Sara Salah · Operativ samordnare");
-    expect(weekEyebrow({ name: "Ali Khalil", title: "VD" }, "avtalsansvarig", ["admin", "avtalsansvarig"])).toBe("Ali Khalil · Avtalsansvarig");
-  });
-  it("inget ögonbryn utan namn", () => {
-    expect(weekEyebrow({ name: "", title: "Jobbcoach" }, "coach", ["coach"])).toBeUndefined();
+  it("tom medan klockan hämtas", () => {
+    expect(weekLead(null)).toBe("");
   });
 });

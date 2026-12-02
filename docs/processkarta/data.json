@@ -1368,7 +1368,7 @@
       "Steg 1 Börja med: välj en färdig mall, till exempel Närvaro per månad eller Resultatgrad per avtalsområde, eller börja från början med Deltagarmånader, Avslut, Händelser eller Progression. Klicka Nästa.",
       "Steg 2 Urval: välj period – De senaste hela månaderna eller Välj månader, högst 12 – och vid behov vilka avtalsområden, yrkesspår eller enheter som ska vara med.",
       "Steg 3 Visa: välj Sammanställning (rekommenderas) eller Lista med en rad per deltagare. För en sammanställning väljer du Dela upp efter, Dela upp per tid, ett till fyra mått och om du vill ha ett stapeldiagram. Förhandsvisningen visar tabellen.",
-      "Steg 4 Spara: skriv Namn på rapporten och välj vem som ska se den: Bara jag eller Alla på Miljonbemanning i avtalet. Klicka Spara rapporten, eller Hämta som Excel, CSV eller PDF."
+      "Steg 4 Spara: skriv Namn på rapporten och välj vem som ska se den: Bara jag eller Delad med samordnare, avtalsansvarig och chef. Klicka Spara rapporten, eller Hämta som Excel, CSV eller PDF."
      ],
      "where": "/rapportbyggare – Rapportbyggare (Bygg rapport under fliken Samordning) och /rapportbyggare/ny – Ny rapport",
      "trigger": "Du eller ledningen behöver en sammanställning, till exempel inför ett möte med kommunen eller ett kvalitetsmöte.",
@@ -4465,7 +4465,7 @@
       "Steg 1 Börja med: välj en färdig mall, till exempel Närvaro per månad eller Resultatgrad per avtalsområde, eller börja från början med Deltagarmånader, Avslut, Händelser eller Progression. Klicka Nästa.",
       "Steg 2 Urval: välj period – De senaste hela månaderna eller Välj månader, högst 12 – och vid behov vilka avtalsområden, yrkesspår eller enheter som ska vara med.",
       "Steg 3 Visa: välj Sammanställning (rekommenderas) eller Lista med en rad per deltagare. För en sammanställning väljer du Dela upp efter, Dela upp per tid, ett till fyra mått och om du vill ha ett stapeldiagram. Förhandsvisningen visar tabellen.",
-      "Steg 4 Spara: skriv Namn på rapporten och välj Bara jag eller Alla på Miljonbemanning i avtalet. Klicka Spara rapporten, eller Hämta som Excel, CSV eller PDF."
+      "Steg 4 Spara: skriv Namn på rapporten och välj Bara jag eller Delad med samordnare, avtalsansvarig och chef. Klicka Spara rapporten, eller Hämta som Excel, CSV eller PDF."
      ],
      "where": "/rapportbyggare – Rapportbyggare (Bygg rapport under fliken Ledning) och /rapportbyggare/ny – Ny rapport",
      "trigger": "Du behöver en sammanställning som inte finns i Ledningsvyn eller som färdig rapport.",

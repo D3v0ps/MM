@@ -3,7 +3,7 @@
 // som förut bara nuvarande yrkesområde; kommunens rapporter visar yrkesområdet som gällde rapportens månad. Huvudcoachen (och
 // samordnare, avtalsansvarig) byter med en kort motivering – den sparas som en anteckning i deltagarkortet. Grupp och
 // inbjudningar ändras direkt; fakturan räknas på det nya yrkesområdet från och med månaden efter bytet. Knappen står i dialogen
-// Nivå och yrkesområde (Ändra i kortets huvud – yrkesområdet är deltagarens grupp) och bytena listas under huvudets rad med
+// Nivå och yrkesområde (Fler åtgärder i kortets huvud – yrkesområdet är deltagarens grupp) och bytena listas under huvudets rad med
 // yrkesområdenas namn och motiveringen. Yrkesspåret hör till yrkesområdet: dialogen erbjuder det nya yrkesområdets spår, annars
 // väljs det i kartläggningen (valet där förs över till ärendet).
 import { useState } from "react";
@@ -11,12 +11,13 @@ import { AREA_MOTIVATION_MAX, AREA_MOTIVATION_MIN } from "@/core/area-changes";
 import { plural } from "@/core/format";
 import { fmtDateShort, monthName } from "@/core/time";
 import { useCommand, useQuery } from "@/shell/backend";
-import { Button, cn, Field, Kv, Modal, Notice, Select, Stack, TextArea, toast } from "@/ui";
+import { Button, cn, Field, Kv, Modal, Select, Stack, TextArea, toast, useConfirm } from "@/ui";
 import { caseAreaView, caseChangeArea, type CaseAreaView } from "../api";
 
 /**
- * Knappen Byt yrkesområde med dialogen – i dialogen Nivå och yrkesområde (Ändra i kortets huvud, CaseGroupingRow areaAction), vid
- * yrkesområdet. Bara för den som får byta (coach, samordnare, avtalsansvarig med full åtkomst) i ett ärende som kan byta.
+ * Knappen Byt yrkesområde med dialogen – i dialogen Nivå och yrkesområde (Fler åtgärder i kortets huvud, GroupingEditButton
+ * areaAction), vid yrkesområdet. Bara för den som får byta (coach, samordnare, avtalsansvarig med full åtkomst) i ett ärende som
+ * kan byta.
  */
 export function CaseAreaChange({ caseId }: { caseId: string }) {
   const q = useQuery(caseAreaView, { caseId });
@@ -44,7 +45,7 @@ export function CaseAreaHistory({ caseId, className }: { caseId: string; classNa
   const v = q.data;
   if (!v || v.history.length === 0) return null;
   return (
-    <ul className={cn("m-0 flex list-none flex-col gap-1 p-0 text-small text-text-muted", className)} aria-label="Byten av yrkesområde" data-area-history="">
+    <ul className={cn("m-0 flex list-none flex-col gap-1 p-0 text-text-muted", className)} aria-label="Byten av yrkesområde" data-area-history="">
       {v.history.map((h) => (
         <li key={h.id}>
           {fmtDateShort(h.changedAt)}: {h.fromName || h.fromArea} → {h.toName || h.toArea} ({h.byName}) – fakturan från {monthName(h.effectiveMonth).replace(/ \d{4}$/, "")}
@@ -66,6 +67,7 @@ export function areaGroupsText(g: { invited: number; removed: number } | null): 
 
 function AreaModal({ v, onClose }: { v: CaseAreaView; onClose: () => void }) {
   const save = useCommand(caseChangeArea);
+  const confirm = useConfirm();
   const [toArea, setToArea] = useState("");
   const [track, setTrack] = useState("");
   const [motivation, setMotivation] = useState("");
@@ -84,6 +86,18 @@ function AreaModal({ v, onClose }: { v: CaseAreaView; onClose: () => void }) {
   const submit = async () => {
     setTried(true);
     if (!toArea || len < AREA_MOTIVATION_MIN || len > AREA_MOTIVATION_MAX) return;
+    // Följderna som bekräftelse – inte som förklaring i dialogen (Karims designregel 2026-11-27): fakturan, det nuvarande
+    // yrkesspåret, vad kommunen ser och att motiveringen inte kan ändras.
+    const ok = await confirm({
+      title: "Byt yrkesområde?",
+      body: [
+        `Fakturan räknas på det nya yrkesområdet från och med ${month}.`,
+        v.track && !track ? `Yrkesspåret ${v.track} tas bort.` : "",
+        "Kommunen ser det nya yrkesområdet i portalen. Motiveringen kan inte ändras efteråt.",
+      ].filter(Boolean).join(" "),
+      confirmLabel: "Byt yrkesområde",
+    });
+    if (!ok) return;
     const res = await save.run({ caseId: v.caseId, toArea, motivation: motivation.trim(), vocationalTrack: track, ...(v.current ? { fromArea: v.current.code } : {}) }).catch(() => null);
     if (!res || !res.ok) {
       if (res && !res.ok && (res.error === "area" || res.error === "same")) setServerErr({ area: res.message });
@@ -109,7 +123,7 @@ function AreaModal({ v, onClose }: { v: CaseAreaView; onClose: () => void }) {
     >
       <Stack>
         <Kv items={[["Nuvarande yrkesområde", v.current ? `${v.current.code} – ${v.current.name}` : "Inte valt"]]} />
-        <Field id="arn-area-new" label="Nytt yrkesområde" required error={areaErr} help="Avtalets yrkesområden A–L.">
+        <Field id="arn-area-new" label="Nytt yrkesområde" required error={areaErr}>
           <Select
             id="arn-area-new"
             value={toArea}
@@ -125,16 +139,11 @@ function AreaModal({ v, onClose }: { v: CaseAreaView; onClose: () => void }) {
           />
         </Field>
         {toArea && tracks.length > 0 && (
-          <Field
-            id="arn-area-track"
-            label="Yrkesspår i det nya yrkesområdet"
-            error={trackErr}
-            help={`Välj om ni redan vet yrkesspåret. Annars väljer coachen det i kartläggningen – valet där förs över till deltagarkortet.${v.track ? ` Det nuvarande yrkesspåret (${v.track}) hör till det gamla yrkesområdet och tas bort.` : ""}`}
-          >
+          <Field id="arn-area-track" label="Yrkesspår i det nya yrkesområdet" error={trackErr}>
             <Select
               id="arn-area-track"
               value={track}
-              placeholder="Väljs i kartläggningen"
+              placeholder="Inte valt"
               invalid={!!trackErr}
               onValueChange={(x) => {
                 setTrack(x);
@@ -144,13 +153,7 @@ function AreaModal({ v, onClose }: { v: CaseAreaView; onClose: () => void }) {
             />
           </Field>
         )}
-        <Field
-          id="arn-area-why"
-          label="Motivering"
-          required
-          error={motErr}
-          help="Kort varför, till exempel vad som kom fram i kartläggningen. Skriv inga personnummer."
-        >
+        <Field id="arn-area-why" label="Varför byts yrkesområdet?" required error={motErr}>
           <TextArea
             rows={3}
             value={motivation}
@@ -162,11 +165,6 @@ function AreaModal({ v, onClose }: { v: CaseAreaView; onClose: () => void }) {
             }}
           />
         </Field>
-        <Notice tone="info" title="Det här händer">
-          Grupp och inbjudningar ändras direkt. Fakturan räknas på det nya yrkesområdet från och med {month}. Motiveringen sparas som en anteckning i
-          deltagarkortet och kan inte ändras efteråt. Kommunen ser det nya yrkesområdet i portalen. Rapporterna och fakturan för månaderna före {month} visar
-          det gamla.
-        </Notice>
       </Stack>
     </Modal>
   );

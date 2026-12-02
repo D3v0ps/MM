@@ -13,7 +13,7 @@ import { useCommand, useQuery } from "@/shell/backend";
 import { DemoOnly } from "@/shell/runtime";
 import { useSession } from "@/shell/session";
 import {
-  AiTag, Badge, BuildPhase, Button, Card, cn, Field, Icon, Modal, Notice, PerspectiveLink, Row, Select, SimulatedAiNotice, Stack, toast, useAuditView,
+  AiTag, Badge, BuildPhase, Button, Card, cn, Field, Icon, Kv, Modal, Notice, PerspectiveLink, Row, Select, SimulatedAiNotice, Stack, toast, useAuditView,
 } from "@/ui";
 import { caseVoice, linkSend, noteReview, notesSeen, type CaseVoiceView, type RostLang, type VoiceNoteView } from "../api";
 
@@ -134,9 +134,6 @@ function VoiceCardBody({ v, startSend, onSendClosed }: { v: CaseVoiceView; start
   return (
     <Card title="Deltagarens röstmeddelanden" icon="mic" actions={<BuildPhase fas={2} />}>
       <Stack gap="sm">
-        <p className="text-small text-text-muted">
-          Deltagaren kan spela in ett kort meddelande på sitt språk via en länk. Du får texten, översatt till svenska, som underlag. Inget ljud sparas.
-        </p>
         {l && (
           <div className="flex flex-wrap items-center gap-1.5 text-small">
             <span>
@@ -296,26 +293,28 @@ function SendLinkModal({ v, onClose, onSent }: { v: CaseVoiceView; onClose: () =
       }
     >
       <Stack>
-        <p>
-          Deltagaren får en länk och kan spela in ett meddelande på högst {v.send.maxMinutes} minuter, på sitt språk. Samtycket ges i länken innan något spelas in. Det är
-          frivilligt.
-        </p>
-        <Field label="Språk på sidan" id="vl-lang" help="Deltagaren kan byta språk på sidan. Texten översätts till svenska åt dig.">
+        <Field label="Vilket språk ska sidan visas på?" id="vl-lang">
           <Select value={lang} onValueChange={setLang} options={v.send.languages.map((x) => ({ value: x.code, label: x.label }))} />
         </Field>
-        <div className="flex flex-col gap-1">
-          <span className="font-bold">Skickas med</span>
-          <span className="flex items-center gap-1.5">
-            <Icon name={v.send.channel === "email" ? "mail" : "message"} />
-            {v.send.channelText} (deltagarens kontaktväg)
-          </span>
-        </div>
+        <Kv
+          items={[
+            [
+              "Skickas med",
+              <span key="kanal" className="inline-flex items-center gap-1.5">
+                <Icon name={v.send.channel === "email" ? "mail" : "message"} />
+                {v.send.channelText} (deltagarens kontaktväg)
+              </span>,
+            ],
+            ["Längsta inspelning", `${v.send.maxMinutes} minuter`],
+            ["Länken gäller", `${v.send.days} dagar och en gång`],
+            ["Personuppgifter i utskicket", "Inga – inget namn och inget ärendenummer"],
+          ]}
+        />
         <div className="flex flex-col gap-1">
           <span className="font-bold">Texten i utskicket</span>
           <blockquote className="m-0 border-l-[3px] border-ljusgra bg-ljusgra-ton px-3 py-2">{v.send.messageText} [länk]</blockquote>
-          <span className="text-small text-text-muted">Inga personuppgifter – inget namn och inget ärendenummer. Länken gäller i {v.send.days} dagar och fungerar en gång.</span>
         </div>
-        {v.lastLink?.state === "open" && <Notice tone="info">Den förra länken slutar gälla när du skickar en ny.</Notice>}
+        {v.lastLink?.state === "open" && <Notice tone="warn" icon="clock" title="Den förra länken slutar gälla när du skickar en ny" />}
         {err && (
           <div role="alert" className="flex items-start gap-1.5 font-bold">
             <Icon name="alert-circle" className="mt-px text-rod" />
@@ -345,7 +344,6 @@ export function VoiceNotesForCheckIn({ caseId, highlightId, onUse }: { caseId: s
         <Icon name="mic" />
         <span className="font-bold">Deltagarens röstmeddelanden – underlag</span>
       </div>
-      <span className="text-body text-text-muted">Deltagarens egna ord. Använd det som stämmer och skriv sakligt – inga diagnoser.</span>
       {ordered.map((n) => (
         <div key={n.id} className="flex flex-col gap-1.5 border-t border-ljusgra pt-2 first-of-type:border-t-0">
           <div className="flex flex-wrap items-center gap-1.5 text-small">

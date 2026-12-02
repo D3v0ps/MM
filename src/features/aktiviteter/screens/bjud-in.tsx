@@ -116,14 +116,15 @@ function AudiencePicker({
 }: { form: FormData; mode: "omrade" | "niva"; value: InviteChoice; onChange: (c: InviteChoice) => void; prefix: string; resolved: ResolvedChoice; day: LocalDate | null }) {
   const kind = kindOf(mode)!;
   const list = form.groupings.filter((g) => g.kind === kind);
-  const word = mode === "omrade" ? { label: "Yrkesområde", pick: "Välj yrkesområde", help: "Alla aktiva deltagare med yrkesområdet bjuds in." } : { label: "Nivå", pick: "Välj nivå", help: "Alla aktiva deltagare på nivån bjuds in." };
+  const word = mode === "omrade" ? { label: "Yrkesområde", pick: "Välj yrkesområde" } : { label: "Nivå", pick: "Välj nivå" };
   const chosen = list.find((g) => g.id === value.audienceId) ?? null;
   if (!list.length) {
     return <p className="m-0 text-body text-text-muted">{mode === "omrade" ? "Avtalet har inga yrkesområden." : "Avtalet har inga nivåer än."}</p>;
   }
   return (
     <Stack gap="sm">
-      <Field label={word.label} id={`${prefix}-${mode}`} help={`${word.help} De som tillkommer bjuds in automatiskt fram till aktiviteten.`}>
+      {/* Målgruppen håller listan aktuell: nya deltagare bjuds in automatiskt fram till aktiviteten – det står i etiketten. */}
+      <Field label={`${word.label} (nya deltagare bjuds in automatiskt)`} id={`${prefix}-${mode}`}>
         <Select
           value={chosen?.id ?? ""}
           placeholder={word.pick}
@@ -137,7 +138,7 @@ function AudiencePicker({
           ? `${word.pick}.`
           : !day
             ? "Välj datum först."
-            : `${plural(resolved.invite.length, "deltagare", "deltagare")} just nu. De som tillkommer bjuds in automatiskt fram till aktiviteten.`}
+            : `${plural(resolved.invite.length, "deltagare", "deltagare")} just nu.`}
       </p>
       {chosen && resolved.invite.length > 0 && (
         <p className="m-0 text-body" data-testid="bjud-in-lista">
@@ -186,7 +187,7 @@ function Individuals({
   });
   return (
     <Stack gap="sm">
-      <Field id={`${prefix}-sok`} label="Sök deltagare" help="Skriv namn eller ärendenummer.">
+      <Field id={`${prefix}-sok`} label="Sök på namn eller ärendenummer">
         <Input type="search" value={search} onValueChange={setSearch} maxLength={60} />
       </Field>
       <Row between>
@@ -209,7 +210,14 @@ function Individuals({
       </Row>
       {chosen.length > 0 && <p className="m-0 text-body text-text-muted">Valda: {chosen.map((c) => `${c.name} (${c.caseNumber})`).join(", ")}</p>}
       {blocked.length > 0 && (
-        <Notice tone="warn" title={blocked.length === 1 ? "En vald deltagare kan inte bjudas in den dagen" : `${blocked.length} valda deltagare kan inte bjudas in den dagen`}>
+        <Notice
+          tone="warn"
+          title={
+            blocked.length === 1
+              ? "En vald deltagare kan inte bjudas in den dagen. Kryssa ur deltagaren eller välj en annan dag."
+              : `${blocked.length} valda deltagare kan inte bjudas in den dagen. Kryssa ur dem eller välj en annan dag.`
+          }
+        >
           <ul className="m-0 flex list-disc flex-col gap-0.5 pl-5" data-testid="bjud-in-sparrade">
             {blocked.map(({ c, reason }) => (
               <li key={c.caseId}>
@@ -217,7 +225,6 @@ function Individuals({
               </li>
             ))}
           </ul>
-          <p className="m-0 mt-1">Kryssa ur {blocked.length === 1 ? "deltagaren" : "dem"} eller välj en annan dag.</p>
         </Notice>
       )}
       {candidates.length === 0 ? (
@@ -228,7 +235,6 @@ function Individuals({
         <Stack gap="xs" className="max-h-[420px] overflow-y-auto rounded-mb border border-ljusgra px-3 py-1">
           {shown.map((c) => {
             const block = candidateBlock(c, day, already);
-            const descId = `${prefix}-${c.caseId}-info`;
             return (
               <div key={c.caseId} className="border-b border-ljusgra last:border-b-0">
                 <Check
@@ -237,10 +243,9 @@ function Individuals({
                   // En vald deltagare som inte längre kan väljas (t.ex. efter att datumet ändrats) går att kryssa ur.
                   disabled={!!block && !selected.has(c.caseId)}
                   onCheckedChange={(on) => toggle(c.caseId, on)}
-                  aria-describedby={descId}
                 >
                   <span className="font-bold">{c.name}</span> <span className="tabular-nums text-text-muted">{c.caseNumber}</span>
-                  <span id={descId} className="block text-body text-text-muted">
+                  <span className="block text-body text-text-muted">
                     {block ?? (c.leadCoachName ? `Huvudcoach ${c.leadCoachName}` : "Ingen huvudcoach")}
                   </span>
                 </Check>

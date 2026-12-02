@@ -193,8 +193,8 @@ export type ReportView = {
   id: string;
   kind: ReportKind;
   title: string;
+  /** Ärendenumret och deltagaren ("BOT-26-0143 · Namn") eller mottagaren ("Till …") – raden Ärende i statuskortet. */
   eyebrow: string;
-  lead: string;
   /** Brödsmulor via listan (listans roller) eller via ärendet. */
   listCrumb: boolean;
   caseId: string | null;
@@ -316,8 +316,8 @@ export {
 } from "./builder/definition";
 export { STANDARD_COLUMNS, TEMPLATE_KEYS, TEMPLATES, type Template, type TemplateKey } from "./builder/templates";
 
-/** Delningen i klarspråk (listorna, sidan och delningsdialogen). */
-export const VISIBILITY_LABEL: Record<SavedReportVisibility, string> = { private: "Bara jag", mb: "Alla på Miljonbemanning i avtalet" };
+/** Delningen i klarspråk (listorna, sidan och valet i byggaren och delningsdialogen). Vilka som ser en delad rapport står i etiketten – ingen rad under. */
+export const VISIBILITY_LABEL: Record<SavedReportVisibility, string> = { private: "Bara jag", mb: "Delad med samordnare, avtalsansvarig och chef" };
 
 export type BuilderCatalog = {
   /** Avtalen att välja (bara de i drift). Valet visas bara när det finns fler än ett. */

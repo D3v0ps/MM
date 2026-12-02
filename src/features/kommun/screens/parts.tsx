@@ -1,10 +1,11 @@
 "use client";
 // Delar som portalens skärmar använder (prototypens Head, OkLine, MoreBtn, KStatus och ReportRow i views/kommun.js).
-// Portalen är skriven för ovana användare: 18 px text (portallayouten), korta meningar, hjälptext vid varje fält.
+// Portalen är skriven för ovana användare: 18 px text (portallayouten), korta meningar och inga hjälptexter, överrubriker eller
+// ingresser (Karims designregel, beslut 2026-11-11 och 2026-11-27) – etiketten, felet eller bekräftelsen säger det som behövs.
 import type { ReactNode } from "react";
 import type { ReportKind } from "@/data/schema";
 import { path } from "@/shell/nav";
-import { Badge, Button, Dot, Eyebrow, Icon, ListItem, cn, type IconName } from "@/ui";
+import { Badge, Button, Dot, Icon, ListItem, cn, type IconName } from "@/ui";
 import type { KomCase, KomReportRow } from "../api";
 import { fD, fDT, statusLook } from "../texts";
 
@@ -29,8 +30,8 @@ export function KomPage({ children, narrow, className }: { children?: ReactNode;
 /** Flikarna radbryts under 480 px och visas utan ikoner (prototypens .kom .tabs). */
 export const KOM_TABS = "max-[480px]:flex-wrap max-[480px]:overflow-x-visible max-[480px]:[&_[role=tab]]:p-2.5 max-[480px]:[&_svg]:hidden";
 
-/** Sidhuvud: tillbaka, överrubrik, rubrik med röd punkt, ingress och knappar. */
-export function KomHead({ eyebrow, title, lead, back, actions }: { eyebrow?: ReactNode; title: ReactNode; lead?: ReactNode; back?: { label: string; to: string }; actions?: ReactNode }) {
+/** Sidhuvud: tillbaka, rubrik med röd punkt och knappar. Ingen överrubrik och ingen ingress (Karims designregel). */
+export function KomHead({ title, back, actions }: { title: ReactNode; back?: { label: string; to: string }; actions?: ReactNode }) {
   return (
     <header className="flex min-w-0 flex-col gap-2">
       {back && (
@@ -40,12 +41,10 @@ export function KomHead({ eyebrow, title, lead, back, actions }: { eyebrow?: Rea
           </Button>
         </div>
       )}
-      {eyebrow && <Eyebrow className="portal:text-body">{eyebrow}</Eyebrow>}
       <h1 tabIndex={-1} data-page-title="" className="flex items-center gap-2.5 text-[clamp(1.375rem,4.8vw,1.75rem)] font-extrabold tracking-[0.03em] uppercase [overflow-wrap:anywhere]">
         <Dot className="size-2.5 flex-none" />
         {title}
       </h1>
-      {lead && <p className="max-w-[62ch] text-text-muted">{lead}</p>}
       {actions && <div className="flex flex-wrap items-center gap-3">{actions}</div>}
     </header>
   );
@@ -93,12 +92,6 @@ export function SubLine({ children }: { children?: ReactNode }) {
   return <span className="block text-small text-text-muted portal:text-portal">{children}</span>;
 }
 
-/**
- * Blå kant på olästa rader (Min veckas stil: nytt till dig är blått, rött bara för det som brådskar – beslut 2026-10-06).
- * Märket "Ny" säger detsamma i text.
- */
-export const UNREAD_EDGE = "shadow-[inset_4px_0_0_var(--color-bla)]";
-
 /** Stor ikon först på en rad i portalens listor. */
 export const LeadIcon = ({ name }: { name: IconName }) => <Icon name={name} size="lg" className="mt-0.5 flex-none" />;
 
@@ -117,13 +110,12 @@ export const KIND_ICON: Partial<Record<ReportKind, IconName>> = {
 export const reportPath = (id: string, fran: "start" | "rapporter" | "deltagare", extra?: { lista?: string | null; manad?: string | null }) =>
   path(`/portal/rapporter/${encodeURIComponent(id)}`, { fran, lista: extra?.lista || null, manad: extra?.manad || null });
 
-/** En levererad rapport i en lista. Olästa har blå kant och märket "Ny". lista = listans val (för tillbakaknappen). */
+/** En levererad rapport i en lista. Olästa har märket "Ny" (text, ingen extra kant). lista = listans val (för tillbakaknappen). */
 export function ReportRowItem({ r, from, showSub = true, lista }: { r: KomReportRow; from: "start" | "rapporter" | "deltagare"; showSub?: boolean; lista?: string }) {
   return (
     <ListItem
       to={reportPath(r.id, from, { lista })}
-      className={r.unread ? UNREAD_EDGE : undefined}
-      lead={<LeadIcon name={KIND_ICON[r.kind] ?? "file"} />}
+      leading={<LeadIcon name={KIND_ICON[r.kind] ?? "file"} />}
       chevron
       title={
         <TitleRow>

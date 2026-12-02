@@ -26,10 +26,10 @@ export const ProvisionalBadge = ({ text }: { text: string | null }) =>
     </Badge>
   ) : null;
 
-/** Liten rad "Sista dag ej fastställd" (listan). */
+/** Raden "Sista dag ej fastställd" (listan). */
 export const ProvisionalNote = ({ text }: { text: string | null }) =>
   text ? (
-    <span className="inline-flex items-center gap-1 text-small whitespace-nowrap text-text-muted" title={text}>
+    <span className="inline-flex items-center gap-1 text-body whitespace-nowrap text-text-muted" title={text}>
       <Icon name="help" />
       {NO_DUE}
     </span>
@@ -38,7 +38,7 @@ export const ProvisionalNote = ({ text }: { text: string | null }) =>
 /** Ruta som visar vad ett mejl innehåller (heldragen ram – det är inte en prototypförklaring). */
 export function MailNote({ children }: { children: ReactNode }) {
   return (
-    <div className="flex items-start gap-2.5 rounded-mb border-[1.5px] border-line-strong bg-vit px-3 py-2.5 text-small text-text-muted">
+    <div className="flex items-start gap-2.5 rounded-mb border-[1.5px] border-line-strong bg-vit px-3 py-2.5 text-body text-text-muted">
       <Icon name="mail" className="mt-px" />
       <div>{children}</div>
     </div>

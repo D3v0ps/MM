@@ -72,7 +72,7 @@ export function BuilderExplain({ view, headingLevel = 3 }: { view: BuilderView; 
   );
 }
 
-/** Listans kolumner i klarspråk (registrets beskrivning) med kolumnens namn i filen i liten text efter. */
+/** Listans kolumner i klarspråk (registrets beskrivning) med kolumnens namn i filen efter (dämpad, samma storlek). */
 export function ListColumns({ columns }: { columns: readonly { key: string; label: string }[] }) {
   return (
     <div className="flex flex-col gap-1">
@@ -80,7 +80,7 @@ export function ListColumns({ columns }: { columns: readonly { key: string; labe
       <ul className="m-0 flex list-disc flex-col gap-1 pl-5">
         {columns.map((c) => (
           <li key={c.key} className="[overflow-wrap:anywhere]">
-            {c.label} <span className="text-small text-text-muted portal:text-body">({c.key})</span>
+            {c.label} <span className="text-body text-text-muted">({c.key})</span>
           </li>
         ))}
       </ul>

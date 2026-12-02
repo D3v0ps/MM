@@ -30,7 +30,7 @@ export function UnreadNotices({ hideEmpty = false }: { hideEmpty?: boolean } = {
       ) : !q.data ? (
         <Loading />
       ) : unread.length === 0 ? (
-        <p className="text-text-muted">Du har inga olästa notiser.</p>
+        <p>Du har inga olästa notiser.</p>
       ) : (
         <Stack gap="sm">
           <p>
