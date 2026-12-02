@@ -17,6 +17,10 @@
 // Belägg = kort citat + tidpunkt i sekunder; saknas belägg: "Framgår inte" (noEvidence). Aldrig AI för skyddade
 // personuppgifter, aldrig coachens inspelning utan samtycke (recordingBlock). Rapporter byggs bara av godkända uppgifter
 // (DraftInput tar bara godkända avstämningar – assertApprovedInput).
+// Karims beslut 2026-12-02: utkastens text går till kommunens månadsrapport och får aldrig visa varifrån den kommer – inga datum
+// för anteckningar eller mötesrapporter, inga "enligt anteckningen", inga citat ur anteckningarna (stripSourceRefs, på servern
+// oavsett leverantör). Källorna står bara i sources/sourceIds – internt. Den godkända kartläggningen är underlag för text och plan
+// (DraftInput.intake, bara med samtycke) men aldrig belägg för en nivå (verifyLevelSuggestion).
 import { z } from "zod";
 import { ApiError, type Ctx } from "@/api/server";
 import { recordingEnabled, type ContractConfig, type RecordingKind } from "@/core/config";
@@ -25,7 +29,7 @@ import { looksLikePnr, PNR_SCRUBBED, scrubPnr } from "@/core/validation";
 import {
   CASE_NOTE_KINDS, CASE_NOTE_MAX, EMPLOYER_CONTACT_COUNTS, GOAL_STATUSES,
   type AiConsentStatus, type AiLevelEvidence, type AiRun, type AiRunKind, type AiRunStatus, type AttendanceStatus, type CaseNote, type CaseNoteKind, type CheckIn,
-  type EmployerContacts, type GoalStatus, type Person, type ProgressLevel, type TranscriptLine,
+  type EmployerContacts, type GoalStatus, type IntakeAssessment, type Person, type ProgressLevel, type TranscriptLine,
 } from "@/data/schema";
 import type { AiFieldSuggestion, CheckInSuggestions } from "./ai-types";
 import type { AudioRef } from "./audio-port";
@@ -146,6 +150,20 @@ export type ApprovedCheckIn = Pick<CheckIn, "id" | "heldAt" | "goalStatus" | "ne
  * tvättade (scrubPnr), aldrig författarens namn, aldrig nivå, grupper eller taggar. Källan visas som "Anteckning 26 jan".
  */
 export type DraftNote = { id: string; date: LocalDate; kind: CaseNoteKind; text: string };
+/**
+ * Kartläggningens textfält som underlag (Karims beslut 2026-12-02 e: "det är där det viktigaste infon kommer ifrån"). Bara den
+ * godkända kartläggningen, bara textfälten – aldrig id, status, nivå, grupper, taggar eller namn – med personnummer tvättade och
+ * klippta som anteckningarna (draftIntake). Bakgrund för text och plan, aldrig belägg för en progressionsnivå. Källan heter
+ * "Kartläggning".
+ */
+export const INTAKE_DRAFT_FIELDS = [
+  "workExperience", "education", "languageNotes", "digitalSkills", "drivingLicence", "workGoals", "chosenTrack", "adaptations", "firstWeekGoal",
+] as const satisfies readonly (keyof IntakeAssessment)[];
+export type DraftIntake = Record<(typeof INTAKE_DRAFT_FIELDS)[number], string>;
+/** Källans namn för kartläggningen (DraftText.sources) – samma i den simulerade och den riktiga leverantören. */
+export const INTAKE_SOURCE_LABEL = "Kartläggning";
+/** Id som kartläggningen aldrig får ha som källa för ett nivåförslag (den har inget id i underlaget – verifyLevelSuggestion). */
+export const INTAKE_SOURCE_ID = "kartlaggning";
 export type DraftInput = {
   caseId: string;
   month: MonthKey;
@@ -155,15 +173,26 @@ export type DraftInput = {
   attendance: { status: AttendanceStatus }[];
   /** Månadens anteckningar i deltagarkortet – bara när deltagaren har registrerat samtycke till AI (annars tom). */
   notes: DraftNote[];
+  /**
+   * Den godkända kartläggningens textfält (draftIntake) – bara när deltagaren har registrerat samtycke till AI. null eller saknas:
+   * ingen godkänd kartläggning, eller inget samtycke.
+   */
+  intake?: DraftIntake | null;
 };
 /** Fälten i underlaget – inget annat får skickas (t.ex. aldrig grupper, nivåer, taggar eller namn). */
-export const DRAFT_INPUT_KEYS = ["caseId", "month", "checkIns", "attendance", "notes"] as const;
+export const DRAFT_INPUT_KEYS = ["caseId", "month", "checkIns", "attendance", "notes", "intake"] as const;
 const DraftNoteSchema = z.strictObject({
   id: z.string().min(1),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   kind: z.enum(CASE_NOTE_KINDS),
   text: z.string().min(1).max(CASE_NOTE_MAX).refine((t) => !looksLikePnr(t), "Personnummer i en anteckning"),
 });
+/** Kartläggningen i underlaget: exakt textfälten (strikt – t.ex. level, status eller namn underkänns), utan personnummer. */
+const intakeText = () => z.string().max(CASE_NOTE_MAX).refine((t) => !looksLikePnr(t), "Personnummer i kartläggningen");
+const DraftIntakeSchema = z.strictObject({
+  workExperience: intakeText(), education: intakeText(), languageNotes: intakeText(), digitalSkills: intakeText(), drivingLicence: intakeText(),
+  workGoals: intakeText(), chosenTrack: intakeText(), adaptations: intakeText(), firstWeekGoal: intakeText(),
+}) satisfies z.ZodType<DraftIntake>;
 /**
  * Mallar: monthly_area:<områdesnyckel> (observation per progressionsområde, t.ex. "monthly_area:narvaro_rutiner"),
  * monthly_summary (sammanfattning) och monthly_plan (plan för nästa månad).
@@ -231,6 +260,9 @@ export const LEVEL_QUOTE_MIN_WORDS = 3;
 export function verifyLevelSuggestion(raw: unknown, input: DraftInput): VerifiedLevelSuggestion | null {
   const p = DraftLevelSuggestionSchema.safeParse(raw);
   if (!p.success) return null;
+  // Kartläggningen är underlag för text och plan – aldrig belägg för en nivå (Karims beslut 2026-12-02 e). Den har inget id i
+  // underlaget, så quoteSource hittar den aldrig; spärren här gör regeln uttrycklig.
+  if (p.data.sourceId === INTAKE_SOURCE_ID) return null;
   const quote = normQuote(unquote(p.data.quote));
   if (quote.length < LEVEL_QUOTE_MIN || quote.length > LEVEL_QUOTE_MAX || looksLikePnr(quote)) return null;
   if (quote.split(" ").filter((w) => /[\p{L}\p{N}]/u.test(w)).length < LEVEL_QUOTE_MIN_WORDS) return null;
@@ -286,6 +318,20 @@ export function draftNotes(notes: readonly CaseNote[], month: MonthKey, opts: { 
 }
 
 /**
+ * Den godkända kartläggningen som underlag (Karims beslut 2026-12-02 e): bara textfälten, personnummer tvättade (scrubPnr) och
+ * klippta som anteckningarna (högst CASE_NOTE_MAX tecken per fält). null om kartläggningen saknas, inte är godkänd eller är tom.
+ * Anroparen tar bara med den när deltagaren har samtycke till AI (samma regel som anteckningarna).
+ */
+export function draftIntake(ia: (Pick<IntakeAssessment, (typeof INTAKE_DRAFT_FIELDS)[number]> & { status: IntakeAssessment["status"] }) | null | undefined): DraftIntake | null {
+  if (!ia || ia.status !== "approved") return null;
+  const out = Object.fromEntries(INTAKE_DRAFT_FIELDS.map((k) => {
+    const t = String(ia[k] ?? "").trim();
+    return [k, t ? clipNote(scrubPnr(t)) : ""];
+  })) as DraftIntake;
+  return Object.values(out).some((v) => v) ? out : null;
+}
+
+/**
  * Anteckningarna med motiveringen till ett byte av yrkesområde eller ett ändrat startdatum – interna för Miljonbemanning: aldrig
  * underlag till AI (draftNotes exclude) och aldrig i månadsbedömningens anteckningar eller sammanfattning.
  */
@@ -294,22 +340,126 @@ export const internalNoteIds = (...changes: readonly (readonly { noteId: string 
 export const areaChangeNoteIds = (changes: readonly { noteId: string }[]): ReadonlySet<string> => internalNoteIds(changes);
 
 /**
- * Källfiltret (CLAUDE.md punkt 6 och Karims beslut 4, 2026-10-09). Stoppar ett utkast som bygger på något annat än godkända
- * avstämningar, registrerad närvaro och anteckningar utan personnummer – och ett underlag med andra fält (t.ex. grupper,
- * nivåer, taggar eller namn). Anropas av varje leverantör innan något skickas.
+ * Källfiltret (CLAUDE.md punkt 6, Karims beslut 4, 2026-10-09, och 2026-12-02 e). Stoppar ett utkast som bygger på något annat än
+ * godkända avstämningar, registrerad närvaro, anteckningar utan personnummer och den godkända kartläggningens textfält utan
+ * personnummer – och ett underlag med andra fält (t.ex. grupper, nivåer, taggar eller namn). Anropas av varje leverantör innan
+ * något skickas.
  */
 export function assertApprovedInput(input: DraftInput): void {
   if (input.checkIns.some((c) => (c as { status?: unknown }).status !== "approved")) {
     throw new Error("AI-utkast får bara byggas av godkända avstämningar");
   }
   const extra = Object.keys(input).filter((k) => !(DRAFT_INPUT_KEYS as readonly string[]).includes(k));
-  if (extra.length) throw new Error("Underlaget till AI-utkast får bara innehålla avstämningar, närvaro och anteckningar");
+  if (extra.length) throw new Error("Underlaget till AI-utkast får bara innehålla avstämningar, närvaro, anteckningar och kartläggningen");
   if (!Array.isArray(input.notes) || input.notes.some((n) => !DraftNoteSchema.safeParse(n).success)) {
     throw new Error("AI-utkast får bara byggas av anteckningar utan personnummer");
+  }
+  if (input.intake != null && !DraftIntakeSchema.safeParse(input.intake).success) {
+    throw new Error("AI-utkast får bara byggas av kartläggningens textfält utan personnummer");
   }
 }
 /** Källans namn för en anteckning ("Anteckning 26 jan") – samma i den simulerade och den riktiga leverantören. */
 export const noteSourceLabel = (n: Pick<DraftNote, "date">): string => `Anteckning ${fmtDateShort(n.date)}`;
+
+// ---------------------------------------------------------------- Inga källhänvisningar i texten (Karims beslut 2026-12-02 d)
+// "AI utkasten, själva texten som vi skriver in i månadsraporten ska inte framgå av månadsrapporten att det kommer från deltagarens
+// anteckningar utåt i månadsrapporten, men i vår interna anteckningar ska det vara tydligt att källan är anteckningar eller närvaro."
+// Texten (DraftText.text) blir observationen, sammanfattningen och planen i kommunens månadsrapport. Källorna står bara i
+// sources/sourceIds (internt: "Källor" i månadsbedömningen). Modellen instrueras att inte hänvisa till underlaget; kontrollen här
+// görs på servern oavsett leverantör, efter zod-valideringen – bara på texten, aldrig på nivåförslagets citat eller källorna.
+//   1. parenteser med datum eller källord tas bort: "(9 nov, 11 nov)", "(18 nov: "Vi har idag sökt …")", "(Källa: …)"
+//   2. en inledande hänvisning tas bort och ordföljden rättas: "Enligt anteckning den 10 november behöver deltagaren …" ->
+//      "Deltagaren behöver …"; "Av anteckningen framgår att deltagaren …" -> "Deltagaren …"; "18 nov: Ringde …" -> "Ringde …"
+//   3. "enligt <källa> [datum]" mitt i eller sist i en mening tas bort: "…, enligt avstämning den 24 november." -> "…."
+//   4. en mening som ändå hänvisar till underlaget (t.ex. "I mötesrapporten 24 nov framgår …", "Källa: …") eller citerar
+//      ordagrant (citattecken runt minst tre ord) tas bort. Blir ingen mening kvar är utkastet "Framgår inte".
+const MONTH_WORD = "(?:januari|februari|mars|april|maj|juni|juli|augusti|september|oktober|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|okt|nov|dec)\\.?";
+const DAY_MONTH = `\\d{1,2}\\s+${MONTH_WORD}(?![\\p{L}])`;
+const DATE_ANY = `(?:${DAY_MONTH}|\\d{4}-\\d{2}-\\d{2}|\\d{1,2}/\\d{1,2})`;
+const DATES = `(?:\\s+(?:från\\s+)?(?:den\\s+)?${DATE_ANY}(?:\\s*(?:,|och)\\s*(?:den\\s+)?${DATE_ANY})*)?`;
+/** Källorden (alla böjningar). Kartläggningen räknas med – "enligt kartläggningen" är också en källhänvisning. */
+const SRC_NOUN = "(?:anteckning(?:en|ar|arna)?|mötesrapport(?:en|er|erna)?|avstämning(?:en|ar|arna)?|kartläggning(?:en|ar|arna)?|närvaroregistrering(?:en|ar|arna)?|underlag(?:et)?)(?![\\p{L}])";
+const SRC_DET = "(?:(?:den|det|de|en|coachens|coachernas|senaste|månadens|godkända)\\s+)*";
+const PARENS = /\s*\(([^()]*)\)/g;
+const PARENS_REF = new RegExp(`${DATE_ANY}|\\bkäll|${SRC_NOUN}`, "iu");
+/** Inledande hänvisning i en mening: "Enligt anteckning den 10 november", "Av anteckningarna", "Vid avstämningen 3 dec". */
+const LEAD_REF = new RegExp(`^(?:enligt|av|i|ur|vid|under|från)\\s+${SRC_DET}${SRC_NOUN}${DATES}\\s*(?:,\\s*|[–-]\\s*|:\\s*|\\s+)`, "iu");
+/** Ett datum först i meningen som etikett: "18 nov: …", "Den 9 november – …". */
+const LEAD_DATE = new RegExp(`^(?:den\\s+)?${DAY_MONTH}\\s*(?::|–|-)\\s*`, "iu");
+/** "enligt <källa> [datum]" mitt i en mening: med kommatecken runt, sist i meningen eller mellan två ord. */
+const MID_REF_COMMAS = new RegExp(`\\s*,\\s*enligt\\s+${SRC_DET}${SRC_NOUN}${DATES}\\s*,\\s*`, "giu");
+const MID_REF_END = new RegExp(`\\s*,?\\s*(?<![\\p{L}])enligt\\s+${SRC_DET}${SRC_NOUN}${DATES}(?=\\s*[.!?;:…]|\\s*$)`, "giu");
+const MID_REF = new RegExp(`\\s+enligt\\s+${SRC_DET}${SRC_NOUN}${DATES}(?=\\s)`, "giu");
+/** Det som är kvar efter städningen och fortfarande hänvisar till underlaget – meningen tas bort. */
+const RESIDUAL_REF: readonly RegExp[] = [
+  new RegExp(`(?<![\\p{L}])enligt\\s+${SRC_DET}${SRC_NOUN}`, "iu"),
+  new RegExp(`(?<![\\p{L}])(?:i|av|ur|från)\\s+${SRC_DET}(?:anteckning(?:en|ar|arna)?|mötesrapport(?:en|er|erna)?)(?![\\p{L}])`, "iu"),
+  new RegExp(`(?<![\\p{L}])(?:anteckning|mötesrapport|avstämning)(?:en|ar|arna|er|erna)?\\s+(?:från\\s+)?(?:den\\s+)?${DAY_MONTH}`, "iu"),
+  /(?<![\p{L}])käll(?:a|an|or|orna)\s*:/iu,
+  new RegExp(`\\(\\s*${DAY_MONTH}`, "iu"),
+];
+/** Ett ordagrant citat: citattecken runt minst tre ord. */
+const QUOTED = /["”“»„]([^"”“»«„]{1,400})["”“«]/gu;
+const SENTENCES = /(?<=[.!?…])\s+(?=[\p{Lu}\d"”“»(])/u;
+const capFirst = (t: string) => t.replace(/^(\s*)(\p{Ll})/u, (_, sp: string, c: string) => sp + c.toLocaleUpperCase("sv"));
+/** Subjekt efter verbet när en inledande hänvisning tagits bort (svensk ordföljd: "behöver deltagaren" -> "Deltagaren behöver"). */
+const V2_SUBJECT = /^(\p{Ll}+)\s+(deltagaren|hen|han|hon|vi|coachen|personen)(?![\p{L}])/u;
+const NOT_VERB = new Set(["att", "som", "och", "men", "eller", "när", "om", "då", "så"]);
+
+/** En mening utan källhänvisningar, eller null om den inte går att rädda (se ovan). */
+function cleanSentence(sentence: string): string | null {
+  const end = sentence.trim().match(/[.!?…]$/)?.[0] ?? "";
+  let t = sentence.replace(PARENS, (m, inner: string) => (PARENS_REF.test(inner) ? "" : m)).trim();
+  // "Ur anteckningarna – 12 jan: Ringde …": först källan, sedan datumet.
+  for (let i = 0; i < 2; i++) {
+    const lead = t.match(LEAD_REF) ?? t.match(LEAD_DATE);
+    if (!lead) break;
+    let rest = t.slice(lead[0].length).replace(/^framgår\s+(?:det\s+)?att\s+/iu, "");
+    const v2 = rest.match(V2_SUBJECT);
+    if (v2 && !NOT_VERB.has(v2[1])) rest = `${v2[2]} ${v2[1]}${rest.slice(v2[0].length)}`;
+    t = capFirst(rest);
+  }
+  t = t.replace(MID_REF_COMMAS, " ").replace(MID_REF_END, "").replace(MID_REF, "");
+  t = t.replace(/\s{2,}/g, " ").replace(/\s+([,.!?;:…])/g, "$1").replace(/,(?=[.!?])/g, "").replace(/[,;:]$/, "").trim();
+  // Meningens slut ligger kvar (en borttagen hänvisning sist i meningen tar inte punkten med sig).
+  if (end && t && !/[.!?…]$/.test(t)) t += end;
+  if (!/[\p{L}\p{N}]/u.test(t)) return null;
+  if (RESIDUAL_REF.some((re) => re.test(t))) return null;
+  for (const m of t.matchAll(QUOTED)) if (m[1].split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length >= LEVEL_QUOTE_MIN_WORDS) return null;
+  return t;
+}
+
+/**
+ * Texten utan hänvisningar till underlaget (Karims beslut 2026-12-02 d) – se reglerna ovan. Tom sträng när ingen mening är kvar.
+ * Deterministisk: samma text ger alltid samma resultat. Bara för utkastens text – aldrig citat eller källor.
+ */
+export function stripSourceRefs(text: string): string {
+  const out: string[] = [];
+  for (const s of text.trim().split(SENTENCES)) {
+    const c = cleanSentence(s);
+    if (c) out.push(c);
+  }
+  return out.join(" ").trim();
+}
+
+/** Hänvisar texten till underlaget (datum för anteckningar eller mötesrapporter, "enligt anteckningen", citat)? */
+export const hasSourceRefs = (text: string): boolean => stripSourceRefs(text) !== text.trim().replace(/\s{2,}/g, " ");
+
+/** Texten när inget är kvar efter städningen. */
+export const DRAFT_NOT_FOUND_TEXT = "Framgår inte";
+
+/**
+ * Utkastet med texten städad från källhänvisningar (stripSourceRefs). Källorna (sources, sourceIds) och nivåförslagets citat rörs
+ * inte – de är interna. Ett utkast utan belägg (noEvidence) skrivs aldrig in i bedömningen och lämnas som det är. Blir ingen text
+ * kvar blir utkastet "Framgår inte" (noEvidence, inget nivåförslag).
+ */
+export function cleanDraftText(d: DraftText): DraftText {
+  if (d.noEvidence) return d;
+  const text = stripSourceRefs(d.text);
+  if (text === d.text) return d;
+  if (!text) return { text: DRAFT_NOT_FOUND_TEXT, sources: [], sourceIds: [], noEvidence: true };
+  return { ...d, text };
+}
 
 // ---------------------------------------------------------------- translate
 export type Translation = { text: string; from: string; to: string };

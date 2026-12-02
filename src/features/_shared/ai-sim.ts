@@ -15,7 +15,7 @@ import {
 } from "@/data/seed/voice-texts";
 import type { CheckIn, EmployerContacts, GoalStatus, TranscriptLine } from "@/data/schema";
 import {
-  assertApprovedInput, LEVEL_QUOTE_MIN, LEVEL_QUOTE_MIN_WORDS, mmss, noteSourceLabel,
+  assertApprovedInput, cleanDraftText, INTAKE_SOURCE_LABEL, LEVEL_QUOTE_MIN, LEVEL_QUOTE_MIN_WORDS, mmss, noteSourceLabel,
   type AiPort, type AiResult, type AiRunMeta, type ApprovedCheckIn, type AudioInput, type DraftInput, type DraftLevelSuggestion, type DraftOptions,
   type DraftTemplateKey, type DraftText, type ExtractSchemaKey, type ExtractSchemas, type Transcript, type TranscriptSegment, type Translation,
 } from "./ai-port";
@@ -277,6 +277,8 @@ const firstSentence = (t: string): string => {
   const s = t.trim().split(/(?<=[.!?])\s+/)[0] ?? "";
   return s.length > 160 ? `${s.slice(0, 157).trimEnd()}…` : s;
 };
+/** Meningen med punkt sist. */
+const sentenceOf = (t: string): string => (/[.!?…]$/.test(t.trim()) ? t.trim() : `${t.trim()}.`);
 const byHeldAt = (a: ApprovedCheckIn, b: ApprovedCheckIn) => (a.heldAt < b.heldAt ? -1 : a.heldAt > b.heldAt ? 1 : 0);
 const srcLabel = (ci: Pick<ApprovedCheckIn, "heldAt">) => `Mötesrapport ${fmtDateShort(ci.heldAt)}`;
 const weeksText = (n: number) => (n === 1 ? "en vecka" : `${n} veckor`);
@@ -318,14 +320,21 @@ function levelFrom(level: 1 | 2 | 3, used: readonly ApprovedCheckIn[], area: str
 /**
  * Utkast till observation, sammanfattning eller plan – samma texter som testdatats AI-utkast (src/data/seed/gen-reports.ts,
  * prototypens evidenceDraft). Bara från godkända mötesrapporter och registrerad närvaro; saknas underlag: "Framgår inte".
- * Sammanfattningen citerar dessutom de två senaste anteckningarna (med samtycke, personnummer tvättade – beslut 4
- * 2026-10-09) med "Anteckning <datum>" som källa. Utan anteckningar är texterna exakt testdatats.
+ * Sammanfattningen tar dessutom med första meningen ur de två senaste anteckningarna (med samtycke, personnummer tvättade –
+ * beslut 4 2026-10-09) med "Anteckning <datum>" som källa. Planen tar med kartläggningens mål för arbetet (med samtycke, Karims
+ * beslut 2026-12-02 e) med "Kartläggning" som källa. Texten hänvisar aldrig till underlaget – inga datum, inga "(Källa: …)" och
+ * inget "Ur anteckningarna" (Karims beslut 2026-12-02 d); källorna står bara i sources.
  * Nivåförslag (Karims beslut 2026-10-22, bara områdena med belägg i mötesrapporterna): yrkesfärdigheter, praktik och
  * arbetsgivarkontakter – nivå 2 vid tre (praktik och kontakter: två) veckor eller fler, annars 1; självständighet – nivå 2 när
  * veckomålet nåtts minst tre av fyra veckor (minst två), annars 1; digital självständighet – nivå 1. Citatet är första meningen
  * i den senaste mötesrapporten bland källorna. Närvaron ger aldrig ett nivåförslag (siffror är inget citat).
  */
 export function simulatedDraft(input: DraftInput, templateKey: DraftTemplateKey): DraftText {
+  // Samma städning som den riktiga leverantören (en anteckning kan själv innehålla "enligt avstämningen den 3 dec").
+  return cleanDraftText(simulatedDraftText(input, templateKey));
+}
+
+function simulatedDraftText(input: DraftInput, templateKey: DraftTemplateKey): DraftText {
   assertApprovedInput(input);
   const cis = [...input.checkIns].sort(byHeldAt);
   const att = input.attendance;
@@ -342,17 +351,18 @@ export function simulatedDraft(input: DraftInput, templateKey: DraftTemplateKey)
   });
 
   if (templateKey === "monthly_summary") {
-    // Coachernas anteckningar (beslut 4 2026-10-09): de två senaste, första meningen ordagrant, med datum som källa.
+    // Coachernas anteckningar (beslut 4 2026-10-09): de två senaste, första meningen – utan datum och utan "Ur anteckningarna"
+    // (Karims beslut 2026-12-02 d). Anteckningen står som källa.
     const used = notes.slice(-2);
-    const fromNotes = used.map((n) => `${fmtDateShort(n.date)}: ${firstSentence(n.text)}`).join(" ");
+    const fromNotes = used.map((n) => sentenceOf(firstSentence(n.text))).join(" ");
     const withNotes = (d: DraftText): DraftText =>
-      used.length ? { ...d, text: `${d.text} Ur anteckningarna – ${fromNotes}`, sources: [...d.sources, ...used.map(noteSourceLabel)], sourceIds: [...d.sourceIds, ...used.map((n) => n.id)] } : d;
+      used.length ? { ...d, text: `${d.text} ${fromNotes}`, sources: [...d.sources, ...used.map(noteSourceLabel)], sourceIds: [...d.sourceIds, ...used.map((n) => n.id)] } : d;
     if (!cis.length) {
       if (!used.length) return { ...NOT_FOUND, text: "Framgår inte – det finns inga godkända mötesrapporter för månaden." };
-      return withNotes({ text: "Det finns inga godkända mötesrapporter för månaden.", sources: [], sourceIds: [], noEvidence: false });
+      return { text: fromNotes, sources: used.map(noteSourceLabel), sourceIds: used.map((n) => n.id), noEvidence: false };
     }
     const m = MONTHS[Number(input.month.slice(5)) - 1];
-    const text = `Under ${m} deltog deltagaren i ${attended} av ${att.length} registrerade tillfällen. ${contacts.length ? `Arbetsgivarkontakter fanns ${weeksText(contacts.length)}.` : "Inga arbetsgivarkontakter framgår."} (Källa: ${cis.length} godkända mötesrapporter, ${cis.map((x) => fmtDateShort(x.heldAt)).join(", ")}.)`;
+    const text = `Under ${m} deltog deltagaren i ${attended} av ${att.length} registrerade tillfällen. ${contacts.length ? `Arbetsgivarkontakter fanns ${weeksText(contacts.length)}.` : "Inga arbetsgivarkontakter framgår."}`;
     return withNotes(from(text, cis));
   }
   if (templateKey === "monthly_plan") {
@@ -362,7 +372,12 @@ export function simulatedDraft(input: DraftInput, templateKey: DraftTemplateKey)
     if (last.nextGoal) parts.push(`Mål: ${last.nextGoal.replace(/[.!]$/, "")}.`);
     if (last.activitiesDone.length) parts.push(`Fortsatta aktiviteter: ${last.activitiesDone.map(lc).join(", ")}.`);
     if (last.obstacles.length) parts.push(`Hinder att arbeta vidare med: ${last.obstacles.map(lc).join(", ")}.`);
-    return parts.length ? from(parts.join(" "), [last]) : { ...from("Framgår inte av den senaste godkända mötesrapporten.", [last]), noEvidence: true };
+    // Kartläggningens mål för arbetet som bakgrund (Karims beslut 2026-12-02 e) – aldrig anpassningarna.
+    const goal = input.intake?.workGoals ? firstSentence(input.intake.workGoals) : "";
+    if (!parts.length) return { ...from("Framgår inte av den senaste godkända mötesrapporten.", [last]), noEvidence: true };
+    if (goal) parts.push(`Inriktning: ${lc(sentenceOf(goal))}`);
+    const d = from(parts.join(" "), [last]);
+    return goal ? { ...d, sources: [...d.sources, INTAKE_SOURCE_LABEL] } : d;
   }
   const key = templateKey.slice("monthly_area:".length);
   const withLevel = (d: DraftText, s: DraftLevelSuggestion | null): DraftText => (s ? { ...d, levelSuggestion: s } : d);

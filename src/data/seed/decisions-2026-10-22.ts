@@ -14,11 +14,12 @@
 //                     AI:s nivåförslag (deltagare med samtycke) räknas med den simulerade AI:n på testdatat och gäller bara med
 //                     ett citat som finns i underlaget (verifyLevelSuggestion) – de slumpade förslagen utan belägg är borta.
 //                     De godkända bedömningarna ändras inte (äldre rader – nivån är coachens val). AI-utkasten säger
-//                     "mötesrapport" i stället för prototypens "avstämning" (samma ord som den simulerade AI:n och Vertex).
+//                     "mötesrapport" i stället för prototypens "avstämning" (samma ord som den simulerade AI:n och Vertex)
+//                     och hänvisar inte till underlaget i texten (Karims beslut 2026-12-02 d).
 import { attendanceStats } from "@/core/attendance";
 import { BOTKYRKA_CONFIG } from "@/core/config";
 import { autoArea, prefillAssessment, previousMonth } from "@/core/monthly-prefill";
-import { approvedCheckIns, areaChangeNoteIds, draftNotes, verifyLevelSuggestion, type DraftInput } from "@/features/_shared/ai-port";
+import { approvedCheckIns, areaChangeNoteIds, draftNotes, stripSourceRefs, verifyLevelSuggestion, type DraftInput } from "@/features/_shared/ai-port";
 import { simulatedDraft } from "@/features/_shared/ai-sim";
 import { monthEnd, monthKey } from "@/core/time";
 import type { CaseAreaChange, CaseNote, Db } from "../schema";
@@ -36,7 +37,14 @@ const CURRENT_WORDING: readonly [RegExp, string][] = [
   [/godkända avstämningen/g, "godkända mötesrapporten"],
   [/framgår av avstämningarna/g, "framgår av mötesrapporterna"],
 ];
-const currentWording = (text: string): string => CURRENT_WORDING.reduce((t, [re, to]) => t.replace(re, to), text);
+/**
+ * Och utan hänvisningar till underlaget (Karims beslut 2026-12-02 d): prototypens "(Källa: 2 godkända avstämningar, 8 jan, 22 jan.)"
+ * står inte i texten – som den simulerade AI:n och Vertex efter städningen (stripSourceRefs). Källorna står kvar i sources.
+ */
+const currentWording = (text: string): string => {
+  const t = CURRENT_WORDING.reduce((x, [re, to]) => x.replace(re, to), text);
+  return stripSourceRefs(t) || t;
+};
 
 /** Bytet av yrkesområde i testdatat. */
 export const SEED_AREA_CHANGES: readonly CaseAreaChange[] = [

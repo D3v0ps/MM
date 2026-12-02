@@ -13,7 +13,7 @@ import { participantMessage, PARTICIPANT_MESSAGES } from "@/data/seed/voice-text
 import type { AppRepo, CaseNote, CheckIn, Tables } from "@/data/schema";
 import { PNR_SCRUBBED } from "@/core/validation";
 import {
-  AI_CORE_INSTRUCTIONS, aiRunRow, approvedCheckIns, areaChangeNoteIds, assertApprovedInput, CheckInExtractSchema, DRAFT_INPUT_KEYS, draftNotes, DraftTextSchema, EXTRACT_INSTRUCTIONS, EXTRACT_SCHEMAS, mmss,
+  AI_CORE_INSTRUCTIONS, aiRunRow, approvedCheckIns, areaChangeNoteIds, assertApprovedInput, CheckInExtractSchema, DRAFT_INPUT_KEYS, draftNotes, DraftTextSchema, EXTRACT_INSTRUCTIONS, EXTRACT_SCHEMAS, hasSourceRefs, mmss,
   recordingBlock, requireAi, sumRuns, transcriptLines, TranscriptSchema, TranslationSchema, type AiRunMeta, type DraftInput,
 } from "./ai-port";
 import { checkInSuggestionsFromTranscript, createSimulatedAi, SIMULATED_MODEL, SIMULATED_PROVIDER, simulatedDraft } from "./ai-sim";
@@ -258,8 +258,10 @@ describe("draft: coachernas anteckningar som underlag (Karims beslut 4, 2026-10-
   });
 
   it("källfiltret: inga andra fält i underlaget (aldrig grupper, nivåer, taggar eller namn) och inga personnummer i anteckningarna", () => {
-    const base: DraftInput = { caseId: "case-1", month: "2027-01", checkIns: [], attendance: [], notes: draftNotes(notes, "2027-01") };
+    const base: DraftInput = { caseId: "case-1", month: "2027-01", checkIns: [], attendance: [], notes: draftNotes(notes, "2027-01"), intake: null };
     expect(() => assertApprovedInput(base)).not.toThrow();
+    // Vakten: exakt de här fälten – kartläggningen (Karims beslut 2026-12-02 e) är det enda som tillkommit.
+    expect([...DRAFT_INPUT_KEYS].sort()).toEqual(["attendance", "caseId", "checkIns", "intake", "month", "notes"]);
     expect(Object.keys(base).sort()).toEqual([...DRAFT_INPUT_KEYS].sort());
     for (const extra of [{ groupings: ["Nivå 4 – Nära arbete"] }, { level: "grp-c-bot-niva-4" }, { tags: { "Vill arbeta": "Heltid" } }, { name: "Nadia" }]) {
       expect(() => assertApprovedInput({ ...base, ...extra } as DraftInput), JSON.stringify(extra)).toThrow(/bara innehålla/);
@@ -268,13 +270,15 @@ describe("draft: coachernas anteckningar som underlag (Karims beslut 4, 2026-10-
     expect(() => assertApprovedInput({ ...base, notes: [{ ...base.notes[0], authorId: "u-amira" } as never] })).toThrow(/personnummer|anteckningar/);
   });
 
-  it("den simulerade sammanfattningen citerar anteckningarna med datum som källa – utan anteckningar exakt som förut", () => {
+  it("den simulerade sammanfattningen tar med anteckningarna med anteckningen som källa – texten utan datum – utan anteckningar exakt som förut", () => {
     const ma = seed.monthly_assessments.find((m) => m.status === "draft" && m.aiSummaryDraft)!;
     const cis = seed.check_ins.filter((x) => x.caseId === ma.caseId && x.heldAt.slice(0, 7) === ma.month);
     const input: DraftInput = { caseId: ma.caseId, month: ma.month, checkIns: approvedCheckIns(cis), attendance: [], notes: [] };
     const plain = simulatedDraft(input, "monthly_summary");
     const withNotes = simulatedDraft({ ...input, notes: draftNotes(notes, "2027-01") }, "monthly_summary");
-    expect(withNotes.text).toBe(`${plain.text} Ur anteckningarna – 12 jan: Ringde och sa att personnumret är ${PNR_SCRUBBED} i ansökan. 29 jan: Var med på gruppträffen.`);
+    // Utan datum och utan "Ur anteckningarna" (Karims beslut 2026-12-02 d) – anteckningarna står bara som källor.
+    expect(withNotes.text).toBe(`${plain.text} Ringde och sa att personnumret är ${PNR_SCRUBBED} i ansökan. Var med på gruppträffen.`);
+    expect(hasSourceRefs(withNotes.text)).toBe(false);
     expect(withNotes.sources).toEqual([...plain.sources, "Anteckning 12 jan", "Anteckning 29 jan"]);
     expect(withNotes.sourceIds).toEqual([...plain.sourceIds, "n-1", "n-3"]);
     expect(DraftTextSchema.parse(withNotes)).toEqual(withNotes);

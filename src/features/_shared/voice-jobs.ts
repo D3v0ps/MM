@@ -36,7 +36,7 @@ import type { AiRun, AiRunKind, AiRunStatus, AudioUpload, Case, CheckIn, CheckIn
 import { UniqueError } from "@/data/repo";
 import {
   AI_OFF_TEXT,
-  aiRunRow, approvedCheckIns, draftNotes, internalNoteIds, EXTRACT_SCHEMAS, recordingBlock, requireAi, sumRuns, transcriptLines, TranscriptSchema, verifyLevelSuggestion,
+  aiRunRow, approvedCheckIns, cleanDraftText, draftIntake, draftNotes, internalNoteIds, EXTRACT_SCHEMAS, recordingBlock, requireAi, sumRuns, transcriptLines, TranscriptSchema, verifyLevelSuggestion,
   type AiRunMeta, type CheckInSuggestions, type DraftInput, type DraftOptions, type DraftTemplateKey, type DraftText, type RecordingBlock, type Transcript,
 } from "./ai-port";
 import { SIMULATED_PROVIDER } from "./ai-sim";
@@ -536,7 +536,8 @@ async function transcribeParticipant(ctx: Ctx, p: VoiceJobPayloads["transcribe_p
  * Underlaget för månadens utkast: godkända avstämningar, registrerad närvaro (tillfällen som redan varit) och – bara när
  * deltagaren har registrerat samtycke till AI (samma samtycke som inspelningen, aiAllowed) – månadens anteckningar i
  * deltagarkortet, med personnummer tvättade och utan författare (Karims beslut 4, 2026-10-09) – utom motiveringen till ett byte
- * av yrkesområde (Karims beslut 2026-10-22). Nivå, grupper, taggar och gruppaktiviteter läses aldrig här och skickas aldrig till AI.
+ * av yrkesområde (Karims beslut 2026-10-22) – och den godkända kartläggningens textfält (Karims beslut 2026-12-02 e). Nivå,
+ * grupper, taggar och gruppaktiviteter läses aldrig här och skickas aldrig till AI.
  */
 export async function monthlyDraftInput(ctx: Ctx, caseId: string, month: MonthKey): Promise<DraftInput> {
   const now = ctx.now();
@@ -551,10 +552,18 @@ export async function monthlyDraftInput(ctx: Ctx, caseId: string, month: MonthKe
   const attendance = monthActs.map((a) => byActivity.get(a.id)).filter((x): x is NonNullable<typeof x> => !!x).map((x) => ({ status: x.status }));
   const person = c ? await ctx.system.table("persons").get(c.personId) : null;
   // Motiveringen till ett byte av yrkesområde eller ett ändrat startdatum är en anteckning men aldrig underlag till AI (internalNoteIds).
-  const notes = aiAllowed(c, person)
+  const allowed = aiAllowed(c, person);
+  const notes = allowed
     ? draftNotes(await ctx.system.table("case_notes").list({ caseId }), month, { exclude: internalNoteIds(await ctx.system.table("case_area_changes").list({ caseId }), await ctx.system.table("case_start_changes").list({ caseId })) })
     : [];
-  return { caseId, month, checkIns: approvedCheckIns(cis.filter((c) => monthKey(c.heldAt) === month)), attendance, notes };
+  // Den godkända kartläggningen (Karims beslut 2026-12-02 e): bara textfälten, samma samtycke som anteckningarna.
+  const intake = allowed ? draftIntake(latestApproved(await ctx.system.table("intake_assessments").list({ caseId, status: "approved" }))) : null;
+  return { caseId, month, checkIns: approvedCheckIns(cis.filter((c) => monthKey(c.heldAt) === month)), attendance, notes, intake };
+}
+
+/** Den senast godkända kartläggningen (en per ärende i praktiken). */
+function latestApproved<T extends { approvedAt: LocalDateTime | null; id: string }>(rows: readonly T[]): T | null {
+  return [...rows].sort((a, b) => ((a.approvedAt ?? "") < (b.approvedAt ?? "") ? -1 : (a.approvedAt ?? "") > (b.approvedAt ?? "") ? 1 : a.id < b.id ? -1 : 1)).pop() ?? null;
 }
 
 /** Så många gånger skrivs AI-utkastet om när coachen sparade samtidigt (versionen ändrades) innan det bara finns i körningen. */
@@ -615,7 +624,8 @@ async function draftMonthly(ctx: Ctx, p: VoiceJobPayloads["draft_monthly"]): Pro
     try {
       const r = await ai.draft(input, key, opts);
       spent.push(r.run);
-      return r.value;
+      // Texten utan hänvisningar till underlaget (Karims beslut 2026-12-02 d) – oavsett leverantör.
+      return cleanDraftText(r.value);
     } catch (e) {
       const run = runOf(e);
       if (run && typeof run === "object") spent.push(run as AiRunMeta);

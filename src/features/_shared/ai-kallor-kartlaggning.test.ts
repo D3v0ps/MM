@@ -1,0 +1,188 @@
+// Karims beslut 2026-12-02 i AI-adaptern:
+//   (d) texten som går in i månadsrapporten hänvisar aldrig till underlaget – inga datum för anteckningar eller mötesrapporter,
+//       inga "enligt anteckningen", inga citat ur anteckningarna (stripSourceRefs, på servern oavsett leverantör). Källorna står
+//       kvar internt (sources).
+//   (e) den godkända kartläggningen är underlag för text och plan – bara textfälten, bara med samtycke, personnummer tvättade –
+//       men aldrig belägg för en progressionsnivå (verifyLevelSuggestion).
+import { describe, expect, it, vi } from "vitest";
+import { PNR_SCRUBBED } from "@/core/validation";
+import type { CheckIn, IntakeAssessment } from "@/data/schema";
+import { CASE_NOTE_MAX } from "@/data/schema";
+import { DRAFT_RESPONSE_SCHEMA, draftInputForPrompt, draftInstructions } from "@/server/ai/prompts";
+import {
+  approvedCheckIns, assertApprovedInput, cleanDraftText, DRAFT_INPUT_KEYS, draftIntake, DraftTextSchema, hasSourceRefs, INTAKE_DRAFT_FIELDS, INTAKE_SOURCE_ID,
+  INTAKE_SOURCE_LABEL, stripSourceRefs, verifyLevelSuggestion, type DraftInput, type DraftIntake,
+} from "./ai-port";
+import { simulatedDraft } from "./ai-sim";
+
+vi.mock("server-only", () => ({}));
+const { validateDraft } = await import("@/server/ai/vertex");
+
+const ci = (id: string, heldAt: string, p: Partial<CheckIn> = {}): CheckIn => ({
+  id, caseId: "case-1", heldAt, durationMin: 45, mode: "fysiskt", inputMethod: "manual", goalStatus: "yes", nextGoal: "Söka två jobb i lager", phase: 3,
+  activitiesDone: ["Yrkesspecifika moment"], employerContacts: { count: "1", types: ["intervju"] }, overallStatus: "green", obstacles: [],
+  note: "Klarade veckans moment utan stöd. Tog egna initiativ.", status: "approved", approvedBy: "u-amira", approvedAt: heldAt, aiRunId: null, docMinutes: null, ai: null, version: 1, ...p,
+});
+const intakeRow = (p: Partial<IntakeAssessment> = {}): IntakeAssessment => ({
+  id: "ia-1", caseId: "case-1", workExperience: "Har arbetat på lager i fem år med plock och pack.", education: "SFI kurs D", languageNotes: "Förstår vardagssvenska.",
+  digitalSkills: "Använder e-post själv", drivingLicence: "B-körkort", workGoals: "Arbete inom lager och logistik", chosenTrack: "Truckförare A+B",
+  adaptations: "Behöver skriftliga instruktioner", firstWeekGoal: "Slutföra kartläggningen", status: "approved", approvedBy: "u-amira", approvedAt: "2026-12-16T15:30", version: 1, ...p,
+});
+const intake = draftIntake(intakeRow()) as DraftIntake;
+const input: DraftInput = {
+  caseId: "case-1", month: "2027-01",
+  checkIns: approvedCheckIns([ci("ci-1", "2027-01-08T10:00"), ci("ci-2", "2027-01-15T10:00", { note: "Kom i tid alla dagar. Arbetade med CV." })]),
+  attendance: [{ status: "present" }, { status: "late" }],
+  notes: [{ id: "note-1", date: "2027-01-26", kind: "practical", text: "Har fått egna skyddsskor och arbetskläder till yrkesmomenten." }],
+  intake,
+};
+
+describe("(d) inga källhänvisningar i texten till månadsrapporten (stripSourceRefs)", () => {
+  it("exemplen ur produktionen: datum i parentes, 'enligt anteckning', 'enligt avstämning', citat i parentes", () => {
+    expect(stripSourceRefs("Under månaden har deltagaren fått stöd (9 nov, 11 nov).")).toBe("Under månaden har deltagaren fått stöd.");
+    // Den inledande hänvisningen tas bort och ordföljden rättas (inte "behöver deltagaren …").
+    expect(stripSourceRefs("Enligt anteckning den 10 november behöver deltagaren stöd med sitt CV.")).toBe("Deltagaren behöver stöd med sitt CV.");
+    expect(stripSourceRefs("Kontakt har tagits med två arbetsgivare, enligt avstämning den 24 november.")).toBe("Kontakt har tagits med två arbetsgivare.");
+    expect(stripSourceRefs("Deltagaren har sökt flera tjänster (18 nov: \"Vi har idag sökt tre tjänster inom lager\").")).toBe("Deltagaren har sökt flera tjänster.");
+    expect(stripSourceRefs("(18 nov: \"Vi har idag sökt …\")")).toBe("");
+  });
+
+  it("fler former: 'Av anteckningen framgår att', 'enligt anteckningen' mitt i meningen, '(Källa: …)', 'Ur anteckningarna – 12 jan:'", () => {
+    expect(stripSourceRefs("Av anteckningen framgår att deltagaren behöver mer stöd.")).toBe("Deltagaren behöver mer stöd.");
+    expect(stripSourceRefs("Deltagaren har, enligt anteckningen, sökt tre jobb. Hen kom i tid.")).toBe("Deltagaren har sökt tre jobb. Hen kom i tid.");
+    expect(stripSourceRefs("Deltagaren har enligt anteckningen sökt tre jobb.")).toBe("Deltagaren har sökt tre jobb.");
+    expect(stripSourceRefs("Inga arbetsgivarkontakter framgår. (Källa: 2 godkända mötesrapporter, 8 jan, 22 jan.)")).toBe("Inga arbetsgivarkontakter framgår.");
+    expect(stripSourceRefs("Ur anteckningarna – 12 jan: Ringde och sa att det gick bra. 29 jan: Var med på gruppträffen.")).toBe("Ringde och sa att det gick bra. Var med på gruppträffen.");
+    expect(stripSourceRefs("Vid avstämningen den 3 december har deltagaren berättat om en intervju.")).toBe("Deltagaren har berättat om en intervju.");
+    expect(stripSourceRefs("Enligt kartläggningen har deltagaren erfarenhet från lager.")).toBe("Deltagaren har erfarenhet från lager.");
+    // En mening som inte går att rädda tas bort – resten står kvar.
+    expect(stripSourceRefs("I mötesrapporten 24 nov framgår att hen vill jobba i lager. Deltagaren kom i tid.")).toBe("Hen vill jobba i lager. Deltagaren kom i tid.");
+    expect(stripSourceRefs("Deltagaren sa \"jag vill jobba i lager nu\" vid mötet. Fortsätter med CV.")).toBe("Fortsätter med CV.");
+  });
+
+  it("vanlig text rörs inte: siffror, parenteser utan datum, aktiviteten Kartläggning, avstämningar som möten", () => {
+    for (const t of [
+      "Närvarande vid 9 av 9 registrerade tillfällen. Ingen ogiltig frånvaro.",
+      "Arbetsgivarkontakt registrerad två veckor (intervju, studiebesök).",
+      "Deltagaren har deltagit i kartläggning och individuell planering.",
+      "Deltagaren har deltagit i alla avstämningar under november.",
+      "Mål: Söka två jobb i lager. Fortsatta aktiviteter: cv och ansökningar.",
+    ]) {
+      expect(stripSourceRefs(t), t).toBe(t);
+      expect(hasSourceRefs(t), t).toBe(false);
+    }
+    expect(hasSourceRefs("Deltagaren har fått stöd (9 nov).")).toBe(true);
+  });
+
+  it("cleanDraftText: bara texten städas – källorna, id:na och nivåförslagets citat står kvar; ingen text kvar = Framgår inte", () => {
+    const d = { text: "Enligt anteckning den 26 januari har deltagaren fått egna skyddsskor.", sources: ["Anteckning 26 jan"], sourceIds: ["note-1"], noEvidence: false,
+      levelSuggestion: { level: 1 as const, quote: "Har fått egna skyddsskor och arbetskläder till yrkesmomenten.", sourceId: "note-1" } };
+    const c = cleanDraftText(d);
+    expect(c).toEqual({ ...d, text: "Deltagaren har fått egna skyddsskor." });
+    expect(DraftTextSchema.parse(c)).toEqual(c);
+    expect(cleanDraftText({ text: "(9 nov, 11 nov)", sources: ["Mötesrapport 9 nov"], sourceIds: ["ci-1"], noEvidence: false })).toEqual({
+      text: "Framgår inte", sources: [], sourceIds: [], noEvidence: true,
+    });
+    const none = { text: "Framgår inte av månadens godkända mötesrapporter.", sources: [], sourceIds: [], noEvidence: true };
+    expect(cleanDraftText(none)).toBe(none);
+  });
+
+  it("Vertex: texten städas efter zod-valideringen och källorna sätts av appen", () => {
+    const d = validateDraft({
+      text: "Deltagaren har tagit egna initiativ (8 jan), enligt avstämningen den 15 januari.", sourceIds: ["ci-1", "ci-2"], usedAttendance: false, usedIntake: false, noEvidence: false,
+      levelSuggestion: null,
+    }, input, "monthly_area:sjalvstandighet");
+    expect(d.text).toBe("Deltagaren har tagit egna initiativ.");
+    expect(d.sources).toEqual(["Mötesrapport 8 jan", "Mötesrapport 15 jan"]);
+    // Bara hänvisningar: "Framgår inte".
+    expect(validateDraft({ text: "(8 jan, 15 jan)", sourceIds: ["ci-1"], usedAttendance: false, noEvidence: false, levelSuggestion: null }, input, "monthly_summary"))
+      .toMatchObject({ noEvidence: true });
+  });
+
+  it("instruktionerna i varje månadsmall (område, sammanfattning, plan): ingen hänvisning till underlaget, Framgår inte, inga diagnoser", () => {
+    for (const key of ["monthly_area:yrkesfardigheter", "monthly_summary", "monthly_plan"] as const) {
+      const text = draftInstructions(key);
+      expect(text, key).toContain("Texten går ordagrant in i kommunens månadsrapport");
+      expect(text, key).toContain("inga datum för anteckningar eller mötesrapporter");
+      expect(text, key).toContain("\"enligt anteckningen\"");
+      expect(text, key).toContain("citera aldrig coachernas anteckningar ordagrant");
+      expect(text, key).toContain("Framgår inte");
+      expect(text, key).toContain("Inga diagnoser");
+    }
+    expect((DRAFT_RESPONSE_SCHEMA.properties as Record<string, unknown>).usedIntake).toEqual({ type: "BOOLEAN" });
+  });
+});
+
+describe("(e) kartläggningen som underlag – bara textfälten, bara godkänd, aldrig belägg för en nivå", () => {
+  it("draftIntake: bara en godkänd kartläggning, bara textfälten, personnummer tvättade och klippta som anteckningarna", () => {
+    expect(Object.keys(intake).sort()).toEqual([...INTAKE_DRAFT_FIELDS].sort());
+    expect(draftIntake(intakeRow({ status: "draft" }))).toBeNull();
+    expect(draftIntake(null)).toBeNull();
+    const empty = Object.fromEntries(INTAKE_DRAFT_FIELDS.map((k) => [k, " "]));
+    expect(draftIntake(intakeRow(empty))).toBeNull();
+    const withPnr = draftIntake(intakeRow({ workExperience: "Pnr 19850101-1234 står på intyget.", adaptations: "x".repeat(CASE_NOTE_MAX + 50) }))!;
+    expect(withPnr.workExperience).toBe(`Pnr ${PNR_SCRUBBED} står på intyget.`);
+    expect(withPnr.adaptations.length).toBe(CASE_NOTE_MAX);
+    expect(withPnr.adaptations.endsWith("…")).toBe(true);
+    // Aldrig id, status, vem som godkände eller när.
+    expect(JSON.stringify(withPnr)).not.toMatch(/ia-1|u-amira|approved|2026-12-16/);
+  });
+
+  it("källfiltret: kartläggningen med andra fält (nivå, namn, status) eller personnummer stoppas – vakten för fälten är utökad, inte lösare", () => {
+    expect([...DRAFT_INPUT_KEYS].sort()).toEqual(["attendance", "caseId", "checkIns", "intake", "month", "notes"]);
+    expect(() => assertApprovedInput(input)).not.toThrow();
+    expect(() => assertApprovedInput({ ...input, intake: null })).not.toThrow();
+    for (const extra of [{ level: "Nivå 4" }, { name: "Nadia" }, { status: "approved" }, { id: "ia-1" }, { groupings: ["Måndagsgruppen"] }]) {
+      expect(() => assertApprovedInput({ ...input, intake: { ...intake, ...extra } as DraftIntake }), JSON.stringify(extra)).toThrow(/kartläggningens textfält/);
+    }
+    expect(() => assertApprovedInput({ ...input, intake: { ...intake, workGoals: "Pnr 850101-1234" } })).toThrow(/personnummer/);
+    expect(() => assertApprovedInput({ ...input, kartlaggning: intake } as DraftInput)).toThrow(/bara innehålla/);
+  });
+
+  it("verifyLevelSuggestion: ett citat ur kartläggningen är aldrig belägg för en nivå – oavsett källans id", () => {
+    const quote = "Har arbetat på lager i fem år med plock och pack.";
+    expect(intake.workExperience).toBe(quote);
+    for (const sourceId of [INTAKE_SOURCE_ID, "ia-1", "ci-1", "note-1"]) expect(verifyLevelSuggestion({ level: 2, quote, sourceId }, input), sourceId).toBeNull();
+    // Samma kontroll släpper fortfarande igenom ett citat ur en mötesrapport.
+    expect(verifyLevelSuggestion({ level: 2, quote: "Klarade veckans moment utan stöd.", sourceId: "ci-1" }, input)).not.toBeNull();
+  });
+
+  it("Vertex: usedIntake ger källan Kartläggning; utan kartläggning i underlaget är svaret ogiltigt; ett nivåförslag ur kartläggningen slängs", () => {
+    const d = validateDraft({
+      text: "Planen bygger vidare på målet att arbeta inom lager.", sourceIds: ["ci-2"], usedAttendance: false, usedIntake: true, noEvidence: false,
+      levelSuggestion: null,
+    }, input, "monthly_plan");
+    expect(d.sources).toEqual(["Mötesrapport 15 jan", INTAKE_SOURCE_LABEL]);
+    expect(() => validateDraft({ text: "Text.", sourceIds: [], usedAttendance: false, usedIntake: true, noEvidence: false, levelSuggestion: null }, { ...input, intake: null }))
+      .toThrow();
+    const area = validateDraft({
+      text: "Har lång erfarenhet av lagerarbete.", sourceIds: [], usedAttendance: false, usedIntake: true, noEvidence: false,
+      levelSuggestion: { level: 3, quote: "Har arbetat på lager i fem år med plock och pack.", sourceId: INTAKE_SOURCE_ID },
+    }, input, "monthly_area:yrkesfardigheter");
+    expect(area).toMatchObject({ text: "Har lång erfarenhet av lagerarbete.", sources: [INTAKE_SOURCE_LABEL], noEvidence: false });
+    expect(area.levelSuggestion ?? null).toBeNull();
+  });
+
+  it("underlaget till modellen: kartläggningens textfält med svenska nycklar – aldrig id, status, nivå eller namn; instruktionerna säger att den aldrig är belägg", () => {
+    const json = JSON.parse(draftInputForPrompt(input)) as { kartlaggning: Record<string, string> | null };
+    expect(json.kartlaggning).toEqual({
+      arbetslivserfarenhet: intake.workExperience, utbildning: intake.education, sprak: intake.languageNotes, digitalVana: intake.digitalSkills, korkort: intake.drivingLicence,
+      malForArbete: intake.workGoals, valtYrkesspar: intake.chosenTrack, anpassningar: intake.adaptations, malForForstaVeckan: intake.firstWeekGoal,
+    });
+    expect(JSON.parse(draftInputForPrompt({ ...input, intake: null })).kartlaggning).toBeNull();
+    expect(draftInstructions("monthly_area:yrkesfardigheter")).toContain("Kartläggningen är aldrig belägg för en nivå");
+    expect(draftInstructions("monthly_plan")).toContain("kartläggningens mål och yrkesspår");
+  });
+
+  it("den simulerade AI:n: planen tar med kartläggningens mål (källan Kartläggning), aldrig anpassningarna; inga nivåförslag ur kartläggningen", () => {
+    const plan = simulatedDraft(input, "monthly_plan");
+    expect(plan.text).toContain("Inriktning: arbete inom lager och logistik.");
+    expect(plan.text).not.toContain(intake.adaptations);
+    expect(plan.sources).toContain(INTAKE_SOURCE_LABEL);
+    expect(simulatedDraft({ ...input, intake: null }, "monthly_plan").sources).not.toContain(INTAKE_SOURCE_LABEL);
+    for (const key of ["monthly_area:yrkesfardigheter", "monthly_area:sjalvstandighet"] as const) {
+      const s = simulatedDraft(input, key).levelSuggestion;
+      if (s) expect(s.quote, key).not.toBe(intake.workExperience);
+    }
+  });
+});
