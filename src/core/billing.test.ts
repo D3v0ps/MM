@@ -8,7 +8,8 @@ import {
   billableWeeks, billingLines, billingRunIdOf, buyerRefProblem, CONTRACT_GROUP, groupingKeyOf, invoiceIdOf, invoiceLookup, invoiceRefProblem, invoiceStatus, missingBillingRuns,
   monthEnded, monthInvoices, notStartedSpan, parseGroupingKey, planCouldMeet, plannedStartOf, priceProblemOf, priceStopCheck, unbilledOld, vatBreakdown, weekText,
 } from "./billing";
-import { DEFAULT_ORG_SETTINGS } from "./config";
+import { effectiveMonthOf } from "./area-changes";
+import { areaChangeFrom, DEFAULT_ORG_SETTINGS, type AreaChangeFrom } from "./config";
 import { domainEnv } from "./env";
 import { planActivities } from "./schedule";
 import { startChangeLock, startChangeMonths } from "./start-date";
@@ -177,22 +178,35 @@ describe("fakturarader per ärende och månad (räknas som förut)", () => {
   });
 });
 
-describe("byt yrkesområde (Karims beslut 2026-10-22): raden räknas på yrkesområdet som gäller för månaden", () => {
-  // Bytt från G till E den 20 januari: januari faktureras på G, februari på E. Ärendet har E nu.
+describe("byt yrkesområde (Karims beslut 2026-10-22 och 2026-12-02): fakturan följer yrkesområdet per månad", () => {
+  // Bytt från G till E den 20 januari. Ärendet har E nu. Månaden bytet gäller från står på bytet (effectiveMonthOf med avtalets
+  // billing.areaChangeFrom): bytesmånaden januari (Karims beslut 2026-12-02, Botkyrka) eller månaden efter, februari.
   const c = mkCase({ id: "c7", caseNumber: "BOT-26-0007", startDate: "2026-12-01", primaryAreaCode: "E", orderValueWeeks: 20 });
-  const change = {
-    id: "cac-1", contractId: "c-bot", caseId: "c7", fromArea: "G", toArea: "E", effectiveMonth: "2027-02", changedBy: "u-amira", changedAt: "2027-01-20T10:00", noteId: "note-1", seq: 1,
+  const changeWith = (rule: AreaChangeFrom, changedAt = "2027-01-20T10:00") => ({
+    id: "cac-1", contractId: "c-bot", caseId: "c7", fromArea: "G", toArea: "E", effectiveMonth: effectiveMonthOf(changedAt, rule), changedBy: "u-amira", changedAt, noteId: "note-1", seq: 1,
     fromTrack: "", toTrack: "", fromSecondaryArea: null,
-  };
-  const db = testDb({ cases: [c], price_items: price, case_area_changes: [change] });
+  });
+  const dbWith = (rule: AreaChangeFrom, changedAt?: string) => testDb({ cases: [c], price_items: price, case_area_changes: [changeWith(rule, changedAt)] });
+  const lineOf = (db: ReturnType<typeof testDb>, month: string) => billingLines(db, month, env).map((l) => [l.areaCode, l.unitPriceOre])[0];
 
-  it("bytesmånaden på det gamla yrkesområdet, månaden efter på det nya – pris och områdeskod", () => {
-    const [dec] = billingLines(db, "2026-12", env);
-    const [jan] = billingLines(db, "2027-01", env);
-    const [feb] = billingLines(db, "2027-02", env);
-    expect([dec.areaCode, dec.unitPriceOre]).toEqual(["G", 139800]);
-    expect([jan.areaCode, jan.unitPriceOre]).toEqual(["G", 139800]);
-    expect([feb.areaCode, feb.unitPriceOre]).toEqual(["E", 156200]);
+  it("bytesmånaden (Botkyrka): december på det gamla yrkesområdet, januari – bytesmånaden – och senare på det nya; pris och områdeskod", () => {
+    expect(areaChangeFrom(env.cfg)).toBe("change_month");
+    const db = dbWith(areaChangeFrom(env.cfg));
+    expect(lineOf(db, "2026-12")).toEqual(["G", 139800]);
+    expect(lineOf(db, "2027-01")).toEqual(["E", 156200]);
+    expect(lineOf(db, "2027-02")).toEqual(["E", 156200]);
+  });
+
+  it("månaden efter (next_month): januari – bytesmånaden – på det gamla yrkesområdet, februari på det nya", () => {
+    const db = dbWith("next_month");
+    expect(lineOf(db, "2026-12")).toEqual(["G", 139800]);
+    expect(lineOf(db, "2027-01")).toEqual(["G", 139800]);
+    expect(lineOf(db, "2027-02")).toEqual(["E", 156200]);
+  });
+
+  it("månadsgränsen i Stockholmstid: ett byte 00.30 den 1 februari gäller februari, ett byte 23.59 den 31 januari gäller januari", () => {
+    expect([lineOf(dbWith("change_month", "2027-02-01T00:30"), "2027-01"), lineOf(dbWith("change_month", "2027-02-01T00:30"), "2027-02")]).toEqual([["G", 139800], ["E", 156200]]);
+    expect([lineOf(dbWith("change_month", "2027-01-31T23:59"), "2026-12"), lineOf(dbWith("change_month", "2027-01-31T23:59"), "2027-01")]).toEqual([["G", 139800], ["E", 156200]]);
   });
 
   it("utan byten: ärendets yrkesområde", () => {
@@ -201,8 +215,11 @@ describe("byt yrkesområde (Karims beslut 2026-10-22): raden räknas på yrkesom
   });
 
   it("ofakturerade veckor räknas med priset för veckans månad", () => {
-    const old = unbilledOld(db, testEnv({ now: "2027-03-20T09:00" }));
-    expect(new Set(old.filter((x) => x.week.monthKey === "2026-12").map((x) => x.amountOre))).toEqual(new Set([139800]));
+    const priceIn = (rule: AreaChangeFrom, month: string) =>
+      new Set(unbilledOld(dbWith(rule), testEnv({ now: "2027-03-20T09:00" })).filter((x) => x.week.monthKey === month).map((x) => x.amountOre));
+    expect(priceIn("change_month", "2026-12")).toEqual(new Set([139800]));
+    expect(priceIn("change_month", "2027-01")).toEqual(new Set([156200]));
+    expect(priceIn("next_month", "2027-01")).toEqual(new Set([139800]));
   });
 });
 
@@ -382,10 +399,11 @@ describe("testdatat: fakturornas rader per månad = den gamla modellens fakturor
   const seedEnv = domainEnv(contract, db.org_settings[0]?.settings ?? DEFAULT_ORG_SETTINGS, facit.meta.now);
   const months = Object.keys(facit.billing);
 
-  it("testdatats byte av yrkesområde (G → D den 27 januari): januari faktureras på G, februari på D", () => {
+  it("testdatats byte av yrkesområde (G → D den 27 januari): december på G (fakturerad), januari – bytesmånaden – och februari på D", () => {
     const line = (mk: string) => monthInvoices(seeded, mk, seedEnv).lines.find((l) => l.caseId === "case-260163")!;
     const price = (code: string) => seeded.price_items.find((p) => p.areaCode === code)!.priceOre;
-    expect([line("2027-01").areaCode, line("2027-01").unitPriceOre]).toEqual(["G", price("G")]);
+    expect([line("2026-12").unitPriceOre]).toEqual([price("G")]);
+    expect([line("2027-01").areaCode, line("2027-01").unitPriceOre]).toEqual(["D", price("D")]);
     expect([line("2027-02").areaCode, line("2027-02").unitPriceOre]).toEqual(["D", price("D")]);
     expect(seeded.cases.find((c) => c.id === "case-260163")?.primaryAreaCode).toBe("D");
   });

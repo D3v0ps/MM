@@ -3,11 +3,15 @@
 //
 // "Vi ska kunna ha möjligheten för huvudcoachen att byta yrkeskategori på deltagarna med någon kortare motivering."
 // Bytet gäller direkt för ärendet (cases.primaryAreaCode, grupp och inbjudningar). Fakturan och kommunens rapporter räknas på
-// det gamla yrkesområdet till och med bytesmånaden och på det nya från och med månaden efter (effectiveMonth) – samma månad
-// faktureras och rapporteras aldrig på två yrkesområden. Bytena läses av ekonomen (case_area_changes har ingen fritext –
-// motiveringen är en anteckning i case_notes).
+// det nya yrkesområdet från och med bytets månad (effectiveMonth) och på det gamla före den – samma månad faktureras och
+// rapporteras aldrig på två yrkesområden. Vilken månad det är står i avtalet (billing.areaChangeFrom): bytesmånaden (Karims beslut
+// 2026-12-02, "vi vill att det ska faktureras / ändras redan i december" – också standarden) eller månaden efter bytet. Månaden
+// sparas på bytet när det görs (effectiveMonthOf) och kontrolleras mot avtalet av databasen (0049) – fakturan och rapporterna
+// läser den sparade månaden. Bytena läses av ekonomen (case_area_changes har ingen fritext – motiveringen är en anteckning i
+// case_notes).
 import type { Role } from "@/api/roles";
 import type { Case, CaseAreaChange, CaseStatus } from "@/data/schema";
+import type { AreaChangeFrom } from "./config";
 import { addMonths, dayOf, monthKey, type LocalDateTime, type MonthKey } from "./time";
 import { looksLikePnr } from "./validation";
 
@@ -37,8 +41,16 @@ export const motivationOf = (body: string, fromLabel: string, toLabel: string): 
   return body.startsWith(prefix) ? body.slice(prefix.length) : body;
 };
 
-/** Månaden efter bytet ('YYYY-MM') – från den månaden faktureras det nya yrkesområdet (Stockholmstid). */
-export const effectiveMonthOf = (changedAt: LocalDateTime): MonthKey => addMonths(monthKey(dayOf(changedAt)), 1);
+/**
+ * Månaden ('YYYY-MM') från vilken fakturan och kommunens rapporter räknas på det nya yrkesområdet: bytesmånaden ("change_month",
+ * Karims beslut 2026-12-02) eller månaden efter ("next_month") – avtalets regel, areaChangeFrom(config) i ./config.ts. changedAt är
+ * Stockholmstid (ett byte 00.30 den 1:a hör till den månaden, 23.59 den sista till den månaden). Samma regel som
+ * mm.area_change_effective_month i 0049.
+ */
+export const effectiveMonthOf = (changedAt: LocalDateTime, rule: AreaChangeFrom): MonthKey => {
+  const month = monthKey(dayOf(changedAt));
+  return rule === "next_month" ? addMonths(month, 1) : month;
+};
 
 /**
  * Bytena i den ordning de gjordes: bytets nummer i ärendet (seq – unikt per ärende, också för två byten samma minut), sedan

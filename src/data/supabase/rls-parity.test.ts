@@ -3010,11 +3010,12 @@ describe("byt yrkesområde (0036): läsning och skrivning – samma regler i RLS
   const LINNEA = "case-260163";
   const NADIA = "case-260143";
   // Ett nytt byte i Linneas ärende (D → C, nummer 2) – Linnea har D och yrkesspåret Restaurangbiträde sedan testdatats byte,
-  // inget alternativ. Den 1 februari – fakturan från mars. Varje byte har en egen ny anteckning (note-<id>) av den som byter.
+  // inget alternativ. Den 1 februari – fakturan från februari (bytesmånaden, Karims beslut 2026-12-02 – avtalets
+  // billing.areaChangeFrom). Varje byte har en egen ny anteckning (note-<id>) av den som byter.
   // Tiden är testklockans (mm.app_now(): klockan står på 09.12 när blocket börjar – se beforeEach nedan).
   const at = "2027-02-01T09:12";
   const row = (id: string, changedBy: string, patch: Partial<Tables["case_area_changes"]> = {}): Tables["case_area_changes"] => ({
-    id, contractId: "c-bot", caseId: LINNEA, fromArea: "D", toArea: "C", effectiveMonth: "2027-03", changedBy, changedAt: at, noteId: `note-${id}`, seq: 2,
+    id, contractId: "c-bot", caseId: LINNEA, fromArea: "D", toArea: "C", effectiveMonth: "2027-02", changedBy, changedAt: at, noteId: `note-${id}`, seq: 2,
     fromTrack: "Restaurangbiträde", toTrack: "", fromSecondaryArea: null, ...patch,
   });
   const ins = (r: Tables["case_area_changes"]) => insertSql("case_area_changes", r as unknown as Record<string, unknown>);
@@ -3053,9 +3054,9 @@ describe("byt yrkesområde (0036): läsning och skrivning – samma regler i RLS
     await db.query(`update public.app_settings set value = to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') where key = 'clock_real_epoch'`);
   });
 
-  it("testdatat: Linneas byte G → D den 27 januari med motiveringen i en anteckning, fakturan på D från februari", () => {
+  it("testdatat: Linneas byte G → D den 27 januari med motiveringen i en anteckning, fakturan på D från januari (bytesmånaden)", () => {
     expect(data.case_area_changes).toEqual([expect.objectContaining({
-      id: "cac-seed-linnea", caseId: LINNEA, fromArea: "G", toArea: "D", effectiveMonth: "2027-02", noteId: "note-byte-linnea", seq: 1,
+      id: "cac-seed-linnea", caseId: LINNEA, fromArea: "G", toArea: "D", effectiveMonth: "2027-01", noteId: "note-byte-linnea", seq: 1,
       fromTrack: "Lagerarbetare – plock och pack", toTrack: "Restaurangbiträde", fromSecondaryArea: "D",
     })]);
     expect(raw.get("case_notes", "note-byte-linnea")?.caseId).toBe(LINNEA);
@@ -3091,12 +3092,13 @@ describe("byt yrkesområde (0036): läsning och skrivning – samma regler i RLS
     }
   });
 
-  it("raden stämmer med ärendet: aktivt nytt yrkesområde i avtalet, skilt från det gamla, anteckningen i ärendet och månaden efter bytet – för alla", async () => {
+  it("raden stämmer med ärendet: aktivt nytt yrkesområde i avtalet, skilt från det gamla, anteckningen i ärendet och avtalets månad (bytesmånaden) – för alla", async () => {
     const bad: [string, Tables["case_area_changes"]][] = [
       ["okänt yrkesområde", row("cac-b1", "u-amira", { toArea: "Z" })],
       ["samma yrkesområde", row("cac-b2", "u-amira", { toArea: "D" })],
       ["anteckning i ett annat ärende", row("cac-b3", "u-amira", { noteId: "note-nadia-samtal" })],
-      ["fel månad", row("cac-b4", "u-amira", { effectiveMonth: "2027-02" })],
+      ["månaden efter bytet (avtalet säger bytesmånaden)", row("cac-b4", "u-amira", { effectiveMonth: "2027-03" })],
+      ["månaden före bytet", row("cac-b11", "u-amira", { effectiveMonth: "2027-01" })],
       ["fel avtal", row("cac-b5", "u-amira", { contractId: "c-ny" })],
       ["ärende i ett annat avtal än raden", row("cac-b6", "u-amira", { caseId: NADIA })],
     ];
@@ -3128,12 +3130,59 @@ describe("byt yrkesområde (0036): läsning och skrivning – samma regler i RLS
     expect(await serviceChange(reused)).toMatchObject({ ok: false, code: "23505" });
   });
 
+  it("avtalets regel (billing.areaChangeFrom, Karims beslut 2026-12-02, 0049): next_month tar emot månaden efter och nekar bytesmånaden, utan nyckeln gäller bytesmånaden – samma i triggern och policy.ts, för inloggade och servern", async () => {
+    type Rule = "next_month" | "change_month" | null;
+    const contract = raw.get("contracts", "c-bot")!;
+    /** Avtalets konfiguration med regeln (null = utan nyckeln). */
+    const configWith = (rule: Rule) => {
+      const { areaChangeFrom: _drop, ...billing } = contract.config.billing!;
+      void _drop;
+      return { ...contract.config, billing: rule ? { ...billing, areaChangeFrom: rule } : billing };
+    };
+    const setRule = (rule: Rule) => async (tx: Tx) => {
+      await tx.query("update public.contracts set config = $1::jsonb where id = 'c-bot'", [JSON.stringify(configWith(rule))]);
+    };
+    const memWith = (r: Tables["case_area_changes"], rule: Rule) => {
+      const base = clockedWith([noteFor(r)]);
+      const k = { ...contract, config: configWith(rule) };
+      const access: RawAccess<Tables> = {
+        get: ((n: TableName, id: string) => (n === "contracts" && id === k.id ? k : base.get(n, id))) as RawAccess<Tables>["get"],
+        all: ((n: TableName) => (n === "contracts" ? base.all("contracts").map((x) => (x.id === k.id ? k : x)) : base.all(n))) as RawAccess<Tables>["all"],
+        now: base.now,
+      };
+      return canWriteRow("case_area_changes", r, actorOf(findPersona("u-amira")), access);
+    };
+    const roles = new Set(data.memberships.filter((m) => m.userId === "u-amira").map((m) => m.role));
+    const pgWith = async (r: Tables["case_area_changes"], rule: Rule) => allowed(await asUser(db, authOf("u-amira"), (tx) => attempt(tx, ins(r)), {
+      before: async (tx) => {
+        await tx.query(insNote(noteFor(r)));
+        await setRule(rule)(tx);
+        if (roles.size > 1) await chooseRole("u-amira", "coach")(tx);
+      },
+    }));
+    const serviceWith = async (r: Tables["case_area_changes"], rule: Rule) => allowed(await asUser(db, null, (tx) => attempt(tx, ins(r)), {
+      role: "service_role", before: async (tx) => { await tx.query(insNote(noteFor(r))); await setRule(rule)(tx); },
+    }));
+    // Bytet den 1 februari: bytesmånaden februari, månaden efter mars.
+    const cases: [string, Tables["case_area_changes"], Rule, boolean][] = [
+      ["next_month: månaden efter", row("cac-r1", "u-amira", { effectiveMonth: "2027-03" }), "next_month", true],
+      ["next_month: bytesmånaden", row("cac-r2", "u-amira", { effectiveMonth: "2027-02" }), "next_month", false],
+      ["change_month: bytesmånaden", row("cac-r3", "u-amira", { effectiveMonth: "2027-02" }), "change_month", true],
+      ["change_month: månaden efter", row("cac-r4", "u-amira", { effectiveMonth: "2027-03" }), "change_month", false],
+      ["utan nyckeln: bytesmånaden", row("cac-r5", "u-amira", { effectiveMonth: "2027-02" }), null, true],
+      ["utan nyckeln: månaden efter", row("cac-r6", "u-amira", { effectiveMonth: "2027-03" }), null, false],
+    ];
+    for (const [label, r, rule, want] of cases) {
+      expect({ pg: await pgWith(r, rule), mem: memWith(r, rule), service: await serviceWith(r, rule) }, label).toEqual({ pg: want, mem: want, service: want });
+    }
+  });
+
   it("kedjan för inloggade: ingen påhittad historik – från ärendets nuvarande yrkesområde, inte äldre än det förra bytet, med aktuell tid", async () => {
     const bad: [string, Tables["case_area_changes"]][] = [
       // Ett byte "från A" ändrar vilket yrkesområde tidigare månader faktureras på (areaForMonth) – Linnea har D.
       ["från ett annat yrkesområde än ärendets", row("cac-k1", "u-amira", { fromArea: "A", toArea: "D" })],
       ["från det gamla yrkesområdet före förra bytet", row("cac-k2", "u-amira", { fromArea: "G" })],
-      ["bakåtdaterat före förra bytet", row("cac-k3", "u-amira", { changedAt: "2027-01-20T10:00", effectiveMonth: "2027-02" })],
+      ["bakåtdaterat före förra bytet", row("cac-k3", "u-amira", { changedAt: "2027-01-20T10:00", effectiveMonth: "2027-01" })],
       ["bakåtdaterat i samma månad", row("cac-k4", "u-amira", { changedAt: "2027-02-01T08:00" })],
       ["framåtdaterat", row("cac-k5", "u-amira", { changedAt: "2027-02-01T10:00" })],
     ];
