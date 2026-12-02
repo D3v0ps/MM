@@ -710,7 +710,7 @@ Inloggningen använder kod, inte länk, och appen skickar koden själv – så U
 ### 3.1 Projektet
 1. Bolagets team i Vercel. **Vercels gratisnivå (Hobby) får inte användas kommersiellt** – bolaget behöver **Pro**. Koden fungerar ändå på båda nivåerna: alla rutter har `maxDuration` högst 60 sekunder (en högre gräns stoppar hela driftsättningen på Hobby). Långa inspelningar (över cirka 10 minuter) kan behöva Pro med `maxDuration` 300 för `/api/rpc` och `/api/jobs/run` – se avsnitt 10, "Tidsgränser".
 2. *Add New → Project → Import* GitHub-repot `miljonmatch`. Ramverket känns igen som Next.js; bygg- och startkommandon ändras inte. Bygget kräver inga hemligheter.
-3. Region: `vercel.json` innehåller `"regions": ["arn1"]`. Kontrollera efter första driftsättningen under *Settings → Functions* att regionen är **Stockholm (arn1)** – aldrig iad1 (USA).
+3. Region: `vercel.json` innehåller `"regions": ["arn1"]`. Grenar som börjar med `claude/` eller `worktree-` byggs inte som förhandsversioner (`git.deploymentEnabled`, 2026-12-02): de räknades mot Vercels gräns för driftsättningar per dygn och stoppade produktionens driftsättning. Grenarna prövas med `npm run check`, demo:build och E2E före sammanslagning; main driftsätts som vanligt. Kontrollera efter första driftsättningen under *Settings → Functions* att regionen är **Stockholm (arn1)** – aldrig iad1 (USA).
 4. Slå **inte** på Vercel Analytics eller Speed Insights (inga analysverktyg med personuppgifter, CLAUDE.md).
 
 ### 3.2 Miljövariabler

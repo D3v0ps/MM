@@ -3,5 +3,11 @@
   "framework": "nextjs",
   "buildCommand": "next build",
   "installCommand": "npm ci",
-  "regions": ["arn1"]
+  "regions": ["arn1"],
+  "git": {
+    "deploymentEnabled": {
+      "claude/*": false,
+      "worktree-*": false
+    }
+  }
 }
