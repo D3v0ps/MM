@@ -74,7 +74,7 @@ const SAMPLES: Record<string, Sample[]> = {
   // Ta emot (Karims beslut 2026-11-09): samordnaren (inkorgens underlag) och avtalets intagsansvarige (Amira i testdatat).
   "arenden.acceptForm": [...one("u-sara", { caseId: "case-270050" }), ...one("u-amira", { caseId: "case-270050" })],
   "inkorg.start": one("u-sara"), "inkorg.deadlines": one("u-sara"), "inkorg.registerForm": [...one("u-sara"), ...one("u-sara", { emailId: "em-102" })],
-  "kommun.start": [...one("k-maria"), ...one("k-sanna")], "kommun.handlaggare": one("k-sanna"), "kommun.bestallning": one("k-maria"), "kommun.dubblett": one("k-maria", { pnr: "19900101-1234" }),
+  "kommun.start": [...one("k-maria"), ...one("k-sanna")], "kommun.handlaggare": one("k-sanna"), "kommunvy.anvandare": [...one("u-robin"), ...one("u-johan")], "kommun.bestallning": one("k-maria"), "kommun.dubblett": one("k-maria", { pnr: "19900101-1234" }),
   "kommun.kvitto": one("k-maria", { caseId: NADIA }), "kommun.deltagareLista": [...one("k-maria"), ...one("k-sanna")], "kommun.deltagare": one("k-maria", { caseId: NADIA }),
   "kommun.rapporter": one("k-maria"), "kommun.profil": one("k-maria"), "kommun.dictationOptions": one("k-maria", { caseId: NADIA }),
   "kommun.dictationState": one("k-maria", { aiRunId: "ai-run-mehmet" }),
@@ -174,6 +174,8 @@ const WRITES: Record<string, string[]> = {
   // Registrera beställning (beslut 4a): samma rader som caseCreate plus mejlet.
   "inkorg.register": ["persons", "case_counters", "cases", "case_status_history", "inbound_emails", "outbound_messages", "case_attachments", "user_notifications", AUDIT_CASE, AUDIT],
   "kommun.caseSeen": ["case_seen"], "kommun.taskDone": ["tasks", AUDIT], "kommun.visaPersonnummer": [AUDIT_CASE, AUDIT], "kommun.profilSpara": ["profiles", AUDIT],
+  // Kommunens vy (Karims beslut 2026-12-02): öppnandet loggas (portal.view_as) – inget annat skrivs.
+  "kommunvy.oppna": [AUDIT],
   "kommun.dictationFinish": ["ai_runs", "jobs", "audio_uploads", AUDIT],
   "ledning.alertAck": ["alert_acks", AUDIT_CASE, AUDIT], "ledning.cdevSave": ["contract_deviations", AUDIT], "ledning.cdevClose": ["contract_deviations", AUDIT],
   "ledning.cdevCustomerApproved": ["contract_deviations", AUDIT],
@@ -342,7 +344,7 @@ function knownFor(command: string, query: string, tables: string[]): number[] | 
 /** Frågor som bara slår upp rader (get) eller bara läser uppslagstabeller – de får ingen automatisk kontroll (men står i planen). */
 const NO_TABLES = [
   "admin.auditDetail", "admin.users", "coach.aiRunInfo", "coach.checkInReceipt", "coach.recordingState", "ekonomi.priceList", "inkorg.duplicateCheck",
-  "inkorg.registerForm", "kommun.bestallning", "kommun.dictationOptions", "kommun.dictationState", "kommun.dubblett", "kommun.handlaggare", "kommun.kvitto", "kommun.profil", "puls.link",
+  "inkorg.registerForm", "kommun.bestallning", "kommun.dictationOptions", "kommun.dictationState", "kommun.dubblett", "kommun.handlaggare", "kommun.kvitto", "kommun.profil", "kommunvy.anvandare", "puls.link",
   "rapporter.byggKatalog", "rapporter.sparad", "rost.link", "rost.sendStatus", "session.ping",
 ];
 
