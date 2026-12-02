@@ -626,6 +626,11 @@ test("Månadsbedömning januari: allt är ifyllt automatiskt från AI-utkasten �
     } else await expect(selects.nth(i)).toHaveValue("0");
   }
   expect(filledLevels).toBeGreaterThan(0);
+  // Granskningen: en nivå som AI-utkastet fyllt i räknas inte som "vald av dig", och skärmläsaren hör aldrig "godtaget" för den.
+  const chosenText = page.getByText(/^\d+ av 10 valda av dig$/);
+  const chosenBefore = Number((await chosenText.textContent())!.split(" ")[0]);
+  expect(chosenBefore).toBeLessThanOrEqual(10 - filledLevels);
+  await expect(rows.nth(firstFilled).getByTestId("ai-nivaforslag").getByRole("status")).toHaveText("");
   await expect(btn(page, /^Godta alla AI-förslag/)).toHaveCount(0);
   for (let i = 0; i < 10; i++) {
     if (!(await rows.nth(i).getByText("Inget AI-förslag").count())) continue;
@@ -658,6 +663,7 @@ test("Månadsbedömning januari: allt är ifyllt automatiskt från AI-utkasten �
   const filledSelect = filledLevelRow.locator("select");
   await filledSelect.selectOption((await filledSelect.inputValue()) === "1" ? "2" : "1");
   await expect(filledLevelRow.getByTestId("omrade-lage")).toHaveText("Ditt val");
+  await expect(chosenText).toHaveText(`${chosenBefore + 1} av 10 valda av dig`);
   // Ett område som fortfarande är automatiskt: nivå 2 utan egen observation stoppas – den automatiska texten är inget belägg.
   let auto = -1;
   // (ett område utan AI-text – där AI-utkastet saknade belägg står den automatiska texten kvar)

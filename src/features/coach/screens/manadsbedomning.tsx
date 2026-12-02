@@ -261,8 +261,9 @@ function ManadForm({ v }: { v: Ok }) {
   const startLevel = Object.fromEntries(v.areas.map((x) => [x.key, x.level]));
   const levelFromAi = (k: string) => marks.areas?.[k]?.level === "ai" && areas[k]?.levelSource === "ai" && areas[k]?.level === startLevel[k];
   const levels = Object.values(areas).map((a) => a.level).filter((x): x is Level => x != null);
-  // Områden som coachen själv valt (eller godtagit AI:s förslag för) – resten står kvar som automatiska.
-  const chosen = Object.values(areas).filter((a) => a.levelSource === "coach" || a.levelSource === "ai").length;
+  // Områden som coachen själv valt (eller godtagit AI:s förslag för) – resten står kvar som automatiska. En nivå som AI-utkastet fyllt
+  // i och som coachen inte ändrat är inte coachens val.
+  const chosen = v.areas.filter((x) => (areas[x.key]?.levelSource === "coach" || areas[x.key]?.levelSource === "ai") && !levelFromAi(x.key)).length;
   // AI-förslag som inte är godtagna i områden som fortfarande är automatiska ("Godta alla AI-förslag (N)"). Förslag som AI-utkastet
   // redan fyllt i (Karims beslut 2026-12-02) är inte kvar att godta.
   const pendingAi = v.areas.filter((x) => x.aiLevelSuggestion != null && areas[x.key]?.levelSource === "auto");
@@ -679,7 +680,7 @@ function ManadForm({ v }: { v: Ok }) {
                               </div>
                             )}
                             <span role="status" className="sr-only">
-                              {a.levelSource === "ai" && a.level === aiLvl ? `AI-förslaget för ${lab} är godtaget.` : ""}
+                              {a.levelSource === "ai" && a.level === aiLvl && !levelFromAi(k) ? `AI-förslaget för ${lab} är godtaget.` : ""}
                             </span>
                           </div>
                         )}
