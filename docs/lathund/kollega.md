@@ -406,6 +406,15 @@ Har tiderna ändrats efter att du kopierade texten? Då står den nya texten på
 5. Välj **Fas**, kontrollera **Veckomål** och välj **Samlad status** själv. Samlad status föreslås aldrig av AI.
 6. Tryck på **Godkänn mötesrapporten**. Ljudet raderas direkt efter transkriberingen, och råtranskriptet när mötesrapporten är godkänd.
 
+Väljer du **Annat** under **Hinder** visas rutan **Annat hinder**. Skriv vad det är – aldrig personnummer. Texten ser bara Miljonbemanning. Den går aldrig till kommunen eller till AI.
+
+Mötesrapporten sparas som utkast medan du skriver. Ska mötet inte lämnas in? Tryck på **Avbryt**:
+
+- **Behåll utkastet** – utkastet ligger kvar under fliken **Möten**, och du kan fortsätta senare.
+- **Ta bort utkastet** – utkastet tas bort. En godkänd mötesrapport tas aldrig bort, och inte heller ett utkast med en avvikelse.
+
+Kartläggningen har samma **Avbryt**. Ingenting skickas till kommunen när du sparar eller godkänner en mötesrapport. Det enda är en röd samlad status där du svarar **Ja – handläggaren får en uppgift**.
+
 ### Delmål
 
 Delmålen är konkreta steg i varje progressionsområde, till exempel ”Har ett uppdaterat CV”. De står under deltagarkortets flik **Delmål**. Kommunen ser dem aldrig.
@@ -453,6 +462,18 @@ Punkterna i steg 1 och 2 – till exempel **Förbättrade ansökningshandlingar*
 5. Tryck på **Spara**.
 
 Punkten visar **Uppfyllt** när tillräckligt många delmål är uppnådda. Förbättrade ansökningshandlingar kräver två delmål. Blev det fel? Tryck på punkten och ta bort krysset. Välj **Tränar** eller **Inte påbörjat** och tryck på **Spara**. Delmålen står också under fliken **Delmål**. Kommunen ser bara om punkten är uppfylld – aldrig delmålen.
+
+En punkt räknas bara när aktiviteten för punkten är ikryssad under **Genomförda aktiviteter** i en godkänd mötesrapport. Saknas den står det under punkten, till exempel ”Aktiviteten CV och ansökningar är inte ikryssad i någon godkänd mötesrapport.”. Kryssa i aktiviteten i nästa mötesrapport och godkänn den.
+
+- **Genomförd individuell plan**: Kartläggning och individuell planering
+- **Förbättrade ansökningshandlingar**: CV och ansökningar
+- **Genomförd branschintroduktion**: Yrkesförberedande träning
+- **Aktivt deltagande i arbetsgivarnära aktivitet**: Studiebesök och arbetsplatsbesök, eller Matchning mot arbetsgivare
+- **Praktik eller arbetsträning**: Praktik/APL
+- **Validering**, **Påbörjat jobbspår** och **Antagning till utbildningsförberedande aktivitet**: Vägledning om studier och validering
+- **Branschintyg**: Yrkesspecifika moment
+- **Genomförd arbetsintervju**: Intervjuträning, eller Matchning mot arbetsgivare
+- **Genomförd teknisk kompetensutveckling**: Yrkesförberedande träning
 
 Steg 1 föreslås när närvaron räcker, två månadsbedömningar är godkända och alla fyra punkter är uppfyllda. Steg 2 föreslås när en punkt i steg 2 är uppfylld. Punkterna i steg 2 är:
 

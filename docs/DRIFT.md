@@ -473,6 +473,43 @@ SPEC beslutet 2026-12-02 och §7.6: kommunens roller får veckorapporten om när
 - Återställning: driftsätt den förra versionen av koden. Inget i databasen behöver ändras.
 - Kvar i databasen (SPEC §13 fråga 41): beslutet gäller bara i appen. Kommunens behörighet till `reports` är oförändrad, och `reports.snapshot` har hela veckorapporten – varje tillfälle med tid, närvaro och frånvaroorsak – som månads- och slutrapportens ögonblicksbild har närvaron per vecka och månad sedan 2026-11-25. Handläggaren som fick rapporten kan läsa den med sin egen inloggning direkt mot databasens API. Förslaget till spärr (en vy som `bonus_claims_public`, 0039) står i SPEC under beslutet 2026-12-02 punkt 6 och byggs först efter Karims OK.
 
+### Mötet: Annat hinder och Avbryt (Karims beslut 2026-12-02) – 0055 FÖRE koden
+
+SPEC beslutsblocket 2026-12-02 (mötet) och §7.5: fältet **Annat hinder** i mötesrapporten (`check_ins.other_obstacle`) och **Avbryt → Ta bort utkastet** under mötesrapporten och kartläggningen. **Inte applicerad än** – appliceras efter Karims ja. Ordning: **0055 → koden**. Migrationsnumren 0049–0054 används av andra grenar – kör alltid migrationerna i nummerordning.
+
+1. **`supabase/migrations/0055_motet_annat_hinder_avbryt.sql`** i *SQL Editor* (hela filen – den tål att köras igen, och en andra körning ändrar ingenting).
+   - **Ändras:** kolumnen `check_ins.other_obstacle` (text, null i alla befintliga rader) och kontrollen `check_ins_other_obstacle_check` (null, eller 1–200 tecken utan mellanslag först och sist och bara när `obstacles` har `Annat`). Rättigheten `delete` på `check_ins` och `intake_assessments` för `authenticated` och policyerna `check_ins_delete` och `intake_assessments_delete` – bara `status = 'draft'` och `mm.work_on(case_id)`.
+   - **Oförändrat:** raderna, policyerna för select, insert och update, triggrarna och indexen. Ekonomen och kommunen läser fortfarande inga mötesrapporter.
+   - **Lås:** `lock_timeout = '5s'` och `statement_timeout = '60s'` överst (återställs sist). Får en sats inte sitt lås inom 5 sekunder avbryts körningen med **55P03** – kör filen igen.
+   - **Varför före koden:** den nya koden skriver kolumnen vid varje sparning av en mötesrapport (PostgREST nekar en okänd kolumn) och tar bort utkast med Avbryt (utan policyn nekas borttagningen).
+2. **Koden** driftsätts.
+
+Kontroll efteråt (i SQL Editor):
+
+- `select count(*) from information_schema.columns where table_name = 'check_ins' and column_name = 'other_obstacle';` svarar 1, och `select count(*) from public.check_ins where other_obstacle is not null;` svarar 0 direkt efter migrationen.
+- `select policyname, cmd, qual from pg_policies where policyname in ('check_ins_delete', 'intake_assessments_delete');` ger två rader med `status = 'draft'` och `work_on`.
+- Prova i appen som coach: välj Annat under Hinder i en mötesrapport – fältet Annat hinder visas; skriv något, vänta på "Utkast sparat", tryck **Avbryt** och **Ta bort utkastet** – sidan går tillbaka och utkastet finns inte i fliken Möten.
+
+**Återställning:** koden först (den förra versionen läser inte kolumnen). Kolumnen och policyerna kan ligga kvar – den äldre koden fungerar med dem. Ska de bort: `alter table public.check_ins drop constraint if exists check_ins_other_obstacle_check; alter table public.check_ins drop column if exists other_obstacle; drop policy if exists check_ins_delete on public.check_ins; drop policy if exists intake_assessments_delete on public.intake_assessments; revoke delete on public.check_ins, public.intake_assessments from authenticated;` – texten i Annat hinder försvinner då.
+
+### Aktiviteter före progressionsersättning (Karims beslut 2026-12-02) – koden FÖRE den manuella filen
+
+SPEC beslutsblocket 2026-12-02 (aktiviteter före progressionsersättning) och §7.17: en punkt i steg 1–2 räknas bara när en av punktens aktiviteter är ikryssad i en godkänd mötesrapport. Kopplingen står i avtalskonfigurationen (`bonus.stepItemActivities`). Ingen migration. Ordning: **koden → `supabase/manual/2026-12-aktiviteter-progression-botkyrka.sql`**. Tills filen har körts gäller regeln inte i produktionen (som före beslutet).
+
+1. **Koden** driftsätts. Utan nyckeln i avtalet beter sig progressionen som förut.
+2. **`supabase/manual/2026-12-aktiviteter-progression-botkyrka.sql`** – körs en gång för hand i produktionen efter Karims ja, aldrig automatiskt. En transaktion. Vägrar (ingenting ändras) om det inte finns exakt ett avtal med avtalsnummer 332026110, om avtalet saknar bonusavsnittet eller om kopplingen redan finns med andra värden. Sätter Karims godkända koppling (elva punkter) **bara om den saknas** och skriver en rad `contract.config_updated` i revisionsloggen med `{"section": "bonus.stepItemActivities", "items": 11, "decision": "2026-12-02"}`. Tål att köras igen. Prövas i `src/data/supabase/manual-aktiviteter-progression.test.ts`.
+   - **Varför efter koden:** bonusavsnittet valideras strikt. Den äldre koden underkänner hela avtalskonfigurationen med den nya nyckeln – avtalet slutar fungera tills nyckeln tas bort.
+   - **Stoppar filen med "Fråga Karim"** – ändra inte konfigurationen för hand.
+
+Följder efter filen: förslag till steg 1–2 skapas bara när aktiviteterna är ikryssade. Förslag som redan finns tas inte bort – saknas aktiviteten står felraden ("Aktiviteten … är inte ikryssad i någon godkänd mötesrapport.") i granskningen och Skicka nekas, tills en godkänd mötesrapport har aktiviteten eller coachen flyttar datumet när steget nåddes till efter den. Lista dem efteråt: som coach, kortet **Progression och resultat** i ärenden med "Förslag att granska" i steg 1 eller 2. Skickade och beslutade anspråk ändras aldrig.
+
+Kontroll efteråt:
+
+- `select config->'bonus'->'stepItemActivities' from public.contracts where contract_number = '332026110';` ger elva punkter, och `select action, details from public.audit_log where id like 'log-aktiviteter-2026-12-02-%';` ger en rad.
+- Prova i appen som coach: kortet Progression och resultat visar under en punkt utan ikryssad aktivitet "Aktiviteten … är inte ikryssad i någon godkänd mötesrapport.".
+
+**Återställning:** ta bort nyckeln **först**, i en egen transaktion – `update public.contracts set config = config #- '{bonus,stepItemActivities}' where contract_number = '332026110';` – sedan kan koden återställas.
+
 ### Så läggs kollegor till (ingen SQL)
 
 1. Logga in som systemadministratör (Karim eller Ali) → **Användare och roller** (`/admin/anvandare`) → **Lägg till kollega**.
