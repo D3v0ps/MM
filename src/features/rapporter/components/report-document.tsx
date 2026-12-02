@@ -16,8 +16,8 @@ import { Empty, ErrorNotice, Kv, Loading, Paper, PaperFixedText, Status, XBox } 
 import { reportDocument, type ReportDocView } from "../api";
 import type { ActivityModel, AttStats, DeviationModel, EventRow, ProgressionRow } from "../model";
 import {
-  ATTENDANCE_RATE_RULE, BUYER_REFERENCE_LATER, customerSummaryContent, dayMonth, DENIED, dFull, dtFull, isDraftDoc, monthRangeText, NO_PNR, PRINCIPLE, plain, statisticsTables,
-  summarySections, ucfirst, weekRange, weekText, type SummaryTable,
+  ATTENDANCE_RATE_RULE, AUTO_SUMMARY_MARK, BUYER_REFERENCE_LATER, customerSummaryContent, dayMonth, DENIED, dFull, dtFull, isDraftDoc, monthRangeText, NO_PNR, PRINCIPLE, plain,
+  statisticsTables, summarySections, ucfirst, weekRange, weekText, type SummaryTable,
 } from "../report-helpers";
 import { StatTables } from "./stat-tables";
 
@@ -659,6 +659,12 @@ function CustomerSummaryDoc({ doc }: { doc: Extract<ReportDocView, { kind: "cust
               Godkänd av {doc.approver}
               {doc.approvedAt ? `, ${dFull(doc.approvedAt)}` : ""}.
             </Small>
+          </>
+        ) : m.autoSummary ? (
+          // Utkastet utan sparad sammanfattning: förslaget ur rapportens siffror, märkt som automatiskt (bara Miljonbemanning ser utkast).
+          <>
+            <Watermark>{AUTO_SUMMARY_MARK}</Watermark>
+            <p>{m.autoSummary}</p>
           </>
         ) : (
           <p>–</p>

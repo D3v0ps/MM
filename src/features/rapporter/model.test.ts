@@ -21,6 +21,7 @@ import {
 } from "./model";
 import { parseDocText } from "./facts";
 import { customerSummaryContent, effStatus, goalSentence, periodText, reportTitle, statusLabel } from "./report-helpers";
+import type { StatTable } from "@/core/statistics";
 
 type FacitRow = { model: string; title: string; period: string; eff: string; statusLabel: string; next: string; overdue: boolean; week: boolean };
 type Facit = { meta: { now: string; count: number }; sample: Record<string, { id: string; model: unknown }>; reports: Record<string, FacitRow> };
@@ -77,8 +78,14 @@ function protoSummary(m: SummaryModel): string {
 }
 function summaryAsPrototype(m: SummaryModel): unknown {
   // Statistiken (Karims beslut 2026-11-25) finns inte i den gamla prototypen: deltagarna är de aktiva under månaden.
-  const { noProgression, avbrottNoResult, statistics, deviationsByKind, ...rest } = m;
+  // Förslaget i utkastet (autoSummary, Karims fråga 2026-12-02) är nytt: bara i utkast utan sparad text, och då är summary null.
+  const { noProgression, avbrottNoResult, statistics, deviationsByKind, autoSummary, ...rest } = m;
   if (statistics) expect(statistics.participants, "statistics.participants").toBe(m.active);
+  if (statistics) expect(statistics.tables.map((t) => t.key), "statistics.tables").toEqual(["gender", "age", "unit"]);
+  if (autoSummary !== undefined) {
+    expect(m.summary, "summary i ett utkast med förslag").toBeNull();
+    expect(autoSummary).toBe(summaryFromNumbers(m));
+  }
   expect(noProgression, "noProgression").toEqual(expect.any(Number));
   expect(avbrottNoResult, "avbrottNoResult").toEqual(expect.any(Number));
   // Avvikelserna per typ (Karims beslut 2026-11-25): summan står kvar och jämförs med facit.
@@ -166,6 +173,67 @@ describe("beställarrapporten", () => {
     expect(text).toMatch(/^Under januari 2027 var 134 deltagare aktiva och 44 nya insatser startade\./);
     expect(text).not.toMatch(/35\s?%|internt? mål/i);
     expect(canonicalJson(m)).not.toMatch(/internalTarget|0\.35/);
+  });
+});
+
+describe("beställarrapporten utan kommundel och med förslaget till sammanfattning i utkastet (Karims beslut 2026-12-02)", () => {
+  const jan = rep("rep-16699");
+  const dec = rep("rep-16698");
+  const OWN = "Egen sammanfattning från avtalsansvarig.";
+
+  it("statistiken har kön, ålder och anvisande enhet – ingen kommundel – i utkastet och den frysta modellen, fast avtalet och ärendena har kommundelar", () => {
+    expect(env.cfg.districts?.items.length).toBeGreaterThan(0);
+    expect(db.cases.some((c) => c.homeDistrict)).toBe(true);
+    for (const m of [reportModel(db, jan, env), frozenModel(db, dec, env)] as SummaryModel[]) {
+      expect(m.statistics?.tables.map((t) => t.key)).toEqual(["gender", "age", "unit"]);
+      expect(canonicalJson(m.statistics)).not.toMatch(/Kommundel|Norra Botkyrka|Södra Botkyrka|district|region:/i);
+      for (const t of m.statistics!.tables) expect(t.rows.find((r) => r.kind === "total")?.count, t.key).toBe(m.active);
+    }
+  });
+
+  it("en rapport som levererades med tabellen Kommundel visas som den levererades – och ser inte ändrad ut", () => {
+    const fresh = J(frozenModel(db, dec, env) as SummaryModel);
+    const district: StatTable = {
+      key: "district", title: "Kommundel",
+      rows: [
+        { key: "region:norra", label: "Norra Botkyrka", count: fresh.active, kind: "region" },
+        { key: "saknas", label: "Uppgift saknas", count: 0, kind: "missing" },
+        { key: "total", label: "Totalt", count: fresh.active, kind: "total" },
+      ],
+    };
+    const [gender, age, unit] = fresh.statistics!.tables;
+    const old: SummaryModel = { ...fresh, statistics: { ...fresh.statistics!, tables: [gender, age, district, unit] } };
+    const snap: Report = { ...dec, snapshot: { reportId: dec.id, takenAt: "2027-01-12T10:05", deliveredAt: dec.deliveredAt, model: old } };
+    expect(J(reportModel(db, snap, env))).toEqual(old);
+    expect(driftedSinceDelivery(db, snap, env)).toBe(false);
+  });
+
+  it("utkastet utan sparad sammanfattning: förslaget ur siffrorna som autoSummary – summary är null", () => {
+    expect(jan.summary).toBeFalsy();
+    const m = reportModel(db, jan, env) as SummaryModel;
+    expect(m.summary).toBeNull();
+    expect(m.autoSummary).toBe(summaryFromNumbers(m));
+    expect(m.autoSummary).toMatch(/^Under januari 2027 var \d+ deltagare aktiva/);
+    expect(m.autoSummary).not.toMatch(/35\s?%|internt? mål/i);
+  });
+
+  it("med en sparad sammanfattning gäller den – inget förslag, också när rapporten är godkänd men inte levererad", () => {
+    for (const r of [{ ...jan, summary: OWN }, { ...jan, summary: OWN, status: "approved" as const, approvedBy: "u-johan", approvedAt: "2027-02-08T10:00" }]) {
+      const m = reportModel(db, r, env) as SummaryModel;
+      expect(m.summary).toBe(OWN);
+      expect(m).not.toHaveProperty("autoSummary");
+    }
+  });
+
+  it("vid leveransen och frysningen: den sparade texten, som förut – aldrig autoSummary", () => {
+    const saved = frozenModel(db, { ...dec, summary: OWN }, env) as SummaryModel;
+    expect(saved.summary).toBe(OWN);
+    expect(saved).not.toHaveProperty("autoSummary");
+    // En levererad rapport utan sparad text (testdatat) får förslaget fryst som sammanfattning – oförändrat.
+    const seeded = frozenModel(db, dec, env) as SummaryModel;
+    expect(seeded.summary).toBe(summaryFromNumbers(seeded));
+    expect(seeded).not.toHaveProperty("autoSummary");
+    expect(reportModel(db, dec, env)).not.toHaveProperty("autoSummary");
   });
 });
 

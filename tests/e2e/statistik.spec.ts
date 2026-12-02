@@ -1,6 +1,7 @@
 // Statistiken och kommundelen (Karims beslut 2026-11-25): kommunen beställer med kommundel, coachen och samordnaren ser och
 // ändrar den på deltagarkortet (Visa alla uppgifter → Deltagaren), kommunens deltagarsida visar den, och avsnittet Statistik
-// finns i beställarrapporten (avsnitt 2) och i den interna månadsrapporten. Samma test mot prototypen och appen.
+// finns i beställarrapporten (avsnitt 2 – utan kommundel sedan Karims beslut 2026-12-02) och i den interna månadsrapporten
+// (med kommundel). Samma test mot prototypen och appen.
 // Bara påhittade uppgifter. Det som inte syns på skärmen (revisionsloggen, spärren i databasen) prövas i
 // src/features/arenden/kommundel.test.ts och src/data/supabase/rls-parity.test.ts.
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
@@ -102,20 +103,21 @@ test("en beställning med kommundel: kommunen ser den, coachen och samordnaren s
   expect(errors).toEqual([]);
 });
 
-test("beställarrapporten: avsnitt 2 Statistik med kön, ålder, kommundel och anvisande enhet – Resultat är avsnitt 3", async ({ page }) => {
+test("beställarrapporten: avsnitt 2 Statistik med kön, ålder och anvisande enhet – ingen kommundel – Resultat är avsnitt 3", async ({ page }) => {
   const errors = await open(page, test.info(), `/rapporter/${CS_JAN}`, JOHAN);
   const m = main(page);
   await expect(m.getByRole("heading", { level: 2, name: "2. Statistik" })).toBeVisible();
   await expect(m.getByRole("heading", { level: 2, name: "3. Resultat" })).toBeVisible();
   const tables = m.locator("[data-stat-table]");
-  await expect(tables).toHaveCount(4);
-  await expect(tables.locator("thead th:first-child")).toHaveText(["Kön", "Ålder", "Kommundel", "Anvisande enhet"]);
+  await expect(tables).toHaveCount(3);
+  // Kommundelen är borttagen ur beställarrapporten (Karims beslut 2026-12-02) – den finns kvar i den interna månadsrapporten.
+  await expect(tables.locator("thead th:first-child")).toHaveText(["Kön", "Ålder", "Anvisande enhet"]);
+  await expect(m.locator("[data-stat-table=district]")).toHaveCount(0);
+  await expect(m.getByRole("region", { name: "Förhandsvisning av rapporten" })).not.toContainText(/Kommundel|Norra Botkyrka|Södra Botkyrka/);
   // Beskrivningen läses bara av skärmläsare.
-  await expect(tables.locator("caption.sr-only")).toHaveCount(4);
-  await expect(tables.nth(2)).toContainText("Norra Botkyrka");
-  await expect(tables.nth(2)).toContainText("Södra Botkyrka");
+  await expect(tables.locator("caption.sr-only")).toHaveCount(3);
   await expect(tables.nth(2)).toContainText("Uppgift saknas");
-  for (let i = 0; i < 4; i++) await expect(tables.nth(i).locator("tbody tr").last()).toContainText("Totalt");
+  for (let i = 0; i < 3; i++) await expect(tables.nth(i).locator("tbody tr").last()).toContainText("Totalt");
   // Kön och ålder räknas ur personuppgifterna (de fyra sista siffrorna och födelseåret) – inte bara Uppgift saknas.
   const count = async (i: number, label: RegExp) => Number(((await tables.nth(i).innerText()).match(new RegExp(`${label.source}\\s+(\\d+)`)) ?? [])[1] ?? 0);
   expect((await count(0, /Kvinna/)) + (await count(0, /Man/))).toBeGreaterThan(0);

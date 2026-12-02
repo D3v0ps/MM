@@ -458,20 +458,26 @@ function FinalTextCard({ v, f }: { v: ReportView; f: NonNullable<ReportView["fin
 }
 
 // ---------------------------------------------------------------- Beställarrapportens sammanfattning
+/**
+ * Avtalsansvarig godkänner sammanfattningen. Fältet är ifyllt med förslaget ur rapportens siffror tills avtalsansvarig har sparat
+ * en egen text (Karims fråga 2026-12-02: sammanfattningen var tom i novembers utkast) – godkännandet är ett klick. Märket "Ifyllt
+ * automatiskt" står under fältet så länge texten är förslaget (som månadsbedömningens sammanfattning); förslaget i AI-rutan med
+ * Använd förslaget visas när texten har ändrats. aiUsed = texten som sparas är förslaget oförändrat.
+ */
 function SummaryApprovalCard({ v, s }: { v: ReportView; s: NonNullable<ReportView["summary"]> }) {
   const toast = useToast();
   const save = useCommand(reportSaveSummary);
   const approve = useCommand(reportApprove);
-  const [text, setText] = useState(s.text);
-  const [aiUsed, setAiUsed] = useState(false);
+  const [text, setText] = useState(s.text || s.suggestion);
   const [err, setErr] = useState<string | null>(null);
+  const isSuggestion = (t: string) => !!s.suggestion && t.trim() === s.suggestion.trim();
   const onApprove = async () => {
     const t = text.trim();
     if (!t) {
       setErr("Skriv en sammanfattning eller använd förslaget. Den behövs innan rapporten kan godkännas.");
       return;
     }
-    const res = await save.run({ reportId: v.id, summary: t, aiUsed });
+    const res = await save.run({ reportId: v.id, summary: t, aiUsed: isSuggestion(t) });
     if (!res.ok) {
       setErr(res.message || "Sammanfattningen kunde inte sparas.");
       return;
@@ -487,29 +493,30 @@ function SummaryApprovalCard({ v, s }: { v: ReportView; s: NonNullable<ReportVie
   return (
     <Card title="Sammanfattning – avtalsansvarig godkänner" icon="check-square" actions={<BuildPhase fas={2} />}>
       <Stack>
-        <AiBox>
-          <Row gap="sm">
-            <AiTag />
-            {/* Källan till förslaget (AI föreslår – människan bedömer): rapportens siffror. */}
-            <span>Från rapportens siffror (avsnitt 1–6)</span>
-          </Row>
-          <p>{s.suggestion}</p>
-          {s.canApprove && (
-            <div>
-              <Button
-                kind="secondary"
-                icon="copy"
-                onClick={() => {
-                  setText(s.suggestion);
-                  setAiUsed(true);
-                  setErr(null);
-                }}
-              >
-                Använd förslaget
-              </Button>
-            </div>
-          )}
-        </AiBox>
+        {(!s.canApprove || !isSuggestion(text)) && (
+          <AiBox>
+            <Row gap="sm">
+              <AiTag />
+              {/* Källan till förslaget (AI föreslår – människan bedömer): rapportens siffror. */}
+              <span>Från rapportens siffror (avsnitt 1–6)</span>
+            </Row>
+            <p>{s.suggestion}</p>
+            {s.canApprove && (
+              <div>
+                <Button
+                  kind="secondary"
+                  icon="copy"
+                  onClick={() => {
+                    setText(s.suggestion);
+                    setErr(null);
+                  }}
+                >
+                  Använd förslaget
+                </Button>
+              </div>
+            )}
+          </AiBox>
+        )}
         {s.canApprove ? (
           <>
             {/* Spärren mot namn står i etiketten (det interna målet stoppas av kontrollen när texten sparas). */}
@@ -523,6 +530,13 @@ function SummaryApprovalCard({ v, s }: { v: ReportView; s: NonNullable<ReportVie
                 }}
                 maxLength={900}
               />
+              {isSuggestion(text) && (
+                <div>
+                  <Badge tone="outline" icon="info">
+                    Ifyllt automatiskt från rapportens siffror – kontrollera
+                  </Badge>
+                </div>
+              )}
             </Field>
             <Row>
               <Button kind="primary" icon="check" pending={save.pending || approve.pending} onClick={() => void onApprove()}>

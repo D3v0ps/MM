@@ -325,7 +325,7 @@ test("5. samordnarens valfria kvalitetsgranskning", async ({ page }, info) => {
 });
 
 // ================================================================ 6. Beställarrapport
-test("6. beställarrapport januari: exakta antal utan mål, sammanfattning, godkänn och registrera att den är lämnad", async ({ page }, info) => {
+test("6. beställarrapport januari: exakta antal utan mål, sammanfattningen ifylld med förslaget, godkänn och registrera att den är lämnad", async ({ page }, info) => {
   const errors = await open(page, info, `/rapporter/${CS_JAN}`, AVTALSANSVARIG);
   const t = await mainText(page);
   // Karims beslut 2026-11-25: förhandsvisningen har exakta antal, bara yrkesområdet, resultattabellen Period · Resultat ·
@@ -337,6 +337,17 @@ test("6. beställarrapport januari: exakta antal utan mål, sammanfattning, godk
   expect(preview).toMatch(/Avbrott utan resultat\s+\d+/);
   expect(preview).toMatch(/Deltagare utan progression\s+\d+/);
   expect(preview).toMatch(/Giltig frånvaro\s+\d{1,3},\d\s%/);
+  // Karims fråga 2026-12-02: utkastet är aldrig tomt – sammanfattningen är förslaget ur rapportens siffror, märkt Automatiskt
+  // förslag, och fältet är ifyllt med samma text så att avtalsansvarig kan godkänna med ett klick.
+  const summarySec = main(page).locator("section").filter({ has: page.getByRole("heading", { level: 2, name: /^\d+\. Sammanfattning$/ }) }).last();
+  await expect(summarySec).toContainText("Automatiskt förslag");
+  const suggestion = (await summarySec.locator("p").first().innerText()).trim();
+  expect(suggestion).toMatch(/^Under januari 2027 var \d+ deltagare aktiva/);
+  await expect(page.locator("#rap-summary")).toHaveValue(suggestion);
+  await expect(main(page)).toContainText("Ifyllt automatiskt från rapportens siffror – kontrollera");
+  await expect(btn(page, "Använd förslaget")).toHaveCount(0);
+  // Ett tomt fält stoppas.
+  await page.fill("#rap-summary", "");
   await btn(page, "Godkänn beställarrapporten").click();
   await expect(main(page)).toContainText("Skriv en sammanfattning");
   await page.fill("#rap-summary", "Resultatgraden ligger under det interna målet 35 %.");
@@ -344,8 +355,13 @@ test("6. beställarrapport januari: exakta antal utan mål, sammanfattning, godk
   await expect(main(page)).toContainText("interna mål");
   await expect(main(page)).toContainText("Väntar på avtalsansvarigs godkännande");
   await btn(page, "Använd förslaget").click();
+  await expect(page.locator("#rap-summary")).toHaveValue(suggestion);
   await btn(page, "Godkänn beställarrapporten").click();
   await expect(main(page)).toContainText("av Johan Berg");
+  // Den godkända texten står i rapporten – utan märket.
+  await expect(summarySec).toContainText(suggestion);
+  await expect(summarySec).toContainText("Godkänd av Johan Berg");
+  await expect(summarySec).not.toContainText("Automatiskt förslag");
   // Beslut 2026-10-07: avtalsansvarig lämnar rapporten till kommunen utanför Miljonmatch och registrerar det – inget mejl.
   await expect(btn(page, "Leverera till kommunen")).toHaveCount(0);
   await btn(page, "Registrera att rapporten är lämnad").click();
