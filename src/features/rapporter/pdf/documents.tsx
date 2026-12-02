@@ -14,6 +14,8 @@ import {
   ATTENDANCE_RATE_RULE, BUYER_REFERENCE_LATER, customerSummaryContent, dayMonth, dFull, dtFull, isDelivered, isDraftDoc, monthRangeText, NO_PNR, PRINCIPLE, plain, reportTitle,
   statisticsTables, summarySections, ucfirst, weekRange, weekText, type StatTableView, type SummaryTable,
 } from "../report-helpers";
+// Beställarrapportens märke på förslaget i utkastet (egen rad – importen ovan delas med månads- och slutrapporten).
+import { AUTO_SUMMARY_MARK } from "../report-helpers";
 import { B, Check, CheckGrid, FixedText, H3, KEEP_TOGETHER_CHARS, Kv, Label, P, PdfDocument, Sec, Small, Stack2, Status, Table, Wait, type KvItem, type Rag } from "./primitives";
 import { PDF_COLOR } from "./theme";
 
@@ -485,6 +487,12 @@ function CustomerSummaryPdf({ doc }: { doc: Doc<"customer_summary"> }) {
               Godkänd av {doc.approver}
               {doc.approvedAt ? `, ${dFull(doc.approvedAt)}` : ""}.
             </Small>
+          </>
+        ) : m.autoSummary ? (
+          // Utkastet utan sparad sammanfattning: förslaget ur rapportens siffror, märkt som automatiskt (som pappret).
+          <>
+            <Label>{AUTO_SUMMARY_MARK}</Label>
+            <P>{m.autoSummary}</P>
           </>
         ) : (
           <P>–</P>

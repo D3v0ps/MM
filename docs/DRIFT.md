@@ -365,7 +365,7 @@ Etiketten "Nöjdhet (andel 4–6)" kan stå kvar (den äldre koden godtar den). 
 
 ### Statistik – kommundel och födelseår (Karims beslut 2026-11-25) – 0046 FÖRE koden, de manuella filerna EFTER koden
 
-Karims beslut 2026-11-25 (SPEC beslutet 2026-11-25 om statistik, §6.1, §6.2, §7.2 och §7.11 e och l): kön, ålder, kommundel och anvisande enhet i beställarrapporten (avsnitt 2) och den interna månadsrapporten, och kommundel i beställningen. Fyra steg, i den här ordningen:
+Karims beslut 2026-11-25 (SPEC beslutet 2026-11-25 om statistik, §6.1, §6.2, §7.2 och §7.11 e och l): kön, ålder, kommundel och anvisande enhet i den interna månadsrapporten, kön, ålder och anvisande enhet i beställarrapporten (avsnitt 2 – kommundelen borttagen, Karims beslut 2026-12-02), och kommundel i beställningen. Fyra steg, i den här ordningen:
 
 1. **`supabase/migrations/0046_kommundel.sql`** i *SQL Editor* (hela filen – den tål att köras igen, och en andra körning ändrar ingenting). Körs i nummerordning efter 0045. **Filen körs som en transaktion** (SQL Editor gör det; med psql alltid `-1`).
    - **Nytt:** kolumnen `cases.home_district` (text, får vara tom – inga rader ändras) med kontrollen `cases_home_district_format` (`^[a-z][a-z0-9_]{0,39}$`). Kommundelarna står i avtalskonfigurationen, inte i databasen.
@@ -384,16 +384,11 @@ Kontroll efteråt (i SQL Editor):
 - `select tgname from pg_trigger where tgname = 'cases_district_guard';` ger en rad, och `select conname from pg_constraint where conname = 'cases_home_district_format';` ger en rad.
 - `select jsonb_array_length(config->'districts'->'items'), jsonb_array_length(config->'statistics'->'ageGroups'), config->'statistics'->'onRequestMaxPerYear' from public.contracts where contract_number = '332026110';` svarar 10, 6 och 2.
 - Efter några minuter: `select status, count(*) from public.jobs where kind = 'birth_year_backfill' group by status;` bara `done` (ett `failed` med nyckelfelet: rätta `MM_PNR_KEY` och kör filen igen), och `select count(*) from public.persons where birth_year is null and personnummer_enc <> '';` svarar lika mycket som summan av `skipped` i loggen: `select coalesce(sum((details->>'skipped')::int), 0) from public.audit_log where action = 'person.birth_year_backfilled';` (nummer som inte gick att läsa; har jobben körts flera gånger räknas samma nummer en gång per körning).
-- Prova i appen: som kommunens handläggare har Beställ ny insats listan **Kommundel**; som coach visar deltagarkortet **Kommundel** under Visa alla uppgifter → Deltagaren med **Ändra**; beställarrapporten har avsnitt **2. Statistik** och den interna månadsrapporten avsnittet **Statistik** med ett diagram per område.
+- Prova i appen: som kommunens handläggare har Beställ ny insats listan **Kommundel**; som coach visar deltagarkortet **Kommundel** under Visa alla uppgifter → Deltagaren med **Ändra**; beställarrapporten har avsnitt **2. Statistik** (Kön, Ålder och Anvisande enhet – ingen Kommundel) och den interna månadsrapporten avsnittet **Statistik** med Kommundel och ett diagram per område.
 
 **Efter driftsättningen:** coacherna fyller i kommundelen för de pågående ärendena på deltagarkortet (de är beställda före beslutet och står som Uppgift saknas i statistiken tills dess). Kommunen anger den i nya beställningar.
 
-**Före nästa beställarrapport:** statistiken fryses när rapporten levereras, och den ingår inte i kontrollen av ändrade uppgifter efter leveransen (kommundel och födelseår har ingen historik). Godkänn därför inte nästa beställarrapport förrän:
-
-- alla jobb för födelseåren är klara: `select status, count(*) from public.jobs where kind = 'birth_year_backfill' group by status;` svarar bara `done`, och
-- kommundelen är ifylld (när steg 3 är kört): `select count(*) from public.cases where status in ('confirmed', 'active', 'paused') and home_district is null;` svarar 0 (eller ett antal som Karim har godtagit).
-
-Annars väntar godkännandet. En beställarrapport som redan har levererats med Uppgift saknas rättas med **Rätta** på rapporten (en ny version från dagens uppgifter).
+**Före nästa beställarrapport:** statistiken fryses när rapporten levereras, och den ingår inte i kontrollen av ändrade uppgifter efter leveransen (födelseåret har ingen historik). Godkänn därför inte nästa beställarrapport förrän alla jobb för födelseåren är klara: `select status, count(*) from public.jobs where kind = 'birth_year_backfill' group by status;` svarar bara `done`. Annars väntar godkännandet. Kommundelen står inte i beställarrapporten (Karims beslut 2026-12-02) och behöver inte vara ifylld före godkännandet – fyll ändå i den för den interna månadsrapporten: `select count(*) from public.cases where status in ('confirmed', 'active', 'paused') and home_district is null;` (när steg 3 är kört). En beställarrapport som redan har levererats med Uppgift saknas rättas med **Rätta** på rapporten (en ny version från dagens uppgifter).
 
 **Återställning:** ta först bort nycklarna ur avtalet – den äldre koden validerar avtalet strikt och tar inte emot `districts` eller `statistics.ageGroups`:
 

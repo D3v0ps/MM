@@ -20,6 +20,7 @@ import { withPrototypePlan } from "../parity/decisions-2026-12-02.test-helper";
 import { ReportDocument } from "../components/report-document";
 import { metaTitle, ReportPdf } from "./documents";
 import { pdfMultiUnicodeMappings, pdfPages, pdfText as renderedText, type PdfPage } from "./pdf-text";
+import { AUTO_SUMMARY_MARK } from "../report-helpers";
 import { DRAFT_WATERMARK, P, PdfDocument, Table } from "./primitives";
 import { registerPdfFonts } from "./theme";
 
@@ -873,9 +874,9 @@ describe("beställarrapporten (Karims beslut 2026-11-25): HTML och PDF", () => {
       const texts = [htmlBlocks(doc).join("\n"), pdfText(<ReportPdf doc={doc} />).join("\n"), renderedText(await render(doc))];
       for (const text of texts) for (const re of REMOVED) expect(text, `${doc.id}: ${re}`).not.toMatch(re);
     }
-    // Utkastet utan sammanfattning: bara ett streck, ingen förklaring.
+    // Utkastet utan sparad sammanfattning: förslaget ur siffrorna med märket – ingen förklaring (Karims fråga 2026-12-02).
     expect(jan.m.summary).toBeNull();
-    expect(squash(htmlSection(jan, "8.").textContent ?? "")).toBe(squash("8. Sammanfattning–"));
+    expect(squash(htmlSection(jan, "8.").textContent ?? "")).toBe(squash(`8. Sammanfattning${AUTO_SUMMARY_MARK}${jan.m.autoSummary}`));
   }, 60_000);
 
   it("en levererad rapport med en ögonblicksbild från före beslutet (utan avbrott och de nya raderna, med byTrack) visas med \"–\" och utan yrkesspår", async () => {
@@ -948,28 +949,123 @@ describe("beställarrapporten (Karims beslut 2026-11-25): HTML och PDF", () => {
     }
   }, 30_000);
 
-  it("avsnitt 2 Statistik: kön, ålder, kommundel med områdenas delsummor och anvisande enhet – exakta antal, Totalt = aktiva under månaden, beskrivningen bara för skärmläsare", async () => {
+  it("avsnitt 2 Statistik: kön, ålder och anvisande enhet – ingen kommundel (Karims beslut 2026-12-02) – exakta antal, Totalt = aktiva under månaden, beskrivningen bara för skärmläsare", async () => {
     const doc = await summaryDoc("rep-16699");
     const sec = htmlSection(doc, "2.");
     expect(sec.querySelector("h2")?.textContent?.trim()).toBe("2. Statistik");
     const tables = [...sec.querySelectorAll("table")];
-    expect(tables.map((t) => t.querySelector("thead th")?.textContent?.trim())).toEqual(["Kön", "Ålder", "Kommundel", "Anvisande enhet"]);
+    expect(tables.map((t) => t.querySelector("thead th")?.textContent?.trim())).toEqual(["Kön", "Ålder", "Anvisande enhet"]);
     for (const t of tables) {
       expect(t.querySelector("caption")?.className).toContain("sr-only");
       const rows = [...t.querySelectorAll("tbody tr")].map((tr) => [tr.querySelector("th")?.textContent?.trim(), tr.querySelector("td")?.textContent?.trim()]);
       expect(rows.at(-1)).toEqual(["Totalt", String(doc.m.active)]);
     }
-    const district = [...tables[2].querySelectorAll("tbody th")].map((th) => th.textContent?.trim());
-    expect(district.slice(0, 6)).toEqual(["Norra Botkyrka", "Alby", "Fittja", "Hallunda", "Norsborg", "Södra Botkyrka"]);
-    expect(district.slice(-3)).toEqual(["Utanför Botkyrka", "Uppgift saknas", "Totalt"]);
     expect(sec.querySelectorAll("p")).toHaveLength(0);
     // PDF:en: samma avsnitt mellan Deltagare och Resultat, med samma tabeller.
     const pdf = pdfText(<ReportPdf doc={doc} />);
     const stat = pdfBetween(pdf, "2. Statistik", "3. Resultat");
-    expect(stat).toEqual(expect.arrayContaining(["Kön", "Kvinna", "Man", "Ålder", "18–24", "60 år och äldre", "Kommundel", "Norra Botkyrka", "Södra Botkyrka", "Anvisande enhet", "Uppgift saknas", "Totalt"]));
-    expect(stat.filter((x) => x === "Totalt")).toHaveLength(4);
+    expect(stat).toEqual(expect.arrayContaining(["Kön", "Kvinna", "Man", "Ålder", "18–24", "60 år och äldre", "Anvisande enhet", "Uppgift saknas", "Totalt"]));
+    expect(stat.filter((x) => x === "Totalt")).toHaveLength(3);
+    // Ingen kommundel någonstans i rapporten – pappret, PDF-trädet och den renderade PDF:en (kommundelarnas namn kan stå i en
+    // anvisande enhet, "Arbetsmarknadsenheten Hallunda–Fittja", så bara tabellen och områdena prövas).
+    const NO_DISTRICT = /Kommundel|Norra Botkyrka|Södra Botkyrka|Utanför Botkyrka/i;
+    for (const text of [htmlBlocks(doc).join("\n"), pdf.join("\n"), renderedText(await render(doc))]) expect(text).not.toMatch(NO_DISTRICT);
     // Inga personnummer, födelseår eller namn.
     expect(JSON.stringify(doc.m.statistics)).not.toMatch(/\d{6}-\d{4}|19[4-9]\d|200\d/);
+  }, 30_000);
+
+  it("en levererad rapport som frystes med tabellen Kommundel visas som den levererades – pappret, PDF-trädet och den renderade PDF:en", async () => {
+    const id = "rep-16698";
+    const row = rt.store.getRow("reports", id)!;
+    const saved = row.snapshot;
+    const fresh = structuredClone((await summaryDoc(id)).m) as SummaryDoc["m"];
+    const [gender, age, unit] = fresh.statistics!.tables;
+    const district = {
+      key: "district" as const, title: "Kommundel",
+      rows: [
+        { key: "region:norra", label: "Norra Botkyrka", count: 2, kind: "region" as const },
+        { key: "alby", label: "Alby", count: 2, kind: "item" as const },
+        { key: "saknas", label: "Uppgift saknas", count: fresh.active - 2, kind: "missing" as const },
+        { key: "total", label: "Totalt", count: fresh.active, kind: "total" as const },
+      ],
+    };
+    const old = { ...fresh, statistics: { ...fresh.statistics!, tables: [gender, age, district, unit] } };
+    rt.store.updateRow("reports", id, { snapshot: { reportId: id, takenAt: "2027-01-12T10:05", deliveredAt: row.deliveredAt, model: old } });
+    try {
+      const doc = await summaryDoc(id);
+      expect(doc.m).toEqual(old);
+      const tables = [...htmlSection(doc, "2.").querySelectorAll("table")];
+      expect(tables.map((t) => t.querySelector("thead th")?.textContent?.trim())).toEqual(["Kön", "Ålder", "Kommundel", "Anvisande enhet"]);
+      expect([...tables[2].querySelectorAll("tbody th")].map((th) => th.textContent?.trim())).toEqual(["Norra Botkyrka", "Alby", "Uppgift saknas", "Totalt"]);
+      const pdf = pdfText(<ReportPdf doc={doc} />);
+      expect(pdfBetween(pdf, "2. Statistik", "3. Resultat")).toEqual(expect.arrayContaining(["Kön", "Ålder", "Kommundel", "Norra Botkyrka", "Alby", "Anvisande enhet"]));
+      const rendered = renderedText(await render(doc));
+      for (const t of ["Kommundel", "Norra Botkyrka", "Alby"]) expect(rendered).toContain(t);
+    } finally {
+      rt.store.updateRow("reports", id, { snapshot: saved });
+    }
+  }, 30_000);
+});
+
+// ---------------------------------------------------------------- Karims fråga 2026-12-02: sammanfattningen i utkastet
+describe("beställarrapportens sammanfattning: utkastet visar förslaget ur siffrorna, märkt som automatiskt (Karims fråga 2026-12-02)", () => {
+  const MARK = new RegExp(AUTO_SUMMARY_MARK, "i");
+  /** Avsnittet Sammanfattning i PDF-trädet: från rubriken till slutet. */
+  const pdfSummary = (doc: SummaryDoc) => {
+    const pdf = pdfText(<ReportPdf doc={doc} />);
+    return pdf.slice(pdf.findIndex((t) => /^\d+\. Sammanfattning$/.test(t)));
+  };
+
+  it("utkast utan sparad text: förslaget med märket i pappret, PDF-trädet och den renderade PDF:en – ingen rad Godkänd av", async () => {
+    const doc = await summaryDoc("rep-16699");
+    expect(doc.status).toBe("draft");
+    expect(doc.m.summary).toBeNull();
+    const text = doc.m.autoSummary!;
+    expect(text).toMatch(/^Under januari 2027 var \d+ deltagare aktiva/);
+    const sec = htmlSection(doc, "8.");
+    expect([...sec.querySelectorAll("p")].map((p) => p.textContent?.trim())).toEqual([text]);
+    expect(sec.textContent).toContain(AUTO_SUMMARY_MARK);
+    expect(sec.textContent).not.toMatch(/Godkänd av/);
+    const pdf = pdfSummary(doc);
+    expect(pdf.slice(1)).toEqual([AUTO_SUMMARY_MARK, text]);
+    const rendered = renderedText(await render(doc));
+    expect(rendered).toMatch(MARK);
+    expect(squash(rendered)).toContain(squash(text));
+  }, 30_000);
+
+  it("en godkänd rapport utan sparad text (äldre rad – servern godkänner inte längre utan text) visar \"–\" utan märket, som förut", async () => {
+    const id = "rep-16699";
+    const row = rt.store.getRow("reports", id)!;
+    const saved = { status: row.status, approvedBy: row.approvedBy, approvedAt: row.approvedAt, summary: row.summary };
+    rt.store.updateRow("reports", id, { status: "approved", approvedBy: "u-johan", approvedAt: "2027-02-08T10:00", summary: null });
+    try {
+      const doc = await summaryDoc(id);
+      expect(doc.status).toBe("approved");
+      expect([doc.m.summary, doc.m]).toEqual([null, expect.not.objectContaining({ autoSummary: expect.anything() })]);
+      const sec = htmlSection(doc, "8.");
+      expect([...sec.querySelectorAll("p")].map((p) => p.textContent?.trim())).toEqual(["–"]);
+      expect(sec.textContent).not.toMatch(MARK);
+      expect(pdfSummary(doc).slice(1)).toEqual(["–"]);
+      expect(renderedText(await render(doc))).not.toMatch(MARK);
+    } finally {
+      rt.store.updateRow("reports", id, saved);
+    }
+  }, 30_000);
+
+  it("en sparad sammanfattning gäller – inget märke; den levererade rapporten visar den godkända texten som förut", async () => {
+    const draft = await summaryDoc("rep-16699");
+    const own = withM(draft, { summary: "Egen sammanfattning.", autoSummary: undefined });
+    const delivered = await summaryDoc("rep-16698");
+    expect(delivered.m).not.toHaveProperty("autoSummary");
+    expect(delivered.m.summary).toBeTruthy();
+    for (const doc of [own, delivered]) {
+      const sec = htmlSection(doc, doc.m.sla ? "9." : "8.");
+      expect(sec.textContent).toContain(doc.m.summary!);
+      expect(sec.textContent).toMatch(/Godkänd av/);
+      expect(sec.textContent).not.toMatch(MARK);
+      expect(pdfSummary(doc).join("\n")).not.toMatch(MARK);
+      expect(renderedText(await render(doc))).not.toMatch(MARK);
+    }
   }, 30_000);
 });
 

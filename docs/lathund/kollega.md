@@ -240,7 +240,7 @@ Samordnaren, avtalsansvarig, coachen och systemadministratören kan ändra konta
 3. Välj kommundel i listan.
 4. Tryck på **Spara kommundelen**.
 
-Samordnaren, avtalsansvarig och coachen kan ändra kommundelen. Kommunen ser den på deltagarens sida. Kommundelen räknas i statistiken i beställarrapporten och i den interna månadsrapporten. Fyll i den för deltagare som beställdes utan kommundel.
+Samordnaren, avtalsansvarig och coachen kan ändra kommundelen. Kommunen ser den på deltagarens sida. Kommundelen räknas i statistiken i den interna månadsrapporten. Den står inte i beställarrapporten. Fyll i den för deltagare som beställdes utan kommundel.
 
 ### Flikarna på deltagarkortet
 
@@ -528,7 +528,7 @@ Deltagarna får ett mejl med sex korta frågor: hur nöjda de är med insatsen o
 
 ## Avtalsansvarig
 
-Fliken **Avtalet** har **Avropsinkorg**, **Förfaller**, **Avtalsavvikelser**, **Kommunanvändare**, **Delmål** och **Bygg rapport**. Min vecka börjar med det som är ditt: beställarrapporten att godkänna, åtgärdsplanerna, varningarna och målen. Inkorgen är samordnarens och står som en rad. Flaggorna står under dina egna saker. Avtalsansvarig godkänner sammanfattningen i rapporter till kommunen (**Sammanfattning – avtalsansvarig godkänner**) och bjuder in kommunens handläggare under **Bjud in kommunens handläggare**.
+Fliken **Avtalet** har **Avropsinkorg**, **Förfaller**, **Avtalsavvikelser**, **Kommunanvändare**, **Delmål** och **Bygg rapport**. Min vecka börjar med det som är ditt: beställarrapporten att godkänna, åtgärdsplanerna, varningarna och målen. Inkorgen är samordnarens och står som en rad. Flaggorna står under dina egna saker. Avtalsansvarig godkänner sammanfattningen i rapporter till kommunen (**Sammanfattning – avtalsansvarig godkänner**). Fältet är ifyllt med förslaget ur rapportens siffror, och utkastet visar förslaget märkt **Automatiskt förslag** tills du har godkänt sammanfattningen. Avtalsansvarig bjuder också in kommunens handläggare under **Bjud in kommunens handläggare**.
 
 ### Delmål i avtalet
 

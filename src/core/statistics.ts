@@ -1,5 +1,6 @@
 // Statistiken i beställarrapporten och den interna månadsrapporten (Karims beslut 2026-11-25): kön, ålder, kommundel (delsummor
 // per område, t.ex. norra och södra Botkyrka) och anvisande enhet. Ren funktion utan I/O – samma räkning i båda rapporterna.
+// Beställarrapporten räknas utan avtalets kommundelar och får ingen tabell Kommundel (Karims beslut 2026-12-02).
 //
 // Regler:
 //   - Exakta antal. Varje tabell har raden Totalt och går ihop med antalet deltagare: "Uppgift saknas" tar det som inte går att
