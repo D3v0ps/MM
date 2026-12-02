@@ -311,5 +311,14 @@ describe("kommunens månadsrapport: inga källor och ingen AI-märkning (Karims 
     for (const [, a] of filled) expect(text).toContain(a.observation);
     for (const x of sources) expect(text, x).not.toContain(x);
     expect(text).not.toMatch(/Källor|Källa:|observationSources|Ifyllt automatiskt|AI-utkast|"ai"/);
+    // Ögonblicksbilden som kommunen kan läsa direkt i databasen (reports.snapshot) har inte heller källorna, märkningen eller
+    // nivåförslagens citat.
+    const snapshot = JSON.stringify(rows("reports").find((r) => r.id === NADIA_JAN)?.snapshot ?? null);
+    expect(snapshot).not.toBe("null");
+    for (const x of sources) expect(snapshot, x).not.toContain(x);
+    const quotes = Object.values(ma.areas).flatMap((a) => (a.aiLevelEvidence ? [a.aiLevelEvidence.quote] : []));
+    expect(quotes.length).toBeGreaterThan(0);
+    for (const x of quotes) expect(snapshot, x).not.toContain(x);
+    expect(snapshot).not.toMatch(/observationSources|aiLevelEvidence|aiObservationDraft|Ifyllt automatiskt|prefill/);
   });
 });

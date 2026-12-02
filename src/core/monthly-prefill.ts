@@ -383,7 +383,18 @@ export function applyAiDraft(
   ma: MonthlyAssessment,
   plan: PlanFields | null,
   d: AiMonthlyDraft,
+  /**
+   * clean: städningen av källhänvisningar (stripSourceRefs i AI-porten, Karims beslut 2026-12-02 d). Används på AI-text som står kvar
+   * oförändrad från ett äldre utkast (observationen som fortfarande är förra utkastets text, sammanfattningen märkt "ai") när det nya
+   * utkastet inte ersätter den – så att en ny körning aldrig lämnar kvar "(9 nov)" eller "enligt anteckningen". Coachens text rörs aldrig.
+   */
+  opts: { clean?: (text: string) => string } = {},
 ): { ma: MonthlyAssessment; plan: PlanFields | null; visible: boolean; applied: AiApplied } {
+  const cleanKept = (t: string): string | null => {
+    if (!opts.clean) return null;
+    const c = opts.clean(t).trim();
+    return c && c !== t.trim() ? c : null;
+  };
   const areas: Record<string, AreaAssessment> = { ...ma.areas };
   const marks: MonthlyPrefill = { ...ma.prefill, ...(ma.prefill.plan ? { plan: { ...ma.prefill.plan } } : {}) };
   const areaMarks: Record<string, AreaPrefill> = Object.fromEntries(Object.entries(ma.prefill.areas ?? {}).map(([k, m]) => [k, { ...m }]));
@@ -415,6 +426,13 @@ export function applyAiDraft(
       next.observationSources = null;
       delete mark.observation;
       visible = true;
+    } else if (prev != null && obs === prev) {
+      // Förra utkastets text står kvar (coachen har valt nivån själv): städad från källhänvisningar.
+      const c = cleanKept(obs);
+      if (c) {
+        next.observation = c;
+        visible = true;
+      }
     }
     // Nivån (Karims beslut 2026-12-02): AI:s kontrollerade förslag där nivån fortfarande är AI:s. Ett tidigare ifyllt förslag räknas
     // som AI:s bara så länge coachen inte rört området (märkt, och observationen inte coachens egen text).
@@ -450,6 +468,13 @@ export function applyAiDraft(
     marks.summary = "ai";
     applied.summary = true;
     visible = true;
+  } else if (marks.summary === "ai") {
+    // Ett äldre AI-utkast till sammanfattningen står kvar oförändrat: städat från källhänvisningar.
+    const c = cleanKept(summary);
+    if (c) {
+      summary = c;
+      visible = true;
+    }
   }
   let nextPlan = plan;
   const aiPlan = d.plan?.trim();

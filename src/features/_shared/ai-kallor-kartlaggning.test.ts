@@ -54,6 +54,8 @@ describe("(d) inga källhänvisningar i texten till månadsrapporten (stripSourc
     expect(stripSourceRefs("Inga arbetsgivarkontakter framgår. (Källa: 2 godkända mötesrapporter, 8 jan, 22 jan.)")).toBe("Inga arbetsgivarkontakter framgår.");
     expect(stripSourceRefs("Ur anteckningarna – 12 jan: Ringde och sa att det gick bra. 29 jan: Var med på gruppträffen.")).toBe("Ringde och sa att det gick bra. Var med på gruppträffen.");
     expect(stripSourceRefs("Vid avstämningen den 3 december har deltagaren berättat om en intervju.")).toBe("Deltagaren har berättat om en intervju.");
+    expect(stripSourceRefs("Från anteckningarna framgår att deltagaren vill jobba i lager.")).toBe("Deltagaren vill jobba i lager.");
+    expect(stripSourceRefs("Deltagaren har sökt jobb (enligt anteckningen).")).toBe("Deltagaren har sökt jobb.");
     expect(stripSourceRefs("Enligt kartläggningen har deltagaren erfarenhet från lager.")).toBe("Deltagaren har erfarenhet från lager.");
     // En mening som inte går att rädda tas bort – resten står kvar.
     expect(stripSourceRefs("I mötesrapporten 24 nov framgår att hen vill jobba i lager. Deltagaren kom i tid.")).toBe("Hen vill jobba i lager. Deltagaren kom i tid.");
@@ -67,6 +69,11 @@ describe("(d) inga källhänvisningar i texten till månadsrapporten (stripSourc
       "Deltagaren har deltagit i kartläggning och individuell planering.",
       "Deltagaren har deltagit i alla avstämningar under november.",
       "Mål: Söka två jobb i lager. Fortsatta aktiviteter: cv och ansökningar.",
+      // Kartläggning och avstämning är också aktiviteter och möten – utan datum eller "framgår att" är det ingen hänvisning.
+      "I kartläggning och individuell planering har deltagaren deltagit aktivt.",
+      "Vid kartläggningen framkom behov av skriftliga instruktioner.",
+      "Deltagaren har arbetat med flera delar (kartläggning, CV och ansökningar).",
+      "Deltagaren har deltagit i avstämningar (varje vecka).",
     ]) {
       expect(stripSourceRefs(t), t).toBe(t);
       expect(hasSourceRefs(t), t).toBe(false);

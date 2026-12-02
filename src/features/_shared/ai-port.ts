@@ -382,9 +382,19 @@ const DATES = `(?:\\s+(?:från\\s+)?(?:den\\s+)?${DATE_ANY}(?:\\s*(?:,|och)\\s*(
 const SRC_NOUN = "(?:anteckning(?:en|ar|arna)?|mötesrapport(?:en|er|erna)?|avstämning(?:en|ar|arna)?|kartläggning(?:en|ar|arna)?|närvaroregistrering(?:en|ar|arna)?|underlag(?:et)?)(?![\\p{L}])";
 const SRC_DET = "(?:(?:den|det|de|en|coachens|coachernas|senaste|månadens|godkända)\\s+)*";
 const PARENS = /\s*\(([^()]*)\)/g;
-const PARENS_REF = new RegExp(`${DATE_ANY}|\\bkäll|${SRC_NOUN}`, "iu");
+/** En parentes är en hänvisning om den har ett datum, "Källa", "enligt <källa>" eller bara ett källord – inte "(kartläggning, CV …)". */
+const PARENS_REF = new RegExp(`${DATE_ANY}|\\bkäll|(?:enligt|ur|se)\\s+${SRC_DET}${SRC_NOUN}|^\\s*${SRC_DET}${SRC_NOUN}\\s*$`, "iu");
 /** Inledande hänvisning i en mening: "Enligt anteckning den 10 november", "Av anteckningarna", "Vid avstämningen 3 dec". */
-const LEAD_REF = new RegExp(`^(?:enligt|av|i|ur|vid|under|från)\\s+${SRC_DET}${SRC_NOUN}${DATES}\\s*(?:,\\s*|[–-]\\s*|:\\s*|\\s+)`, "iu");
+const LEAD_SEP = "\\s*(?:,\\s*|[–-]\\s*|:\\s*|\\s+)";
+const LEAD_REF = new RegExp(`^(?:enligt|ur)\\s+${SRC_DET}${SRC_NOUN}${DATES}${LEAD_SEP}`, "iu");
+/**
+ * "I/Vid/Under/Av/Från <källa>" är bara en hänvisning med ett datum ("Vid avstämningen den 3 december …") eller följt av "framgår
+ * att" ("Av anteckningen framgår att …") – "I kartläggning och individuell planering …" och "Vid kartläggningen framkom …" är
+ * vanliga meningar om aktiviteten och rörs inte.
+ */
+const DATES_REQUIRED = `\\s+(?:från\\s+)?(?:den\\s+)?${DATE_ANY}(?:\\s*(?:,|och)\\s*(?:den\\s+)?${DATE_ANY})*`;
+const LEAD_REF_DATED = new RegExp(`^(?:av|i|vid|under|från)\\s+${SRC_DET}${SRC_NOUN}${DATES_REQUIRED}${LEAD_SEP}`, "iu");
+const LEAD_REF_FRAMGAR = new RegExp(`^(?:av|i|från)\\s+${SRC_DET}${SRC_NOUN}${DATES}\\s*,?\\s*(?=framgår\\s)`, "iu");
 /** Ett datum först i meningen som etikett: "18 nov: …", "Den 9 november – …". */
 const LEAD_DATE = new RegExp(`^(?:den\\s+)?${DAY_MONTH}\\s*(?::|–|-)\\s*`, "iu");
 /** "enligt <källa> [datum]" mitt i en mening: med kommatecken runt, sist i meningen eller mellan två ord. */
@@ -413,7 +423,7 @@ function cleanSentence(sentence: string): string | null {
   let t = sentence.replace(PARENS, (m, inner: string) => (PARENS_REF.test(inner) ? "" : m)).trim();
   // "Ur anteckningarna – 12 jan: Ringde …": först källan, sedan datumet.
   for (let i = 0; i < 2; i++) {
-    const lead = t.match(LEAD_REF) ?? t.match(LEAD_DATE);
+    const lead = t.match(LEAD_REF) ?? t.match(LEAD_REF_FRAMGAR) ?? t.match(LEAD_REF_DATED) ?? t.match(LEAD_DATE);
     if (!lead) break;
     let rest = t.slice(lead[0].length).replace(/^framgår\s+(?:det\s+)?att\s+/iu, "");
     const v2 = rest.match(V2_SUBJECT);

@@ -289,6 +289,20 @@ describe("applyAiDraft: observationen fylls i automatiskt från AI-utkastet (Kar
     expect(out.ma.areas.b).toMatchObject({ observation: "Gammal b.", level: 2, levelSource: "coach" });
   });
 
+  it("ny körning: äldre AI-text som står kvar (coachens nivå, sammanfattningen märkt ai) städas från källhänvisningar – coachens text aldrig", () => {
+    const clean = (t: string) => t.replace(/\s*\(\d+ nov\)/g, "");
+    const old: AreaAssessment = { ...autoArea(), observation: "Gammal text (9 nov).", level: 2, levelSource: "coach", aiObservationDraft: obs("Gammal text (9 nov).") };
+    const coach: AreaAssessment = { ...autoArea(), observation: "Coachens text (9 nov).", level: 2, levelSource: "coach", aiObservationDraft: obs("Gammal b.") };
+    const out = applyAiDraft(base({ a: old, b: coach }, { summary: "Sammanfattning (9 nov).", prefill: { summary: "ai" } }), null, draft({
+      a: { observation: none, suggestion: null }, b: { observation: none, suggestion: null },
+    }), { clean });
+    expect(out.ma.areas.a).toMatchObject({ observation: "Gammal text.", level: 2, levelSource: "coach" });
+    expect(out.ma.areas.b.observation).toBe("Coachens text (9 nov).");
+    expect(out.ma.summary).toBe("Sammanfattning.");
+    // Utan städning (testdatat och äldre anrop) som förut.
+    expect(applyAiDraft(base({ a: old }), null, draft({ a: { observation: none, suggestion: null } })).ma.areas.a.observation).toBe("Gammal text (9 nov).");
+  });
+
   it("keptPrefill: märkningen försvinner när coachen ändrar observationen – och står kvar när hen inte gör det", () => {
     const marks = { areas: { a: { observation: "ai" as const }, b: { observation: "ai" as const } } };
     const before = { summary: "", overallStatus: null, plan: null, areas: { a: { observation: "AI a." }, b: { observation: "AI b." } } };

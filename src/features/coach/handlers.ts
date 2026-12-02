@@ -448,8 +448,8 @@ handleCommand(assessmentSave, { roles: ["coach"] }, async (ctx, p) => {
   const ma: MonthlyAssessment = existing ?? { ...newAssessment({ id: prefillAssessmentId(c.id, p.month), caseId: c.id, month: p.month }), areas: pre?.areas ?? {} };
   const before = { summary: existing?.summary ?? pre?.summary ?? "", overallStatus: existing?.overallStatus ?? pre?.overallStatus ?? null, plan: curPlan ?? pre?.plan ?? null };
   const marks = existing ? (existing.prefill ?? {}) : (pre?.prefill ?? {});
-  // Bara avtalets progressionsområden. Nivån sätts av coachens sparning – AI:s förslag ligger kvar som förslag och skrivs
-  // aldrig i nivån av servern. Ursprunget (auto/coach/ai) kontrolleras: nextLevelSource.
+  // Bara avtalets progressionsområden. Coachens sparning kan aldrig hitta på ett AI-förslag: ursprunget (auto/coach/ai) kontrolleras
+  // (nextLevelSource). AI-utkastet fyller själv i kontrollerade förslag i jobbet (applyAiDraft, Karims beslut 2026-12-02).
   const known = new Set([...cfg.progression.areas, ...cfg.progression.optionalAreas]);
   const areas = withAutoAreas(ma.areas, cfg.progression.areas);
   const beforeAreas = { ...areas };

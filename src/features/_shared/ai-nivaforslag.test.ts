@@ -1,6 +1,7 @@
 // AI:s nivåförslag i månadsbedömningen (Karims beslut 2026-10-22): AI får FÖRESLÅ progressionsnivå 1–3 per område bara med ett
 // ordagrant citat som finns i underlaget. Kontrollen (verifyLevelSuggestion) görs på servern oavsett leverantör – i den riktiga
-// leverantörens validering (validateDraft) och i jobbet draft_monthly. Förslaget skrivs aldrig i nivån.
+// leverantörens validering (validateDraft) och i jobbet draft_monthly. Bara ett förslag som klarat kontrollen fylls i automatiskt i
+// nivån (Karims beslut 2026-12-02, src/core/monthly-prefill.ts och manadsbedomning-ai-ifylld.test.ts).
 import { describe, expect, it, vi } from "vitest";
 import type { CheckIn } from "@/data/schema";
 import { draftInstructions, DRAFT_RESPONSE_SCHEMA } from "@/server/ai/prompts";

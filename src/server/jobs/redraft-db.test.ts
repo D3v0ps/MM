@@ -70,6 +70,10 @@ describe("jobbet mot databasen", () => {
       const ids = redraftIds(MEHMET, "2027-01", "t1");
       const queued = (await tx.query<{ id: string; kind: string; status: string; payload: unknown }>("select id, kind, status, payload from public.jobs where id = $1", [ids.jobId])).rows[0];
       expect(queued).toMatchObject({ kind: "draft_monthly", status: "queued", payload: { aiRunId: ids.aiRunId, caseId: MEHMET, month: "2027-01" } });
+      // Jobbet körs om (nytt försök efter ett avbrott): samma etikett lägger inget nytt utkast – dubbletten känns igen (23505).
+      const again = await JOB_HANDLERS[REDRAFT_JOB].run(job("job-redraft-test", REDRAFT_JOB, { month: "2027-01", run: "t1", caseIds: [MEHMET] }), { redraftCtx: () => ctxOf(tx, true) } as unknown as JobDeps);
+      expect(again).toBe("queued:0 already:1 skipped:0");
+      expect((await tx.query<{ n: number }>("select count(*)::int as n from public.jobs where id = $1", [ids.jobId])).rows[0].n).toBe(1);
 
       // Cron tar utkastet.
       expect(await JOB_HANDLERS.draft_monthly.run(job(ids.jobId, "draft_monthly", queued.payload), { voice: () => ctxOf(tx, false) } as unknown as JobDeps)).toBe("succeeded");

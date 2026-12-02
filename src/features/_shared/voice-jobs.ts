@@ -39,7 +39,7 @@ import type { AiRun, AiRunKind, AiRunStatus, AudioUpload, Case, CheckIn, CheckIn
 import { UniqueError } from "@/data/repo";
 import {
   AI_OFF_TEXT,
-  aiRunRow, approvedCheckIns, cleanDraftText, draftIntake, draftNotes, internalNoteIds, EXTRACT_SCHEMAS, recordingBlock, requireAi, sumRuns, transcriptLines, TranscriptSchema, verifyLevelSuggestion,
+  aiRunRow, approvedCheckIns, cleanDraftText, draftIntake, draftNotes, internalNoteIds, EXTRACT_SCHEMAS, stripSourceRefs, recordingBlock, requireAi, sumRuns, transcriptLines, TranscriptSchema, verifyLevelSuggestion,
   type AiRunMeta, type CheckInSuggestions, type DraftInput, type DraftOptions, type DraftTemplateKey, type DraftText, type RecordingBlock, type Transcript,
 } from "./ai-port";
 import { SIMULATED_PROVIDER } from "./ai-sim";
@@ -701,7 +701,7 @@ async function draftMonthly(ctx: Ctx, p: VoiceJobPayloads["draft_monthly"]): Pro
     const curPlan = (await plans.first({ caseId: cc.c.id, month: p.month })) ?? (pre ? prefilledPlan(prefillPlanId(cc.c.id, p.month), cc.c.id, p.month, pre) : null);
     const next = applyAiDraft(ma, curPlan ? planFieldsOf(curPlan) : null, {
       areas: drafts, summary: summary.noEvidence ? null : summary.text, plan: plan.noEvidence ? null : plan.text,
-    });
+    }, { clean: stripSourceRefs });
     // Ändras något som coachen ser i formuläret (sammanfattningen eller planen) får raden en ny version – ett öppet formulär
     // får då "ändrats i en annan flik" i stället för att skriva över utkastet.
     if (cur) {
