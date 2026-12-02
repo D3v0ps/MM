@@ -2,22 +2,28 @@
 // portal exakt som en vald kommunanvändare (handläggare eller enhetschef) ser den. BARA LÄSNING. Isomorf: samma kod i Next.js-
 // servern (src/server/live.ts) och i minnesläget och prototypen (src/data/memory-runtime.ts). docs/ARKITEKTUR.md, "Kommunens vy".
 //
-// Mekanismen (aldrig en inloggning som kommunanvändaren, aldrig service role för att kringgå RLS i det vanliga flödet):
+// Mekanismen (aldrig en inloggning som kommunanvändaren, aldrig service role i stället för läsarens behörighet):
 //   1. Aktören byggs på servern av målets medlemskap – snittet med läsarens avtal (viewAsActor). Från webbläsaren kommer bara
 //      målets id; roll, avtal och enhet räknas fram här varje gång. Bara admin och avtalsansvarig, bara kommunens roller.
 //   2. Portalens frågor körs med den aktören (ctx.actor) – samma hanterare, vy-modeller och skärmar som för kommunanvändaren.
-//   3. Raderna läses med LÄSARENS egen behörighet (ctx.repo – RLS i drift, policy.ts i minnet) och filtreras sedan genom SAMMA
-//      läsregler och läsvyer (src/data/policy.ts, read + project – spegeln av RLS) som för målet. Resultatet är snittet av det
-//      läsaren och målet får se – för admin och avtalsansvarig i avtalet alltså exakt målets. Avtalet får kommunens version
-//      (customerSafeConfig, som vyn contracts_public).
-//   4. Uppslagen som läsreglerna behöver (ärendets avtal, beställare, team, skyddade personuppgifter, beställarens enhet) läses
-//      utan filter – som RLS gör med sina security definer-funktioner (mm.case_access_of). Bara id:n, flaggor och enheten.
-//      Ett uppslag i en tabell som inte är inläst ger "får inte läsa" (fail-closed).
-//   5. Målets egna rader (uppgifter till hen, "sedd", notiser, rollval, egna inspelningar) kan läsaren inte läsa med RLS. De läses
-//      med ctx.system och släpps bara igenom av målets läsregel (self) – SELF_TABLES. Allt annat via läsarens egen behörighet.
-//   6. Varje kommando nekas på servern (VIEW_AS_CODE) – utom session.auditView, som loggar visningen med läsaren som aktör och
+//   3. VARJE rad som hanterarna läser med ctx.repo läses med LÄSARENS egen behörighet (RLS i drift, policy.ts i minnet) och
+//      filtreras sedan genom SAMMA läsregler och läsvyer (src/data/policy.ts, read + project – spegeln av RLS) som för målet.
+//      Resultatet är snittet av det läsaren och målet får se. Avtalet får kommunens version (customerSafeConfig, som vyn
+//      contracts_public). Målets personliga rader som läsaren inte får läsa (sedd, notiser och lästa notiser, rollval, egna
+//      inspelningar) blir därför tomma i vyn – de visar inget i portalen utom att händelser i ärendet räknas som osedda
+//      (unseenEvents, som bara styr kvittensen "sedd", och den körs inte i vyn). Uppgifterna (tasks) läser admin och
+//      avtalsansvarig redan i avtalets ärenden; i vyn bara de till målet – och uppgifter till kommunens roll bara när varje
+//      ärende i uppgiften hör till målets avtal (en uppgift till en roll har inget avtal).
+//   4. Service role läser i vyn bara två saker, och aldrig rader som visas i stället för läsarens behörighet:
+//      a) uppslagen som läsreglerna behöver (ärendets avtal, beställare och huvudcoach, team, skyddade personuppgifter,
+//         beställarens enhet och organisation, placeringarnas arbetsgivare) – bara id:n, flaggor och enheten, som RLS gör med
+//         sina security definer-funktioner (mm.case_access_of). Ett uppslag i en tabell som inte är inläst ger "får inte läsa"
+//         (fail-closed);
+//      b) hanterarnas egna systemsteg (ctx.system, med en kommentar vid varje anrop – t.ex. dubblettkontrollen och "finns ärendet
+//         i avtalet"), exakt som när kommunanvändaren själv anropar – och bara läsning (readOnlySystem).
+//   5. Varje kommando nekas på servern (VIEW_AS_CODE) – utom session.auditView, som loggar visningen med läsaren som aktör och
 //      details.viewAs = målets id. ctx.system får inte skriva, ctx.notify skickar inget (inga mejl, SMS eller notiser).
-//   7. Revisionsloggen: portal.view_as (läsaren, målets id och avtalet) när vyn öppnas (kommunvy.oppna).
+//   6. Revisionsloggen: portal.view_as (läsaren, målets id och avtalet) när vyn öppnas (kommunvy.oppna).
 import { customerSafeConfig } from "@/core/config";
 import type { RawAccess } from "@/data/memory";
 import { POLICIES } from "@/data/policy";
@@ -34,9 +40,6 @@ export const VIEW_AS_CODE = "view_as_read_only";
 export const VIEW_AS_TEXT = "Kommunens vy går bara att läsa.";
 /** Det enda kommandot som körs i kommunens vy: visningsloggen (case.view, report.view …) – med läsaren som aktör. */
 export const VIEW_AS_COMMANDS: ReadonlySet<string> = new Set(["session.auditView"]);
-
-/** Målets egna rader som läsaren inte når med sin behörighet – läses med ctx.system och släpps bara igenom av målets läsregel (self). */
-export const SELF_TABLES: ReadonlySet<TableName> = new Set<TableName>(["tasks", "case_seen", "user_notifications", "notification_reads", "role_choices", "audio_uploads"]);
 
 const readOnly = (): never => {
   throw new ApiError(403, VIEW_AS_CODE, VIEW_AS_TEXT);
@@ -64,7 +67,7 @@ export async function viewAsActor(base: Ctx, userId: string): Promise<Actor | nu
 }
 
 /**
- * Uppslagen för läsreglerna (punkt 4 ovan), utan filter – som RLS:s security definer-funktioner. Bara de tabeller och kolumner som
+ * Uppslagen för läsreglerna (punkt 4 a ovan), utan filter – som RLS:s security definer-funktioner. Bara de tabeller och kolumner som
  * läsreglerna för kommunens roller slår upp. En annan tabell ger ett fel, som filtret räknar som "får inte läsa".
  */
 async function lookups(system: AppRepo, contractIds: readonly string[]): Promise<RawAccess<Tables>> {
@@ -99,18 +102,26 @@ async function lookups(system: AppRepo, contractIds: readonly string[]): Promise
   };
 }
 
-/** Repot i kommunens vy (punkt 3 och 5): läsarens rader genom målets läsregler och läsvyer. Skrivningar nekas. */
+/**
+ * Uppgifterna i vyn (punkt 3): till målet, eller till målets roll bara när uppgiften har ärenden och alla hör till målets avtal
+ * (uppslaget raw har bara ärendena i målets avtal). tasks har inget avtal – admin läser alla avtals uppgifter.
+ */
+const taskInView = (t: Tables["tasks"], target: Actor, raw: RawAccess<Tables>): boolean =>
+  t.toId ? t.toId === target.userId : t.caseIds.length > 0 && t.caseIds.every((id) => raw.get("cases", id) !== undefined);
+
+/** Repot i kommunens vy (punkt 3): läsarens rader genom målets läsregler och läsvyer. Skrivningar nekas. */
 class ViewAsRepo {
-  constructor(private readonly viewer: AppRepo, private readonly system: AppRepo, private readonly target: Actor, private readonly raw: RawAccess<Tables>) {}
+  constructor(private readonly viewer: AppRepo, private readonly target: Actor, private readonly raw: RawAccess<Tables>) {}
 
   table<N extends TableName>(name: N): Table<Tables[N]> {
     type T = Tables[N];
     const policy = POLICIES[name];
-    const source = (SELF_TABLES.has(name) ? this.system : this.viewer).table(name) as unknown as Table<T>;
+    const source = this.viewer.table(name) as unknown as Table<T>;
     const { target, raw } = this;
     const canRead = (r: T): boolean => {
       if (!policy) return false;
       try {
+        if (name === "tasks" && !taskInView(r as Tables["tasks"], target, raw)) return false;
         return policy.read(r as never, target, raw);
       } catch {
         return false; // uppslag som inte är inläst: får inte läsa (fail-closed)
@@ -155,7 +166,7 @@ class ViewAsRepo {
   }
 }
 
-/** ctx.system i kommunens vy: läser som förut (hanterarnas systemsteg i frågor), men skriver aldrig. */
+/** ctx.system i kommunens vy (punkt 4 b): hanterarnas systemsteg läser som förut, men skriver aldrig. */
 function readOnlySystem(system: AppRepo): AppRepo {
   return {
     table: (name: TableName) => {
@@ -179,7 +190,7 @@ const bind = <T extends Row>(t: Table<T>): Pick<Table<T>, "get" | "list" | "pick
  */
 export async function viewAsCtx(base: Ctx, target: Actor): Promise<Ctx> {
   const raw = await lookups(base.system, target.contractIds);
-  const repo = new ViewAsRepo(base.repo, base.system, target, raw) as unknown as AppRepo;
+  const repo = new ViewAsRepo(base.repo, target, raw) as unknown as AppRepo;
   return {
     ...base,
     actor: target,

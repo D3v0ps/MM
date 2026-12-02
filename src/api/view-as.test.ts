@@ -2,6 +2,8 @@
 // en kommunanvändare – bara läsning. Prövas mot testdatat i minnet med samma hanterare som appen (MemoryRuntime):
 //   * varje fråga som kommunens roller når ger SAMMA svar i kommunens vy som för kommunanvändaren själv (handläggaren och
 //     enhetschefen, också med valet handlaggare) – frågorna räknas upp ur kontrakten, så att en ny fråga utan exempel stoppar testet;
+//   * uppgifterna till kommunanvändaren läses med läsarens behörighet; hens personliga rader ("sedd") inte, så osedda händelser
+//     är den enda skillnaden;
 //   * varje kommando nekas på servern (view_as_read_only) – utom visningsloggen, som loggas med läsaren och details.viewAs;
 //   * portal.view_as i revisionsloggen när vyn öppnas; inga utskick, notiser eller ändrade rader;
 //   * bara admin och avtalsansvarig – coach, samordnare, ekonom, chef och kommunen nekas, och avtalsansvarig bara i sina avtal.
@@ -12,6 +14,7 @@ import type { MemoryData } from "@/data/memory";
 import { createMemoryRuntime, demoClock, type MemoryRuntime } from "@/data/memory-runtime";
 import { createSeed, DEMO_START } from "@/data/seed";
 import type { Tables } from "@/data/schema";
+import { addDays } from "@/core/time";
 import type { AnyDef } from "./contract";
 import { rolesOf } from "./handlers";
 import { ApiError } from "./server";
@@ -93,6 +96,42 @@ describe("kommunens vy: samma svar som kommunanvändaren själv", () => {
       }
     });
   }
+
+  it("uppgifterna till kommunanvändaren syns i vyn (läsarens behörighet); hens personliga rader inte – osedda händelser är den enda skillnaden", async () => {
+    const now = (await rt.run("query", "session.ping", {}, actor("k-maria")) as { now: string }).now;
+    const nadia = rows("cases").find((c) => c.id === NADIA)!;
+    expect(nadia.referrerId).toBe("k-maria");
+    const task = (id: string, patch: Partial<Tables["tasks"]>): Tables["tasks"] => ({
+      id, toRole: "kommun_handlaggare", toId: "k-maria", fromId: "u-amira", createdAt: now, status: "open", kind: "customer_decision", caseIds: [NADIA],
+      text: "Behöver ert beslut", deviationId: null, emailId: null, responseId: null, month: null, doneAt: null, doneBy: null, doneNote: null, ...patch,
+    });
+    // En uppgift till Maria om hennes beställning, en till hela kommunrollen om samma beställning och en till rollen utan ärende
+    // (den har inget avtal och visas inte i vyn).
+    rt.store.insertRow("tasks", task("task-t-maria", {}));
+    rt.store.insertRow("tasks", task("task-t-rollen", { toId: null }));
+    rt.store.insertRow("tasks", task("task-t-utan", { toId: null, caseIds: [] }));
+    // Ett nytt coachbyte i går, och Maria har sett beställningen i dag ("sedd" är hennes egen rad – läsaren får inte läsa den).
+    rt.store.insertRow("case_status_history", {
+      id: "csh-t-coach", caseId: NADIA, fromStatus: null, toStatus: nadia.status, fromCoach: "u-amira", toCoach: "u-erik", reason: "Byte", changedBy: "u-sara",
+      changedAt: `${addDays(now.slice(0, 10), -1)}T09:00`, customerNotifiedAt: null,
+    });
+    rt.store.insertRow("case_seen", { id: `k-maria:${NADIA}`, userId: "k-maria", caseId: NADIA, seenAt: now });
+    type Start = { tasks: { id: string }[] };
+    type Detail = { kind: string; tasks: { id: string }[]; unseenEvents: number };
+    const ownStart = (await rt.run("query", "kommun.start", {}, actor("k-maria"))) as Start;
+    const ownCase = (await rt.run("query", "kommun.deltagare", { caseId: NADIA }, actor("k-maria"))) as Detail;
+    expect(ownStart.tasks.map((t) => t.id)).toEqual(["task-t-maria"]);
+    expect(ownCase.unseenEvents).toBe(0);
+    for (const reader of ["u-robin", "u-johan"] as const) {
+      const viewer = actor(reader);
+      expect([reader, await rt.run("query", "kommun.start", {}, viewer, "k-maria")]).toEqual([reader, ownStart]);
+      const seen = (await rt.run("query", "kommun.deltagare", { caseId: NADIA }, viewer, "k-maria")) as Detail;
+      expect(seen.tasks.map((t) => t.id)).toEqual(["task-t-maria"]);
+      // Läsaren får inte läsa Marias "sedd": coachbytet räknas som osett i vyn. Det styr bara kvittensen, som inte körs i vyn.
+      expect(seen.unseenEvents).toBe(1);
+      expect([reader, { ...seen, unseenEvents: 0 }]).toEqual([reader, ownCase]);
+    }
+  });
 
   it("valet handlaggare begränsar enhetschefens portal till en handläggares beställningar – också i kommunens vy", async () => {
     const all = (await rt.run("query", "kommun.deltagareLista", {}, actor("k-sanna"))) as { rows: { id: string; referrerName: string | null }[] };
