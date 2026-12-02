@@ -2,6 +2,7 @@
 // Texterna är exakt prototypens (prototyp/src/03-domain.js).
 import {
   END_REASONS as SCHEMA_END_REASONS,
+  OTHER_OBSTACLE,
   OUTCOME_EVENT_KINDS,
   type AttendanceStatus,
   type CaseNoteAudience,
@@ -169,4 +170,19 @@ export function personName(profiles: readonly Profile[], id: string | null | und
   if (!id) return "–";
   if (id === "system") return "Miljonmatch (automatiskt)";
   return byId(profiles).get(id)?.fullName ?? "–";
+}
+
+// ---------------------------------------------------------------- Hinder i mötesrapporten (Karims beslut 2026-12-02, 0055)
+/** Annat hinder som det sparas: trimmat, och null när texten är tom eller hindret Annat inte är valt. */
+export function otherObstacleOf(obstacles: readonly string[], text: string | null | undefined): string | null {
+  const t = (text ?? "").trim();
+  return t && obstacles.includes(OTHER_OBSTACLE) ? t : null;
+}
+/**
+ * Hindren för Miljonbemanning: "Språk, Annat: barnomsorg på onsdagar" – texten efter Annat när den finns. Bara för Miljonbemannings
+ * vyer: kommunen ser aldrig texten (slutrapportens "Kvarstående hinder" förifylls bara med kategorierna).
+ */
+export function obstaclesLabel(obstacles: readonly string[], otherObstacle: string | null | undefined): string {
+  const other = otherObstacleOf(obstacles, otherObstacle);
+  return obstacles.map((o) => (o === OTHER_OBSTACLE && other ? `${o}: ${other}` : o)).join(", ");
 }

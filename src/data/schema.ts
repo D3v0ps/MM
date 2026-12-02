@@ -994,6 +994,9 @@ export type CheckInAiDraft = {
 };
 
 /** Veckoavstämning. */
+/** Hindret som öppnar fältet Annat hinder i mötesrapporten (OBSTACLES i src/data/seed/constants.ts) och textens längsta längd (0055). */
+export const OTHER_OBSTACLE = "Annat";
+export const OTHER_OBSTACLE_MAX = 200;
 export type CheckIn = {
   id: string;
   caseId: string;
@@ -1009,6 +1012,11 @@ export type CheckIn = {
   /** Coachens bedömning – tom tills coachen valt. */
   overallStatus: TrafficLight | null;
   obstacles: string[];
+  /**
+   * Coachens text när hindret Annat är valt ("Annat hinder", Karims beslut 2026-12-02, migration 0055) – null annars. Internt för
+   * Miljonbemanning: aldrig till kommunen, aldrig i rapporter och aldrig till AI eller som belägg.
+   */
+  otherObstacle?: string | null;
   note: string;
   /** Coachens kommentar till veckans närvaro (valfri). */
   attendanceComment?: string | null;

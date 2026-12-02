@@ -1529,8 +1529,8 @@ handleQuery(caseCheckIns, { roles: CASE_ROLES }, async (ctx, p) => {
   const db = await loadDb(ctx.repo, ["check_ins"], { check_ins: { caseId: L.c.id } });
   return {
     checkIns: checkInsOf(db, L.c.id).map((x) => ({
-      id: x.id, heldAt: x.heldAt, mode: x.mode, goalStatus: x.goalStatus, phase: x.phase, overallStatus: x.overallStatus, obstacles: x.obstacles, note: x.note,
-      approved: x.status === "approved", ai: !!x.ai,
+      id: x.id, heldAt: x.heldAt, mode: x.mode, goalStatus: x.goalStatus, phase: x.phase, overallStatus: x.overallStatus, obstacles: x.obstacles,
+      otherObstacle: x.status === "approved" ? (x.otherObstacle ?? "") : "", note: x.note, approved: x.status === "approved", ai: !!x.ai,
     })),
   };
 });
@@ -1974,7 +1974,10 @@ handleQuery(caseTimelineText, { roles: CASE_ROLES }, async (ctx, p): Promise<Tim
   const ci = await ctx.repo.table("check_ins").get(rawId);
   if (!ci || ci.caseId !== L.c.id) return null;
   const approved = ci.status === "approved";
-  return { kind: "check_in", heldAt: ci.heldAt, approved, note: approved ? ci.note : "", obstacles: ci.obstacles, attendanceComment: approved ? (ci.attendanceComment ?? "") : "" };
+  return {
+    kind: "check_in", heldAt: ci.heldAt, approved, note: approved ? ci.note : "", obstacles: ci.obstacles, otherObstacle: approved ? (ci.otherObstacle ?? "") : "",
+    attendanceComment: approved ? (ci.attendanceComment ?? "") : "",
+  };
 });
 
 // ---------------------------------------------------------------- Flik: Historik

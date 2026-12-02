@@ -568,7 +568,7 @@ handleQuery(checkInPage, { roles: ["coach"] }, async (ctx, p) => {
   const view = (ci: CheckIn): CheckInView => ({
     id: ci.id, caseId: ci.caseId, status: ci.status, heldAt: ci.heldAt, durationMin: ci.durationMin, mode: ci.mode, inputMethod: ci.inputMethod, goalStatus: ci.goalStatus,
     nextGoal: ci.nextGoal, phase: ci.phase, activitiesDone: ci.activitiesDone, employerContacts: ci.employerContacts, overallStatus: ci.overallStatus, obstacles: ci.obstacles,
-    note: ci.note, attendanceComment: ci.attendanceComment ?? "", docMinutes: ci.docMinutes, approvedAt: ci.approvedAt,
+    otherObstacle: ci.otherObstacle ?? "", note: ci.note, attendanceComment: ci.attendanceComment ?? "", docMinutes: ci.docMinutes, approvedAt: ci.approvedAt,
     approvedByName: ci.approvedBy ? personName(db.profiles, ci.approvedBy) : null, aiRunId: ci.aiRunId, version: ci.version,
     // AI-utkastet visas aldrig för skyddade personuppgifter (CLAUDE.md punkt 8).
     ai: ci.ai && !prot ? ({ ...ci.ai, transcript: ci.ai.transcript ?? [], rawTranscriptDeletedAt: ci.ai.rawTranscriptDeletedAt ?? null } as CheckInView["ai"]) : null,

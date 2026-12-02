@@ -8,7 +8,7 @@ import { useEffect, useState, type MouseEvent } from "react";
 import { useCommand, useQuery } from "@/shell/backend";
 import { useNav } from "@/shell/nav";
 import { useSession } from "@/shell/session";
-import { CASE_NOTE_AUDIENCE_LABEL, CASE_NOTE_KIND_LABEL } from "@/core/labels";
+import { CASE_NOTE_AUDIENCE_LABEL, CASE_NOTE_KIND_LABEL, obstaclesLabel } from "@/core/labels";
 import { dayOf, fmtDateTime, MONTHS } from "@/core/time";
 import { looksLikePnr } from "@/core/validation";
 import { CASE_NOTE_KINDS, CASE_NOTE_MAX, type CaseNoteAudience, type CaseNoteKind } from "@/data/schema";
@@ -243,7 +243,7 @@ function TimelineTextPanel({ id, caseId, entryId, title }: { id: string; caseId:
               </div>
               <div>
                 <span className="font-bold">Hinder: </span>
-                {t.obstacles.length ? t.obstacles.join(", ") : "Inga hinder"}
+                {t.obstacles.length ? <span className="[overflow-wrap:anywhere]">{obstaclesLabel(t.obstacles, t.otherObstacle)}</span> : "Inga hinder"}
               </div>
               {t.attendanceComment.trim() && (
                 <div>

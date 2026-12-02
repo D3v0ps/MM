@@ -569,7 +569,8 @@ describe("kommunen läser inte tillfällen, närvaro eller mötesrapporter (0044
     expect(Object.keys(by)).toEqual([
       "activities.activities_delete", "activities.activities_insert", "activities.activities_select", "activities.activities_update",
       "attendance.attendance_insert", "attendance.attendance_select", "attendance.attendance_update",
-      "check_ins.check_ins_insert", "check_ins.check_ins_select", "check_ins.check_ins_update",
+      // check_ins_delete (0055, Karims beslut 2026-12-02): bara ett utkast – se blocket "mötesrapporten: Annat hinder och Ta bort utkastet".
+      "check_ins.check_ins_delete", "check_ins.check_ins_insert", "check_ins.check_ins_select", "check_ins.check_ins_update",
     ]);
     for (const k of ["activities.activities_select", "activities.activities_update", "attendance.attendance_select", "attendance.attendance_update"]) {
       expect([k, by[k].qual]).toEqual([k, expect.stringContaining("{full,team,billing}")]);
@@ -5398,5 +5399,79 @@ describe("delmål (0043): katalogen, läget per ärende och delmålen på tillf�
       },
       same: true, lock: "0",
     });
+  });
+});
+
+describe("mötesrapporten och kartläggningen (0055): Annat hinder och Ta bort utkastet – samma regler i RLS, kontrollen och policy.ts", () => {
+  // Testdatat: ett utkast till mötesrapport (ci-11916, AI-utkast i BOT-26-0130), Nadias godkända mötesrapporter och kartläggningar
+  // som utkast (ia-14626 i BOT-27-0012) och godkända.
+  const DRAFT = "ci-11916";
+  const APPROVED = data.check_ins.find((x) => x.caseId === "case-260143" && x.status === "approved")!.id;
+  const IA_DRAFT = "ia-14626";
+  const IA_APPROVED = data.intake_assessments.find((x) => x.status === "approved")!.id;
+  const asKey = <T,>(key: string | null, fn: (tx: Tx) => Promise<T>): Promise<T> =>
+    key === null ? asUser(db, null, fn, { role: "service_role" }) : asPersona(findPersona(key), fn);
+  /** Samma skrivning i minnet: repot för personen (eller systemet, bypass) – guard och skrivregeln. */
+  const mem = async (key: string | null, fn: (repo: MemoryRepo<Tables>) => Promise<unknown>) => {
+    const s = new MemoryStore<Tables>(structuredClone(data), UNIQUE_KEYS);
+    const repo = key === null ? new MemoryRepo<Tables>(s, SYSTEM_ACTOR, POLICIES, { bypass: true }) : new MemoryRepo<Tables>(s, actorOf(findPersona(key)), POLICIES);
+    return fn(repo).then((r) => r !== false, () => false);
+  };
+  const both = async (key: string | null, sql: string, fn: (repo: MemoryRepo<Tables>) => Promise<unknown>) => ({
+    pg: allowed(await asKey(key, (tx) => attempt(tx, sql))),
+    mem: await mem(key, fn),
+  });
+  const yes = { pg: true, mem: true };
+  const no = { pg: false, mem: false };
+
+  it("testdatat: ett utkast till mötesrapport utan avvikelse och utkast till kartläggning", () => {
+    expect(data.check_ins.find((x) => x.id === DRAFT)).toMatchObject({ status: "draft" });
+    expect(data.deviations.some((d) => d.checkInId === DRAFT)).toBe(false);
+    expect(data.intake_assessments.find((x) => x.id === IA_DRAFT)).toMatchObject({ status: "draft" });
+  });
+
+  it("Ta bort utkastet: den som arbetar i ärendet tar bort ett utkast – aldrig en godkänd mötesrapport eller kartläggning, aldrig ekonomen eller kommunen", async () => {
+    for (const key of ["u-amira", "u-erik", "u-sara", "u-johan"]) {
+      expect([key, await both(key, `delete from public.check_ins where id = '${DRAFT}'`, (r) => r.table("check_ins").remove(DRAFT))]).toEqual([key, yes]);
+      expect([key, await both(key, `delete from public.check_ins where id = '${APPROVED}'`, (r) => r.table("check_ins").remove(APPROVED))]).toEqual([key, no]);
+      expect([key, await both(key, `delete from public.intake_assessments where id = '${IA_DRAFT}'`, (r) => r.table("intake_assessments").remove(IA_DRAFT))]).toEqual([key, yes]);
+      expect([key, await both(key, `delete from public.intake_assessments where id = '${IA_APPROVED}'`, (r) => r.table("intake_assessments").remove(IA_APPROVED))]).toEqual([key, no]);
+    }
+    for (const key of ["u-lars", "k-maria", "k-omar", "deltagare"]) {
+      expect([key, await both(key, `delete from public.check_ins where id = '${DRAFT}'`, (r) => r.table("check_ins").remove(DRAFT))]).toEqual([key, no]);
+      expect([key, await both(key, `delete from public.intake_assessments where id = '${IA_DRAFT}'`, (r) => r.table("intake_assessments").remove(IA_DRAFT))]).toEqual([key, no]);
+    }
+    // Villkorad borttagning (removeIf på status = 'draft'): samma svar.
+    expect(await both("u-amira", `delete from public.check_ins where id = '${DRAFT}' and status = 'draft'`, (r) => r.table("check_ins").removeIf(DRAFT, { status: "draft" }))).toEqual(yes);
+  });
+
+  it("Annat hinder: en text bara när Annat är valt, 1–200 tecken utan mellanslag först och sist – för alla, också systemet", async () => {
+    const cur = data.check_ins.find((x) => x.id === DRAFT)!;
+    const set = (key: string | null, obstacles: string[], other: string | null) =>
+      both(
+        key,
+        `update public.check_ins set obstacles = ${sqlLiteral(obstacles, "text[]")}, other_obstacle = ${other === null ? "null" : sqlLiteral(other, "text")} where id = '${DRAFT}'`,
+        (r) => r.table("check_ins").update(DRAFT, { obstacles, otherObstacle: other }),
+      );
+    for (const key of ["u-amira", null]) {
+      expect([key, await set(key, ["Språk", "Annat"], "Barnomsorg på onsdagar")]).toEqual([key, yes]);
+      expect([key, await set(key, ["Annat"], null)]).toEqual([key, yes]);
+      expect([key, await set(key, ["Språk"], null)]).toEqual([key, yes]);
+      expect([key, await set(key, ["Annat"], "x".repeat(200))]).toEqual([key, yes]);
+      expect([key, await set(key, ["Språk"], "Barnomsorg")]).toEqual([key, no]);
+      expect([key, await set(key, [], "Barnomsorg")]).toEqual([key, no]);
+      expect([key, await set(key, ["Annat"], "")]).toEqual([key, no]);
+      expect([key, await set(key, ["Annat"], " Barnomsorg")]).toEqual([key, no]);
+      expect([key, await set(key, ["Annat"], "x".repeat(201))]).toEqual([key, no]);
+    }
+    expect(cur.otherObstacle ?? null).toBeNull();
+  });
+
+  it("policyerna och rättigheterna: check_ins_delete och intake_assessments_delete med status = 'draft' och mm.work_on", async () => {
+    const r = await db.query<{ tablename: string; policyname: string; cmd: string; qual: string | null }>(
+      "select tablename, policyname, cmd, qual from pg_policies where policyname in ('check_ins_delete', 'intake_assessments_delete') order by tablename",
+    );
+    expect(r.rows.map((x) => [x.tablename, x.policyname, x.cmd])).toEqual([["check_ins", "check_ins_delete", "DELETE"], ["intake_assessments", "intake_assessments_delete", "DELETE"]]);
+    for (const x of r.rows) expect([x.policyname, x.qual]).toEqual([x.policyname, expect.stringMatching(/status = 'draft'[\s\S]*work_on\(case_id\)/)]);
   });
 });

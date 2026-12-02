@@ -12,6 +12,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AUTOSAVE_CHECKIN } from "@/api/invalidation";
 import { DEVIATION_PNR_TEXT, deviationHasPnr } from "@/core/deviations";
+import { obstaclesLabel } from "@/core/labels";
+import { looksLikePnr } from "@/core/validation";
+import { OTHER_OBSTACLE, OTHER_OBSTACLE_MAX } from "@/data/schema";
 import { fmtDuration, pct, plural } from "@/core/format";
 import { addDays, dayOf, fmtDate, fmtDateShort, fmtDateTime, fmtDateTimeLong, fmtWeekday, fmtWeekKey, monday } from "@/core/time";
 import { newEditSession, useAutosave, type AutosaveResult } from "@/shell/autosave";
@@ -115,7 +118,7 @@ function CheckInReadOnly({ v, ci }: { v: Ok; ci: CheckInView }) {
             ["Aktiviteter", ci.activitiesDone.join(", ") || "–"],
             ["Arbetsgivarkontakter", ci.employerContacts ? ecText(ci.employerContacts) : "–"],
             ["Samlad status", <Status key="status" value={ci.overallStatus} />],
-            ["Hinder", ci.obstacles.join(", ") || "Inga"],
+            ["Hinder", obstaclesLabel(ci.obstacles, ci.otherObstacle) || "Inga"],
             ["Anteckning", ci.note || "–"],
             ["Dokumentationstid", ci.docMinutes != null ? `${ci.docMinutes} min` : "–"],
           ]}
@@ -150,6 +153,8 @@ type FormState = {
   ecTypes: string[];
   overallStatus: Rag | null;
   obstacles: string[];
+  /** Annat hinder (Karims beslut 2026-12-02) – töms när Annat väljs bort. */
+  otherObstacle: string;
   note: string;
 };
 type Dev = { description: string; action: string; ownerId: string; followUpOn: string; needsCustomerDecision: "yes" | "no" | null };
@@ -162,13 +167,14 @@ const DEV_ERR: Record<keyof Dev, string> = { description: "devDescription", acti
 const EMPTY_DEV: Dev = { description: "", action: "", ownerId: "", followUpOn: "", needsCustomerDecision: null };
 /** Fältet som felet gäller (länkarna i felsammanfattningen). ai pekar på första förslaget som väntar. */
 const ERROR_FIELD: Record<string, string> = {
-  goalStatus: "ci-goal", nextGoal: "ci-nextgoal", ec: "ci-ec", overallStatus: "ci-status",
+  goalStatus: "ci-goal", nextGoal: "ci-nextgoal", ec: "ci-ec", overallStatus: "ci-status", otherObstacle: "ci-obst-other",
   devDescription: "dev-desc", devAction: "dev-action", devOwner: "dev-owner", devFollow: "dev-follow", devCust: "dev-cust",
 };
 const REC_LEAVE = "Inspelningen stoppas och försvinner. Lämna ändå?";
 const UNOPENED_DRAFT = "Sparas inte automatiskt – det finns redan ett sparat utkast. Öppna utkastet, eller spara det här som ett nytt med Spara utkast.";
 const ALREADY_APPROVED = "Mötesrapporten är redan godkänd – inget sparas. Ladda om sidan.";
 const CONFLICT_TEXT = "Utkastet har ändrats i en annan flik eller på en annan enhet – ladda om sidan. Inget skrivs över.";
+const DRAFT_GONE_TEXT = "Utkastet är borttaget – inget sparas. Ladda om sidan.";
 const DEV_MISSING: Record<string, string> = { devDescription: "beskrivning", devAction: "åtgärd", devOwner: "ansvarig", devFollow: "uppföljningsdatum", devCust: "om kommunen behöver fatta beslut" };
 
 function sourceOf(ci: CheckInView | null): AiSource {
@@ -219,7 +225,7 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
     date: dayOf(held0), durationMin: String(ci0?.durationMin || last?.durationMin || 45), mode: ci0?.mode || last?.mode || "fysiskt",
     attendanceComment: ci0?.attendanceComment || "", goalStatus: ci0?.goalStatus || null, nextGoal: ci0?.nextGoal || "", phase: String(ci0?.phase || c.phase || 1),
     activitiesDone: ci0?.activitiesDone ?? [], ecCount: (ci0?.employerContacts?.count ?? null) as Ec | null, ecTypes: ci0?.employerContacts?.types ?? [],
-    overallStatus: ci0?.overallStatus || null, obstacles: ci0?.obstacles ?? [], note: ci0?.note || "",
+    overallStatus: ci0?.overallStatus || null, obstacles: ci0?.obstacles ?? [], otherObstacle: ci0?.otherObstacle ?? "", note: ci0?.note || "",
   });
   // Utkastminne (bara i minnet): det coachen har fyllt i finns kvar om sidan lämnas utan att sparas (2.A).
   const draftKey = `avstamning|${c.caseId}|${ci0?.id ?? "ny"}`;
@@ -252,6 +258,8 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
     versionDraft.set(r.version);
   };
   const setF = <K extends keyof FormState>(k: K, val: FormState[K]) => setForm((f) => ({ ...f, [k]: val }));
+  /** Hindren: väljs Annat bort töms texten (Karims beslut 2026-12-02) – också när ett AI-förslag godtas eller avvisas. */
+  const setObstacles = (next: string[]) => setForm((f) => ({ ...f, obstacles: next, otherObstacle: next.includes(OTHER_OBSTACLE) ? f.otherObstacle : "" }));
   const prot = c.protected;
   // ?spela=1 ("Spela in mötet" på deltagarkortet och Min vecka): AI-stöd med inspelning är förvalt – coachen trycker bara på inspelningsknappen.
   const [method, setMethod] = useState<Method>(ci0?.ai || (spela && !ci0) ? "ai" : "manual");
@@ -309,6 +317,7 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
         const ec = val as { count: Ec | null; types: string[] } | null;
         setForm((f) => ({ ...f, ecCount: ec ? ec.count : null, ecTypes: ec ? ec.types || [] : [] }));
       } else if (field === "phase") setForm((f) => ({ ...f, phase: val == null ? "1" : String(val) }));
+      else if (field === "obstacles") setObstacles(Array.isArray(val) ? val.slice() : []);
       else setForm((f) => ({ ...f, [field]: Array.isArray(val) ? val.slice() : val }));
     };
     const blank: Record<AiField, unknown> = { attendanceComment: "", goalStatus: null, nextGoal: "", phase: c.phase || 1, activitiesDone: [], employerContacts: null, obstacles: [], note: "" };
@@ -459,6 +468,7 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
     employerContacts: { count: form.ecCount, types: form.ecCount && form.ecCount !== "0" ? form.ecTypes : [] },
     overallStatus: form.overallStatus,
     obstacles: form.obstacles,
+    otherObstacle: form.obstacles.includes(OTHER_OBSTACLE) ? form.otherObstacle.trim() || null : null,
     note: form.note.trim(),
     attendanceComment: form.attendanceComment.trim(),
     docMinutes: Math.max(1, Math.round((Date.now() - start) / 60000)),
@@ -481,6 +491,8 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
       if (!form.overallStatus) e.overallStatus = "Välj samlad status.";
       if (pendingAi.length) e.ai = `Ta ställning till alla AI-förslag innan du godkänner: ${pendingAi.map((f) => FIELD_LABEL[f].toLowerCase()).join(", ")}.`;
     }
+    // Annat hinder: samma personnummerkontroll som servern (obstacle_pnr) – felet vid fältet, också för ett utkast.
+    if (form.obstacles.includes(OTHER_OBSTACLE) && looksLikePnr(form.otherObstacle)) e.otherObstacle = DEVIATION_PNR_TEXT;
     if (form.overallStatus === "red") {
       if (!dev.description.trim()) e.devDescription = "Beskriv avvikelsen.";
       if (!dev.action.trim()) e.devAction = "Skriv vilken åtgärd som ska göras.";
@@ -527,7 +539,8 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
       if (!res) return { ok: false, reason: "failed" };
       if (!res.ok) {
         if (res.error === "deviation_required") return { ok: false, reason: "invalid", text: "Sparas inte automatiskt förrän avvikelsen är ifylld" };
-        if (res.error === "pnr") return { ok: false, reason: "invalid", text: res.message ?? DEVIATION_PNR_TEXT };
+        if (res.error === "pnr" || res.error === "obstacle_pnr") return { ok: false, reason: "invalid", text: res.message ?? DEVIATION_PNR_TEXT };
+        if (res.error === "gone") return { ok: false, reason: "invalid", text: DRAFT_GONE_TEXT };
         if (res.error === "ai_not_allowed") return { ok: false, reason: "invalid", text: AI_BLOCKED };
         if (res.error === "approved") return { ok: false, reason: "invalid", text: ALREADY_APPROVED };
         if (res.error === "conflict") return { ok: false, reason: "invalid", text: CONFLICT_TEXT };
@@ -616,8 +629,13 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
         setErrors(deviationHasPnr({ action: dev.action }) && !deviationHasPnr({ description: dev.description }) ? { devAction: text } : { devDescription: text });
         toast(text, "error");
         focusFirstError(document.getElementById("main"));
+      } else if (res.error === "obstacle_pnr") {
+        const text = res.message ?? DEVIATION_PNR_TEXT;
+        setErrors({ otherObstacle: text });
+        toast(text, "error");
+        focusFirstError(document.getElementById("main"));
       } else if (res.error === "ai_not_allowed") toast(AI_BLOCKED, "error");
-      else if (res.error === "approved" || res.error === "conflict") toast(res.message ?? "Mötesrapporten kunde inte sparas.", "error");
+      else if (res.error === "approved" || res.error === "conflict" || res.error === "gone") toast(res.message ?? "Mötesrapporten kunde inte sparas.", "error");
       else toast("Mötesrapporten kunde inte sparas.", "error");
       return;
     }
@@ -927,9 +945,30 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
           <Section>
             {pair(
               "obstacles",
-              <Field label="Hinder" id="ci-obst">
-                <Seg id="ci-obst" multi ariaLabel="Hinder" value={form.obstacles} onValueChange={(x) => setF("obstacles", x)} options={v.options.obstacles} />
-              </Field>,
+              <>
+                <Field label="Hinder" id="ci-obst">
+                  <Seg id="ci-obst" multi ariaLabel="Hinder" value={form.obstacles} onValueChange={setObstacles} options={v.options.obstacles} />
+                </Field>
+                {/* Annat hinder (Karims beslut 2026-12-02): rutan visas när Annat är valt och töms när Annat väljs bort. */}
+                {form.obstacles.includes(OTHER_OBSTACLE) && (
+                  <Field label="Annat hinder" id="ci-obst-other" error={shown.otherObstacle}>
+                    <Input
+                      value={form.otherObstacle}
+                      onValueChange={(x) => {
+                        setF("otherObstacle", x);
+                        if (errors.otherObstacle) {
+                          setErrors((e) => {
+                            const n = { ...e };
+                            delete n.otherObstacle;
+                            return n;
+                          });
+                        }
+                      }}
+                      maxLength={OTHER_OBSTACLE_MAX}
+                    />
+                  </Field>
+                )}
+              </>,
             )}
           </Section>
 

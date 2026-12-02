@@ -26,6 +26,8 @@ import { trainFromAttendance } from "../_shared/progress-goals";
 import { checkAbsenceDeviations } from "../_shared/absence-deviation";
 import { otherDeviationLockFor } from "../_shared/other-deviation";
 import { DEVIATION_PNR_TEXT, deviationHasPnr, OTHER_DEVIATION_LOCK_TEXT, otherDeviationCreatedAt, otherDeviationId, otherDeviationMonth } from "@/core/deviations";
+import { otherObstacleOf } from "@/core/labels";
+import { looksLikePnr } from "@/core/validation";
 // Frågorna för coachens skärmar (vy-modellerna).
 import "./query-handlers";
 // Röstinspelning: inspelad avstämning och AI-utkast till månadsbedömningen.
@@ -52,6 +54,7 @@ const CHECK_IN_AI_KINDS: readonly AiRunKind[] = ["transcribe_extract", "extract_
 type CheckInAiOutput = { source: AiSource; suggestions: CheckInSuggestions; transcript: TranscriptLine[] };
 
 const AUTOSAVE_APPROVE = "Automatisk sparning kan inte godkänna. Godkänn med knappen.";
+const CHECK_IN_GONE = "Utkastet är borttaget. Ladda om sidan – inget har sparats.";
 const CONFLICT = "Utkastet har ändrats i en annan flik eller på en annan enhet. Ladda om sidan för att se den senaste versionen – inget har skrivits över.";
 const CHECK_IN_APPROVED = "Mötesrapporten är redan godkänd och ändras inte. Gör ett nytt möte om något behöver rättas.";
 const ASSESSMENT_APPROVED = "Bedömningen är redan godkänd och ändras inte. En godkänd bedömning ändras genom en rättad rapportversion.";
@@ -240,6 +243,8 @@ handleCommand(checkinSave, { roles: ["coach"] }, async (ctx, p) => {
   const table = ctx.repo.table("check_ins");
   const existing = p.checkInId ? await table.get(p.checkInId) : null;
   if (existing && existing.caseId !== c.id) return fail("not_found", "Mötet finns inte.");
+  // Utkastet har tagits bort (Avbryt → Ta bort utkastet, i en annan flik eller före en omladdning): skapas aldrig på nytt.
+  if (p.checkInId && !existing) return fail("gone", CHECK_IN_GONE);
   // En godkänd avstämning ändras inte (SPEC §7.5) – inte heller av en autosparning från en flik som inte vet att den godkänts.
   if (existing && existing.status === "approved") return fail("approved", CHECK_IN_APPROVED);
   if (versionMismatch(existing, p.expectedVersion)) return fail("conflict", CONFLICT);
@@ -268,6 +273,9 @@ handleCommand(checkinSave, { roles: ["coach"] }, async (ctx, p) => {
   const ci: CheckIn = {
     ...(existing ?? newCheckIn({ id: ctx.newId("ci"), caseId: c.id, heldAt: heldAt || now })), ...defined({ ...fields, heldAt }), ai, aiRunId, version: existing ? existing.version + 1 : 1,
   };
+  // Annat hinder (Karims beslut 2026-12-02): trimmat, null när texten är tom eller Annat inte är valt (också när bara hindren skickades).
+  ci.otherObstacle = otherObstacleOf(ci.obstacles, ci.otherObstacle);
+  if (looksLikePnr(ci.otherObstacle)) return fail("obstacle_pnr", DEVIATION_PNR_TEXT);
   if (p.approve) {
     ci.status = "approved";
     ci.approvedBy = ctx.actor.userId;
