@@ -648,7 +648,10 @@ test("Månadsbedömning januari: allt är ifyllt automatiskt – coachen går ig
   await expect(table.getByText("Ditt val (AI-förslag godtaget)").first()).toBeVisible();
   // Ett område som fortfarande är automatiskt: nivå 2 utan egen observation stoppas – den automatiska texten är inget belägg.
   let auto = -1;
-  for (let i = 0; i < 10 && auto < 0; i++) if (await rows.nth(i).getByText("Automatiskt – inget belägg").count()) auto = i;
+  // (ett område utan AI-text – där AI-utkastet saknade belägg står den automatiska texten kvar)
+  for (let i = 0; i < 10 && auto < 0; i++) {
+    if ((await rows.nth(i).getByText("Automatiskt – inget belägg").count()) && (await rows.nth(i).locator("textarea").inputValue()) === "Ingen förändring noterad denna månad.") auto = i;
+  }
   expect(auto).toBeGreaterThanOrEqual(0);
   await expect(rows.nth(auto).locator("textarea")).toHaveValue("Ingen förändring noterad denna månad.");
   await selects.nth(auto).selectOption("2");
@@ -667,7 +670,9 @@ test("Månadsbedömning januari: allt är ifyllt automatiskt – coachen går ig
     if (levels[i] >= 1) {
       const use = btn(rows.nth(i), "Använd utkastet");
       if (await use.count()) await use.click();
-      else await rows.nth(i).locator("textarea").fill("Har tagit egna initiativ till nya arbetsuppgifter på praktiken.");
+      else if (["", "Ingen förändring noterad denna månad."].includes(await rows.nth(i).locator("textarea").inputValue())) {
+        await rows.nth(i).locator("textarea").fill("Har tagit egna initiativ till nya arbetsuppgifter på praktiken.");
+      }
     }
   }
   await group(page, "Samlad status").getByRole("button", { name: /Grön/ }).click();

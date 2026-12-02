@@ -269,7 +269,8 @@ test("månadsbedömningen: AI-utkast från mötesrapporter och anteckningar – 
   // Nivåerna står kvar på den automatiska 0:an (Karims beslut 2026-10-22) – AI:s förslag godtas bara av coachen.
   const selects = page.getByTestId("progressionsomraden").locator("select");
   expect(await selects.evaluateAll((els) => els.every((s) => (s as HTMLSelectElement).value === "0"))).toBeTruthy();
-  await expect(page.getByTestId("progressionsomraden")).toContainText("Källa: Närvaroregistrering");
+  // AI-utkastets text står i observationen (Karims beslut 2026-12-02) – källorna under området (internt).
+  await expect(page.getByTestId("progressionsomraden").getByTestId("omrade-kallor").first()).toContainText("Närvaroregistrering");
   expect(relevant(errors)).toEqual([]);
 });
 
