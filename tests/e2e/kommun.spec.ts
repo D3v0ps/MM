@@ -641,8 +641,8 @@ test("5. rapporter och meddelanden: olästa först, filtren Olästa och Alla, tr
   expect(errors).toEqual([]);
 });
 
-// ================================================================ 5c. Veckorapporten om närvaro (Karims beslut 2026-11-25)
-test("5c. närvaron finns bara i de levererade veckorapporterna: veckorapporten öppnas under Rapporter med tillfällena – deltagarens sida har ingen närvaro", async ({ page }, info) => {
+// ================================================================ 5c. Veckorapporten om närvaro (Karims beslut 2026-11-25 och 2026-12-02)
+test("5c. veckorapporten om närvaro visar kommunen bara närvarograden i procent per deltagare – deltagarens sida har ingen närvaro", async ({ page }, info) => {
   const errors = await open(page, info, `/portal/deltagare/${SC.nadia}`, MARIA);
   await settle(page);
   await expect(main(page)).toContainText("BOT-26-0143");
@@ -657,11 +657,23 @@ test("5c. närvaron finns bara i de levererade veckorapporterna: veckorapporten 
   await expect.poll(() => currentPath(page, info), { message: "veckorapporten öppnas i portalens rapportsida" }).toMatch(/^\/portal\/rapporter\/rep-16688(\?|$)/);
   await settle(page);
   await expect(main(page)).toContainText(/Veckorapport närvaro/i);
-  // Rapporten visar tillfällena per deltagare: underlaget läses i ett systemsteg och fryses när rapporten öppnas – kommunen läser
-  // aldrig närvaron själv (0044).
-  const nadia = main(page).locator("div").filter({ has: page.getByRole("heading", { level: 3, name: /Nadia Warsame · BOT-26-0143/ }) }).last();
-  await expect(nadia, "Nadias avsnitt").toHaveCount(1);
-  await expect(nadia.locator("tbody tr").first(), "minst ett tillfälle med närvaro").toContainText(/klockan \d{1,2}[.:]\d{2}[\s\S]*(Närvarande|Sen|Frånvaro|Ej registrerad)/);
+  // Karims beslut 2026-12-02: bara närvarograden i procent per deltagare och vecka – inga tillfällen, tider, orsaker, sena
+  // ankomster, antal eller risk. Underlaget läses i ett systemsteg – kommunen läser aldrig närvaron själv (0044).
+  const table = main(page).locator("table").first();
+  await expect(table.locator("thead th")).toHaveText(["Deltagare", "Närvarograd"]);
+  const nadia = table.locator("tbody tr").filter({ hasText: "BOT-26-0143" });
+  await expect(nadia, "Nadias rad").toHaveCount(1);
+  await expect(nadia).toContainText("Nadia Warsame");
+  await expect(nadia.locator("td").nth(1), "närvarograden i procent").toHaveText(/^(\d{1,3}\s%|–)$/);
+  await expect(main(page).getByRole("heading", { level: 3 }), "inga avsnitt per deltagare med tillfällena").toHaveCount(0);
+  const t = await mainText(page);
+  expect(t, "inga tillfällen eller tider").not.toMatch(/(måndag|tisdag|onsdag|torsdag|fredag|lördag|söndag) \d{1,2} [a-zåäö]+ klockan/i);
+  expect(t, "inga antal, orsaker eller risk").not.toMatch(/Planerade tillfällen|Giltig frånvaro|Ogiltig frånvaro|ej registrerade|Ej registrerad|Uppehåll|Risk|Orsak|tillfällen och åtgärder/);
+  // Miljonbemanning ser samma veckorapport med tillfällena.
+  await go(page, info, "/rapporter/rep-16688", SARA);
+  const mb = main(page).locator("div").filter({ has: page.getByRole("heading", { level: 3, name: /Nadia Warsame · BOT-26-0143/ }) }).last();
+  await expect(mb, "Nadias avsnitt för Miljonbemanning").toHaveCount(1);
+  await expect(mb.locator("tbody tr").first(), "minst ett tillfälle med närvaro").toContainText(/klockan \d{1,2}[.:]\d{2}[\s\S]*(Närvarande|Sen|Frånvaro|Ej registrerad)/);
   expect(errors).toEqual([]);
 });
 

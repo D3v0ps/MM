@@ -381,7 +381,7 @@ Gruppmålet blir aldrig deltagarens veckomål och kommer aldrig med i rapportern
 5. Klockan 18.00 registreras tillfällen som har passerat och saknar närvaro som närvarande. De märks **Automatiskt registrerad**. Var deltagaren inte där? Ändra raden till frånvaro. Märket försvinner och raden blir en vanlig registrering.
 
 Ska ett kommande tillfälle ha en annan tid? Tryck på **Ändra tid** på raden i **Närvaro** eller under **Kommande tillfällen** på deltagarkortets flik **Närvaro**. Välj ny dag och tid, **Längd** och plats och tryck på **Spara ny tid**. Du behöver inte göra om tillfället. **Skicka den nya tiden till deltagaren** är förvalt: deltagaren får e-post eller SMS med dag, tid, plats och vårt telefonnummer – inga namn. Den som inte går att nå ringer samordnaren. Tiden kan inte ändras när tillfället har börjat eller närvaron är registrerad, till en helgdag, en vecka med uppehåll, en månad som är fakturerad eller en tid då deltagaren redan har något annat. **Längd** väljer du i listan – du skriver aldrig timmar. Ett tillfälle i en gruppaktivitet ändrar du i aktiviteten.
-6. Närvaron ligger till grund för veckorapporten till kommunen, närvarograden och fakturan. Ändras närvaron efter att veckorapporten har gått ut: öppna rapporten under **Rapporter** och tryck på **Rätta**.
+6. Närvaron ligger till grund för veckorapporten till kommunen, närvarograden och fakturan. Kommunen ser bara närvarograden i procent för varje deltagare i veckorapporten. Ändras närvaron efter att veckorapporten har gått ut: öppna rapporten under **Rapporter** och tryck på **Rätta**.
 
 ### Skicka SMS själv
 

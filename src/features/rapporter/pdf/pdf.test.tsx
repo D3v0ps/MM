@@ -13,12 +13,13 @@ import { createMemoryRuntime, demoClock, type MemoryRuntime } from "@/data/memor
 import { createSeed, DEMO_START } from "@/data/seed";
 import { decodeTestPnr } from "@/data/seed/pnr";
 import { SEED_ABSENCE_CASE } from "@/data/seed/decisions-2026-11-25";
-import { reportDocument, type ReportDocResult, type ReportDocView } from "../api";
-import { customerFinalModel, customerMonthlyModel } from "../model";
+import { pct } from "@/core/format";
+import { reportDocument, reportSnapshot, type ReportDocResult, type ReportDocView } from "../api";
+import { customerFinalModel, customerMonthlyModel, customerWeeklyModel, customerWeeklySection, type WeeklyModel } from "../model";
 import { ReportDocument } from "../components/report-document";
 import { metaTitle, ReportPdf } from "./documents";
 import { pdfMultiUnicodeMappings, pdfPages, pdfText as renderedText, type PdfPage } from "./pdf-text";
-import { DRAFT_WATERMARK, P, PdfDocument } from "./primitives";
+import { DRAFT_WATERMARK, P, PdfDocument, Table } from "./primitives";
 import { registerPdfFonts } from "./theme";
 
 let rt: MemoryRuntime;
@@ -36,8 +37,11 @@ const weeklyMaria = () => rt.store.rows("reports").find((r) => r.kind === "weekl
 const orderId = () => rt.store.rows("reports").find((r) => r.kind === "order_confirmation" && r.caseId === "case-260143")!.id;
 
 // ---------------------------------------------------------------- Texten i PDF:en (react-pdf-trädet)
-/** All text i PDF-trädet: en rad per Text-element (inbäddade Text sätts ihop), i dokumentets ordning. Sidnumret (render) är inte med. */
-function pdfText(node: ReactNode): string[] {
+/**
+ * All text i PDF-trädet: en rad per Text-element (inbäddade Text sätts ihop), i dokumentets ordning. Sidnumret (render) är inte med.
+ * dropColumn: tabeller (Table) med en kolumn med den rubriken läses utan den kolumnen – rubriken och cellen på samma plats i varje rad.
+ */
+function pdfText(node: ReactNode, opts: { dropColumn?: string } = {}): string[] {
   const out: string[] = [];
   const inline = (n: ReactNode): string => {
     if (n == null || typeof n === "boolean") return "";
@@ -59,6 +63,12 @@ function pdfText(node: ReactNode): string[] {
     if (Array.isArray(n)) return n.forEach(walk);
     if (!isValidElement(n)) return;
     const el = n as ReactElement<{ children?: ReactNode }>;
+    if (el.type === Table && opts.dropColumn) {
+      const t = el.props as unknown as Parameters<typeof Table>[0];
+      const i = t.cols.findIndex((c) => c.label === opts.dropColumn);
+      const drop = <X,>(xs: readonly X[]) => xs.filter((_, k) => k !== i);
+      if (i >= 0) return walk(Table({ cols: drop(t.cols), rows: t.rows.map((r) => ({ ...r, cells: drop(r.cells) })), foot: t.foot && drop(t.foot) }));
+    }
     if (typeof el.type === "function") return walk((el.type as (p: unknown) => ReactNode)(el.props));
     if (el.type === "TEXT") {
       out.push(inline(el.props.children));
@@ -79,11 +89,20 @@ beforeAll(async () => {
   JSDOM = ((await import(/* @vite-ignore */ name)) as { JSDOM: typeof JSDOM }).JSDOM;
 });
 
-/** Texterna i HTML-pappret (rubriker, stycken, tabellceller, nyckel–värde, listor och informationsblocket). sr-only räknas inte. */
-function htmlBlocks(doc: ReportDocView): string[] {
+/**
+ * Texterna i HTML-pappret (rubriker, stycken, tabellceller, nyckel–värde, listor och informationsblocket). sr-only räknas inte.
+ * dropColumn: tabeller med en kolumn med den rubriken läses utan den kolumnen – rubriken och cellen på samma plats i varje rad.
+ */
+function htmlBlocks(doc: ReportDocView, opts: { dropColumn?: string } = {}): string[] {
   const dom = new JSDOM(renderToStaticMarkup(<ReportDocument doc={doc} />));
   const d = dom.window.document;
   d.querySelectorAll(".sr-only").forEach((e) => e.remove());
+  if (opts.dropColumn) {
+    for (const table of d.querySelectorAll("table")) {
+      const i = [...table.querySelectorAll("thead th")].findIndex((th) => (th.textContent ?? "").trim() === opts.dropColumn);
+      if (i >= 0) table.querySelectorAll("tr").forEach((tr) => tr.children[i]?.remove());
+    }
+  }
   return [...d.querySelectorAll("h1, h2, h3, p, th, td, dt, dd, li, .text-right > div, [data-print=paper] > div")]
     .map((e) => (e.textContent ?? "").trim())
     .filter(Boolean);
@@ -462,6 +481,211 @@ describe("kommunens månads- och slutrapport: bara närvarograden lämnas ut –
       expect([id, pdfPages(await render(kom))]).toEqual([id, pdfPages(await render(mb))]);
     }
   }, 120_000);
+});
+
+// ---------------------------------------------------------------- Karims beslut 2026-12-02: kommunens veckorapport bara i procent
+type WeeklyDocView = Extract<ReportDocView, { kind: "weekly_attendance" }>;
+
+/** De element i `all` som inte är med i `sub`, om `sub` är `all` med några element borttagna (samma ordning) – annars null. */
+function removedFrom(all: readonly string[], sub: readonly string[]): string[] | null {
+  const removed: string[] = [];
+  let j = 0;
+  for (const x of all) {
+    if (j < sub.length && x === sub[j]) j++;
+    else removed.push(x);
+  }
+  return j === sub.length ? removed : null;
+}
+
+/** Veckorapportens första tabell (Sammanfattning) i HTML-pappret: kolumnrubrikerna och cellernas text per rad. */
+function htmlSummaryTable(doc: ReportDocView): { heads: string[]; rows: string[][] } {
+  const d = new JSDOM(renderToStaticMarkup(<ReportDocument doc={doc} />)).window.document;
+  const table = d.querySelector("section table");
+  const text = (e: Element) => (e.textContent ?? "").trim();
+  return {
+    heads: [...(table?.querySelectorAll("thead th") ?? [])].map(text),
+    rows: [...(table?.querySelectorAll("tbody tr") ?? [])].map((tr) => [...tr.querySelectorAll("td")].map(text)),
+  };
+}
+
+/** Om `run` står i följd någonstans i `all`. */
+const hasRun = (all: readonly string[], run: readonly string[]) => all.some((_, i) => run.every((x, k) => all[i + k] === x));
+
+describe("kommunens veckorapport om närvaro: bara närvarograden per deltagare – samma dokument utan detaljerna (Karims beslut 2026-12-02)", () => {
+  const KOMMUN = ["k-maria", "k-ahmed", "k-linda", "k-omar"];
+  /** Levererade veckorapporter till kommunens handläggare (den senaste versionen, som kommunen ser). */
+  const delivered = () => rt.store.rows("reports").filter((r) => r.kind === "weekly_attendance" && !!r.deliveredAt && !r.superseded && r.deliveredTo.some((u) => KOMMUN.includes(u)));
+  const kommunOf = (id: string) => as(rt.store.getRow("reports", id)!.deliveredTo.find((u) => KOMMUN.includes(u))!, "kommun_handlaggare");
+  const sara = () => as("u-sara", "samordnare");
+  type KomDoc = Extract<WeeklyDocView, { customer: true }>;
+  type MbDoc = Extract<WeeklyDocView, { customer: false }>;
+  async function weeklyOf(id: string, actor: Actor): Promise<WeeklyDocView> {
+    const d = await docOf(id, actor);
+    if (d.kind !== "weekly_attendance") throw new Error(`${id}: ${d.kind}`);
+    return d;
+  }
+  /** Veckorapporten som kommunens handläggare får den (customer) – annars fel. */
+  async function komOf(id: string, actor: Actor = kommunOf(id)): Promise<KomDoc> {
+    const d = await weeklyOf(id, actor);
+    if (!d.customer) throw new Error(`${id}: kommunen fick Miljonbemannings veckorapport`);
+    return d;
+  }
+  /** Veckorapporten som Miljonbemanning (samordnaren) får den – annars fel. */
+  async function mbOf(id: string): Promise<MbDoc> {
+    const d = await weeklyOf(id, sara());
+    if (d.customer) throw new Error(`${id}: Miljonbemanning fick kommunens veckorapport`);
+    return d;
+  }
+  /** Närvarons detaljer: tillfällen, tider, orsaker, sena ankomster, antal, åtgärder, risk och uppehåll. */
+  const DETAIL_KEYS = /"(rows|stats|startsAt|reason|reasons|planned|present|late|absentValid|absentInvalid|unregistered|actions|risk|paused)"/;
+  /** Ett tillfälle ("Måndag 18 januari klockan 13.00") – inte den fasta texten ("senast måndag klockan 16.00"). */
+  const SESSION = /(Måndag|Tisdag|Onsdag|Torsdag|Fredag|Lördag|Söndag) \d{1,2} \S+ klockan/;
+  const DETAIL_TEXT = /Planerade tillfällen|Giltig frånvaro|Ogiltig frånvaro|ej registrerade|Ej registrerad|Uppehåll|Risk|Åtgärd|Orsak|tillfällen och åtgärder|Närvarograd = /;
+  /** Kommunens kolumn med närvarograden per deltagare. */
+  const RATE = "Närvarograd";
+  /** Kolumnerna i Miljonbemannings sammanfattningstabell – oförändrade av beslutet. */
+  const MB_COLUMNS = ["Deltagare", "Närvaro", "Giltig frånvaro", "Ogiltig frånvaro", "Risk"];
+  /** Kommunens vy av Miljonbemannings dokument: samma dokument, och per deltagare bara närvarograden (customerWeeklyModel). */
+  const projected = (mb: MbDoc): KomDoc => {
+    const { sections: _none, ...head } = customerWeeklyModel({ ...mb.m, sections: [] });
+    void _none;
+    return { ...mb, customer: true, m: head, sections: mb.sections.map((s) => (s.restricted ? s : { ...customerWeeklySection(s), restricted: false, name: s.name })) };
+  };
+
+  it("svaret till kommunen har per deltagare bara ärendet, namnet och närvarograden – exakt Miljonbemannings rapport utan detaljerna", async () => {
+    const reps = delivered();
+    expect(reps.length).toBeGreaterThan(50);
+    let sessions = 0;
+    let withoutRegistered = 0;
+    for (const r of reps) {
+      const kom = await komOf(r.id);
+      const mb = await mbOf(r.id);
+      expect([r.id, kom.customer, mb.customer]).toEqual([r.id, true, false]);
+      expect([r.id, Object.keys(kom.m).sort()]).toEqual([r.id, ["kind", "now", "recipientUserId", "week"]]);
+      for (const sec of kom.sections) expect([r.id, Object.keys(sec).sort()]).toEqual([r.id, sec.restricted ? ["caseId", "caseNumber", "restricted"] : ["caseId", "caseNumber", "name", "rate", "restricted"]]);
+      const json = JSON.stringify(kom);
+      expect([r.id, DETAIL_KEYS.test(json)]).toEqual([r.id, false]);
+      // Inga tillfällen: inget id för veckans tillfällen i svaret.
+      const ids = mb.sections.flatMap((sec) => (sec.restricted ? [] : sec.rows.map((x) => x.id)));
+      sessions += ids.length;
+      expect([r.id, ids.filter((id) => json.includes(`"${id}"`))]).toEqual([r.id, []]);
+      // Miljonbemanning får hela rapporten, och kommunens vy är exakt den utan detaljerna.
+      expect(kom).toEqual(projected(mb));
+      withoutRegistered += kom.sections.filter((sec) => !sec.restricted && sec.rate === null).length;
+    }
+    expect(sessions, "Miljonbemannings veckorapporter har tillfällena").toBeGreaterThan(100);
+    expect(withoutRegistered, "testdatat har deltagare utan registrerade tillfällen under veckan").toBeGreaterThan(0);
+  }, 120_000);
+
+  it("HTML-pappret och PDF:en (react-pdf-trädet): Miljonbemannings dokument utan detaljerna och med närvarograden per deltagare – – utan registrerade tillfällen", async () => {
+    let dashes = 0;
+    for (const r of delivered()) {
+      const kom = await komOf(r.id);
+      const mb = await mbOf(r.id);
+      // Samma dokument i samma ordning – utan kolumnen Närvarograd är kommunens texter Miljonbemannings med detaljerna borttagna.
+      const html = removedFrom(htmlBlocks(mb), htmlBlocks(kom, { dropColumn: RATE }));
+      expect([r.id, html !== null]).toEqual([r.id, true]);
+      expect([r.id, html!.includes("Deltagare – tillfällen och åtgärder")]).toEqual([r.id, true]);
+      const tree = removedFrom(pdfText(<ReportPdf doc={mb} />), pdfText(<ReportPdf doc={kom} />, { dropColumn: RATE }));
+      expect([r.id, tree !== null]).toEqual([r.id, true]);
+      // Det enda kommunen har som Miljonbemannings rapport inte har: kolumnen Närvarograd – rubriken och en procentsats per
+      // deltagare, i tabellens ordning.
+      const added = [RATE, ...kom.sections.map((sec) => (sec.restricted ? "–" : pct(sec.rate, 0)))];
+      expect([r.id, removedFrom(htmlBlocks(kom), htmlBlocks(kom, { dropColumn: RATE }))]).toEqual([r.id, added]);
+      expect([r.id, removedFrom(pdfText(<ReportPdf doc={kom} />), pdfText(<ReportPdf doc={kom} />, { dropColumn: RATE }))]).toEqual([r.id, added]);
+      // Kommunen: inga tillfällen, tider, orsaker, antal, åtgärder eller risk.
+      for (const t of [...htmlBlocks(kom), ...pdfText(<ReportPdf doc={kom} />)]) {
+        expect([r.id, t, SESSION.test(t) || DETAIL_TEXT.test(t)]).toEqual([r.id, t, false]);
+      }
+      // Tabellen: deltagaren och närvarograden i procent – samma procent som i Miljonbemannings tabell, och – (inte 0 %) när
+      // inget tillfälle i veckan är registrerat.
+      const open = mb.sections.filter((sec): sec is Extract<typeof sec, { restricted: false }> => !sec.restricted);
+      const { heads, rows } = htmlSummaryTable(kom);
+      expect([r.id, heads]).toEqual([r.id, kom.sections.length ? ["Deltagare", RATE] : []]);
+      expect([r.id, rows]).toEqual([r.id, open.map((sec) => [`${sec.name}${sec.caseNumber}`, pct(sec.stats.rate, 0)])]);
+      // Miljonbemannings tabell är oförändrad: samma kolumner som före beslutet, och samma deltagare i samma ordning.
+      const mbTable = htmlSummaryTable(mb);
+      expect([r.id, mbTable.heads]).toEqual([r.id, open.length ? MB_COLUMNS : []]);
+      expect([r.id, mbTable.rows.map((x) => x[0])]).toEqual([r.id, rows.map((x) => x[0])]);
+      if (open.length) expect([r.id, hasRun(pdfText(<ReportPdf doc={mb} />), MB_COLUMNS)]).toEqual([r.id, true]);
+      for (const sec of open.filter((x) => x.stats.planned - x.stats.unregistered === 0)) {
+        expect([r.id, sec.caseNumber, rows.find((x) => x[0].endsWith(sec.caseNumber))?.[1]]).toEqual([r.id, sec.caseNumber, "–"]);
+        dashes++;
+      }
+    }
+    expect(dashes, "testdatat har deltagare utan registrerade tillfällen under veckan").toBeGreaterThan(0);
+  }, 120_000);
+
+  it("den renderade PDF:en: samma informationsblock på samma ställe som Miljonbemannings, och bara procent per deltagare", async () => {
+    const PERCENT = /^(\d{1,3} %|–)$/;
+    // Vecka 3 till Maria, och en vecka där en deltagare inte har något registrerat tillfälle (BOT-26-0010, "–").
+    const dash = "rep-16631";
+    for (const id of [weeklyMaria(), dash]) {
+      const kom = await komOf(id);
+      const mb = await mbOf(id);
+      if (id === dash) expect(kom.sections.some((sec) => !sec.restricted && sec.caseNumber === "BOT-26-0010" && sec.rate === null)).toBe(true);
+      const kp = pdfPages(await render(kom));
+      const mp = pdfPages(await render(mb));
+      // Sidhuvudet och informationsblocket fram till avsnittet Sammanfattning: samma text och samma läge.
+      const head = (pages: PdfPage[]) => {
+        const lines = bodyLines(pages.slice(0, 1));
+        return lines.slice(0, lines.findIndex((l) => l.text === "SAMMANFATTNING") + 1);
+      };
+      expect(head(kp).length).toBeGreaterThan(5);
+      expect([id, head(kp)]).toEqual([id, head(mp)]);
+      const lines = bodyLines(kp).map((l) => l.text);
+      for (const t of lines) expect([id, t, SESSION.test(t) || DETAIL_TEXT.test(t)]).toEqual([id, t, false]);
+      // En procentsats (eller –) per deltagare.
+      const open = kom.sections.filter((sec) => !sec.restricted);
+      expect([id, lines.filter((t) => PERCENT.test(t.trim())).length]).toEqual([id, open.length]);
+      expect(squash(lines.join(""))).toContain(squash("senast måndag klockan 16.00 för föregående vecka"));
+    }
+  }, 120_000);
+
+  it("en veckorapport som frystes före beslutet visas för kommunen med bara procent – ögonblicksbilden ändras inte och Miljonbemanning får tillfällena", async () => {
+    const r = delivered().find((x) => !x.snapshot)!;
+    // Fryst som före beslutet: hela modellen med tillfällena i ögonblicksbilden.
+    expect(await rt.run("command", reportSnapshot.key, { reportIds: [r.id] }, sara())).toMatchObject({ ok: true, reportIds: [r.id] });
+    const original = structuredClone(rt.store.getRow("reports", r.id)!.snapshot!);
+    const frozen = original.model as WeeklyModel;
+    expect(frozen.sections.some((sec) => sec.rows.length > 0)).toBe(true);
+    // En äldre ögonblicksbild kan ha fält som modellen inte har i dag – de lämnas inte heller ut.
+    const legacy = { ...frozen, note: "Uteblev utan att meddela", sections: frozen.sections.map((sec) => ({ ...sec, comment: "Sjukdom" })) };
+    rt.store.updateRow("reports", r.id, { snapshot: { ...original, model: legacy } });
+    try {
+      const before = structuredClone(rt.store.getRow("reports", r.id)!.snapshot);
+      const kom = await komOf(r.id);
+      const json = JSON.stringify(kom);
+      expect(DETAIL_KEYS.test(json)).toBe(false);
+      expect(json).not.toMatch(/Uteblev|Sjukdom|"note"|"comment"/);
+      expect(Object.keys(kom.m).sort()).toEqual(["kind", "now", "recipientUserId", "week"]);
+      expect(kom.sections.map((sec) => (sec.restricted ? null : [sec.caseId, sec.rate]))).toEqual(frozen.sections.map((sec) => [sec.caseId, sec.stats.rate]));
+      for (const t of [...htmlBlocks(kom), ...renderedText(await render(kom)).split("\n")]) expect([t, SESSION.test(t) || DETAIL_TEXT.test(t)]).toEqual([t, false]);
+      // Ögonblicksbilden är orörd, och Miljonbemanning får hela den frysta rapporten.
+      expect(rt.store.getRow("reports", r.id)!.snapshot).toEqual(before);
+      const mb = await mbOf(r.id);
+      expect(mb.sections.flatMap((sec) => (sec.restricted ? [] : sec.rows))).toEqual(frozen.sections.flatMap((sec) => sec.rows));
+    } finally {
+      rt.store.updateRow("reports", r.id, { snapshot: original });
+    }
+  }, 60_000);
+
+  it("kommunen öppnar rapporten först: den fryses med hela modellen, och kommunen får ändå bara procent", async () => {
+    const r = delivered().find((x) => !x.snapshot)!;
+    const kommun = kommunOf(r.id);
+    const first = (await rt.run("query", reportDocument.key, { reportId: r.id }, kommun)) as ReportDocResult;
+    if (!first.ok) throw new Error(first.reason);
+    expect(first.needsSnapshot).toBe(true);
+    // Skärmen fryser rapporten när den öppnas (rapporter.snapshot) – ett systemsteg som sparar hela modellen.
+    expect(await rt.run("command", reportSnapshot.key, { reportIds: [r.id] }, kommun)).toMatchObject({ ok: true, reportIds: [r.id] });
+    const frozen = rt.store.getRow("reports", r.id)!.snapshot!.model as WeeklyModel;
+    expect(frozen.sections.length).toBeGreaterThan(0);
+    expect(frozen.sections.every((sec) => Array.isArray(sec.rows) && typeof sec.stats.planned === "number")).toBe(true);
+    const kom = await komOf(r.id, kommun);
+    expect(kom).toEqual(first.doc);
+    expect(DETAIL_KEYS.test(JSON.stringify(kom))).toBe(false);
+    expect(kom).toEqual(projected(await mbOf(r.id)));
+  }, 60_000);
 });
 
 // ---------------------------------------------------------------- Karims beslut 2026-11-25: beställarrapportens innehåll

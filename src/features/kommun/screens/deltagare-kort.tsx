@@ -5,8 +5,9 @@
 // loggas (case.view). Handläggaren avbryter inte en insats i portalen – det görs med ett mejl till avrop@ med ärendenumret
 // (beslut 2026-10-09). Beslut 2026-10-09 ("Vi behöver inte visa så mycket till kommunens handläggare"): ingen fasstapel,
 // inget fasnamn, inget team, inget ordererkännande att visa, ingen kontaktväg, bostadsort eller yrkesspår och ingen
-// bakgrundsinformation från beställningen. Karims beslut 2026-11-25: ingen närvaro och inga tillfällen eller möten – närvaron
-// finns bara i de levererade veckorapporterna under Rapporter. Första mötet står kvar i orderbekräftelsen.
+// bakgrundsinformation från beställningen. Karims beslut 2026-11-25: ingen närvaro och inga tillfällen eller möten – bara
+// närvarograden per deltagare och vecka i de levererade veckorapporterna under Rapporter (Karims beslut 2026-12-02). Första mötet
+// står kvar i orderbekräftelsen.
 // Karims designregel (2026-11-11, 2026-11-27): ingen överrubrik och ingen ingress. Statusen står en gång i huvudet (märket, med
 // ärendenumret) och stegen i tidslinjen – ingen mening som säger samma sak, och kortet Orderbekräftelse först när den finns.
 import { useEffect, useState } from "react";

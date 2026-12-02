@@ -186,6 +186,29 @@ export function customerFinalModel(m: FinalModel): CustomerFinalModel {
   return { ...rest, total: { rate: total.rate }, deviations: customerDeviations(deviations) };
 }
 
+// ================================================================ Kommunens vy av veckorapporten om närvaro
+/**
+ * En deltagare i veckorapporten som kommunens roller får den (Karims beslut 2026-12-02): ärendet och veckans närvarograd. Inga
+ * tillfällen, tider, orsaker, sena ankomster, antal, åtgärder, risk eller uppehåll. rate är null när inget tillfälle i veckan är
+ * registrerat – dokumentet visar då "–".
+ */
+export type CustomerWeeklySection = { caseId: string; caseNumber: string; rate: number | null };
+/** Veckorapporten som kommunens roller får den (rapporter.dokument): per deltagare bara närvarograden. */
+export type CustomerWeeklyModel = Pick<WeeklyModel, "kind" | "week" | "recipientUserId" | "now"> & { sections: CustomerWeeklySection[] };
+
+/** En deltagare i kommunens veckorapport – fälten väljs ut ett och ett, så att inget annat ur en äldre ögonblicksbild följer med. */
+export const customerWeeklySection = (s: WeeklySection): CustomerWeeklySection => ({ caseId: s.caseId, caseNumber: s.caseNumber, rate: s.stats.rate ?? null });
+
+/**
+ * Kommunens vy av veckorapporten om närvaro (Karims beslut 2026-12-02): samma rapport, men per deltagare och vecka bara
+ * närvarograden. Görs när rapporten läses – också för veckorapporter som levererades och frystes före beslutet. Den frysta
+ * ögonblicksbilden (reports.snapshot) ändras inte; Miljonbemanning får hela modellen. Används av rapporter.dokument för
+ * kommunens roller.
+ */
+export function customerWeeklyModel(m: WeeklyModel): CustomerWeeklyModel {
+  return { kind: m.kind, week: m.week, recipientUserId: m.recipientUserId, now: m.now, sections: m.sections.map(customerWeeklySection) };
+}
+
 /** Rapporttyper som har ett dokument. */
 export const DOC_KINDS = ["monthly", "final", "weekly_attendance", "order_confirmation", "customer_summary"] as const satisfies readonly ReportKind[];
 export const hasDocument = (kind: ReportKind): boolean => (DOC_KINDS as readonly string[]).includes(kind);
