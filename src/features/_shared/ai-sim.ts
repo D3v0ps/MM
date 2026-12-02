@@ -331,7 +331,7 @@ function levelFrom(level: 1 | 2 | 3, used: readonly ApprovedCheckIn[], area: str
  */
 export function simulatedDraft(input: DraftInput, templateKey: DraftTemplateKey): DraftText {
   // Samma städning som den riktiga leverantören (en anteckning kan själv innehålla "enligt avstämningen den 3 dec").
-  return cleanDraftText(simulatedDraftText(input, templateKey));
+  return cleanDraftText(simulatedDraftText(input, templateKey), input);
 }
 
 function simulatedDraftText(input: DraftInput, templateKey: DraftTemplateKey): DraftText {

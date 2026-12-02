@@ -445,7 +445,7 @@ export function validateDraft(json: unknown, input: DraftInput, templateKey: Dra
   if (usedIntake && !input.intake) throw invalid(["usedIntake"]);
   const raw0 = (j.text as string).trim();
   if (!raw0) throw invalid(["text"]);
-  const text = stripSourceRefs(raw0);
+  const text = stripSourceRefs(raw0, input);
   if (!text) return { ...NOT_FOUND };
   // Källorna i tidsordning, som i den simulerade leverantören: närvaron, avstämningarna, anteckningarna.
   const used = input.checkIns.filter((c) => ids.includes(c.id));

@@ -384,18 +384,31 @@ export const noteSourceLabel = (n: Pick<DraftNote, "date">): string => `Anteckni
 //   2. en inledande hänvisning tas bort och ordföljden rättas: "Enligt anteckning den 10 november behöver deltagaren …" ->
 //      "Deltagaren behöver …"; "Av anteckningen framgår att deltagaren …" -> "Deltagaren …"; "18 nov: Ringde …" -> "Ringde …"
 //   3. "enligt <källa> [datum]" mitt i eller sist i en mening tas bort: "…, enligt avstämning den 24 november." -> "…."
-//   4. en mening som ändå hänvisar till underlaget (t.ex. "I mötesrapporten 24 nov framgår …", "Källa: …") eller citerar
-//      ordagrant (citattecken runt minst tre ord) tas bort. Blir ingen mening kvar är utkastet "Framgår inte".
+//   4. en mening som ändå hänvisar till underlaget (t.ex. "I mötesrapporten 24 nov framgår …", "Källa: …", bara ordet
+//      "mötesrapporten" eller "anteckningen") eller citerar ordagrant (citattecken runt minst tre ord, också ’…’) tas bort. Blir ingen
+//      mening kvar är utkastet "Framgår inte".
+//   5. med underlaget (granskningen 2026-12-02 – i jobbet, Vertex och den simulerade AI:n): ett datum som är en mötesrapports eller
+//      en antecknings dag är en källhänvisning. "Vid mötet den 24 november berättade deltagaren …" -> "Deltagaren berättade …",
+//      "Coachen noterade den 9 nov att …" -> "…", "… CV – 9 nov." -> "… CV."; en mening som ändå har ett sådant datum tas bort.
+//      Andra datum (t.ex. planens kommande intervju) rörs inte.
+// Datumen kan stå i listor: "3, 10 och 17 november", "9 och 11 nov".
 const MONTH_WORD = "(?:januari|februari|mars|april|maj|juni|juli|augusti|september|oktober|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|okt|nov|dec)\\.?";
-const DAY_MONTH = `\\d{1,2}\\s+${MONTH_WORD}(?![\\p{L}])`;
+const DAY_LIST = "\\d{1,2}(?:\\s*,\\s*\\d{1,2})*(?:\\s+(?:och|&)\\s+\\d{1,2})?";
+const DAY_MONTH = `${DAY_LIST}\\s+${MONTH_WORD}(?![\\p{L}])`;
 const DATE_ANY = `(?:${DAY_MONTH}|\\d{4}-\\d{2}-\\d{2}|\\d{1,2}/\\d{1,2})`;
 const DATES = `(?:\\s+(?:från\\s+)?(?:den\\s+)?${DATE_ANY}(?:\\s*(?:,|och)\\s*(?:den\\s+)?${DATE_ANY})*)?`;
 /** Källorden (alla böjningar). Kartläggningen räknas med – "enligt kartläggningen" är också en källhänvisning. */
 const SRC_NOUN = "(?:anteckning(?:en|ar|arna)?|mötesrapport(?:en|er|erna)?|avstämning(?:en|ar|arna)?|kartläggning(?:en|ar|arna)?|närvaroregistrering(?:en|ar|arna)?|underlag(?:et)?)(?![\\p{L}])";
 const SRC_DET = "(?:(?:den|det|de|en|coachens|coachernas|senaste|månadens|godkända)\\s+)*";
-const PARENS = /\s*\(([^()]*)\)/g;
-/** En parentes är en hänvisning om den har ett datum, "Källa", "enligt <källa>" eller bara ett källord – inte "(kartläggning, CV …)". */
-const PARENS_REF = new RegExp(`${DATE_ANY}|\\bkäll|(?:enligt|ur|se)\\s+${SRC_DET}${SRC_NOUN}|^\\s*${SRC_DET}${SRC_NOUN}\\s*$`, "iu");
+const PARENS = /\s*(?:\(([^()]*)\)|\[([^[\]]*)\])/g;
+/**
+ * En parentes (eller hakparentes) är en hänvisning om den har ett datum, "Källa", "enligt <källa>", bara ett källord eller börjar med
+ * "mötesrapport" eller "anteckning" ("(mötesrapport v. 47)") – inte "(kartläggning, CV …)".
+ */
+const PARENS_REF = new RegExp(
+  `${DATE_ANY}|\\bkäll|(?:enligt|ur|se)\\s+${SRC_DET}${SRC_NOUN}|^\\s*${SRC_DET}${SRC_NOUN}\\s*$|^\\s*${SRC_DET}(?:mötesrapport|anteckning)`,
+  "iu",
+);
 /** Inledande hänvisning i en mening: "Enligt anteckning den 10 november", "Av anteckningarna", "Vid avstämningen 3 dec". */
 const LEAD_SEP = "\\s*(?:,\\s*|[–-]\\s*|:\\s*|\\s+)";
 const LEAD_REF = new RegExp(`^(?:enligt|ur)\\s+${SRC_DET}${SRC_NOUN}${DATES}${LEAD_SEP}`, "iu");
@@ -409,6 +422,14 @@ const LEAD_REF_DATED = new RegExp(`^(?:av|i|vid|under|från)\\s+${SRC_DET}${SRC_
 const LEAD_REF_FRAMGAR = new RegExp(`^(?:av|i|från)\\s+${SRC_DET}${SRC_NOUN}${DATES}\\s*,?\\s*(?=framgår\\s)`, "iu");
 /** Ett datum först i meningen som etikett: "18 nov: …", "Den 9 november – …". */
 const LEAD_DATE = new RegExp(`^(?:den\\s+)?${DAY_MONTH}\\s*(?::|–|-)\\s*`, "iu");
+/** "<källan> [datum] visar att …": "Mötesrapporten från 24/11 visar att deltagaren …" -> "Deltagaren …". */
+const LEAD_REF_SHOWS = new RegExp(`^${SRC_DET}${SRC_NOUN}${DATES}\\s+(?:visar|anger|beskriver)\\s+(?:också\\s+)?att\\s+`, "iu");
+/** Med underlaget (punkt 5): "Vid mötet den 24 november …", "Den 24 november …" – bara när datumet är en källas dag. */
+const LEAD_DATED = new RegExp(`^(?:(?:vid|på|under|efter|i)\\s+(?:\\p{L}+\\s+){0,2}?)?(?:den\\s+)?${DATE_ANY}\\s*(?:,|:|–|-)?\\s+`, "iu");
+/** Med underlaget (punkt 5): "Coachen noterade den 9 nov att …" – bara när datumet är en källas dag. */
+const LEAD_NOTED = new RegExp(`^\\p{L}+\\s+(?:noterade|antecknade|skrev|dokumenterade|konstaterade|beskrev)\\s+(?:den\\s+)?${DATE_ANY}\\s+(?:att\\s+)?`, "iu");
+/** Med underlaget (punkt 5): ett datum sist i meningen efter tankstreck eller kommatecken ("… CV – 9 nov.") – bara en källas dag. */
+const TRAIL_DATE = new RegExp(`\\s*(?:[–—-]|,)\\s*(?:den\\s+)?${DATE_ANY}\\s*(?=[.!?…]?\\s*$)`, "iu");
 /** "enligt <källa> [datum]" mitt i en mening: med kommatecken runt, sist i meningen eller mellan två ord. */
 const MID_REF_COMMAS = new RegExp(`\\s*,\\s*enligt\\s+${SRC_DET}${SRC_NOUN}${DATES}\\s*,\\s*`, "giu");
 const MID_REF_END = new RegExp(`\\s*,?\\s*(?<![\\p{L}])enligt\\s+${SRC_DET}${SRC_NOUN}${DATES}(?=\\s*[.!?;:…]|\\s*$)`, "giu");
@@ -420,27 +441,72 @@ const RESIDUAL_REF: readonly RegExp[] = [
   new RegExp(`(?<![\\p{L}])(?:anteckning|mötesrapport|avstämning)(?:en|ar|arna|er|erna)?\\s+(?:från\\s+)?(?:den\\s+)?${DAY_MONTH}`, "iu"),
   /(?<![\p{L}])käll(?:a|an|or|orna)\s*:/iu,
   new RegExp(`\\(\\s*${DAY_MONTH}`, "iu"),
+  // Bara ordet: "Mötesrapporten nämner …", "Anteckningen beskriver …" (inte "anteckningar" – deltagaren kan föra egna).
+  /(?<![\p{L}])(?:mötesrapport(?:en|er|erna)?|anteckning(?:en|arna)?)(?![\p{L}])/iu,
+  /(?<![\p{L}])(?:coachens|coachernas)\s+(?:anteckning|mötesrapport|avstämning)\p{L}*/iu,
 ];
-/** Ett ordagrant citat: citattecken runt minst tre ord. */
-const QUOTED = /["”“»„]([^"”“»«„]{1,400})["”“«]/gu;
+/** Ett ordagrant citat: citattecken runt minst tre ord – också enkla citattecken (’…’, ‘…’, '…'). */
+const QUOTED = /["”“»„]([^"”“»«„]{1,400})["”“«]|(?<![\p{L}\p{N}])['‘’]([^'‘’]{1,400})['’](?![\p{L}\p{N}])/gu;
+const MONTH_NUM: Readonly<Record<string, number>> = {
+  januari: 1, jan: 1, februari: 2, feb: 2, mars: 3, mar: 3, april: 4, apr: 4, maj: 5, juni: 6, jun: 6, juli: 7, jul: 7, augusti: 8, aug: 8,
+  september: 9, sept: 9, sep: 9, oktober: 10, okt: 10, november: 11, nov: 11, december: 12, dec: 12,
+};
+/** Datumen i en text som "månad-dag": "3, 10 och 17 november", "9 nov", "24/11", "2026-11-24". */
+const DATE_TOKENS = new RegExp(`(${DAY_LIST})\\s+(${MONTH_WORD})(?![\\p{L}])|(?<![\\d/])(\\d{1,2})/(\\d{1,2})(?![\\d/])|\\d{4}-(\\d{2})-(\\d{2})`, "giu");
+function datesIn(text: string): string[] {
+  const out: string[] = [];
+  for (const m of text.matchAll(DATE_TOKENS)) {
+    if (m[1] && m[2]) {
+      const month = MONTH_NUM[m[2].toLocaleLowerCase("sv").replace(/\.$/, "")];
+      if (month) for (const d of m[1].split(/\s*(?:,|och|&)\s*/)) if (d) out.push(`${month}-${Number(d)}`);
+    } else if (m[3] && m[4]) out.push(`${Number(m[4])}-${Number(m[3])}`);
+    else if (m[5] && m[6]) out.push(`${Number(m[5])}-${Number(m[6])}`);
+  }
+  return out;
+}
+/**
+ * Underlagets dagar (punkt 5): mötesrapporternas och anteckningarnas. Bara dagarna används – aldrig texten. Vertex, den simulerade
+ * AI:n och jobbet skickar sitt DraftInput.
+ */
+export type SourceDates = { checkIns?: readonly Pick<ApprovedCheckIn, "heldAt">[]; notes?: readonly Pick<DraftNote, "date">[] };
+function sourceDayKeys(src: SourceDates | undefined): ReadonlySet<string> | null {
+  if (!src) return null;
+  const days = [...(src.checkIns ?? []).map((c) => c.heldAt.slice(0, 10)), ...(src.notes ?? []).map((n) => n.date.slice(0, 10))];
+  return new Set(days.map((d) => `${Number(d.slice(5, 7))}-${Number(d.slice(8, 10))}`));
+}
 const SENTENCES = /(?<=[.!?…])\s+(?=[\p{Lu}\d"”“»(])/u;
 const capFirst = (t: string) => t.replace(/^(\s*)(\p{Ll})/u, (_, sp: string, c: string) => sp + c.toLocaleUpperCase("sv"));
 /** Subjekt efter verbet när en inledande hänvisning tagits bort (svensk ordföljd: "behöver deltagaren" -> "Deltagaren behöver"). */
 const V2_SUBJECT = /^(\p{Ll}+)\s+(deltagaren|hen|han|hon|vi|coachen|personen)(?![\p{L}])/u;
 const NOT_VERB = new Set(["att", "som", "och", "men", "eller", "när", "om", "då", "så"]);
 
-/** En mening utan källhänvisningar, eller null om den inte går att rädda (se ovan). */
-function cleanSentence(sentence: string): string | null {
+/** En parentes eller hakparentes som är en hänvisning tas bort (PARENS_REF), andra står kvar. */
+const parensOut = (m: string, a: string | undefined, b: string | undefined): string => (PARENS_REF.test(a ?? b ?? "") ? "" : m);
+
+/** Resten av meningen efter en inledande hänvisning: "framgår att" bort, ordföljden rättad, stor bokstav först. */
+function afterLead(rest0: string): string {
+  let rest = rest0.replace(/^framgår\s+(?:det\s+)?att\s+/iu, "");
+  const v2 = rest.match(V2_SUBJECT);
+  if (v2 && !NOT_VERB.has(v2[1])) rest = `${v2[2]} ${v2[1]}${rest.slice(v2[0].length)}`;
+  return capFirst(rest);
+}
+
+/** En mening utan källhänvisningar, eller null om den inte går att rädda (se ovan). days: underlagets dagar (punkt 5). */
+function cleanSentence(sentence: string, days: ReadonlySet<string> | null): string | null {
   const end = sentence.trim().match(/[.!?…]$/)?.[0] ?? "";
-  let t = sentence.replace(PARENS, (m, inner: string) => (PARENS_REF.test(inner) ? "" : m)).trim();
+  const isSourceDay = (x: string) => !!days && datesIn(x).some((d) => days.has(d));
+  let t = sentence.replace(PARENS, parensOut).trim();
   // "Ur anteckningarna – 12 jan: Ringde …": först källan, sedan datumet.
   for (let i = 0; i < 2; i++) {
-    const lead = t.match(LEAD_REF) ?? t.match(LEAD_REF_FRAMGAR) ?? t.match(LEAD_REF_DATED) ?? t.match(LEAD_DATE);
+    const lead = t.match(LEAD_REF) ?? t.match(LEAD_REF_FRAMGAR) ?? t.match(LEAD_REF_DATED) ?? t.match(LEAD_REF_SHOWS) ?? t.match(LEAD_DATE);
     if (!lead) break;
-    let rest = t.slice(lead[0].length).replace(/^framgår\s+(?:det\s+)?att\s+/iu, "");
-    const v2 = rest.match(V2_SUBJECT);
-    if (v2 && !NOT_VERB.has(v2[1])) rest = `${v2[2]} ${v2[1]}${rest.slice(v2[0].length)}`;
-    t = capFirst(rest);
+    t = afterLead(t.slice(lead[0].length));
+  }
+  // Med underlaget: en inledning eller ett slut med en källas dag.
+  if (days) {
+    const lead = t.match(LEAD_NOTED) ?? t.match(LEAD_DATED);
+    if (lead && isSourceDay(lead[0])) t = afterLead(t.slice(lead[0].length));
+    t = t.replace(TRAIL_DATE, (m) => (isSourceDay(m) ? "" : m));
   }
   t = t.replace(MID_REF_COMMAS, " ").replace(MID_REF_END, "").replace(MID_REF, "");
   t = t.replace(/\s{2,}/g, " ").replace(/\s+([,.!?;:…])/g, "$1").replace(/,(?=[.!?])/g, "").replace(/[,;:]$/, "").trim();
@@ -448,18 +514,24 @@ function cleanSentence(sentence: string): string | null {
   if (end && t && !/[.!?…]$/.test(t)) t += end;
   if (!/[\p{L}\p{N}]/u.test(t)) return null;
   if (RESIDUAL_REF.some((re) => re.test(t))) return null;
-  for (const m of t.matchAll(QUOTED)) if (m[1].split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length >= LEVEL_QUOTE_MIN_WORDS) return null;
+  for (const m of t.matchAll(QUOTED)) if ((m[1] ?? m[2]).split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length >= LEVEL_QUOTE_MIN_WORDS) return null;
+  // Med underlaget: ett datum som fortfarande är en källas dag – meningen tas bort.
+  if (isSourceDay(t)) return null;
   return t;
 }
 
 /**
  * Texten utan hänvisningar till underlaget (Karims beslut 2026-12-02 d) – se reglerna ovan. Tom sträng när ingen mening är kvar.
- * Deterministisk: samma text ger alltid samma resultat. Bara för utkastens text – aldrig citat eller källor.
+ * Deterministisk: samma text och samma underlag ger alltid samma resultat. Bara för utkastens text – aldrig citat eller källor.
+ * src: underlaget (DraftInput) – då gäller också punkt 5 (mötesrapporternas och anteckningarnas dagar). Utan underlag (sidan som visar
+ * ett lagrat utkast) bara punkt 1–4.
  */
-export function stripSourceRefs(text: string): string {
+export function stripSourceRefs(text: string, src?: SourceDates): string {
+  const days = sourceDayKeys(src);
   const out: string[] = [];
-  for (const s of text.trim().split(SENTENCES)) {
-    const c = cleanSentence(s);
+  // Parenteserna först i hela texten: en parentes kan ha en punkt inuti ("(mötesrapport v. 47)") som annars delar meningen.
+  for (const s of text.trim().replace(PARENS, parensOut).split(SENTENCES)) {
+    const c = cleanSentence(s, days);
     if (c) out.push(c);
   }
   return out.join(" ").trim();
@@ -482,13 +554,13 @@ export const hasSourceRefs = (text: string): boolean => stripSourceRefs(text) !=
 export const DRAFT_NOT_FOUND_TEXT = "Framgår inte";
 
 /**
- * Utkastet med texten städad från källhänvisningar (stripSourceRefs). Källorna (sources, sourceIds) och nivåförslagets citat rörs
+ * Utkastet med texten städad från källhänvisningar (stripSourceRefs, med underlaget src när det finns). Källorna (sources, sourceIds) och nivåförslagets citat rörs
  * inte – de är interna. Ett utkast utan belägg (noEvidence) skrivs aldrig in i bedömningen och lämnas som det är. Blir ingen text
  * kvar blir utkastet "Framgår inte" (noEvidence, inget nivåförslag).
  */
-export function cleanDraftText(d: DraftText): DraftText {
+export function cleanDraftText(d: DraftText, src?: SourceDates): DraftText {
   if (d.noEvidence) return d;
-  const text = stripSourceRefs(d.text);
+  const text = stripSourceRefs(d.text, src);
   if (text === d.text) return d;
   if (!text) return { text: DRAFT_NOT_FOUND_TEXT, sources: [], sourceIds: [], noEvidence: true };
   return { ...d, text };

@@ -629,7 +629,7 @@ async function draftMonthly(ctx: Ctx, p: VoiceJobPayloads["draft_monthly"]): Pro
       const r = await ai.draft(draftInputFor(input, key), key, opts);
       spent.push(r.run);
       // Texten utan hänvisningar till underlaget (Karims beslut 2026-12-02 d) – oavsett leverantör.
-      return cleanDraftText(r.value);
+      return cleanDraftText(r.value, input);
     } catch (e) {
       const run = runOf(e);
       if (run && typeof run === "object") spent.push(run as AiRunMeta);
@@ -702,7 +702,7 @@ async function draftMonthly(ctx: Ctx, p: VoiceJobPayloads["draft_monthly"]): Pro
     const curPlan = (await plans.first({ caseId: cc.c.id, month: p.month })) ?? (pre ? prefilledPlan(prefillPlanId(cc.c.id, p.month), cc.c.id, p.month, pre) : null);
     const next = applyAiDraft(ma, curPlan ? planFieldsOf(curPlan) : null, {
       areas: drafts, summary: summary.noEvidence ? null : summary.text, plan: plan.noEvidence ? null : plan.text,
-    }, { clean: stripSourceRefs, served: servedDraftCompare });
+    }, { clean: (t) => stripSourceRefs(t, input), served: servedDraftCompare });
     // Ändras något som coachen ser i formuläret (sammanfattningen eller planen) får raden en ny version – ett öppet formulär
     // får då "ändrats i en annan flik" i stället för att skriva över utkastet.
     if (cur) {

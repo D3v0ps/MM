@@ -62,6 +62,59 @@ describe("(d) inga källhänvisningar i texten till månadsrapporten (stripSourc
     expect(stripSourceRefs("Deltagaren sa \"jag vill jobba i lager nu\" vid mötet. Fortsätter med CV.")).toBe("Fortsätter med CV.");
   });
 
+  // Granskningen 2026-12-02: varianter som slapp igenom. Underlaget har mötesrapporter 3, 10, 17 och 24 november och anteckningar
+  // 9 och 11 november – datumen som är en källas dag är källhänvisningar (punkt 5 i ai-port.ts).
+  const nov: DraftInput = {
+    ...input, month: "2026-11",
+    checkIns: approvedCheckIns(["2026-11-03T10:00", "2026-11-10T10:00", "2026-11-17T10:00", "2026-11-24T10:00"].map((h, i) => ci(`ci-n${i}`, h))),
+    notes: [{ id: "note-n1", date: "2026-11-09", kind: "practical", text: "Ringde om CV." }, { id: "note-n2", date: "2026-11-11", kind: "practical", text: "Sökte jobb." }],
+  };
+  const CASES: [string, string][] = [
+    ["Enligt avstämningarna 3, 10 och 17 november har deltagaren kommit i tid.", "Deltagaren har kommit i tid."],
+    ["Deltagaren har, enligt anteckningar från 9 och 11 nov, sökt jobb.", "Deltagaren har sökt jobb."],
+    ["Mötesrapporten från 24/11 visar att deltagaren har sökt tre jobb.", "Deltagaren har sökt tre jobb."],
+    ["Deltagaren har sökt tre jobb (mötesrapport v. 47).", "Deltagaren har sökt tre jobb."],
+    ["Deltagaren har uppdaterat sitt CV [9 nov].", "Deltagaren har uppdaterat sitt CV."],
+    ["Deltagaren har uppdaterat sitt CV – 9 nov.", "Deltagaren har uppdaterat sitt CV."],
+    ["Vid mötet den 24 november berättade deltagaren om en intervju.", "Deltagaren berättade om en intervju."],
+    ["Coachen noterade den 9 nov att deltagaren har sökt två jobb.", "Deltagaren har sökt två jobb."],
+    ["Deltagaren sa ’jag vill jobba på lager nu’ vid mötet. Fortsätter med CV.", "Fortsätter med CV."],
+    ["Mötesrapporten nämner en intervju. Deltagaren kom i tid.", "Deltagaren kom i tid."],
+    ["Anteckningen beskriver ett samtal om CV. Deltagaren kom i tid.", "Deltagaren kom i tid."],
+    ["Coachens anteckningar visar framsteg. Deltagaren kom i tid.", "Deltagaren kom i tid."],
+    // Ett datum som är en källas dag var som helst i meningen: meningen tas bort.
+    ["Praktiken startade den 24 november. Deltagaren kom i tid.", "Deltagaren kom i tid."],
+  ];
+
+  it("granskningen: datumlistor, \"visar att\", hakparenteser, tankstreck, mötet den …, enkla citattecken och bara källordet – med underlaget", () => {
+    for (const [from, to] of CASES) {
+      expect(stripSourceRefs(from, nov), from).toBe(to);
+      // Idempotent: städad text städas inte om.
+      expect(stripSourceRefs(to, nov), to).toBe(to);
+      expect(stripSourceRefs(stripSourceRefs(from, nov), nov), from).toBe(to);
+    }
+    // Validering (Vertex) och cleanDraftText (jobbet och den simulerade AI:n) använder underlaget.
+    expect(cleanDraftText({ text: CASES[6][0], sources: ["Mötesrapport 24 nov"], sourceIds: ["ci-n3"], noEvidence: false }, nov).text).toBe(CASES[6][1]);
+    const d = validateDraft({ text: CASES[7][0], sourceIds: ["note-n1"], usedAttendance: false, noEvidence: false, levelSuggestion: null }, nov, "monthly_summary");
+    expect(d).toMatchObject({ text: CASES[7][1], sources: ["Anteckning 9 nov"] });
+  });
+
+  it("granskningen: utan underlag eller med ett annat datum rörs vanliga meningar med datum inte (planens kommande intervju)", () => {
+    for (const t of [
+      "Intervju är bokad den 9 december.",
+      "Praktiken startar 15 dec – 9 jan.",
+      "Deltagaren har sökt 3, 4 och 5 jobb per vecka.",
+      "Närvarande vid 3 av 4 registrerade tillfällen.",
+    ]) {
+      expect(stripSourceRefs(t, nov), t).toBe(t);
+      expect(stripSourceRefs(t), t).toBe(t);
+    }
+    // Utan underlag (sidan som visar ett lagrat utkast) gäller bara de allmänna reglerna: datumet står kvar, hänvisningarna försvinner.
+    expect(stripSourceRefs("Praktiken startade den 24 november.")).toBe("Praktiken startade den 24 november.");
+    expect(stripSourceRefs("Deltagaren har sökt tre jobb (mötesrapport v. 47).")).toBe("Deltagaren har sökt tre jobb.");
+    expect(stripSourceRefs("Enligt avstämningarna 3, 10 och 17 november har deltagaren kommit i tid.")).toBe("Deltagaren har kommit i tid.");
+  });
+
   it("vanlig text rörs inte: siffror, parenteser utan datum, aktiviteten Kartläggning, avstämningar som möten", () => {
     for (const t of [
       "Närvarande vid 9 av 9 registrerade tillfällen. Ingen ogiltig frånvaro.",
