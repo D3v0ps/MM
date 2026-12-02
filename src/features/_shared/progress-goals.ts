@@ -213,14 +213,23 @@ async function logTraining(ctx: Ctx, written: readonly { id: string; caseId: str
 //     var tionde minut, minnesläget en gång per dag) gör det klart när dagen kommer. Rader som redan satts ligger kvar tills dess.
 //   - avtalets delmål sätts en gång per ärende: när insatsen startar (eller en uppskjuten start blir av). Loggen
 //     case_progress_goal.start_done säger att det är gjort – en ändring av startdatumet sätter dem aldrig igen. Ärenden som startade
-//     före beslutet har ingen rad om uppskjuten start och får aldrig delmålen i efterhand av koden (docs/DRIFT.md).
+//     före beslutet har ingen rad om uppskjuten start och får aldrig delmålen i efterhand av koden (docs/DRIFT.md och
+//     supabase/manual/2026-12-delmal-vid-start-botkyrka.sql).
+//   - ett avbrutet steg görs klart av jobbet: Starta insatsen skriver case_progress_goal.start_pending innan ärendet startas
+//     (markStartGoalsPending) och steget självt innan det sätter något. Tills start_done finns är delmålen skyldiga ärendet, och
+//     ensureStartGoals gör klart det som fattas – ett fel mitt i steget, eller ett avbrott mellan starten och steget, lämnar
+//     aldrig ärendet halvklart utan att något gör det klart.
 // Loggen: en rad case_progress_goal.achieved per satt delmål (caseId, goalId, achievedOn, source auto, reason start, from) och en
 // rad case_progress_goal.moved per flyttad rad – bara id:n och datum, aldrig delmålets namn. Ett delmål som räknas mot steg 1–2
 // prövar förslaget om Progression och resultat direkt (ensureBonusClaims – bara ett förslag; inget skickas, godkänns eller
 // faktureras). Starta insatsen kör steget som bästa försök (startStartGoals – insatsen är redan startad), Ändra startdatum i sin
 // städning (finishStartChange – ett fel gör ändringen ofullständig, och den görs klar igen).
 
-/** Loggens händelser på ärendet (entity case): steget är uppskjutet till startdatumet, och avtalets delmål är satta. */
+/**
+ * Loggens händelser på ärendet (entity case): avtalets delmål ska sättas (insatsen startar – skrivs innan något sätts), steget är
+ * uppskjutet till startdatumet, och avtalets delmål är satta.
+ */
+export const START_GOALS_PENDING = "case_progress_goal.start_pending";
 export const START_GOALS_DEFERRED = "case_progress_goal.start_deferred";
 export const START_GOALS_DONE = "case_progress_goal.start_done";
 /** Så långt bakåt (dagar från i dag) ensureStartGoals letar efter ärenden vars startdatum har kommit. */
@@ -242,11 +251,37 @@ const OFF: StartGoalsRun = { state: "off", achieved: [], moved: [], kept: [], sk
 /** Loggens rader om steget för ärendena (ctx.system – bara id:n och datum). */
 async function startGoalLogs(ctx: Ctx, caseIds: readonly string[]) {
   if (!caseIds.length) return [];
-  return ctx.system.table("audit_log").list({ entity: "case", entityId: { in: [...caseIds] }, action: { in: [START_GOALS_DEFERRED, START_GOALS_DONE] } });
+  return ctx.system.table("audit_log").list({ entity: "case", entityId: { in: [...caseIds] }, action: { in: [START_GOALS_PENDING, START_GOALS_DEFERRED, START_GOALS_DONE] } });
 }
-/** Är avtalets delmål skyldiga ärendet: insatsen startar nu (start) eller en uppskjuten start väntar – och de är inte satta än. */
+/** Väntar en start på steget: Starta insatsen har markerat det (start_pending) eller skjutit upp det till startdatumet (start_deferred). */
+const isStartMarker = (action: string): boolean => action === START_GOALS_PENDING || action === START_GOALS_DEFERRED;
+/** Är avtalets delmål skyldiga ärendet: insatsen startar nu (start) eller en start väntar på steget – och de är inte satta än. */
 const owedFor = (caseId: string, logs: readonly { entityId: string | null; action: string }[], start: boolean): boolean =>
-  !logs.some((l) => l.entityId === caseId && l.action === START_GOALS_DONE) && (start || logs.some((l) => l.entityId === caseId && l.action === START_GOALS_DEFERRED));
+  !logs.some((l) => l.entityId === caseId && l.action === START_GOALS_DONE) && (start || logs.some((l) => l.entityId === caseId && isStartMarker(l.action)));
+
+/** Avtalets delmål vid start (tom lista = steget är avstängt i avtalet). */
+async function configuredStartGoals(ctx: Ctx, contractId: string): Promise<readonly string[]> {
+  const contract = await ctx.system.table("contracts").get(contractId);
+  return contract && isOperational(contract.config) ? goalsAchievedAtStart(contract.config) : [];
+}
+
+/**
+ * Starta insatsen (arenden.caseStart), innan ärendet ändras: avtalets delmål vid start är skyldiga ärendet
+ * (case_progress_goal.start_pending, bara ärendets id och startdatumet). Avbryts något mellan starten och steget gör jobbet steget
+ * klart (ensureStartGoals). En markering på ett ärende som sedan inte startar gör ingenting – steget och jobbet kräver en startad
+ * insats. Bara när avtalet har delmål vid start och steget inte redan är gjort. Bästa försök: kastar aldrig (steget i
+ * syncStartGoals skriver markeringen igen om den saknas).
+ */
+export async function markStartGoalsPending(ctx: Ctx, c: Pick<Case, "id" | "contractId">, startDate: LocalDate): Promise<void> {
+  try {
+    if (!(await configuredStartGoals(ctx, c.contractId)).length) return;
+    const logs = await startGoalLogs(ctx, [c.id]);
+    if (logs.some((l) => l.action === START_GOALS_DONE || (l.action === START_GOALS_PENDING && l.details?.startDate === startDate))) return;
+    await ctx.audit({ action: START_GOALS_PENDING, entity: "case", entityId: c.id, contractId: c.contractId, details: { caseId: c.id, startDate } });
+  } catch (e) {
+    console.error("delmålen vid start: kunde inte markeras före starten", errorCode(e), c.id);
+  }
+}
 
 /**
  * Steget för ett ärende (se ovan). start = insatsen startar nu (arenden.caseStart). Kastar vid fel – anroparen avgör: Starta
@@ -256,8 +291,7 @@ export async function syncStartGoals(ctx: Ctx, caseId: string, opts: { start?: b
   const s = ctx.system;
   const c = await s.table("cases").get(caseId);
   if (!c || !c.startDate || (c.status !== "active" && c.status !== "paused")) return OFF;
-  const contract = await s.table("contracts").get(c.contractId);
-  const configured = contract && isOperational(contract.config) ? goalsAchievedAtStart(contract.config) : [];
+  const configured = await configuredStartGoals(ctx, c.contractId);
   const [logs, rows] = await Promise.all([startGoalLogs(ctx, [c.id]), s.table("case_progress_goals").list({ caseId: c.id })]);
   const owed = owedFor(c.id, logs, !!opts.start) && configured.length > 0;
   const start = c.startDate;
@@ -269,6 +303,11 @@ export async function syncStartGoals(ctx: Ctx, caseId: string, opts: { start?: b
       await ctx.audit({ action: START_GOALS_DEFERRED, entity: "case", entityId: c.id, contractId: c.contractId, details: { caseId: c.id, startDate: start } });
     }
     return { ...OFF, state: "deferred" };
+  }
+  if (owed && opts.start && !logs.some((l) => isStartMarker(l.action))) {
+    // Insatsen startar och markeringen från Starta insatsen saknas: den skrivs innan något sätts, så att jobbet gör klart ett steg
+    // som avbryts här (ett fel på en av raderna, ett avbrott) – tills start_done finns.
+    await ctx.audit({ action: START_GOALS_PENDING, entity: "case", entityId: c.id, contractId: c.contractId, details: { caseId: c.id, startDate: start } });
   }
   const goals = owed ? await s.table("progress_goals").list({ contractId: c.contractId }) : [];
   const plan = startGoalPlan({ configured, goals, rows, contractId: c.contractId, startDate: start, apply: owed });
@@ -343,8 +382,8 @@ export async function syncStartGoals(ctx: Ctx, caseId: string, opts: { start?: b
 
 /**
  * Starta insatsen (arenden.caseStart): steget som bästa försök – insatsen är redan startad och sparad, så ett fel här stoppar aldrig
- * coachen. Bara felets kod och ärendets id loggas. Ett avbrutet steg görs inte om av jobbet (ingen rad om uppskjuten start) –
- * coachen markerar då delmålen själv.
+ * coachen. Bara felets kod och ärendets id loggas. Ett avbrutet steg görs klart av jobbet (ensureStartGoals, inom tio minuter):
+ * markeringen start_pending finns kvar tills start_done skrivs.
  */
 export async function startStartGoals(ctx: Ctx, caseId: string): Promise<StartGoalsRun | null> {
   try {
@@ -357,7 +396,8 @@ export async function startStartGoals(ctx: Ctx, caseId: string): Promise<StartGo
 
 /**
  * Jobbet (report_schedule och minnesläget): ärenden vars startdatum har kommit (högst START_GOALS_LOOKBACK_DAYS dagar sedan) och som
- * väntar på steget – en uppskjuten start (case_progress_goal.start_deferred utan start_done) eller rader som sattes vid start och
+ * väntar på steget – en start som inte gjorts klar eller en uppskjuten start (case_progress_goal.start_pending eller
+ * start_deferred utan start_done) eller rader som sattes vid start och
  * inte står på startdatumet (startdatumet ändrades till en dag efter dåvarande i dag). Ett fel i ett ärende stoppar inte de andra;
  * det första kastas sist (jobbet sparar felorsaken). Returnerar antalet ärenden där något ändrades.
  */

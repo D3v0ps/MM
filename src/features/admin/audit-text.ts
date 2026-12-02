@@ -100,9 +100,10 @@ export const ACTION_LABEL: Record<string, string> = {
   "progress_goal.reordered": "Ändrade ordningen på delmålen", "progress_goal.deactivated": "Inaktiverade delmål", "progress_goal.activated": "Aktiverade delmål",
   "case_progress_goal.training_auto": "Delmål tränas – registrerat automatiskt vid närvaro", "case_progress_goal.achieved": "Markerade delmål som uppnått",
   "case_progress_goal.undone": "Ångrade uppnått delmål", "activity.goals_changed": "Ändrade delmålen för ett tillfälle",
-  // Delmålen vid start (Karims beslut 2026-12-02): satta, flyttade till ett nytt startdatum och uppskjutna till startdatumet.
+  // Delmålen vid start (Karims beslut 2026-12-02): satta, flyttade till ett nytt startdatum, uppskjutna till startdatumet och
+  // markerade att göras (Starta insatsen – jobbet gör klart ett avbrutet steg).
   "case_progress_goal.moved": "Flyttade uppnått delmål till startdatumet", "case_progress_goal.start_deferred": "Delmålen vid start väntar på startdatumet",
-  "case_progress_goal.start_done": "Satte delmålen vid start automatiskt",
+  "case_progress_goal.start_done": "Satte delmålen vid start automatiskt", "case_progress_goal.start_pending": "Delmålen vid start ska sättas automatiskt",
 };
 /** Okänd åtgärdskod blir läsbar text i stället för kod: "billing.new_thing" → "Billing new thing". */
 export const actionLabel = (code: string | null | undefined): string => ACTION_LABEL[code ?? ""] ?? cap(String(code || "").replace(/[._]/g, " "));

@@ -14,7 +14,7 @@ import { BOTKYRKA_CONFIG, requireOperational, type OperationalConfig } from "@/c
 import { defaultGoalId, DEFAULT_PROGRESS_GOALS } from "@/core/progress-goals";
 import { defaultWeekPlan } from "@/core/schedule";
 import { listPersonas } from "@/data/actors";
-import { MemoryRepo, type MemoryData } from "@/data/memory";
+import { MemoryRepo, MemoryStore, type MemoryData } from "@/data/memory";
 import { createMemoryRuntime, demoClock, type DemoClock, type MemoryRuntime } from "@/data/memory-runtime";
 import { POLICIES } from "@/data/policy";
 import { createSeed, DEMO_START } from "@/data/seed";
@@ -24,7 +24,7 @@ import { bonusCard } from "@/features/bonus/api";
 import { assessmentPage } from "@/features/coach/api";
 import { kommunCase, kommunCaseList, kommunStart } from "@/features/kommun/api";
 import { caseChangeStart, caseHistory, caseStart } from "@/features/arenden/api";
-import { ensureStartGoals, START_GOALS_DEFERRED, START_GOALS_DONE, syncStartGoals } from "@/features/_shared/progress-goals";
+import { ensureStartGoals, START_GOALS_DEFERRED, START_GOALS_DONE, START_GOALS_PENDING, syncStartGoals } from "@/features/_shared/progress-goals";
 import { caseGoals, goalAchieve, goalUndo } from "./api";
 
 const SEED: MemoryData<Tables> = createSeed();
@@ -90,6 +90,8 @@ describe("Starta insatsen sätter avtalets delmål vid start (Karims beslut 2026
     );
     expect(logsOf(caseId, START_GOALS_DONE).map((l) => l.details)).toEqual([{ caseId, startDate: "2027-02-01", goalIds: AT_START, automatic: true }]);
     expect(logsOf(caseId, START_GOALS_DEFERRED)).toEqual([]);
+    // Markeringen från Starta insatsen (innan ärendet startades): en rad, bara id och startdatum.
+    expect(logsOf(caseId, START_GOALS_PENDING).map((l) => [l.entity, l.entityId, l.details])).toEqual([["case", caseId, { caseId, startDate: "2027-02-01" }]]);
     const text = JSON.stringify(rows("audit_log").filter((l) => l.details.caseId === caseId || l.entityId === caseId));
     for (const g of DEFAULT_PROGRESS_GOALS) expect(text).not.toContain(g.label);
     // Revisionsloggen i klarspråk: källan och orsaken.
@@ -182,6 +184,119 @@ describe("Starta insatsen sätter avtalets delmål vid start (Karims beslut 2026
     const caseId = await startMaria();
     expect(goalRows(caseId)).toEqual([]);
     expect(logsOf(caseId, START_GOALS_DONE)).toEqual([]);
+    expect(logsOf(caseId, START_GOALS_PENDING)).toEqual([]);
+  });
+});
+
+describe("Ett avbrutet steg vid start görs klart av jobbet (granskningen 2026-12-02)", () => {
+  /** Alla tre delmålen Uppnått automatiskt med startdatumet, en rad case_progress_goal.achieved per delmål och exakt en start_done. */
+  const expectDone = (caseId: string) => {
+    expect(goalRows(caseId).map((r) => [r.goalId, r.status, r.source, r.achievedOn, r.setBy])).toEqual(AT_START.map((g) => [g, "achieved", "auto", "2027-02-01", "system"]));
+    expect(logsOf(caseId, "case_progress_goal.achieved").map((l) => l.details.goalId).sort()).toEqual(AT_START);
+    expect(logsOf(caseId, START_GOALS_DONE)).toHaveLength(1);
+  };
+
+  it("ett fel på en av raderna: starten står kvar, bara ett delmål hann sättas – jobbet sätter resten samma dag och skriver start_done en gång", async () => {
+    const orig = MemoryStore.prototype.insertRow;
+    let failed = false;
+    const spy = vi.spyOn(MemoryStore.prototype, "insertRow").mockImplementation(function (this: MemoryStore<Tables>, name, row) {
+      if (name === "case_progress_goals" && (row as Tables["case_progress_goals"]).goalId === G(20) && !failed) {
+        failed = true;
+        throw Object.assign(new Error("tillfälligt fel"), { code: "08006" });
+      }
+      return orig.call(this, name, row);
+    });
+    const err = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const caseId = await startMaria();
+    spy.mockRestore();
+    expect(failed).toBe(true);
+    // Insatsen är startad; steget avbröts efter det första delmålet – bara felets kod och ärendets id i konsolen.
+    expect(rt.raw().get("cases", caseId)).toMatchObject({ status: "active", startDate: "2027-02-01" });
+    expect(goalRows(caseId).map((r) => r.goalId)).toEqual([G(10)]);
+    expect(logsOf(caseId, START_GOALS_DONE)).toEqual([]);
+    expect(logsOf(caseId, START_GOALS_PENDING)).toHaveLength(1);
+    expect(JSON.stringify(err.mock.calls)).toContain("08006");
+    // Jobbet (var tionde minut) gör klart det som fattas – samma dag.
+    clock.set("2027-02-01T09:20");
+    expect(await ensureStartGoals(system())).toBe(1);
+    expectDone(caseId);
+    expect(logsOf(caseId, START_GOALS_DONE)[0].details).toMatchObject({ goalIds: [G(20), G(21)], keptGoalIds: [G(10)] });
+    // Sedan ändras ingenting mer – inte heller nästa dag.
+    const before = [JSON.stringify(goalRows(caseId)), rows("audit_log").length];
+    expect(await ensureStartGoals(system())).toBe(0);
+    clock.set("2027-02-02T12:00");
+    expect(await ensureStartGoals(system())).toBe(0);
+    expect([JSON.stringify(goalRows(caseId)), rows("audit_log").length]).toEqual(before);
+  });
+
+  it("kunde markeringen före starten inte skrivas skriver steget den själv innan något sätts – jobbet gör ändå klart ett avbrutet steg", async () => {
+    const orig = MemoryStore.prototype.insertRow;
+    let markFailed = false;
+    let rowFailed = false;
+    const spy = vi.spyOn(MemoryStore.prototype, "insertRow").mockImplementation(function (this: MemoryStore<Tables>, name, row) {
+      if (name === "audit_log" && (row as Tables["audit_log"]).action === START_GOALS_PENDING && !markFailed) {
+        markFailed = true;
+        throw new Error("tillfälligt fel");
+      }
+      if (name === "case_progress_goals" && (row as Tables["case_progress_goals"]).goalId === G(21) && !rowFailed) {
+        rowFailed = true;
+        throw new Error("tillfälligt fel");
+      }
+      return orig.call(this, name, row);
+    });
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const caseId = await startMaria();
+    spy.mockRestore();
+    expect([markFailed, rowFailed]).toEqual([true, true]);
+    expect(goalRows(caseId).map((r) => r.goalId)).toEqual([G(10), G(20)]);
+    expect(logsOf(caseId, START_GOALS_PENDING)).toHaveLength(1);
+    clock.set("2027-02-01T09:20");
+    expect(await ensureStartGoals(system())).toBe(1);
+    expectDone(caseId);
+  });
+
+  it("ett avbrott mellan starten och steget (ärendet är startat, steget kördes aldrig): markeringen från före starten låter jobbet göra steget", async () => {
+    const caseId = mariaCase();
+    const acc = await cmd({ key: "arenden.caseAccept" }, { caseId, leadCoachId: "u-amira", firstMeetingAt: FIRST_MEETING, primaryArea: "G", vocationalTrack: "Lagerarbete", orderPeriodMonths: 6, team: [] }, sara());
+    expect(acc.ok, acc.message).toBe(true);
+    // Loggraden om starten kastar – efter att ärendet startats och innan steget hinner köras (som en process som avbryts).
+    const orig = MemoryStore.prototype.insertRow;
+    const spy = vi.spyOn(MemoryStore.prototype, "insertRow").mockImplementation(function (this: MemoryStore<Tables>, name, row) {
+      if (name === "audit_log" && (row as Tables["audit_log"]).action === "case.started") throw new Error("avbrott");
+      return orig.call(this, name, row);
+    });
+    await expect(cmd(caseStart, { caseId, startDate: "2027-02-01", plan: PLAN }, amira())).rejects.toThrow();
+    spy.mockRestore();
+    expect(rt.raw().get("cases", caseId)).toMatchObject({ status: "active", startDate: "2027-02-01" });
+    expect(goalRows(caseId)).toEqual([]);
+    expect(logsOf(caseId, START_GOALS_PENDING).map((l) => l.details)).toEqual([{ caseId, startDate: "2027-02-01" }]);
+    clock.set("2027-02-01T09:20");
+    expect(await ensureStartGoals(system())).toBe(1);
+    expectDone(caseId);
+    expect(await ensureStartGoals(system())).toBe(0);
+    // Historik (chefen): markeringen syns inte när steget är gjort.
+    const h = await q(caseHistory, { caseId }, as("u-karin", "chef"));
+    expect(h!.log.some((r) => r.text === "Delmålen vid start ska sättas automatiskt")).toBe(false);
+    expect(h!.log.some((r) => r.text === "Delmålen vid start sattes automatiskt")).toBe(true);
+  });
+
+  it("en markering på ett ärende som sedan inte startade gör ingenting", async () => {
+    const caseId = mariaCase();
+    const acc = await cmd({ key: "arenden.caseAccept" }, { caseId, leadCoachId: "u-amira", firstMeetingAt: FIRST_MEETING, primaryArea: "G", vocationalTrack: "Lagerarbete", orderPeriodMonths: 6, team: [] }, sara());
+    expect(acc.ok, acc.message).toBe(true);
+    // Ärendet kan inte startas (skrivningen av ärendet nekas) – tillfällena tas bort igen, markeringen står kvar.
+    const orig = MemoryStore.prototype.updateRow;
+    const spy = vi.spyOn(MemoryStore.prototype, "updateRow").mockImplementation(function (this: MemoryStore<Tables>, name, id, patch) {
+      if (name === "cases" && id === caseId && (patch as Partial<Tables["cases"]>).status === "active") throw new Error("nekad");
+      return orig.call(this, name, id, patch);
+    });
+    await expect(cmd(caseStart, { caseId, startDate: "2027-02-01", plan: PLAN }, amira())).rejects.toThrow();
+    spy.mockRestore();
+    expect(rt.raw().get("cases", caseId)).toMatchObject({ status: "confirmed" });
+    expect(logsOf(caseId, START_GOALS_PENDING)).toHaveLength(1);
+    expect(await ensureStartGoals(system())).toBe(0);
+    expect(await syncStartGoals(system(), caseId)).toMatchObject({ state: "off" });
+    expect(goalRows(caseId)).toEqual([]);
   });
 });
 

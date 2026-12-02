@@ -79,7 +79,7 @@ import "./contact-handlers";
 import "./district-handlers";
 import { participantFilesFor } from "./participant-file-handlers";
 import { caseBackground } from "./background";
-import { caseHasGoals, goalTagsCheck, ownGoalTags, setOwnGoalTags, startStartGoals } from "../_shared/progress-goals";
+import { caseHasGoals, goalTagsCheck, markStartGoalsPending, ownGoalTags, setOwnGoalTags, START_GOALS_DEFERRED, START_GOALS_DONE, START_GOALS_PENDING, startStartGoals } from "../_shared/progress-goals";
 import { GOAL_READERS } from "../delmal/api";
 import { addCaseHistory, createOrder, homeDistrictFrom, orderPeriodFrom, SOURCE_TEXT, UNIT_PNR } from "./order";
 import {
@@ -633,6 +633,9 @@ handleCommand(caseStart, { roles: START_ROLES }, async (ctx, p) => {
     for (const id of inserted) await acts.remove(id).catch(() => undefined);
   };
   const meet = plan.find((r) => r.kind === "möte");
+  // Delmålen vid start (Karims beslut 2026-12-02): markeras som skyldiga ärendet innan det startas – avbryts något efter starten
+  // gör jobbet steget klart (markStartGoalsPending). Bästa försök; en markering på ett ärende som inte startar gör ingenting.
+  await markStartGoalsPending(ctx, c, p.startDate);
   let updated: Case | null;
   try {
     for (const r of rows) {
@@ -2020,7 +2023,8 @@ const AUDIT_TEXT: Record<string, string> = {
   // Delmålen (Karims beslut 2026-11-11 och 2026-12-02): bara läget och datum – aldrig delmålets namn.
   "case_progress_goal.training_auto": "Delmål tränas – registrerat automatiskt vid närvaro", "case_progress_goal.achieved": "Delmål markerades som uppnått",
   "case_progress_goal.undone": "Uppnått delmål ångrades", "case_progress_goal.moved": "Delmål vid start fick det nya startdatumet",
-  "case_progress_goal.start_deferred": "Delmålen vid start väntar på startdatumet", "case_progress_goal.start_done": "Delmålen vid start sattes automatiskt",
+  "case_progress_goal.start_pending": "Delmålen vid start ska sättas automatiskt", "case_progress_goal.start_deferred": "Delmålen vid start väntar på startdatumet",
+  "case_progress_goal.start_done": "Delmålen vid start sattes automatiskt",
 };
 /** Filerna på deltagarkortet (details.fileKind participant, Karims beslut 2026-10-29) – egna texter, aldrig filnamnet. */
 const PARTICIPANT_FILE_AUDIT_TEXT: Record<string, string> = {
@@ -2048,11 +2052,15 @@ handleQuery(caseHistory, { roles: CASE_ROLES }, async (ctx, p): Promise<CaseHist
   const ownOnly = role === "coach" || role === "handledare";
   const repIds = new Set(db.reports.map((r) => r.id));
   // Revisionsloggen läses via ctx.repo: behörigheten (policyn/RLS) avgör vilka poster rollen ser.
-  const audit = (await ctx.repo.table("audit_log").list({ contractId: c.contractId })).filter(
+  const caseAudit = (await ctx.repo.table("audit_log").list({ contractId: c.contractId })).filter(
     (x) =>
       x.entityId === c.id || x.details?.caseId === c.id || (Array.isArray(x.details?.caseIds) && x.details.caseIds.includes(c.id)) ||
       (x.entity === "report" && !!x.entityId && repIds.has(x.entityId)) || (x.entity === "person" && x.entityId === c.personId),
   );
+  // Delmålen vid start (Karims beslut 2026-12-02): markeringen att steget ska göras står bara kvar så länge steget varken är gjort
+  // eller uppskjutet – annars säger de raderna samma sak.
+  const startGoalsSettled = caseAudit.some((x) => x.entityId === c.id && (x.action === START_GOALS_DONE || x.action === START_GOALS_DEFERRED));
+  const audit = startGoalsSettled ? caseAudit.filter((x) => x.action !== START_GOALS_PENDING) : caseAudit;
   const auditOwn: LogEntry[] = ownOnly ? audit.filter((x) => x.actorId === me && !VIEW_ACTIONS.includes(x.action)) : audit;
   const log = (ownOnly ? [...auditOwn, ...ownActions(db, c, me, auditOwn, today)] : auditOwn).slice().sort(by<LogEntry>("occurredAt", -1));
 
@@ -2100,7 +2108,7 @@ handleQuery(caseHistory, { roles: CASE_ROLES }, async (ctx, p): Promise<CaseHist
     if (x.action === "case_progress_goal.achieved") return [fmtDate(s(dt.achievedOn)), dt.reason === "start" ? "automatiskt när insatsen startade" : ""].filter(Boolean).join(", ");
     if (x.action === "case_progress_goal.undone") return dt.to === "training" ? "Ändrat till Tränar" : "Ändrat till Inte påbörjat";
     if (x.action === "case_progress_goal.moved") return `${fmtDate(s(dt.previousOn))} → ${fmtDate(s(dt.achievedOn))}`;
-    if (x.action === "case_progress_goal.start_deferred") return `Startdatum ${fmtDate(s(dt.startDate))}`;
+    if (x.action === "case_progress_goal.start_deferred" || x.action === "case_progress_goal.start_pending") return `Startdatum ${fmtDate(s(dt.startDate))}`;
     if (x.action === "case_progress_goal.start_done") return plural(Array.isArray(dt.goalIds) ? dt.goalIds.length : 0, "delmål", "delmål");
     if (x.action === "case_progress_goal.training_auto") return plural(Number(dt.count ?? 0), "delmål", "delmål");
     // Nivå, grupp och tagg (internt): bara typen – namnen står i deltagarkortets huvud.
