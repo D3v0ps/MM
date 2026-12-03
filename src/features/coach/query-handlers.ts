@@ -694,6 +694,9 @@ handleQuery(assessmentPage, { roles: ["coach"] }, async (ctx, p) => {
     .filter((r) => goalOf.get(r.goalId)?.areaKey === key && !!r.achievedOn)
     .sort((a, b) => ((a.achievedOn ?? "") < (b.achievedOn ?? "") ? -1 : 1))
     .map((r) => ({ label: goalOf.get(r.goalId)?.label ?? "", achievedOn: r.achievedOn as LocalDate, auto: r.source === "auto" }));
+  const aiDraft = aiOk ? await latestMonthlyDraft(ctx, c.id, month, cis.map((x) => x.approvedAt ?? "").sort().pop() ?? null) : null;
+  // Sammanfattningens utkast i raden har ingen egen märkning: märkt i körningen (needsReview) när texten är körningens, annars kontrollen.
+  const summaryReview = (text: string) => review(text, aiDraft?.summary?.text.trim() === text.trim() && aiDraft.summary.needsReview);
   return {
     kind: "ok" as const,
     now: env.now,
@@ -730,7 +733,7 @@ handleQuery(assessmentPage, { roles: ["coach"] }, async (ctx, p) => {
     assessment: ma
       ? {
           status: ma.status, decidedAt: ma.decidedAt, summary: ma.summary ?? "", aiSummaryDraft: aiOk ? ma.aiSummaryDraft : null, overallStatus: ma.overallStatus, version: ma.version,
-          aiSummaryDraftNeedsReview: aiOk && !!ma.aiSummaryDraft?.trim() && review(ma.aiSummaryDraft),
+          aiSummaryDraftNeedsReview: aiOk && !!ma.aiSummaryDraft?.trim() && summaryReview(ma.aiSummaryDraft),
           saved: true, prefill: marks, overallFrom: marks.overallStatus?.heldAt ?? null,
         }
       : pre
@@ -753,7 +756,7 @@ handleQuery(assessmentPage, { roles: ["coach"] }, async (ctx, p) => {
     dueAt: due,
     dueNote: monthDueNote(env.cfg),
     goals: [...(GOALS[Math.min(5, c.phase)] ?? [])],
-    aiDraft: aiOk ? await latestMonthlyDraft(ctx, c.id, month, cis.map((x) => x.approvedAt ?? "").sort().pop() ?? null) : null,
+    aiDraft,
     aiOff: aiOff(ctx),
     notes: await monthNotes(ctx, c.id, month),
     // Övrig avvikelse (Karims beslut 2026-11-25): samma låsning som sparningen (coach.deviationSave med månad).

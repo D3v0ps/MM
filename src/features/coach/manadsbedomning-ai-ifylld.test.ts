@@ -422,6 +422,21 @@ describe("ett AI-utkast som hänvisar till underlaget fylls aldrig i (samordnare
     expect(log("assessment.ai_needs_review").at(-1)?.details).toMatchObject({ areas: [k], summary: 1, plan: 0 });
   });
 
+  it("sidan: en sammanfattning som märktes när den skrevs (en källas dag sist i meningen) är märkt också när sidans egen kontroll inte ser dagen", async () => {
+    resetToAuto();
+    const ci = rows("check_ins").filter((x) => x.caseId === MEHMET && x.status === "approved" && x.heldAt.startsWith(JAN)).sort((a, b) => (a.heldAt < b.heldAt ? -1 : 1))[0];
+    const day = Number(ci.heldAt.slice(8, 10));
+    const SUM = `Deltagaren har sökt tre jobb inom lager – ${day} jan.`;
+    await enqueueVoiceJob(withTexts({}, SUM), { kind: "draft_monthly", caseId: MEHMET, month: JAN }, { ids: redraftIds(MEHMET, JAN, "t2") });
+    const ma = maOf(MEHMET);
+    expect(ma.aiSummaryDraft).toBe(SUM);
+    expect(ma.summary).not.toBe(SUM);
+    const v = await q(assessmentPage, { caseId: MEHMET, month: JAN }, amira());
+    if (v.kind !== "ok") throw new Error("gate");
+    expect(v.aiDraft?.summary).toMatchObject({ text: SUM, needsReview: true });
+    expect([v.assessment?.aiSummaryDraft, v.assessment?.aiSummaryDraftNeedsReview]).toEqual([SUM, true]);
+  });
+
   it("ny AI-text efter genomgången kräver en ny genomgång: jobbet ger raden en ny version också när bara förslagen ändras, och godkännandet med den äldre versionen nekas", async () => {
     resetToAuto();
     await draftJob();

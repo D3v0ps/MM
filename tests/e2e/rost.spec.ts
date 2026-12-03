@@ -368,6 +368,59 @@ test("månadsbedömningen: AI fyller i text och nivå – nivån bara med citat 
   expect(relevant(errors)).toEqual([]);
 });
 
+// Samordnarens beslut 2026-12-03: ett AI-utkast som hänvisar till underlaget fylls aldrig i och skrivs aldrig om – det står kvar som
+// förslag, exakt som AI skrev det, med märket "Inte ifyllt automatiskt – kontrollera" tills coachen ändrat texten.
+test("månadsbedömningen: ett AI-utkast som hänvisar till underlaget fylls inte i – texten står kvar exakt och märkt tills coachen ändrar den", async ({ page }, info) => {
+  const url = `/manadsbedomning/${SC.nadia}?manad=2027-01`;
+  // Hjälpsidan skickar inga kommandon – anteckningen läggs i kommandologgen innan sidan med bedömningen öppnas.
+  const errors = await open(page, info, "/hjalp", COACH);
+  // En anteckning vars första mening hänvisar till en mötesrapport: den simulerade AI:n tar med den i sammanfattningen.
+  const REF = "Enligt avstämningen den 15 januari har deltagaren sökt tre jobb inom lager.";
+  const note = { caseId: SC.nadia, occurredOn: "2027-01-31", kind: "practical", audience: "team", body: `${REF} Hen ringde också en arbetsgivare.` };
+  if (isDemo(info)) {
+    await page.evaluate(({ input, actor }) => {
+      const key = "miljonmatch-prototyp-v2-logg";
+      const log = JSON.parse(localStorage.getItem(key) ?? "[]") as unknown[];
+      log.push({ key: "arenden.noteSave", input, actor });
+      localStorage.setItem(key, JSON.stringify(log));
+    }, { input: note, actor: { ...COACH, contractIds: ["c-bot"], customerUnit: null } });
+    // Omladdningen spelar upp loggen (anteckningen finns) – sedan till bedömningen utan ny omladdning.
+    await page.reload();
+    await expect(main(page)).toBeVisible();
+    await go(page, info, url);
+  } else {
+    const res = await page.request.post("/api/rpc", { data: { kind: "command", key: "arenden.noteSave", input: note } });
+    expect(res.ok()).toBeTruthy();
+    await page.goto(url);
+  }
+  await expect(page.getByRole("heading", { level: 1, name: "Månadsbedömning januari 2027" })).toBeVisible();
+  await expect(main(page)).toContainText(REF);
+  const draft = card(page, "AI-utkast");
+  await btn(draft, /^Skapa (nytt )?AI-utkast/).click();
+  await expect(page.getByText(/^AI-utkasten är ifyllda\. |^AI skriver utkasten/).first()).toBeVisible({ timeout: 20_000 });
+  const sumCard = card(page, "Samlad status och sammanfattning");
+  const summary = sumCard.getByRole("textbox", { name: "Sammanfattning i månadsrapporten till kommunen" });
+  // Förslaget står i rutan AI-utkast exakt som AI skrev det, märkt – sammanfattningen är inte ifylld med det.
+  await expect(sumCard.getByTestId("ai-kontrollera")).toHaveCount(1, { timeout: 20_000 });
+  await expect(sumCard.getByTestId("ai-kontrollera")).toHaveText("Inte ifyllt automatiskt – kontrollera");
+  await expect(sumCard).toContainText(REF);
+  await expect(summary).not.toHaveValue(new RegExp(REF.slice(0, 20)));
+  await expect(sumCard.getByText("Ifyllt automatiskt från AI-utkastet – kontrollera")).toHaveCount(0);
+  // Coachen tar utkastet: märket står kvar under fältet tills texten ändrats.
+  await btn(sumCard, "Använd utkastet").click();
+  await expect(summary).toHaveValue(new RegExp(REF.replace(/[.]/g, "\\.")));
+  await expect(sumCard.getByTestId("ai-kontrollera")).toHaveCount(1);
+  await expect(btn(sumCard, "Använd utkastet")).toHaveCount(0);
+  const own = (await summary.inputValue()).replace(REF, "Deltagaren har sökt tre jobb inom lager.");
+  await summary.fill(own);
+  // Ändrad text: märket under fältet är borta – förslaget står åter i rutan AI-utkast (med sitt märke), oförändrat.
+  await expect(btn(sumCard, "Använd utkastet")).toBeVisible();
+  await expect(sumCard.getByTestId("ai-kontrollera")).toHaveCount(1);
+  await expect(sumCard).toContainText(REF);
+  await expect(summary).toHaveValue(own);
+  expect(relevant(errors)).toEqual([]);
+});
+
 /** Rader i kortets revisionslogg (chefens flik Historik) med en viss text av en viss person. */
 async function logRows(page: Page, text: string, who = "Amira Haddad"): Promise<number> {
   const table = page.getByRole("table", { name: "Revisionslogg" });

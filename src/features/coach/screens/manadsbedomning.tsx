@@ -754,6 +754,8 @@ function ManadForm({ v }: { v: Ok }) {
                             <PrefillMark ai text={AI_PREFILL_TEXT} />
                           </div>
                         )}
+                        {/* Coachen tog ett utkast som hänvisar till underlaget (Använd utkastet, Godta): märket står kvar tills texten ändrats. */}
+                        <ReviewMark show={obsIsAi && !!aiObs?.needsReview} />
                         {obsSources && obsSources.length > 0 && <Kallor sources={obsSources} />}
                         {needObs && obsMissing && !err && <span className="text-body text-text-muted">Skriv en konkret observation – obligatorisk från progressionsnivå {reqFrom}.</span>}
                         {err && a.level != null && (
@@ -848,6 +850,7 @@ function ManadForm({ v }: { v: Ok }) {
                   {marks.summary === "ai" ? <PrefillMark ai text={AI_PREFILL_TEXT} /> : <PrefillMark />}
                 </div>
               )}
+              <ReviewMark show={!!ma0?.aiSummaryDraft && !!ma0.aiSummaryDraftNeedsReview && summary.trim() === ma0.aiSummaryDraft.trim()} />
               {/* Räknaren läses som beskrivning av fältet – inte vid varje tangenttryckning. Över gränsen läses felet upp (role=alert i Field). */}
               <div id="cm-summary-count" className={cn("text-body", summaryTooLong ? "font-bold" : "text-text-muted")}>
                 {summary.length} av {ASSESSMENT_SUMMARY_MAX} tecken
@@ -898,6 +901,7 @@ function ManadForm({ v }: { v: Ok }) {
             <Field label="Planerade aktiviteter" id="pl-act">
               <TextArea rows={3} value={plan.plannedActivities} onValueChange={(x) => setP("plannedActivities", x)} maxLength={2000} />
               {planMark("plannedActivities")}
+              <ReviewMark show={!!v.aiDraft?.plan && !v.aiDraft.plan.noEvidence && v.aiDraft.plan.needsReview && plan.plannedActivities.trim() === v.aiDraft.plan.text.trim()} />
             </Field>
           </Stack>
         </Card>
