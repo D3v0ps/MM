@@ -196,9 +196,11 @@ describe("supabase/manual/2026-12-manuella-fakturor-okt-nov-botkyrka.sql", () =>
 
   it("tål att köras igen: ingenting ändras och ingen ny loggrad", async () => {
     const before = [await drafts(), await lines(invoiceIdOf("c-bot", "2026-11", "avtal")), await logs()];
-    const { notices } = await runFile(db, filled());
+    const { open, notices } = await runFile(db, filled());
     expect(notices).toContain("Fakturan för 2026-11 är redan registrerad med fakturanummer 91002 och samma rader – ingenting ändras.");
     expect([await drafts(), await lines(invoiceIdOf("c-bot", "2026-11", "avtal")), await logs()]).toEqual(before);
+    // Listan kommer också när båda månaderna hoppas över.
+    expect(open).toEqual(await openByCode(db));
   });
 
   it("DRIFT steg 5: de registrerade stegen som ännu är förslag syns med id:n – inga när de skickats; en körning till ändrar ingenting", async () => {
