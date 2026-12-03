@@ -145,7 +145,7 @@ export function applyDecisions20261104(db: Db): void {
       id, billingRunId: db.billing_runs.find((r) => r.contractId === contract.id && r.month === dec)?.id ?? null, contractId: contract.id, month: dec, kind: "bonus", caseId: null,
       groupingKey: BONUS_GROUP, buyerReference: ref, purchaseOrderNumber: "", invoicedObject: contract.contractNumber, accruedOre: null, remainingOre: null, status: "manual",
       approvedBy: "u-lars", approvedAt: "2027-01-05T09:30", manualInvoiceNo: "20261299", fortnoxDocumentNumber: null, fortnoxIdempotencyKey: null,
-      fortnoxCreatedAt: null, syncedAt: null,
+      fortnoxCreatedAt: null, syncedAt: null, registeredExternally: false,
     });
     for (const k of decided) {
       const c = db.cases.find((x) => x.id === k.caseId);

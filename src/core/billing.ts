@@ -867,6 +867,11 @@ export function buildMonthInvoice(
     const priceStop = isCreatedInv ? null : priceStopCheck(sorted.filter((l) => !l.frozen));
     if (priceStop) checks.push(priceStop);
   }
+  // En faktura som registrerats från Fortnox med en text som Er referens (samordnarens standard H3, Karims beslut 2026-12-03 – t.ex.
+  // kommunens kontaktperson): ekonomen ser att beställarreferensen saknas. Stoppar inget – fakturan är redan skickad.
+  if (isCreatedInv && draft?.registeredExternally && invoiceRefProblem(buyerReference, db, env.cfg)) {
+    checks.push({ kind: "buyer_ref", severity: "info", label: "Beställarreferens saknas", text: "Fakturan registrerades från Fortnox med Er referens utan beställarreferens." });
+  }
   const blocked = checks.some((x) => x.severity === "blocking");
   const needsApproval = !isCreatedInv && sorted.some((l) => l.needsApproval);
   const amountOre = sum(sorted, (l) => l.amountOre);

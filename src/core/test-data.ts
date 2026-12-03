@@ -72,7 +72,7 @@ export const mkPriceItem = (p: Partial<PriceItem> & { areaCode: string; priceOre
 export const mkInvoiceDraft = (p: Partial<InvoiceDraft> & { month: string }): InvoiceDraft => ({
   id: `inv-c-bot-${p.month}-${p.groupingKey ?? "avtal"}`, billingRunId: null, contractId: "c-bot", kind: "periodic", caseId: null, groupingKey: "avtal", buyerReference: null,
   purchaseOrderNumber: null, invoicedObject: "332026110", accruedOre: null, remainingOre: null, status: "draft", approvedBy: null, approvedAt: null, manualInvoiceNo: null,
-  fortnoxDocumentNumber: null, fortnoxIdempotencyKey: null, fortnoxCreatedAt: null, syncedAt: null, ...p,
+  fortnoxDocumentNumber: null, fortnoxIdempotencyKey: null, fortnoxCreatedAt: null, syncedAt: null, registeredExternally: false, ...p,
 });
 
 export const mkBillingRun = (p: Partial<BillingRun> & { month: string }): BillingRun => ({

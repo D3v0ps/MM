@@ -156,7 +156,7 @@ describe("Ändra startdatum (arenden.andraStartdatum)", () => {
     rt.store.insertRow("invoice_drafts", {
       id: "inv-c-bot-2027-01-avtal", billingRunId: "br-2027-01", contractId: "c-bot", month: "2027-01", kind: "periodic", caseId: null, groupingKey: "avtal", buyerReference: "12345678",
       purchaseOrderNumber: null, invoicedObject: "332026110", accruedOre: null, remainingOre: null, status: "approved", approvedBy: "u-lars", approvedAt: "2027-02-01T08:00",
-      manualInvoiceNo: null, fortnoxDocumentNumber: null, fortnoxIdempotencyKey: null, fortnoxCreatedAt: null, syncedAt: null,
+      manualInvoiceNo: null, fortnoxDocumentNumber: null, fortnoxIdempotencyKey: null, fortnoxCreatedAt: null, syncedAt: null, registeredExternally: false,
     });
     const res = await change({ caseId: JAN, startDate: "2027-02-02", expectedStartDate: "2027-01-26", motivation: WHY }, amira());
     expect(res).toMatchObject({ ok: false, error: "invoiced", message: expect.stringContaining("Fakturan för januari 2027 är redan godkänd av ekonomen.") });

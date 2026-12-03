@@ -20,7 +20,7 @@ import {
   ModalCancelButton, useConfirm, useDownload, useModalDirty, toast, type Column,
 } from "@/ui";
 import {
-  billingApproveInvoice, billingApproveZeroWeek, billingExport, billingExportXlsx, billingMarkManual, billingSendFortnox, ekoAskCoordinator, ekoCloseRun, ekoCsv, ekoFortnoxSync, ekoLine,
+  billingApproveInvoice, billingApproveZeroWeek, billingExport, billingExportXlsx, billingMarkManual, billingRegisterExternal, billingSendFortnox, ekoAskCoordinator, ekoCloseRun, ekoCsv, ekoFortnoxSync, ekoLine,
   ekoReissue, ekoRun, FORTNOX_OFF_TEXT, type InvoiceCheckView, type InvoiceView, type LineDetailView, type LineRow, type RunView,
 } from "../api";
 import { BILLED, monthLabel, periodOf, pl, plural, weekText } from "../model";
@@ -81,6 +81,7 @@ function Korning({ v, crumbs, filter, initialOpen }: { v: RunView & { month: str
   }, [arrivedWithFilter]);
   const [openId, setOpenId] = useState<string | null>(initialOpen);
   const [manual, setManual] = useState<{ presetId: string | null } | null>(null);
+  const [registering, setRegistering] = useState(false);
   const [checked, setChecked] = useState<Record<string, boolean>>({});
   const approveInvoice = useCommand(billingApproveInvoice);
   const sendFortnox = useCommand(billingSendFortnox);
@@ -271,6 +272,11 @@ function Korning({ v, crumbs, filter, initialOpen }: { v: RunView & { month: str
                 Markera som manuellt fakturerad
               </Button>
             )}
+            {act && (
+              <Button kind="secondary" icon="file" className="whitespace-normal" disabled={!!monthOpen} title={monthOpen ?? undefined} onClick={() => setRegistering(true)}>
+                Registrera faktura från Fortnox
+              </Button>
+            )}
             {/* Varför knappen är avstängd (status): månaden är inte slut. */}
             {act && monthOpen && <IconText icon="clock">{monthOpen}</IconText>}
           </>
@@ -456,6 +462,7 @@ function Korning({ v, crumbs, filter, initialOpen }: { v: RunView & { month: str
       )}
       {openLineRow && <LineDetail month={mk} caseId={openLineRow.caseId} queue={queue} onClose={() => setOpenId(null)} onOpen={(id) => setOpenId(id)} />}
       {manual && <ManualModal month={mk} invoices={invoices} presetId={manual.presetId} onClose={() => setManual(null)} />}
+      {registering && <RegisterModal v={v} onClose={() => setRegistering(false)} />}
     </Page>
   );
 }
@@ -1037,6 +1044,91 @@ function ManualModal({ month, invoices, presetId, onClose }: { month: string; in
             <Input value={no} onValueChange={setNo} inputMode="numeric" maxLength={10} invalid={tried && !!errNo} />
           </Field>
         </>
+      )}
+    </Modal>
+  );
+}
+
+/**
+ * Registrera en faktura som skapats för hand i Fortnox (Karims beslut 2026-12-03, I): fakturanumret, Er referens och det som stod på
+ * fakturan – ärendenas veckor i månaden (förvalda: alla som inte står på en skapad faktura) och stegen (inga förvalda). Det som
+ * registreras faktureras aldrig igen. Er referens får vara en text (samordnarens standard H3) – då står "Beställarreferens saknas" på
+ * fakturan för ekonomen.
+ */
+function RegisterModal({ v, onClose }: { v: RunView & { month: string }; onClose: () => void }) {
+  const register = useCommand(billingRegisterExternal);
+  const weekRows = v.invoices
+    .filter((x) => !x.created)
+    .flatMap((x) => x.lines.filter((l) => l.bonusStep == null && !l.frozen))
+    .map((l) => ({ caseId: l.caseId, caseNumber: l.caseNumber, weeks: l.weeks.map((w) => w.key), label: `${l.caseNumber} · ${weekText(l.weeks)}` }))
+    .sort((a, b) => (a.caseNumber < b.caseNumber ? -1 : 1));
+  const [no, setNo] = useState("");
+  const [ref, setRef] = useState("");
+  const [cases, setCases] = useState<Set<string>>(() => new Set(weekRows.map((r) => r.caseId)));
+  const [claims, setClaims] = useState<Set<string>>(() => new Set());
+  const [tried, setTried] = useState(false);
+  const errNo = !/^\d{1,10}$/.test(no.trim()) ? "Skriv fakturanumret i Fortnox med siffror, utan mellanslag." : null;
+  const errRef = !ref.trim() ? "Skriv Er referens som den står på fakturan." : null;
+  const errRows = !cases.size && !claims.size ? "Välj minst ett ärende eller ett steg." : null;
+  const toggle = (set: Set<string>, id: string, on: boolean) => {
+    const next = new Set(set);
+    if (on) next.add(id);
+    else next.delete(id);
+    return next;
+  };
+  const save = async () => {
+    setTried(true);
+    if (errNo || errRef || errRows) return;
+    const r = await register.run({
+      month: v.month, invoiceNo: no.trim(), reference: ref.trim(), cases: weekRows.filter((x) => cases.has(x.caseId)).map((x) => ({ caseId: x.caseId, weeks: x.weeks })),
+      claimIds: [...claims],
+    });
+    if (!r.ok) {
+      toast(r.message ?? "Fakturan kunde inte registreras.", "error");
+      return;
+    }
+    toast(`Faktura ${no.trim()} är registrerad: ${plural(r.weeks, "vecka", "veckor")} och ${plural(r.steps, "steg", "steg")}. De faktureras inte igen.`);
+    onClose();
+  };
+  return (
+    <Modal className={WRAP}
+      title="Registrera faktura från Fortnox"
+      onClose={onClose}
+      dirty={!!no.trim() || !!ref.trim()}
+      footer={
+        <>
+          <ModalCancelButton />
+          <Button kind="primary" icon="check" pending={register.pending} onClick={() => void save()}>
+            Registrera
+          </Button>
+        </>
+      }
+    >
+      <Field id="eko-register-no" label="Vilket fakturanummer fick fakturan i Fortnox?" required error={tried ? errNo : undefined}>
+        <Input value={no} onValueChange={setNo} inputMode="numeric" maxLength={10} invalid={tried && !!errNo} />
+      </Field>
+      <Field id="eko-register-ref" label="Vad står som Er referens på fakturan?" required error={tried ? errRef : undefined}>
+        <Input value={ref} onValueChange={setRef} maxLength={80} invalid={tried && !!errRef} />
+      </Field>
+      {tried && errRows && <p className="m-0 font-bold text-rod" role="alert">{errRows}</p>}
+      <fieldset className="m-0 flex flex-col gap-1 border-0 p-0">
+        <legend className="mb-1 font-bold">Vilka ärenden står på fakturan?</legend>
+        {weekRows.length === 0 && <span>Inga veckor att registrera i månaden.</span>}
+        {weekRows.map((r) => (
+          <Check key={r.caseId} id={`eko-register-case-${r.caseId}`} checked={cases.has(r.caseId)} onCheckedChange={(on) => setCases(toggle(cases, r.caseId, on))}>
+            {r.label}
+          </Check>
+        ))}
+      </fieldset>
+      {v.registerClaims.length > 0 && (
+        <fieldset className="m-0 flex flex-col gap-1 border-0 p-0">
+          <legend className="mb-1 font-bold">Vilka steg står på fakturan?</legend>
+          {v.registerClaims.map((k) => (
+            <Check key={k.claimId} id={`eko-register-claim-${k.claimId}`} checked={claims.has(k.claimId)} onCheckedChange={(on) => setClaims(toggle(claims, k.claimId, on))}>
+              {`${k.caseNumber} · Steg ${k.step}`}
+            </Check>
+          ))}
+        </fieldset>
       )}
     </Modal>
   );

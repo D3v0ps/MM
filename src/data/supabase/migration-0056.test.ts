@@ -2,7 +2,8 @@
 // 0056, läser in testdatat och kör sedan 0056 – samma ordning som i driften. Bevisar att en bonusrad före 0056 bara stod på en
 // bonusfaktura för ett godkänt anspråk, och efter 0056 också på månadens faktura: debitering för ett skickat eller godkänt anspråk,
 // kreditering för ett avslaget eller återtaget anspråk med en debitering på en skapad faktura, aldrig antal 0 – för alla roller, också
-// servern. En befintlig rad som görs om (returnerad faktura) prövas inte mot anspråkets läge. Testdatats rader står kvar och en andra
+// servern. En befintlig rad som görs om (returnerad faktura) prövas inte mot anspråkets läge. En faktura som registrerats från Fortnox
+// (registered_externally) får debitera ett förslag; märkningen ändras aldrig och gäller bara periodiska fakturor. Testdatats rader står kvar och en andra
 // körning ändrar ingenting. Bara påhittade uppgifter. Kör: npx vitest run src/data/supabase/migration-0056.test.ts
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
@@ -110,6 +111,31 @@ describe(`migrationen ${MIGRATION}`, () => {
       flipped: allowed(await attempt(tx, `update public.invoice_lines set quantity = -1 where id = 'frozen-${REJECTED}'`)),
     }), frozenCharge(REJECTED, returned));
     expect(got).toEqual({ same: true, flipped: false });
+  });
+
+  it("en faktura som registrerats från Fortnox (registered_externally, Karims beslut 2026-12-03 I): ett förslag får debiteras – märkningen ändras aldrig och bara på en periodisk faktura", async () => {
+    const EXT = "inv-x-2027-01-extern";
+    const ext = async (tx: Tx) => {
+      await tx.query(
+        `insert into public.invoice_drafts (id, billing_run_id, contract_id, month, kind, case_id, grouping_key, buyer_reference, purchase_order_number, invoiced_object, status, registered_externally)
+         values ($1, null, 'c-bot', '2027-01', 'periodic', null, 'x-extern', null, '', '332026110', 'draft', true)`,
+        [EXT],
+      );
+    };
+    const got = await asLars(async (tx) => ({
+      suggested: allowed(await attempt(tx, line("e1", EXT, SUGGESTED, 1))),
+      rejected: allowed(await attempt(tx, line("e2", EXT, REJECTED, 1))),
+      // En vanlig faktura kan inte bli en registrerad – och tvärtom.
+      flagOn: allowed(await attempt(tx, `update public.invoice_drafts set registered_externally = true where id = '${OPEN}'`)),
+      flagOff: allowed(await attempt(tx, `update public.invoice_drafts set registered_externally = false where id = '${EXT}'`)),
+    }), ext);
+    expect(got).toEqual({ suggested: true, rejected: false, flagOn: false, flagOff: false });
+    // Bara en periodisk faktura kan vara registrerad (kontrollen gäller alla, också servern); standard är false.
+    const bonusExt = await asUser(db, null, async (tx) => attempt(tx, `insert into public.invoice_drafts (id, contract_id, month, kind, grouping_key, invoiced_object, status, registered_externally)
+      values ('inv-x-bonus-extern', 'c-bot', '2027-01', 'bonus', 'x-b', '332026110', 'draft', true)`), { role: "service_role" });
+    expect(bonusExt).toMatchObject({ ok: false, code: "23514" });
+    const flags = (await db.query<{ n: number }>("select count(*)::int as n from public.invoice_drafts where registered_externally")).rows[0].n;
+    expect(flags).toBe(0);
   });
 
   it("testdatats bonusrader står kvar, och en andra körning ändrar ingenting", async () => {

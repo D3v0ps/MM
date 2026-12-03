@@ -1133,7 +1133,8 @@ const INVOICE_CREATED: readonly string[] = ["fortnox_created", "booked", "sent",
  * Fakturaradens slag (triggern invoice_lines_bonus_check, 0039 och 0056 – gäller alla): en rad utan anspråk står bara på en periodisk
  * faktura. En bonusrad (Karims beslut 2026-12-03: månadens faktura eller en bonusfaktura) gäller ett anspråk i radens ärende och
  * fakturans avtal: en debitering (antal över 0) ett skickat eller godkänt anspråk, en kreditering (antal under 0) ett avslaget eller
- * återtaget anspråk med en debitering på en skapad faktura i avtalet. Antal 0 nekas. En befintlig rad som ändras utan att anspråket,
+ * återtaget anspråk med en debitering på en skapad faktura i avtalet – och på en faktura som registrerats från Fortnox (0056,
+ * registeredExternally, Karims beslut 2026-12-03 I) också ett förslag. Antal 0 nekas. En befintlig rad som ändras utan att anspråket,
  * fakturan, ärendet eller tecknet ändras prövas inte mot anspråkets läge (en returnerad faktura görs om med samma bonusrader – läget kan
  * ha ändrats sedan).
  */
@@ -1144,7 +1145,8 @@ function invoiceLineKindOk(x: Tables["invoice_lines"], raw: Raw): boolean {
   if (!d || (d.kind !== "periodic" && d.kind !== "bonus") || !k || k.caseId !== x.caseId || k.contractId !== d.contractId || x.quantity === 0) return false;
   const before = raw.get("invoice_lines", x.id);
   if (before && before.bonusClaimId === x.bonusClaimId && before.invoiceDraftId === x.invoiceDraftId && before.caseId === x.caseId && Math.sign(before.quantity) === Math.sign(x.quantity)) return true;
-  if (x.quantity > 0) return k.status === "submitted" || k.status === "approved";
+  // Karims beslut 2026-12-03 (I): en faktura som registrerats från Fortnox (registeredExternally) kan ha ett förslag som inte skickats än.
+  if (x.quantity > 0) return k.status === "submitted" || k.status === "approved" || (k.status === "suggested" && d.registeredExternally === true);
   if (k.status !== "rejected" && k.status !== "withdrawn") return false;
   return raw.all("invoice_lines").some((l) => {
     if (l.bonusClaimId !== k.id || !(l.quantity > 0) || l.id === x.id) return false;
@@ -1545,7 +1547,13 @@ const RULES: { [N in TableName]: RowPolicy<Tables, Tables[N]> } = {
 
   // ---- Fakturering
   billing_runs: { read: (x, a) => has(BILLING_READERS, a) && member(a, x.contractId), write: (x, a) => a.role === "ekonom" && member(a, x.contractId) },
-  invoice_drafts: { read: (x, a) => has(BILLING_READERS, a) && member(a, x.contractId), write: (x, a) => a.role === "ekonom" && member(a, x.contractId) },
+  // Fakturor som registrerats från Fortnox (0056, Karims beslut 2026-12-03 I): märkningen bara på en periodisk faktura
+  // (invoice_drafts_registered_externally_check) och aldrig ändrad efter att raden skapats (triggern
+  // invoice_drafts_registered_externally_guard) – för alla roller, också systemet.
+  invoice_drafts: {
+    read: (x, a) => has(BILLING_READERS, a) && member(a, x.contractId), write: (x, a) => a.role === "ekonom" && member(a, x.contractId),
+    guard: (x, cur) => !x || ((!x.registeredExternally || x.kind === "periodic") && (!cur || !!cur.registeredExternally === !!x.registeredExternally)),
+  },
   // Fakturaraderna fryses när fakturan skapas (0023, mm.invoice_editable): bara medan fakturan är underlag eller godkänd – eller
   // returnerad, när den görs om med raderna frysta på nytt (eko.reissue) – får ekonomen lägga till, ändra eller ta bort en rad.
   // En skapad faktura (Fortnox, bokförd, skickad, betald, manuell) eller en krediterad ändras aldrig.

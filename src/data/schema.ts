@@ -1500,6 +1500,11 @@ export type InvoiceDraft = {
   fortnoxIdempotencyKey: string | null;
   fortnoxCreatedAt: LocalDateTime | null;
   syncedAt: LocalDateTime | null;
+  /**
+   * Fakturan skapades utanför appen (i Fortnox) och registrerades i efterhand med sina rader (Karims beslut 2026-12-03, I – oktober och
+   * november 2026, 0056). Bara då får en debitering gälla ett anspråk som ännu är ett förslag. Ändras aldrig efter att raden skapats.
+   */
+  registeredExternally: boolean;
 };
 
 /**

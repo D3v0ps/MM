@@ -17,6 +17,13 @@
 --     returnerad faktura görs om med samma bonusrader (ekonomi.reissue), och anspråket kan ha avslagits sedan raden frystes – det
 --     krediteras då på nästa faktura.
 -- Triggern körs nu också när quantity ändras (tecknet avgör debitering eller kreditering).
+--
+-- Fakturor som skapats utanför appen och registreras i efterhand (Karims beslut 2026-12-03, I: oktober och november 2026 fakturerades
+-- för hand i Fortnox): kolumnen invoice_drafts.registered_externally (boolean, standard false) märker en sådan faktura. Bara på en
+-- sådan faktura får en debitering gälla ett anspråk som ännu är ett förslag (suggested) – det som stod på fakturan i Fortnox. Anspråket
+-- faktureras då aldrig igen, inte heller när det skickas senare (src/core/bonus-billing.ts). Märkningen gäller bara periodiska
+-- fakturor (invoice_drafts_registered_externally_check) och ändras aldrig efter att raden skapats (triggern
+-- invoice_drafts_registered_externally_guard) – en vanlig faktura kan inte bli en registrerad, och tvärtom.
 -- Vilka anspråk som faktureras och när (invoiceOn, separateInvoice) avgörs av avtalskonfigurationen i appen – triggern skyddar formen.
 -- Beloppen syns som förut bara för ekonomen: invoice_lines läses och skrivs bara med åtkomsten billing (0008, 0023 – oförändrat), och
 -- bonus_claims har aldrig belopp (bonus_claims_no_amount, 0039).
@@ -34,6 +41,25 @@
 set lock_timeout = '5s';
 set statement_timeout = '60s';
 
+-- policy.ts invoiceDraftGuard: registered_externally bara på en periodisk faktura, och aldrig ändrad efter att raden skapats.
+alter table public.invoice_drafts add column if not exists registered_externally boolean not null default false;
+alter table public.invoice_drafts drop constraint if exists invoice_drafts_registered_externally_check;
+alter table public.invoice_drafts add constraint invoice_drafts_registered_externally_check check (not registered_externally or kind = 'periodic');
+create or replace function mm.guard_invoice_draft_registered_externally() returns trigger
+language plpgsql set search_path = public, mm
+as $$
+begin
+  if new.registered_externally is distinct from old.registered_externally then
+    raise exception 'En faktura som registrerats från Fortnox förblir registrerad – märkningen ändras inte' using errcode = '42501';
+  end if;
+  return new;
+end
+$$;
+revoke all on function mm.guard_invoice_draft_registered_externally() from public, anon;
+drop trigger if exists invoice_drafts_registered_externally_guard on public.invoice_drafts;
+create trigger invoice_drafts_registered_externally_guard before update of registered_externally on public.invoice_drafts
+for each row execute function mm.guard_invoice_draft_registered_externally();
+
 -- policy.ts invoiceLineKindOk.
 create or replace function mm.check_invoice_line_kind() returns trigger
 language plpgsql security definer set search_path = public, mm
@@ -44,8 +70,9 @@ declare
   claim_case text;
   claim_contract text;
   claim_status text;
+  external boolean;
 begin
-  select d.kind, d.contract_id into k, c from public.invoice_drafts d where d.id = new.invoice_draft_id;
+  select d.kind, d.contract_id, d.registered_externally into k, c, external from public.invoice_drafts d where d.id = new.invoice_draft_id;
   if new.bonus_claim_id is null then
     if k is distinct from 'periodic' then
       raise exception 'En rad utan bonusanspråk står bara på en periodisk faktura' using errcode = '23514';
@@ -65,8 +92,9 @@ begin
     return new;
   end if;
   if new.quantity > 0 then
-    if claim_status not in ('submitted', 'approved') then
-      raise exception 'En debitering gäller ett anspråk som är skickat till kommunen eller godkänt' using errcode = '23514';
+    -- Karims beslut 2026-12-03 (I): en faktura som registrerats från Fortnox kan ha ett förslag som inte skickats än.
+    if claim_status not in ('submitted', 'approved') and not (claim_status = 'suggested' and coalesce(external, false)) then
+      raise exception 'En debitering gäller ett anspråk som är skickat till kommunen eller godkänt (eller ett förslag på en faktura som registrerats från Fortnox)' using errcode = '23514';
     end if;
   elsif claim_status not in ('rejected', 'withdrawn')
      or not exists (

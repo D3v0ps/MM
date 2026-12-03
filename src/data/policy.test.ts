@@ -818,7 +818,7 @@ describe("ändra startdatum (case_start_changes, 0038, Karims beslut 2026-10-29)
   const draft = (month: string, status: Tables["invoice_drafts"]["status"]): Tables["invoice_drafts"] => ({
     id: `inv-c-bot-${month}-avtal`, billingRunId: null, contractId: "c-bot", month, kind: "periodic", caseId: null, groupingKey: "avtal", buyerReference: null,
     purchaseOrderNumber: null, invoicedObject: "332026110", accruedOre: null, remainingOre: null, status, approvedBy: null, approvedAt: null, manualInvoiceNo: null,
-    fortnoxDocumentNumber: null, fortnoxIdempotencyKey: null, fortnoxCreatedAt: null, syncedAt: null,
+    fortnoxDocumentNumber: null, fortnoxIdempotencyKey: null, fortnoxCreatedAt: null, syncedAt: null, registeredExternally: false,
   });
 
   it("läsning: Miljonbemanning i avtalet utom ekonomen – aldrig kommunen", async () => {

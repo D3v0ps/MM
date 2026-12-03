@@ -59,6 +59,23 @@ export const billingMarkManual = command("ekonomi.billingMarkManual", z.object({
   invoiceNo: z.string().trim().regex(/^\d{3,10}$/),
 }), { invalidates: [...AFTER] }).returns<Result<object, "not_found" | "created" | "month_open" | "blocked" | "needs_approval" | "empty">>();
 
+/**
+ * Registrera en faktura som skapats för hand i Fortnox (Karims beslut 2026-12-03, I – oktober och november 2026): fakturanumret, Er
+ * referens och fakturans rader – veckorna per ärende och anspråken (förslag eller skickade). Det som registreras räknas som fakturerat
+ * för alltid: veckorna och anspråken faktureras aldrig igen, inte heller när ett anspråk skickas senare. Samordnarens standard (H3):
+ * fakturan är redan skickad, så Er referens får vara en text (t.ex. kommunens kontaktperson) – utan beställarreferens visas
+ * "Beställarreferens saknas" på fakturan för ekonomen. Kontrollen av beställarreferensen gäller som förut varje faktura som appen skapar
+ * eller skickar (CLAUDE.md punkt 11). Veckorna ska vara debiterbara i månaden enligt appen och inte stå på en annan skapad faktura.
+ * Loggas med id:n och antal – aldrig referensen.
+ */
+export const billingRegisterExternal = command("ekonomi.billingRegisterExternal", z.object({
+  month: MonthKeySchema,
+  invoiceNo: z.string().trim().regex(/^\d{1,10}$/),
+  reference: z.string().trim().min(1).max(80),
+  cases: z.array(z.object({ caseId: IdSchema, weeks: z.array(WeekKeySchema).min(1).max(6) })).max(1000),
+  claimIds: z.array(IdSchema).max(500),
+}), { invalidates: [...AFTER] }).returns<Result<{ invoiceId: string; weeks: number; steps: number; buyerReference: boolean }, "month_open" | "empty" | "exists" | "case" | "week" | "claim" | "price" | "reference">>();
+
 /** Logga en export av fakturaunderlaget (prototypens billing.export). Själva filen byggs av skärmen med useDownload(). */
 export const billingExport = command("ekonomi.billingExport", z.object({
   month: MonthKeySchema,
@@ -285,6 +302,11 @@ export type RunView = {
   fortnox: { connected: boolean };
   priceSpan: string | null;
   refRules: RefRules;
+  /**
+   * Registrera en faktura från Fortnox (Karims beslut 2026-12-03, I): avtalets anspråk som räknas (förslag, skickade och godkända) och
+   * inte står på någon skapad faktura – de kan väljas när fakturan registreras. Bara steget och ärendenumret.
+   */
+  registerClaims: { claimId: string; caseNumber: string; step: number }[];
 };
 export const ekoRun = query("ekonomi.run", z.object({ month: MonthKeySchema.optional() })).returns<RunView>();
 

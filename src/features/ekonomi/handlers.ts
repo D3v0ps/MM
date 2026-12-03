@@ -15,28 +15,31 @@ import { loadDb } from "@/api/load";
 import type { Role } from "@/api/roles";
 import { ApiError, handleCommand, handleQuery, type Ctx } from "@/api/server";
 import {
-  BILLED_STATUSES, billableWeeks, billingLines, findInvoice, fortnoxKeyOf, fortnoxNumber, invoiceLookup, invoiceOfCase, isCreated, monthEnded, monthInvoices, NOT_STARTED_LABEL, vatBreakdown,
+  BILLED_STATUSES, billableWeeks, billingLines, buildMonthInvoice, CONTRACT_GROUP, findInvoice, fortnoxKeyOf, fortnoxNumber, groupingKeyOf, invoiceIdOf, invoiceLookup, invoiceOfCase,
+  isCreated, monthEnded, monthInvoices, NOT_STARTED_LABEL, parseGroupingKey, vatBreakdown,
   notStartedSpan, notStartedText, plannedStartOf, reissueLines, reissueRound, unbilledOld,
   type BillingMonth, type InvoiceLineView, type MonthInvoice,
 } from "@/core/billing";
 import { areaForMonth, inOrder } from "@/core/area-changes";
-import { bonusBillingMonths, bonusCreditLineIdOf, bonusLineIdOf, bonusMonthInvoices, bonusOnMonthInvoice, lineKeyOf } from "@/core/bonus-billing";
+import {
+  bonusBillingMonths, bonusCreditLineIdOf, bonusInvoiced, bonusLineIdOf, bonusLineText, bonusMonthInvoices, bonusOnMonthInvoice, bonusPriceItem, lineKeyOf,
+} from "@/core/bonus-billing";
 import { CASE_NUMBER_RE, findCaseNumber, priceFor, priceItem } from "@/core/cases";
 import { bytesToBase64 } from "@/core/export/base64";
 import { XLSX_MIME } from "@/core/export/xlsx";
 import { bonusBillingModel, bonusModel, bonusStepLabel, DEFAULT_ORG_SETTINGS, isOperational, requireOperational, type OperationalConfig } from "@/core/config";
 import { areaName, invoiceStatusLabel, personName } from "@/core/labels";
 import { slaStatus, type SlaStatus } from "@/core/sla";
-import { addDays, addMonths, dayOf, diffDays, monday, monthEnd, monthKey, monthName, relative, weeksOfMonth, type LocalDateTime, type MonthKey } from "@/core/time";
+import { addDays, addMonths, dayOf, diffDays, fmtWeekKey, monday, monthEnd, monthKey, monthName, relative, weeksOfMonth, type LocalDateTime, type MonthKey } from "@/core/time";
 import { by, groupBy, sum } from "@/core/util";
-import { buyerRefError, poNumberError, poNumberValid } from "@/core/validation";
+import { buyerRefError, looksLikePnr, poNumberError, poNumberValid } from "@/core/validation";
 import { PolicyError, UniqueError } from "@/data/repo";
-import type { Case, Contract, ContractArea, InvoiceCredit, InvoiceDisplayStatus, InvoiceDraft, InvoiceLine, InvoiceStatus, Organization, Profile, Task } from "@/data/schema";
+import { BONUS_ACTIVE_STATUSES, type Case, type Contract, type ContractArea, type InvoiceCredit, type InvoiceDisplayStatus, type InvoiceDraft, type InvoiceLine, type InvoiceStatus, type Organization, type Profile, type Task } from "@/data/schema";
 import { upsert } from "../_shared/context";
 import { FORTNOX_OFF_ERROR, fortnoxOff, type FortnoxInvoice } from "../_shared/fortnox-port";
 import { newInvoiceDraft } from "../_shared/rows";
 import {
-  billingApproveInvoice, billingApproveZeroWeek, billingExport, billingExportXlsx, billingMarkManual, billingSendFortnox, ekoAskCoordinator, ekoBonus, ekoCase, ekoCaseList, ekoCloseRun, ekoCsv,
+  billingApproveInvoice, billingApproveZeroWeek, billingExport, billingExportXlsx, billingMarkManual, billingRegisterExternal, billingSendFortnox, ekoAskCoordinator, ekoBonus, ekoCase, ekoCaseList, ekoCloseRun, ekoCsv,
   ekoFortnoxSync, ekoLine, ekoPreview, ekoPriceList, ekoReissue, ekoRun, ekoSpecification, ekoStart, ekoTaskDone, invoiceSetBuyerRef, invoiceSetPo,
   type BillingStartView, type CaseBonusRow, type CaseMonthRow, type InvoiceCheckView, type InvoiceView, type LineRow, type OverlapView, type RefInvoiceRow, type RefSuggestion,
   type ReturnedRow, type RunRow, type RunView, type SlaView, type SpecificationView, type TaskRef, type TaskView, type UnbilledRow, type ZeroRow,
@@ -488,6 +491,99 @@ handleCommand(billingMarkManual, { roles: BILLING, commercial: true }, async (ct
   return ok({});
 });
 
+// ---------------------------------------------------------------- ekonomi.billingRegisterExternal (en faktura från Fortnox)
+/**
+ * Registrera en faktura som skapats för hand i Fortnox (Karims beslut 2026-12-03, I). Det som stod på fakturan registreras: veckorna
+ * per ärende (ska vara debiterbara i månaden enligt appen och inte stå på en annan skapad faktura) och anspråken (förslag, skickade
+ * eller godkända som inte är fakturerade). Fakturan sparas som en periodisk faktura med registeredExternally (0056 – bara då får en
+ * debitering gälla ett förslag), raderna med samma id:n som när appen fryser dem (writeLines) och statusen manuellt fakturerad sist.
+ * Er referens: en giltig beställarreferens eller en text (samordnarens standard, H3 – fakturan är redan skickad). Loggen: id:n och
+ * antal – aldrig referensen.
+ */
+handleCommand(billingRegisterExternal, { roles: BILLING, commercial: true }, async (ctx, p) => {
+  if (!monthEnded(p.month, ctx.now())) return fail("month_open", monthOpenText(p.month));
+  if (!p.cases.length && !p.claimIds.length) return fail("empty", "Välj minst ett ärende eller ett steg som står på fakturan.");
+  const reference = p.reference.trim();
+  if (looksLikePnr(reference)) return fail("reference", "Er referens får inte innehålla personnummer.");
+  const b = await base(ctx);
+  const db = await loadBilling(ctx, b.contract);
+  const drafts = ctx.repo.table("invoice_drafts");
+  const same = db.invoice_drafts.find((d) => d.kind === "periodic" && d.month === p.month && d.registeredExternally && d.manualInvoiceNo === p.invoiceNo);
+  if (same) return fail("exists", `Faktura ${p.invoiceNo} är redan registrerad för ${monthName(p.month)}.`);
+  // Veckorna: debiterbara i månaden enligt appen (samma rad som underlaget) och inte på en annan skapad faktura.
+  const lookup = invoiceLookup(db);
+  const live = new Map(billingLines(db, p.month, b.env).map((l) => [l.caseId, l]));
+  const seen = new Set<string>();
+  const weekLines: InvoiceLineView[] = [];
+  for (const x of p.cases) {
+    if (seen.has(x.caseId)) return fail("case", "Samma ärende står två gånger.");
+    seen.add(x.caseId);
+    const l = live.get(x.caseId);
+    const c = db.cases.find((k) => k.id === x.caseId);
+    if (!c || !l) return fail("case", `${c?.caseNumber ?? "Ärendet"} har inga debiterbara veckor i ${monthName(p.month)}.`);
+    const keys = [...new Set(x.weeks)];
+    const bad = keys.filter((k) => !l.weeks.some((w) => w.key === k));
+    if (bad.length) return fail("week", `${c.caseNumber}: ${bad.map((k) => fmtWeekKey(k)).join(", ")} är inte debiterbar i ${monthName(p.month)} enligt appen.`);
+    const billed = keys.filter((k) => lookup.createdHolder(c, p.month, k));
+    if (billed.length) return fail("week", `${c.caseNumber}: ${billed.map((k) => fmtWeekKey(k)).join(", ")} står redan på en skapad faktura.`);
+    if (l.priceProblem) return fail("price", `${c.caseNumber}: priset för avtalsområdet är inte klart i prislistan.`);
+    const weeks = l.weeks.filter((w) => keys.includes(w.key));
+    weekLines.push({ ...l, weeks, quantity: weeks.length, amountOre: weeks.length * l.unitPriceOre, lineText: `${c.caseNumber} · ${weekText(weeks)}`, frozen: false, lineId: null, note: "" });
+  }
+  // Anspråken: i avtalet, räknas (förslag, skickat eller godkänt) och inte fakturerade – priset ur prislistan och taket per deltagare.
+  const m = bonusBillingModel(b.cfg);
+  const claimLines: InvoiceLineView[] = [];
+  if (p.claimIds.length) {
+    if (!m) return fail("claim", "Progression och resultat är inte påslaget i avtalet.");
+    const invoiced = bonusInvoiced(db, b.contract.id);
+    const used = new Map<string, number>();
+    for (const [id, inv] of invoiced) {
+      const k = db.bonus_claims.find((y) => y.id === id);
+      if (k && inv.charge && !inv.credited) used.set(k.caseId, (used.get(k.caseId) ?? 0) + inv.chargeOre);
+    }
+    for (const id of new Set(p.claimIds)) {
+      const k = db.bonus_claims.find((y) => y.id === id);
+      const c = k ? db.cases.find((x) => x.id === k.caseId) : undefined;
+      if (!k || !c || k.step == null || !BONUS_ACTIVE_STATUSES.includes(k.status)) return fail("claim", "Ett av stegen finns inte eller är avslaget eller återtaget.");
+      if (invoiced.get(k.id)?.charge) return fail("claim", `${c.caseNumber}: steg ${k.step} är redan fakturerat.`);
+      const item = bonusPriceItem(db.price_items, m, k.step, monthEnd(p.month), b.contract.id);
+      if (!item || item.exampleOnly || !(item.priceOre > 0)) return fail("price", `Priset för steg ${k.step} är inte klart i prislistan.`);
+      // Taket per deltagare: det som redan är fakturerat i ärendet räknas först (frysta anspråk, som på fakturan).
+      const before = used.get(c.id) ?? 0;
+      const amountOre = Math.min(item.priceOre, Math.max(0, m.capOre - before));
+      if (amountOre <= 0) return fail("claim", `${c.caseNumber}: taket per deltagare är redan nått.`);
+      used.set(c.id, before + amountOre);
+      claimLines.push({
+        month: p.month, contractId: c.contractId, caseId: c.id, caseNumber: c.caseNumber, areaCode: null, weeks: [], quantity: 1, unitPriceOre: amountOre, amountOre,
+        vatRate: item.vatRate, articleNo: item.fortnoxArticleNo ?? item.code, priceItemId: item.id, priceProblem: null, caseBuyerReference: c.buyerReference,
+        casePurchaseOrderNumber: c.purchaseOrderNumber || "", orderWeeks: 0, accruedWeeks: 0, remainingWeeks: 0, checks: [], needsApproval: false,
+        lineText: bonusLineText(c.caseNumber, m, k.step), bonusClaimId: k.id, bonusStep: k.step, frozen: false, lineId: null,
+        note: `Bonussteg ${k.step}${bonusStepLabel(m, k.step) ? ` (${bonusStepLabel(m, k.step)})` : ""} enligt incitamentsmodellen, fakturerat i Fortnox med fakturanummer ${p.invoiceNo}.`,
+      });
+    }
+  }
+  const lines = [...weekLines, ...claimLines];
+  // Fakturans grupp: nästa nummer i månadens grupp (huvudfakturan om månaden inte har någon sparad faktura).
+  const base_ = CONTRACT_GROUP;
+  const ns = db.invoice_drafts.filter((d) => d.kind === "periodic" && d.month === p.month && parseGroupingKey(d.groupingKey).base === base_).map((d) => parseGroupingKey(d.groupingKey).n);
+  const groupingKey = groupingKeyOf(base_, ns.length ? Math.max(...ns) + 1 : 1);
+  const id = invoiceIdOf(b.contract.id, p.month, groupingKey);
+  const run = db.billing_runs.find((r) => r.month === p.month) ?? null;
+  await drafts.insert(newInvoiceDraft({
+    id, month: p.month, contractId: b.contract.id, groupingKey, billingRunId: run?.id ?? null, invoicedObject: b.contract.contractNumber, registeredExternally: true,
+  }));
+  const inv = buildMonthInvoice(db, b.env, { contractId: b.contract.id, month: p.month, kind: "periodic" }, null, groupingKey, lines);
+  await writeLines(ctx, db, inv, lines, b.env);
+  const ok_ = buyerRefError(reference, b.cfg) == null;
+  const done = await drafts.updateIf(id, { status: "draft" }, { status: "manual", manualInvoiceNo: p.invoiceNo, buyerReference: reference, purchaseOrderNumber: "" });
+  if (!done) return fail("exists", "Fakturan registrerades samtidigt av någon annan. Ladda om sidan.");
+  await ctx.audit({
+    action: "billing.registered_external", entity: "invoice", entityId: id, contractId: b.contract.id,
+    details: { month: p.month, invoiceNo: p.invoiceNo, cases: weekLines.length, weeks: sum(weekLines, (l) => l.quantity), steps: claimLines.length, buyerReference: ok_ },
+  });
+  return ok({ invoiceId: id, weeks: sum(weekLines, (l) => l.quantity), steps: claimLines.length, buyerReference: ok_ });
+});
+
 // ---------------------------------------------------------------- billing.export
 handleCommand(billingExport, { roles: BILLING, commercial: true }, async (ctx, p) => {
   await ctx.audit({ action: "export.billing", entity: "billing_run", entityId: p.month, contractId: ctx.actor.contractIds[0] ?? null, details: { format: p.format } });
@@ -700,7 +796,7 @@ handleQuery(ekoRun, { roles: BILLING, commercial: true }, async (ctx, p) => {
   const rules = { weeks: [], notes: [], perContract: b.perContract, refLen: refLenText(b.cfg.billing), poText: poText(b.cfg.billing) };
   const empty: RunView = {
     month: null, canAct: b.canAct, customerName: b.customer?.name ?? "", contractNumber: b.contract.contractNumber, runs: [], run: null, due: null, monthOpen: null, invoices: [], count: 0,
-    totalOre: 0, weeks: 0, vatOre: 0, calendarWeeks: 0, rules, fortnoxRuns: [], fortnox: { connected: !fortnoxOff(ctx) }, priceSpan: null, refRules: b.refRules,
+    totalOre: 0, weeks: 0, vatOre: 0, calendarWeeks: 0, rules, fortnoxRuns: [], fortnox: { connected: !fortnoxOff(ctx) }, priceSpan: null, refRules: b.refRules, registerClaims: [],
   };
   if (!month) return empty;
   const run = runs.find((r) => r.month === month) ?? null;
@@ -723,6 +819,15 @@ handleQuery(ekoRun, { roles: BILLING, commercial: true }, async (ctx, p) => {
       .sort((a, x) => (a.ranAt < x.ranAt ? 1 : a.ranAt > x.ranAt ? -1 : a.id < x.id ? 1 : -1))
       .map((r) => ({ id: r.id, at: r.ranAt, byName: personName(b.profiles, r.ranBy), created: r.created, skipped: r.skipped, blocked: r.blocked })),
     priceSpan: priceSpan(db.price_items, dayOf(ctx.now())),
+    // Registrera en faktura från Fortnox (Karims beslut 2026-12-03, I): anspråken som räknas och inte är fakturerade.
+    registerClaims: (() => {
+      const invoiced = bonusInvoiced(db, b.contract.id);
+      const caseNo = new Map(db.cases.map((c) => [c.id, c.caseNumber]));
+      return db.bonus_claims
+        .filter((k) => k.step != null && BONUS_ACTIVE_STATUSES.includes(k.status) && !invoiced.get(k.id)?.charge && caseNo.has(k.caseId))
+        .map((k) => ({ claimId: k.id, caseNumber: caseNo.get(k.caseId) as string, step: k.step as number }))
+        .sort((a, x) => (a.caseNumber < x.caseNumber ? -1 : a.caseNumber > x.caseNumber ? 1 : a.step - x.step));
+    })(),
   };
 });
 const pickSla = (s: SlaStatus): SlaView => ({ label: s.label, tone: s.tone });

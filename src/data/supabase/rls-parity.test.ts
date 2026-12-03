@@ -3829,7 +3829,7 @@ describe("ändra startdatum (0038): läsning och skrivning – samma regler i RL
   const draft = (month: string, status: Tables["invoice_drafts"]["status"], groupingKey = "avtal"): Tables["invoice_drafts"] => ({
     id: `inv-c-bot-${month}-${groupingKey}-x`, billingRunId: null, contractId: "c-bot", month, kind: "periodic", caseId: null, groupingKey, buyerReference: null,
     purchaseOrderNumber: null, invoicedObject: "332026110", accruedOre: null, remainingOre: null, status, approvedBy: null, approvedAt: null, manualInvoiceNo: null,
-    fortnoxDocumentNumber: null, fortnoxIdempotencyKey: null, fortnoxCreatedAt: null, syncedAt: null,
+    fortnoxDocumentNumber: null, fortnoxIdempotencyKey: null, fortnoxCreatedAt: null, syncedAt: null, registeredExternally: false,
   });
   const sqlFor = (template: string, id: string) => template.replace("{id}", id);
   // Testklockan startar om på 09.12 (som när seeden lästes in), i Stockholms tid – som blocket för byt yrkesområde.
@@ -4463,6 +4463,35 @@ describe("bonusanspråk och kommunens beslut (0039): läsning, övergångar och 
       got[k] = res.ok;
     }
     expect(got).toEqual({ ...wantOpen, submittedOnBonus: true, noClaimOnBonus: false });
+  });
+
+  it("en faktura som registrerats från Fortnox (0056, Karims beslut 2026-12-03 I): ett förslag får debiteras där – aldrig ett avslaget; märkningen ändras aldrig – samma i RLS, triggern och policy.ts", async () => {
+    const open = data.invoice_drafts.find((d) => d.id === "inv-c-bot-2027-01-avtal")!;
+    const ext: Tables["invoice_drafts"] = { ...open, id: "inv-c-bot-2027-01-extern", groupingKey: "avtal-tillagg-9", registeredExternally: true, status: "draft" };
+    const bonusDraft = data.invoice_drafts.find((d) => d.kind === "bonus")!;
+    const base = data.invoice_lines.find((l) => l.invoiceDraftId === bonusDraft.id)!;
+    const rejected = data.bonus_claims.find((k) => k.status === "rejected")!;
+    const rows: Record<string, Tables["invoice_lines"]> = {
+      suggested: { ...base, id: "il-ext-1", invoiceDraftId: ext.id, bonusClaimId: "bc-1", caseId: claim("bc-1").caseId },
+      rejected: { ...base, id: "il-ext-2", invoiceDraftId: ext.id, bonusClaimId: rejected.id, caseId: rejected.caseId },
+      suggestedOnOrdinary: { ...base, id: "il-ext-3", invoiceDraftId: open.id, bonusClaimId: "bc-1", caseId: claim("bc-1").caseId },
+    };
+    const want = { suggested: true, rejected: false, suggestedOnOrdinary: false };
+    const lars = actorOf(findPersona("u-lars"));
+    const mem = memWith({ invoice_drafts: [ext] });
+    expect(Object.fromEntries(Object.entries(rows).map(([k, r]) => [k, canWriteRow("invoice_lines", r, lars, mem.raw())]))).toEqual(want);
+    const insertExt = async (tx: Tx) => {
+      await tx.exec(insertSql("invoice_drafts", ext as unknown as Record<string, unknown>));
+    };
+    const pg: Record<string, boolean> = {};
+    for (const [k, r] of Object.entries(rows)) {
+      pg[k] = allowed(await asUser(db, authOf("u-lars"), (tx) => attempt(tx, insertSql("invoice_lines", r as unknown as Record<string, unknown>)), { before: insertExt }));
+    }
+    expect(pg).toEqual(want);
+    // Märkningen ändras aldrig – en vanlig faktura blir inte registrerad (policy.ts guard och triggern, också för servern).
+    expect(await memOk(system(memWith()).table("invoice_drafts").update(open.id, { registeredExternally: true }))).toBe(false);
+    const flip = await asUser(db, null, (tx) => attempt(tx, `update public.invoice_drafts set registered_externally = true where id = '${open.id}'`), { role: "service_role" });
+    expect(flip.ok).toBe(false);
   });
 
   // ---- Granskningsrunda 2: genvägen för testdata, flaggan, rättigheterna, underlaget och minnets vy och spärrar.
