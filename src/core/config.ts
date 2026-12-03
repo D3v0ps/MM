@@ -169,6 +169,13 @@ const ProgressionSchema = z
      * nedan). Bara visningen: månadsbedömningen, beställarrapporten och resultatfilen räknar som förut.
      */
     reportFromLevel: z.int().min(1).max(3).optional(),
+    /**
+     * Månadsbedömningen godkänns automatiskt (Karims beslut 2026-12-03: "Ja, godkänn automatiskt varje månad", tidpunkten
+     * "3:e arbetsdagen"): från den workingDay:e arbetsdagen i månaden efter (Stockholmstid, svenska helgdagar) godkänns varje
+     * månadsbedömning för förra månaden som fortfarande är ett utkast och klarar kontrollen (autoApproveOf nedan, jobbet i
+     * src/features/coach/auto-approve.ts). Saknas = avstängt – coachen godkänner som förut. Botkyrka: 3.
+     */
+    autoApprove: z.strictObject({ workingDay: z.int().min(1).max(10) }).optional(),
   })
   .superRefine((p, ctx) => {
     for (const key of [...p.areas, ...p.optionalAreas]) {
@@ -951,6 +958,12 @@ export const goalsAchievedAtStart = (cfg: { progression?: { goalsAchievedAtStart
  * avtalet saknar nyckeln: då visas alla områden, som före beslutet.
  */
 export const reportFromLevel = (cfg: { progression?: { reportFromLevel?: number } }): number | null => cfg.progression?.reportFromLevel ?? null;
+/**
+ * Arbetsdagen i månaden efter då månadsbedömningen godkänns automatiskt (Karims beslut 2026-12-03, progression.autoApprove) – null
+ * när regeln är avstängd (nyckeln saknas).
+ */
+export const autoApproveOf = (cfg: { progression?: { autoApprove?: { workingDay: number } } } | null | undefined): { workingDay: number } | null =>
+  cfg?.progression?.autoApprove ?? null;
 // ---------------------------------------------------------------- Tydlig och någon progression (beslut 2026-10-01)
 // Gränserna är tal i konfigurationen (clearFromLevel, anyFromLevel). Andelen med tydlig/någon progression räknas bara på de
 // obligatoriska områdena (progressionAreas) – de valfria (hälsa, livskvalitet) räknas aldrig i statistik till kommunen.
@@ -1148,6 +1161,9 @@ export const BOTKYRKA_CONFIG: OperationalConfig = /*#__PURE__*/ deepFreeze(
       // Karims beslut 2026-12-02: månadsrapportens avsnitt 4 visar "Bara nivå 3" (Uppnått delmål). Produktionen: den manuella filen
       // supabase/manual/2026-12-manadsrapport-progression-botkyrka.sql efter koden (docs/DRIFT.md).
       reportFromLevel: 3,
+      // Karims beslut 2026-12-03: månadsbedömningen godkänns automatiskt den 3:e arbetsdagen efter månadsskiftet. Produktionen: den
+      // manuella filen supabase/manual/2026-12-automatiskt-godkannande-botkyrka.sql efter koden (docs/DRIFT.md).
+      autoApprove: { workingDay: 3 },
     },
     result: {
       definition: "ATT_FASTSTÄLLA",

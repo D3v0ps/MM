@@ -257,19 +257,167 @@ test("kommunen talar in ett meddelande och beställningens bakgrund – inget lj
   expect(relevant(errors)).toEqual([]);
 });
 
-test("månadsbedömningen: AI-utkast från mötesrapporter och anteckningar – AI skriver aldrig nivån", async ({ page }, info) => {
-  const errors = await open(page, info, `/manadsbedomning/${SC.nadia}?manad=2027-01`, COACH);
+// CLAUDE.md punkt 5 "AI fyller i – människan godkänner" (Karims beslut 2026-12-02: "Ja, text och nivå") som coachen ser den.
+test("månadsbedömningen: AI fyller i text och nivå – nivån bara med citat ur mötesrapport eller anteckning, aldrig över coachens val, coachen godkänner", async ({ page }, info) => {
+  const url = `/manadsbedomning/${SC.nadia}?manad=2027-01`;
+  const errors = await open(page, info, url, COACH);
+  const AI_MARK = "Ifyllt automatiskt från AI-utkastet – kontrollera";
   // Kortet har bara knappen och läget – stycket om underlaget är borta (Karims designregel; reglerna gäller i servern).
   const draft = card(page, "AI-utkast");
   await expect(draft).not.toContainText("aldrig råtranskript");
+  const table = page.getByTestId("progressionsomraden");
+  const rows = table.locator("tbody tr");
+  const isFilled = async (i: number) => (await rows.nth(i).getByTestId("omrade-lage").getByText(AI_MARK).count()) > 0;
+  // Nivån 1–3 bara där ett kontrollerat citat ur en mötesrapport eller anteckning finns (märkt och med källan) – aldrig ur
+  // kartläggningen; annars den automatiska 0:an. Källorna för texten står under området (internt).
+  const checkLevels = async () => {
+    const filled: number[] = [];
+    for (let i = 0; i < 10; i++) {
+      const value = await rows.nth(i).locator("select").inputValue();
+      if (await isFilled(i)) {
+        filled.push(i);
+        expect(value).toMatch(/^[123]$/);
+        const ev = rows.nth(i).getByTestId("ai-nivaforslag");
+        await expect(ev).toContainText(/Källa: (Mötesrapport|Anteckning) \d+ \w+/);
+        await expect(ev).not.toContainText("Kartläggning");
+      } else if (!(await rows.nth(i).getByTestId("omrade-lage").getByText("Ditt val", { exact: true }).count())) expect(value).toBe("0");
+    }
+    return filled;
+  };
+  const filled = await checkLevels();
+  expect(filled.length).toBeGreaterThan(0);
+  await expect(table.getByTestId("omrade-kallor").first()).toContainText("Närvaroregistrering");
+  // Samlad status kommer från coachens mötesrapport – aldrig från AI.
+  await expect(main(page)).toContainText(/Från mötesrapporten \d+ \w+/);
+
+  // Coachen väljer en annan nivå i ett ifyllt område och skriver egen text i ett annat ifyllt område, och sparar.
+  const lvl = filled[0];
+  const chosen = (await rows.nth(lvl).locator("select").inputValue()) === "1" ? "2" : "1";
+  await rows.nth(lvl).locator("select").selectOption(chosen);
+  await expect(rows.nth(lvl).getByTestId("omrade-lage")).toHaveText("Ditt val");
+  let txt = -1;
+  for (let i = 9; i >= 0 && txt < 0; i--) if (i !== lvl && (await rows.nth(i).getByTestId("omrade-ai-ifyllt").count())) txt = i;
+  expect(txt).toBeGreaterThanOrEqual(0);
+  const OWN = "Coachens egen observation om januari.";
+  await rows.nth(txt).locator("textarea").fill(OWN);
+  await expect(rows.nth(txt).getByTestId("omrade-ai-ifyllt")).toHaveCount(0);
+  await btn(page, "Spara utkast").click();
+  await expect(page.getByText("Utkastet är sparat.").first()).toBeVisible();
+
+  // Ett nytt AI-utkast skriver aldrig över det coachen valt eller skrivit – också efter att sidan laddats om (serverns värden).
   // Testdatat har redan AI-utkast i områdena – då säger knappen "Skapa nytt AI-utkast" redan från början (fynd B24).
   await btn(draft, /^Skapa (nytt )?AI-utkast/).click();
+  await expect(page.getByText(/^AI-utkasten är ifyllda\. |^AI skriver utkasten/).first()).toBeVisible({ timeout: 20_000 });
   await expect(draft).toContainText(/Skapade 1 feb kl\. \d\d\.\d\d/, { timeout: 20_000 });
   await expect(btn(draft, "Skapa nytt AI-utkast")).toBeVisible();
-  // Nivåerna står kvar på den automatiska 0:an (Karims beslut 2026-10-22) – AI:s förslag godtas bara av coachen.
-  const selects = page.getByTestId("progressionsomraden").locator("select");
-  expect(await selects.evaluateAll((els) => els.every((s) => (s as HTMLSelectElement).value === "0"))).toBeTruthy();
-  await expect(page.getByTestId("progressionsomraden")).toContainText("Källa: Närvaroregistrering");
+  await page.reload();
+  await expect(rows.nth(lvl).locator("select")).toHaveValue(chosen);
+  await expect(rows.nth(lvl).getByTestId("omrade-lage")).toHaveText("Ditt val");
+  await expect(rows.nth(txt).locator("textarea")).toHaveValue(OWN);
+  await expect(rows.nth(txt).getByTestId("omrade-ai-ifyllt")).toHaveCount(0);
+  expect((await checkLevels()).includes(lvl)).toBe(false);
+
+  // Formuläret utan osparade ändringar följer servern: en observation som coachen tömt fylls i av nästa AI-utkast och syns direkt
+  // (utan omladdning), och nästa sparning går igenom (ingen "ändrats i en annan flik").
+  let emp = -1;
+  for (let i = 0; i < 10 && emp < 0; i++) {
+    if (i !== lvl && i !== txt && (await rows.nth(i).getByTestId("omrade-ai-ifyllt").count()) && (await rows.nth(i).locator("select").inputValue()) === "0") emp = i;
+  }
+  expect(emp).toBeGreaterThanOrEqual(0);
+  const aiText = await rows.nth(emp).locator("textarea").inputValue();
+  expect(aiText.length).toBeGreaterThan(0);
+  await rows.nth(emp).locator("textarea").fill("");
+  await btn(page, "Spara utkast").click();
+  await expect(page.getByText("Utkastet är sparat.").first()).toBeVisible();
+  // Granskningen efter beslutet (fynd 5): coachen har kryssat "Jag har gått igenom bedömningen" – när AI-utkastet fyller i något nytt
+  // gäller inte genomgången längre och krysset tas bort, så att Godkänn kräver en ny genomgång.
+  const reviewed = page.getByRole("checkbox", { name: "Jag har gått igenom bedömningen" });
+  await reviewed.check();
+  await expect(reviewed).toBeChecked();
+  await btn(draft, "Skapa nytt AI-utkast").click();
+  await expect(page.getByText(/^AI-utkasten är ifyllda\. |^AI skriver utkasten/).first()).toBeVisible({ timeout: 20_000 });
+  await expect(rows.nth(emp).locator("textarea")).toHaveValue(aiText, { timeout: 20_000 });
+  await expect(rows.nth(emp).getByTestId("omrade-ai-ifyllt")).toHaveCount(1);
+  await expect(reviewed).not.toBeChecked();
+  // Coachens egen sparning tar inte bort krysset.
+  await reviewed.check();
+  await rows.nth(emp).locator("textarea").fill(`${aiText} Coachen har lagt till en mening.`);
+  await btn(page, "Spara utkast").click();
+  await expect(page.getByText(/ändrats i en annan flik/)).toHaveCount(0);
+  await expect(page.getByText("Utkastet är sparat.").first()).toBeVisible();
+  await expect(reviewed).toBeChecked();
+  await page.reload();
+  await expect(rows.nth(emp).locator("textarea")).toHaveValue(`${aiText} Coachen har lagt till en mening.`);
+
+  // AI godkänner aldrig: Godkänn utan "Jag har gått igenom bedömningen" stoppas vid kryssrutan.
+  await btn(page, "Godkänn bedömningen").click();
+  await expect(page.getByRole("checkbox", { name: "Jag har gått igenom bedömningen" })).toHaveAttribute("aria-invalid", "true");
+  await expect(main(page)).toContainText("Kryssa i att du har gått igenom bedömningen innan du godkänner.");
+  await expect(page.getByText("Bedömningen är godkänd", { exact: true })).toHaveCount(0);
+
+  // Utan samtycke till AI fylls ingenting i (Yusuf har sagt nej).
+  await go(page, info, "/manadsbedomning/case-260148?manad=2027-01");
+  await expect(main(page)).toContainText("AI-stöd används inte – deltagaren har inte samtyckt.");
+  await expect(main(page).getByText(AI_MARK)).toHaveCount(0);
+  await expect(btn(page, /^Skapa (nytt )?AI-utkast/)).toHaveCount(0);
+  // En godkänd månad (Nadias december) är låst – inget AI-utkast och ingenting ifyllt.
+  await go(page, info, `/manadsbedomning/${SC.nadia}?manad=2026-12`);
+  await expect(main(page)).toContainText(/Godkänd \d+ \w+/);
+  await expect(btn(page, /^Skapa (nytt )?AI-utkast/)).toHaveCount(0);
+  await expect(main(page).getByText(AI_MARK)).toHaveCount(0);
+  expect(relevant(errors)).toEqual([]);
+});
+
+// Samordnarens beslut 2026-12-03: ett AI-utkast som hänvisar till underlaget fylls aldrig i och skrivs aldrig om – det står kvar som
+// förslag, exakt som AI skrev det, med märket "Inte ifyllt automatiskt – kontrollera" tills coachen ändrat texten.
+test("månadsbedömningen: ett AI-utkast som hänvisar till underlaget fylls inte i – texten står kvar exakt och märkt tills coachen ändrar den", async ({ page }, info) => {
+  const url = `/manadsbedomning/${SC.nadia}?manad=2027-01`;
+  // Hjälpsidan skickar inga kommandon – anteckningen läggs i kommandologgen innan sidan med bedömningen öppnas.
+  const errors = await open(page, info, "/hjalp", COACH);
+  // En anteckning vars första mening hänvisar till en mötesrapport: den simulerade AI:n tar med den i sammanfattningen.
+  const REF = "Enligt avstämningen den 15 januari har deltagaren sökt tre jobb inom lager.";
+  const note = { caseId: SC.nadia, occurredOn: "2027-01-31", kind: "practical", audience: "team", body: `${REF} Hen ringde också en arbetsgivare.` };
+  if (isDemo(info)) {
+    await page.evaluate(({ input, actor }) => {
+      const key = "miljonmatch-prototyp-v2-logg";
+      const log = JSON.parse(localStorage.getItem(key) ?? "[]") as unknown[];
+      log.push({ key: "arenden.noteSave", input, actor });
+      localStorage.setItem(key, JSON.stringify(log));
+    }, { input: note, actor: { ...COACH, contractIds: ["c-bot"], customerUnit: null } });
+    // Omladdningen spelar upp loggen (anteckningen finns) – sedan till bedömningen utan ny omladdning.
+    await page.reload();
+    await expect(main(page)).toBeVisible();
+    await go(page, info, url);
+  } else {
+    const res = await page.request.post("/api/rpc", { data: { kind: "command", key: "arenden.noteSave", input: note } });
+    expect(res.ok()).toBeTruthy();
+    await page.goto(url);
+  }
+  await expect(page.getByRole("heading", { level: 1, name: "Månadsbedömning januari 2027" })).toBeVisible();
+  await expect(main(page)).toContainText(REF);
+  const draft = card(page, "AI-utkast");
+  await btn(draft, /^Skapa (nytt )?AI-utkast/).click();
+  await expect(page.getByText(/^AI-utkasten är ifyllda\. |^AI skriver utkasten/).first()).toBeVisible({ timeout: 20_000 });
+  const sumCard = card(page, "Samlad status och sammanfattning");
+  const summary = sumCard.getByRole("textbox", { name: "Sammanfattning i månadsrapporten till kommunen" });
+  // Förslaget står i rutan AI-utkast exakt som AI skrev det, märkt – sammanfattningen är inte ifylld med det.
+  await expect(sumCard.getByTestId("ai-kontrollera")).toHaveCount(1, { timeout: 20_000 });
+  await expect(sumCard.getByTestId("ai-kontrollera")).toHaveText("Inte ifyllt automatiskt – kontrollera");
+  await expect(sumCard).toContainText(REF);
+  await expect(summary).not.toHaveValue(new RegExp(REF.slice(0, 20)));
+  await expect(sumCard.getByText("Ifyllt automatiskt från AI-utkastet – kontrollera")).toHaveCount(0);
+  // Coachen tar utkastet: märket står kvar under fältet tills texten ändrats.
+  await btn(sumCard, "Använd utkastet").click();
+  await expect(summary).toHaveValue(new RegExp(REF.replace(/[.]/g, "\\.")));
+  await expect(sumCard.getByTestId("ai-kontrollera")).toHaveCount(1);
+  await expect(btn(sumCard, "Använd utkastet")).toHaveCount(0);
+  const own = (await summary.inputValue()).replace(REF, "Deltagaren har sökt tre jobb inom lager.");
+  await summary.fill(own);
+  // Ändrad text: märket under fältet är borta – förslaget står åter i rutan AI-utkast (med sitt märke), oförändrat.
+  await expect(btn(sumCard, "Använd utkastet")).toBeVisible();
+  await expect(sumCard.getByTestId("ai-kontrollera")).toHaveCount(1);
+  await expect(sumCard).toContainText(REF);
+  await expect(summary).toHaveValue(own);
   expect(relevant(errors)).toEqual([]);
 });
 

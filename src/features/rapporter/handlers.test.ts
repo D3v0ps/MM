@@ -85,7 +85,9 @@ const text = (x: unknown) => JSON.stringify(x);
 
 async function approveNadiaJanAssessment() {
   const areas = Object.fromEntries(BOTKYRKA_CONFIG.progression.areas.map((k) => [k, { level: 1 as const, observation: "Följer instruktionen utan stöd.", nextStep: "Fortsätta öva." }]));
-  return run(assessmentSave, { caseId: NADIA, month: "2027-01", areas, summary: "Deltagaren följer planen.", overallStatus: "green", approve: true, reviewed: true }, amira());
+  // Godkännandet gäller versionen som coachen gick igenom (samordnarens beslut 2026-12-03).
+  const expectedVersion = rows("monthly_assessments").find((m) => m.caseId === NADIA && m.month === "2027-01")?.version ?? 0;
+  return run(assessmentSave, { caseId: NADIA, month: "2027-01", areas, summary: "Deltagaren följer planen.", overallStatus: "green", approve: true, reviewed: true, expectedVersion }, amira());
 }
 async function deliverNadiaJan() {
   expect(await approveNadiaJanAssessment()).toMatchObject({ ok: true });

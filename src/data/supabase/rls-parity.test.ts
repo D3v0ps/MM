@@ -5907,6 +5907,31 @@ describe("mötesrapporten och kartläggningen (0055): Annat hinder och Ta bort u
     for (const key of ["u-lars", "k-maria"]) expect([key, await both(key, "dev-x-utkast")]).toEqual([key, no]);
   });
 
+  it("samtycket till AI återkallas (arenden.consentSet): den som får ändra samtycket får skriva både månadsbedömningen och planen – samma i RLS och policy.ts", async () => {
+    // Återställningen av AI:s ifyllda plan (granskningen 2026-12-03) skriver planen före bedömningen och tar bort märkningen bara när
+    // planen ändrats – här att samma roller får skriva båda tabellerna i ett ärende med samtycke (Mehmet, januari).
+    const ma = data.monthly_assessments.find((m) => m.caseId === "case-260130" && m.month === "2027-01" && m.status === "draft")!;
+    const plan = data.monthly_plans.find((p) => p.caseId === "case-260130" && p.month === "2027-01")!;
+    expect(ma).toBeTruthy();
+    expect(plan).toBeTruthy();
+    const src = accessIndex(data);
+    const mehmet = data.cases.find((c) => c.id === "case-260130")!;
+    const keys = ["samordnare", "avtalsansvarig", "coach"].map((role) => personaKey(personas.find((p) => p.actor.role === role && caseAccessIn(mehmet, p.actor, src) === "full")!));
+    for (const key of [...keys, "k-maria", personaKey(personas.find((p) => p.actor.role === "ekonom")!)]) {
+      const p = findPersona(key);
+      const pg = await asPersona(p, async (tx) => ({
+        plan: allowed(await attempt(tx, "update public.monthly_plans set planned_activities = 'Söka två jobb.' where id = $1", [plan.id])),
+        ma: allowed(await attempt(tx, "update public.monthly_assessments set summary = 'Närvaro i januari.', version = version + 1 where id = $1", [ma.id])),
+      }));
+      const mem = {
+        plan: canWriteRow("monthly_plans", { ...plan, plannedActivities: "Söka två jobb." }, actorOf(p), raw),
+        ma: canWriteRow("monthly_assessments", { ...ma, summary: "Närvaro i januari.", version: ma.version + 1 }, actorOf(p), raw),
+      };
+      const want = keys.includes(key);
+      expect({ key, pg, mem }).toEqual({ key, pg: { plan: want, ma: want }, mem: { plan: want, ma: want } });
+    }
+  });
+
   it("policyerna och rättigheterna: check_ins_delete och intake_assessments_delete med status = 'draft' och mm.work_on", async () => {
     const r = await db.query<{ tablename: string; policyname: string; cmd: string; qual: string | null }>(
       "select tablename, policyname, cmd, qual from pg_policies where policyname in ('check_ins_delete', 'intake_assessments_delete') order by tablename",

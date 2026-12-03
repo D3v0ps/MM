@@ -194,7 +194,8 @@ tooltip "Förfaller måndag 1 feb 2027 kl. 10.05".
   `RecIndicator` ("Spelar in 03:12"). AI föreslår – människan bedömer: bedömningsfält är tomma tills coachen valt. Undantaget är
   månadsbedömningen (Karims beslut 2026-10-22): den är förifylld med progressionsnivå 0 "Automatiskt – inget belägg", samlad status
   ur senaste godkända mötesrapporten, sammanfattning och plan – allt märkt "Ifyllt automatiskt – kontrollera" tills coachen ändrar
-  det. AI skriver ändå aldrig en nivå; ett AI-förslag blir nivån först när coachen trycker Godta.
+  det. Sedan Karims beslut 2026-12-02 (CLAUDE.md punkt 5, "AI fyller i – människan godkänner") fyller AI-utkastet i text och
+  kontrollerad nivå 1–3, märkt "Ifyllt automatiskt från AI-utkastet – kontrollera" – aldrig över coachens val eller text.
 
 ---
 

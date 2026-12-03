@@ -592,9 +592,10 @@ test("Veckoavstämning: nekat samtycke; kollegans ärende öppnas (beslut 2026-1
 });
 
 // ================================================================ Månadsbedömning
-test("Månadsbedömning januari: allt är ifyllt automatiskt – coachen går igenom, godtar AI-förslagen och godkänner (Nadia)", async ({ page }, info) => {
-  // Karims beslut 2026-10-22: progressionsnivå 0 "Automatiskt – inget belägg" i varje område, AI-förslag 1–3 bara med citat
-  // och källa, samlad status från senaste godkända mötesrapporten och "Jag har gått igenom bedömningen" före Godkänn.
+test("Månadsbedömning januari: allt är ifyllt automatiskt från AI-utkasten – coachen går igenom, ändrar och godkänner (Nadia)", async ({ page }, info) => {
+  // Karims beslut 2026-10-22 och 2026-12-02: progressionsnivå 0 "Automatiskt – inget belägg" där inget belägg finns, AI:s förslag 1–3
+  // (bara med citat och källa) och AI:s observation ifyllda och märkta, samlad status från senaste godkända mötesrapporten och "Jag har
+  // gått igenom bedömningen" före Godkänn.
   const errors = await open(page, info, `/manadsbedomning/${SC.nadia}?manad=2027-01`, COACH);
   await expect(page.getByRole("heading", { level: 1, name: "Månadsbedömning januari 2027" })).toBeVisible();
   await noBadText(page);
@@ -606,12 +607,31 @@ test("Månadsbedömning januari: allt är ifyllt automatiskt – coachen går ig
   const table = page.getByTestId("progressionsomraden");
   const selects = table.locator("select");
   await expect(selects).toHaveCount(10);
-  expect(await selects.evaluateAll((els) => els.every((s) => (s as HTMLSelectElement).value === "0"))).toBeTruthy();
   await expect(table.getByText("Automatiskt – inget belägg").first()).toBeVisible();
   const suggestion = page.getByTestId("ai-nivaforslag").first();
   await expect(suggestion).toContainText(/AI-förslag: progressionsnivå [123] – /);
   await expect(suggestion).toContainText(/Källa: (Mötesrapport|Anteckning) \d+ \w+/);
   const rows = table.locator("tbody tr");
+  // Nivån: AI:s förslag ifyllt och märkt där det finns ett citat, annars 0 automatiskt. Inget att godta – det är redan ifyllt.
+  let filledLevels = 0;
+  let firstFilled = -1;
+  for (let i = 0; i < 10; i++) {
+    const filled = (await rows.nth(i).getByTestId("omrade-lage").getByText("Ifyllt automatiskt från AI-utkastet – kontrollera").count()) > 0;
+    if (filled) {
+      filledLevels++;
+      if (firstFilled < 0) firstFilled = i;
+      await expect(selects.nth(i)).toHaveValue(/^[123]$/);
+      await expect(rows.nth(i).getByTestId("ai-nivaforslag")).toBeVisible();
+      await expect(btn(rows.nth(i), /^Godta/)).toHaveCount(0);
+    } else await expect(selects.nth(i)).toHaveValue("0");
+  }
+  expect(filledLevels).toBeGreaterThan(0);
+  // Granskningen: en nivå som AI-utkastet fyllt i räknas inte som "vald av dig", och skärmläsaren hör aldrig "godtaget" för den.
+  const chosenText = page.getByText(/^\d+ av 10 valda av dig$/);
+  const chosenBefore = Number((await chosenText.textContent())!.split(" ")[0]);
+  expect(chosenBefore).toBeLessThanOrEqual(10 - filledLevels);
+  await expect(rows.nth(firstFilled).getByTestId("ai-nivaforslag").getByRole("status")).toHaveText("");
+  await expect(btn(page, /^Godta alla AI-förslag/)).toHaveCount(0);
   for (let i = 0; i < 10; i++) {
     if (!(await rows.nth(i).getByText("Inget AI-förslag").count())) continue;
     await expect(rows.nth(i).getByTestId("ai-nivaforslag")).toHaveCount(0);
@@ -619,6 +639,12 @@ test("Månadsbedömning januari: allt är ifyllt automatiskt – coachen går ig
   }
   await expect(main(page)).toContainText(/Från mötesrapporten \d+ \w+/);
   await expect(main(page).getByText(/^Ifyllt automatiskt/).first()).toBeVisible();
+  // Karims beslut 2026-12-02: AI-utkastets observation är ifylld och märkt, med Källor (internt) under området – utkastet visas inte
+  // en gång till i rutan AI-utkast.
+  await expect(table.getByTestId("omrade-ai-ifyllt").first()).toContainText("Ifyllt automatiskt från AI-utkastet – kontrollera");
+  await expect(table.getByTestId("omrade-kallor").first()).toContainText(/Källor\s*(Mötesrapport|Anteckning|Närvaroregistrering|Kartläggning)/);
+  const filledRow = rows.filter({ has: page.getByTestId("omrade-ai-ifyllt") }).first();
+  await expect(btn(filledRow, "Använd utkastet")).toHaveCount(0);
   // Godkänn är inte avstängd (paket 1, C10): utan kryss står felet vid kryssrutan och den får fokus.
   const approve = btn(page, "Godkänn bedömningen");
   await expect(approve).not.toHaveAttribute("aria-disabled", "true");
@@ -632,17 +658,18 @@ test("Månadsbedömning januari: allt är ifyllt automatiskt – coachen går ig
   await page.evaluate(() => window.scrollTo(0, 0));
   await expect(bar).toBeInViewport();
   expect((await page.locator("label[for=cm-reviewed]").boundingBox())!.height).toBeGreaterThanOrEqual(44);
-  // Godta alla AI-förslag: nivån och AI:s observation – coachens val, märkt "Godtaget".
-  await btn(page, /^Godta alla AI-förslag \(\d+\)$/).click();
-  await expect(page.getByText(/AI-förslag är godtag/).first()).toBeVisible();
-  await expect(btn(page, /^Godta alla AI-förslag/)).toHaveCount(0);
-  // Knappen ligger kvar (fokus tappas inte) men går inte att använda.
-  await expect(btn(page, "Inga fler AI-förslag att godta")).toHaveAttribute("aria-disabled", "true");
-  await expect(table.getByRole("button", { name: /^Godtaget/ }).first()).toHaveAttribute("aria-disabled", "true");
-  await expect(table.getByText("Ditt val (AI-förslag godtaget)").first()).toBeVisible();
+  // Coachen ändrar en ifylld nivå: den blir coachens val och märkningen försvinner.
+  const filledLevelRow = rows.nth(firstFilled);
+  const filledSelect = filledLevelRow.locator("select");
+  await filledSelect.selectOption((await filledSelect.inputValue()) === "1" ? "2" : "1");
+  await expect(filledLevelRow.getByTestId("omrade-lage")).toHaveText("Ditt val");
+  await expect(chosenText).toHaveText(`${chosenBefore + 1} av 10 valda av dig`);
   // Ett område som fortfarande är automatiskt: nivå 2 utan egen observation stoppas – den automatiska texten är inget belägg.
   let auto = -1;
-  for (let i = 0; i < 10 && auto < 0; i++) if (await rows.nth(i).getByText("Automatiskt – inget belägg").count()) auto = i;
+  // (ett område utan AI-text – där AI-utkastet saknade belägg står den automatiska texten kvar)
+  for (let i = 0; i < 10 && auto < 0; i++) {
+    if ((await rows.nth(i).getByText("Automatiskt – inget belägg").count()) && (await rows.nth(i).locator("textarea").inputValue()) === "Ingen förändring noterad denna månad.") auto = i;
+  }
   expect(auto).toBeGreaterThanOrEqual(0);
   await expect(rows.nth(auto).locator("textarea")).toHaveValue("Ingen förändring noterad denna månad.");
   await selects.nth(auto).selectOption("2");
@@ -661,7 +688,9 @@ test("Månadsbedömning januari: allt är ifyllt automatiskt – coachen går ig
     if (levels[i] >= 1) {
       const use = btn(rows.nth(i), "Använd utkastet");
       if (await use.count()) await use.click();
-      else await rows.nth(i).locator("textarea").fill("Har tagit egna initiativ till nya arbetsuppgifter på praktiken.");
+      else if (["", "Ingen förändring noterad denna månad."].includes(await rows.nth(i).locator("textarea").inputValue())) {
+        await rows.nth(i).locator("textarea").fill("Har tagit egna initiativ till nya arbetsuppgifter på praktiken.");
+      }
     }
   }
   await group(page, "Samlad status").getByRole("button", { name: /Grön/ }).click();
@@ -686,6 +715,27 @@ test("Månadsbedömning januari: planen för februari har bara Mål 1, Mål 2 oc
   // Planerad arbetsgivarkontakt, Planerad anpassning och Nästa möte med kommunen är borttagna.
   for (const id of ["#pl-emp", "#pl-adapt", "#pl-meet"]) await expect(page.locator(id)).toHaveCount(0);
   await expect(plan).not.toContainText(/arbetsgivarkontakt|anpassning|möte med kommunen/i);
+  expect(errors).toEqual([]);
+});
+
+// ================================================================ Månadsbedömningen godkänns automatiskt (Karims beslut 2026-12-03)
+// Testdatat: decembers bedömning för BOT-26-0145 (huvudcoach Amira) godkändes automatiskt den 3:e arbetsdagen i januari (7 januari 2027).
+test("Månadsbedömning december: Godkänd automatiskt med datumet – på sidan, i deltagarkortets månadsunderlag och i tidslinjen (BOT-26-0145)", async ({ page }, info) => {
+  const auto = "case-260145";
+  const errors = await open(page, info, `/manadsbedomning/${auto}?manad=2026-12`, COACH);
+  await expect(page.getByRole("heading", { level: 1, name: "Månadsbedömning december 2026" })).toBeVisible();
+  await expect(main(page).getByText("Godkänd automatiskt 7 januari 2027", { exact: true })).toBeVisible();
+  // En bedömning som coachen själv godkände visar coachens godkännande, inte "automatiskt".
+  await go(page, info, `/manadsbedomning/${SC.nadia}?manad=2026-12`);
+  await expect(page.getByRole("heading", { level: 1, name: "Månadsbedömning december 2026" })).toBeVisible();
+  await expect(main(page)).not.toContainText("Godkänd automatiskt");
+  // Deltagarkortets månadsunderlag (levererad månad): text och ikon.
+  await go(page, info, `/arenden/${auto}?flik=manad&manad=2026-12`);
+  await expect(main(page).getByText("Månadsbedömningen är godkänd automatiskt 7 januari 2027.", { exact: true })).toBeVisible();
+  await noBadText(page);
+  // Tidslinjen (januari 2027, då den godkändes).
+  await go(page, info, `/arenden/${auto}?flik=tidslinje`);
+  await expect(main(page).getByText(/Månadsbedömning december( 2026)? godkänd automatiskt/).first()).toBeVisible();
   expect(errors).toEqual([]);
 });
 

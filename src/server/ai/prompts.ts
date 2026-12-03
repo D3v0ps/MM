@@ -4,10 +4,16 @@
 // diagnoser, belägg = citat + tidpunkt, "Framgår inte" när belägg saknas. AI föreslår aldrig samlad status, avslutsorsak eller
 // resultat – de fälten finns inte i något schema. Progressionsnivån föreslås bara i utkastet per område (monthly_area, Karims
 // beslut 2026-10-22): nivå 1–3 med ett ordagrant citat ur underlaget, kontrollerat av appen (verifyLevelSuggestion).
+// Karims beslut 2026-12-02: texten går till kommunens månadsrapport och hänvisar aldrig till underlaget (inga datum för
+// anteckningar eller mötesrapporter, inga "enligt anteckningen", inga ordagranna citat). Appen skriver aldrig om texten: den tar bara
+// bort rena hänvisningar (parenteser med datum, meningar som bara är en källuppgift), och en text med en hänvisning kvar fylls inte i
+// automatiskt (cleanDraftText – samordnarens beslut 2026-12-03). Därför ska modellen skriva rätt från början.
+// Den godkända kartläggningen är bakgrund för text och plan (usedIntake) – aldrig belägg för en nivå.
 import { ACTIVITY_TYPES, OBSTACLES } from "@/data/seed/constants";
 import { EMPLOYER_CONTACT_COUNTS, GOAL_STATUSES } from "@/data/schema";
 import {
-  AI_CORE_INSTRUCTIONS, EXTRACT_INSTRUCTIONS, LEVEL_QUOTE_MAX, LEVEL_QUOTE_MIN, LEVEL_QUOTE_MIN_WORDS, type DraftInput, type DraftOptions, type DraftTemplateKey, type Transcript,
+  AI_CORE_INSTRUCTIONS, draftInputFor, EXTRACT_INSTRUCTIONS, LEVEL_QUOTE_MAX, LEVEL_QUOTE_MIN, LEVEL_QUOTE_MIN_WORDS, type DraftInput, type DraftIntake, type DraftOptions, type DraftTemplateKey,
+  type Transcript,
 } from "@/features/_shared/ai-port";
 import type { AudioPurpose } from "@/features/_shared/audio-port";
 import { caseNoteKindLabel } from "@/core/labels";
@@ -68,13 +74,14 @@ export const CHECK_IN_RESPONSE_SCHEMA = obj({
 });
 
 /**
- * Utkastet: texten, vilka avstämningar och anteckningar den bygger på och om närvaron användes. Källornas namn sätter appen
- * själv. levelSuggestion (bara för ett progressionsområde, annars null): nivå 1–3 med ett ordagrant citat och källans id.
+ * Utkastet: texten, vilka avstämningar och anteckningar den bygger på och om närvaron och kartläggningen användes. Källornas namn
+ * sätter appen själv. levelSuggestion (bara för ett progressionsområde, annars null): nivå 1–3 med ett ordagrant citat och källans id.
  */
 export const DRAFT_RESPONSE_SCHEMA = obj({
-  text: str(),
+  text: str({ description: "Saklig svenska till kommunens månadsrapport – utan datum, källhänvisningar eller citat ur underlaget" }),
   sourceIds: arr(str(), { description: "Id för de godkända avstämningar och anteckningar som texten bygger på" }),
   usedAttendance: bool(),
+  usedIntake: bool(),
   noEvidence: bool(),
   levelSuggestion: obj(
     {
@@ -144,36 +151,55 @@ export function draftInstructions(templateKey: DraftTemplateKey, opts: DraftOpti
     templateKey === "monthly_summary"
       ? "Skriv en sammanfattning av månaden (två till fyra meningar): deltagande, genomförda aktiviteter, arbetsgivarkontakter och hur veckomålen gått."
       : templateKey === "monthly_plan"
-        ? "Skriv en plan för nästa månad (en till tre meningar) utifrån den senaste godkända avstämningens mål, aktiviteter och hinder."
+        ? "Skriv en plan för nästa månad (en till tre meningar) utifrån den senaste godkända avstämningens mål, aktiviteter och hinder och kartläggningens mål och yrkesspår."
         : `Skriv en kort, konkret observation (en till tre meningar) för progressionsområdet "${areaName(templateKey.slice("monthly_area:".length))}". Beskriv bara det som framgår av underlaget.`;
   // Skalans texter ur avtalskonfigurationen (cfg.progression.scale) när anroparen skickar dem.
   const scale = (["1", "2", "3"] as const).filter((k) => opts.levelScale?.[k]).map((k) => `${k} = ${opts.levelScale?.[k]}`).join(", ");
   const levelRules = area
     ? [
-        "Nivån sätter coachen. Du får bara FÖRESLÅ progressionsnivå 1, 2 eller 3 i levelSuggestion – och bara när ett citat ur en godkänd avstämning eller en anteckning tydligt visar förändringen på den nivån jämfört med föregående månad.",
+        "Du får bara FÖRESLÅ progressionsnivå 1, 2 eller 3 i levelSuggestion – och bara när ett citat ur en godkänd avstämning eller en anteckning tydligt visar förändringen på den nivån jämfört med föregående månad. Appen kontrollerar citatet och fyller i förslaget märkt som AI; coachen går igenom, ändrar och godkänner.",
         ...(scale ? [`Skalan: ${scale}.`] : []),
-        `levelSuggestion.quote: ordagrant citat ur en iakttagelse – mötesrapportens anteckning eller anteckningens text (${LEVEL_QUOTE_MIN}–${LEVEL_QUOTE_MAX} tecken, minst ${LEVEL_QUOTE_MIN_WORDS} ord), utan omskrivning, och citatet ska handla om just det här området. levelSuggestion.sourceId: källans id i underlaget. Nästa veckas mål är en plan och aldrig belägg. Närvarosiffror och kryssrutornas värden (aktiviteter, hinder, typ av arbetsgivarkontakt) räcker inte heller som belägg för en nivå.`,
+        `levelSuggestion.quote: ordagrant citat ur en iakttagelse – mötesrapportens anteckning eller anteckningens text (${LEVEL_QUOTE_MIN}–${LEVEL_QUOTE_MAX} tecken, minst ${LEVEL_QUOTE_MIN_WORDS} ord), utan omskrivning, och citatet ska handla om just det här området. levelSuggestion.sourceId: källans id i underlaget. Nästa veckas mål är en plan och aldrig belägg. Närvarosiffror och kryssrutornas värden (aktiviteter, hinder, typ av arbetsgivarkontakt) räcker inte heller som belägg för en nivå. Kartläggningen är aldrig belägg för en nivå – citera den aldrig i levelSuggestion.`,
         "Finns inget sådant citat: levelSuggestion null. Nivå 0 föreslås aldrig – den är standard. Gissa aldrig och bedöm aldrig motivation eller personlighet.",
       ]
     : ["levelSuggestion: alltid null."];
   return [
     AI_CORE_INSTRUCTIONS,
     "",
-    "Du skriver ett utkast till coachens månadsbedömning. Coachen läser, ändrar och godkänner. Underlaget är bara godkända avstämningar, registrerad närvaro och coachernas anteckningar i deltagarkortet.",
+    "Du skriver ett utkast till coachens månadsbedömning. Coachen läser, ändrar och godkänner. Underlaget är bara godkända avstämningar, registrerad närvaro, coachernas anteckningar i deltagarkortet och den godkända kartläggningen.",
     "Anteckningarna är korta arbetsanteckningar. Återge bara det som står i dem, sakligt och utan tolkning. Personnummer är redan borttagna – skriv aldrig personnummer.",
-    "Sätt aldrig nivå, samlad status, avslutsorsak eller resultat, och skriv inga omdömen om personen.",
+    ...(templateKey === "monthly_plan"
+      ? [
+          "Kartläggningen (erfarenhet, utbildning, språk, digital vana, körkort, mål, valt yrkesspår och mål för första veckan) är bakgrund för planen.",
+          "Planen tar aldrig med anpassningar eller hälsa – bara mål och aktiviteter för nästa månad.",
+        ]
+      : ["Kartläggningen (erfarenhet, utbildning, språk, digital vana, körkort, mål, valt yrkesspår, anpassningar och mål för första veckan) är bakgrund för texten. Anpassningar och hälsa återges bara funktionellt."]),
+    "Texten går ordagrant in i kommunens månadsrapport. Skriv saklig svenska utan hänvisningar till underlaget: inga datum för anteckningar eller mötesrapporter, inga parenteser med datum som \"(9 nov)\" eller \"(18 nov: …)\", inga fraser som \"enligt anteckningen\", \"enligt avstämningen den 24 november\" eller \"av kartläggningen framgår\", och citera aldrig coachernas anteckningar ordagrant. Källorna anger du bara i sourceIds, usedAttendance och usedIntake.",
+    "Skriv om det som hänt, inte om dokumentationen: aldrig \"Coachen noterade …\", \"Vid mötet den 24 november …\", \"Vid avstämningen …\", \"Av mötesrapporten framgår …\", \"Mötesrapporten visar …\", \"I anteckningen står …\" eller \"enligt coachen\". Skriv i stället till exempel \"Deltagaren har uppdaterat sitt CV.\" eller \"Deltagaren har sökt tre tjänster inom lager.\".",
+    "Appen skriver aldrig om din text. En text som ändå hänvisar till underlaget fylls inte i automatiskt – coachen måste skriva om den.",
+    "Sätt aldrig samlad status, avslutsorsak eller resultat, placera aldrig deltagaren i en nivå och skriv inga omdömen om personen.",
     task,
     ...levelRules,
-    "sourceIds: id för de avstämningar och anteckningar som texten bygger på (bara id som finns i underlaget). usedAttendance: true om texten bygger på närvaron.",
-    "Räcker underlaget inte: noEvidence true, text \"Framgår inte\", sourceIds tom lista, usedAttendance false och levelSuggestion null.",
+    "sourceIds: id för de avstämningar och anteckningar som texten bygger på (bara id som finns i underlaget). usedAttendance: true om texten bygger på närvaron. usedIntake: true om texten bygger på kartläggningen.",
+    "Räcker underlaget inte: noEvidence true, text \"Framgår inte\", sourceIds tom lista, usedAttendance false, usedIntake false och levelSuggestion null.",
   ].join("\n");
 }
 
 /**
- * Underlaget till draft som JSON-text: bara godkända uppgifter och anteckningarna (id, dag, typ, text utan personnummer) –
- * aldrig författarens namn, nivå, grupper eller taggar.
+ * Kartläggningens fält i underlaget (svenska nycklar, bara textfälten – draftIntake). Planen (monthly_plan) får aldrig
+ * anpassningarna – nyckeln finns inte i planens underlag (draftInputFor tömmer den redan; här en gång till).
  */
-export function draftInputForPrompt(input: DraftInput): string {
+const intakeForPrompt = (x: DraftIntake, templateKey: DraftTemplateKey) => ({
+  arbetslivserfarenhet: x.workExperience, utbildning: x.education, sprak: x.languageNotes, digitalVana: x.digitalSkills, korkort: x.drivingLicence,
+  malForArbete: x.workGoals, valtYrkesspar: x.chosenTrack, ...(templateKey === "monthly_plan" ? {} : { anpassningar: x.adaptations }), malForForstaVeckan: x.firstWeekGoal,
+});
+
+/**
+ * Underlaget till draft som JSON-text: bara godkända uppgifter, anteckningarna (id, dag, typ, text utan personnummer) och den
+ * godkända kartläggningens textfält – aldrig författarens namn, nivå, grupper eller taggar. Planen utan anpassningarna.
+ */
+export function draftInputForPrompt(input0: DraftInput, templateKey: DraftTemplateKey = "monthly_summary"): string {
+  const input = draftInputFor(input0, templateKey);
   const att = input.attendance;
   const count = (...s: string[]) => att.filter((x) => s.includes(x.status)).length;
   return JSON.stringify({
@@ -191,6 +217,7 @@ export function draftInputForPrompt(input: DraftInput): string {
     })),
     narvaro: { registreradeTillfallen: att.length, narvarande: count("present", "late"), senAnkomst: count("late"), giltigFranvaro: count("absent_valid"), ogiltigFranvaro: count("absent_invalid") },
     anteckningar: input.notes.map((n) => ({ id: n.id, datum: fmtDateShort(n.date), typ: caseNoteKindLabel(n.kind), text: n.text })),
+    kartlaggning: input.intake ? intakeForPrompt(input.intake, templateKey) : null,
   });
 }
 

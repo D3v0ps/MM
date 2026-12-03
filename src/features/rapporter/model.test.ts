@@ -745,3 +745,87 @@ describe("månadsrapporten: Karims beslut 2026-12-02", () => {
     expect(model.progression?.rows.length).toBe(env.cfg.progression.areas.length);
   });
 });
+
+describe("lagrad AI-text i kommunens rapport: exakt som den godkändes – koden skriver aldrig om en mening (samordnarens beslut 2026-12-03)", () => {
+  const dec = rep("rep-16008");
+  const maRow = db.monthly_assessments.find((m) => m.caseId === dec.caseId && m.month === dec.month)!;
+  const [kAi, kOld, kCoach, kCv, kMote] = env.cfg.progression.areas;
+  const RAW_AI = "Vid mötet den 24 november berättade deltagaren om en intervju. Deltagaren har uppdaterat sitt CV (9 nov).";
+  const RAW_OLD = "Coachen noterade att deltagaren har sökt två jobb.";
+  const COACH = "Coachen noterade att hen vill jobba i lager.";
+  // Granskningens exempel: den förra koden gjorde om dem till "Det är nya CV:t klart." och "Hon hade och deltagaren ett möte.".
+  const CV = "Enligt anteckningen är det nya CV:t klart.";
+  const MOTE = "Enligt anteckningen hade hon och deltagaren ett möte.";
+  const RAW_SUMMARY = "Enligt anteckningen har deltagaren sökt tre jobb. Deltagaren kom i tid alla dagar.";
+  /**
+   * Bedömningen med AI-text som har hänvisningar kvar: AI:s ifyllda observation (märkt, med källor), ett utkast som coachen tog med Använd
+   * (utan märkning och källor – exakt utkastets text), coachens egen text, granskningens två exempel och sammanfattningen som är exakt det
+   * lagrade utkastet.
+   */
+  const draftOf = (text: string) => ({ text, sources: ["Anteckning 9 nov"], noEvidence: false });
+  // Nivå 3: kommunens avsnitt 4 visar bara områdena från avtalets gräns (Botkyrka 3 – Karims beslut 2026-12-02).
+  const L3 = { level: 3 as const, levelSource: "coach" as const };
+  const raw: Db = {
+    ...db,
+    monthly_assessments: db.monthly_assessments.map((m) => (m.id !== maRow.id ? m : {
+      ...m,
+      areas: {
+        ...m.areas,
+        [kAi]: { ...m.areas[kAi], ...L3, observation: RAW_AI, observationSources: ["Mötesrapport 24 nov"], aiObservationDraft: { text: RAW_AI, sources: ["Mötesrapport 24 nov"], noEvidence: false } },
+        [kOld]: { ...m.areas[kOld], ...L3, observation: RAW_OLD, observationSources: null, aiObservationDraft: draftOf(RAW_OLD) },
+        [kCoach]: { ...m.areas[kCoach], ...L3, observation: COACH, observationSources: null, aiObservationDraft: null },
+        [kCv]: { ...m.areas[kCv], ...L3, observation: CV, observationSources: ["Anteckning 9 nov"], aiObservationDraft: draftOf(CV) },
+        [kMote]: { ...m.areas[kMote], ...L3, observation: MOTE, observationSources: ["Anteckning 9 nov"], aiObservationDraft: draftOf(MOTE) },
+      },
+      summary: RAW_SUMMARY, aiSummaryDraft: RAW_SUMMARY, prefill: { ...m.prefill, summary: "ai", areas: { [kAi]: { observation: "ai" }, [kCv]: { observation: "ai" }, [kMote]: { observation: "ai" } } },
+    })),
+  };
+  const obs = (m: Pick<MonthlyModel, "progression">, k: string) => m.progression!.rows.find((r) => r.key === k)!.observation;
+
+  it("utkastet, frysningen och kommunens vy: varje text exakt som den godkändes – också granskningens två exempel, som aldrig blir trasig svenska", () => {
+    expect(maRow.status).toBe("approved");
+    const draft: Report = { ...dec, status: "draft", deliveredAt: null, snapshot: null };
+    for (const m of [reportModel(raw, draft, env), frozenModel(raw, dec, env), reportModel(raw, dec, env)] as MonthlyModel[]) {
+      for (const view of [m, customerMonthlyModel(m)]) {
+        expect(obs(view, kAi)).toBe(RAW_AI);
+        expect(obs(view, kOld)).toBe(RAW_OLD);
+        expect(obs(view, kCoach)).toBe(COACH);
+        expect(obs(view, kCv)).toBe(CV);
+        expect(obs(view, kMote)).toBe(MOTE);
+        expect(view.assessment?.summary).toBe(RAW_SUMMARY);
+        expect(canonicalJson(view)).not.toMatch(/Det är nya CV:t|Hon hade och deltagaren/);
+      }
+    }
+    // Raden i databasen rörs inte (en godkänd bedömning ändras aldrig).
+    expect(raw.monthly_assessments.find((m) => m.id === maRow.id)?.areas[kCv].observation).toBe(CV);
+  });
+
+  it("en fryst rapport visas exakt som den levererades och ser inte ändrad ut mot samma underlag – en verklig ändring syns", () => {
+    const frozen = J(frozenModel(raw, dec, env) as MonthlyModel);
+    const snap: Report = { ...dec, snapshot: { reportId: dec.id, takenAt: dec.deliveredAt!, deliveredAt: dec.deliveredAt, model: frozen } };
+    expect(J(reportModel(raw, snap, env))).toEqual(frozen);
+    expect(driftedSinceDelivery(raw, snap, env)).toBe(false);
+    const edited: Db = { ...raw, monthly_assessments: raw.monthly_assessments.map((m) => (m.id !== maRow.id ? m : { ...m, areas: { ...m.areas, [kCoach]: { ...m.areas[kCoach], observation: "Ny text." } } })) };
+    expect(driftedSinceDelivery(edited, snap, env)).toBe(true);
+  });
+
+  it("granskningens prov på rep-16008: en godkänd nivå från Godta med AI:s text når kommunen som den godkändes – aldrig \"Ingen förändring noterad\"", () => {
+    const TEXT = "Det framgår av mötesrapporten att deltagaren har ringt tre arbetsgivare och fått en intervju.";
+    const ev = { quote: "Har ringt tre arbetsgivare och fått en intervju.", source: "Mötesrapport 24 nov", date: "2026-11-24" };
+    const probe: Db = {
+      ...db,
+      monthly_assessments: db.monthly_assessments.map((m) => (m.id !== maRow.id ? m : {
+        ...m,
+        areas: { ...m.areas, [kAi]: { ...m.areas[kAi], level: 3, levelSource: "ai", observation: TEXT, observationSources: null, aiObservationDraft: { text: TEXT, sources: ["Mötesrapport 24 nov"], noEvidence: false }, aiLevelSuggestion: 3, aiLevelEvidence: ev } },
+      })),
+    };
+    const draft: Report = { ...dec, status: "draft", deliveredAt: null, snapshot: null };
+    for (const m of [reportModel(probe, draft, env), frozenModel(probe, dec, env), reportModel(probe, dec, env)] as MonthlyModel[]) {
+      for (const view of [m, customerMonthlyModel(m)]) {
+        const row = view.progression!.rows.find((r) => r.key === kAi)!;
+        expect(row).toMatchObject({ observation: TEXT });
+        expect(row.level).toMatch(/^3 – /);
+      }
+    }
+  });
+});

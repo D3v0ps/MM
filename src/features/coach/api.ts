@@ -253,7 +253,7 @@ export const assessmentSave = command("coach.assessmentSave", z.object({
   reviewed: z.boolean().optional(),
   ...AutosaveFields,
 }), { invalidates: [COACH, CASES, PORTAL, REPORTS, MGMT, ...START, "admin.contract", NAV, BONUS, ...LOG] }).returns<
-  | Result<{ assessmentId: string } & SavedInfo, "not_found" | "forbidden" | "bad_note" | "invalid" | "approved" | "conflict" | "not_reviewed" | "not_needed">
+  | Result<{ assessmentId: string } & SavedInfo, "not_found" | "forbidden" | "bad_note" | "invalid" | "approved" | "conflict" | "not_reviewed" | "not_needed" | "ai_without_consent">
   | (Fail<"incomplete"> & { missing: string[] })
 >();
 
@@ -512,6 +512,11 @@ export type MinVeckaView = {
     open: { caseId: string; caseNumber: string; name: string; leadCoach?: string | null; hasAi: boolean; prefilled: boolean }[];
   };
   /**
+   * Månadsbedömningar som inte godkändes automatiskt (Karims beslut 2026-12-03): uppgifterna till coachen ("Månadsbedömningen för
+   * november väntar på dig") med orsakerna i klarspråk (reasons – inga personuppgifter). En per bedömning; försvinner när den godkänns.
+   */
+  held: { taskId: string; caseId: string; caseNumber: string; name: string; month: MonthKey; reasons: string }[];
+  /**
    * Olästa meddelanden från kommunen, ett per ärende (det senaste) – samma räkning som deltagarkortets olästa (unread):
    * meddelanden från kommunens användare som coachen inte har läst. notificationId = notisen om meddelandet, om det finns en.
    */
@@ -769,11 +774,24 @@ export type AssessmentArea = {
    * coach = coachens val, ai = coachen godtog AI-förslaget. null = ingen nivå.
    */
   levelSource: LevelSource | null;
-  /** AI:s nivåförslag 1–3 – bara med belägg och bara när AI får användas i ärendet. Fylls aldrig i automatiskt. */
+  /**
+   * AI:s nivåförslag 1–3 – bara med belägg och bara när AI får användas i ärendet. AI-utkastet fyller i det där nivån fortfarande är
+   * AI:s (Karims beslut 2026-12-02); annars står det som förslag ("Godta").
+   */
   aiLevelSuggestion: ProgressLevel | null;
   /** Belägget för förslaget: citatet, källan ("Mötesrapport 15 jan", "Anteckning 26 jan") och dagen. */
   aiLevelEvidence: { quote: string; source: string; date: LocalDate } | null;
-  aiObservationDraft: { text: string; sources: string[]; noEvidence: boolean } | null;
+  /**
+   * AI-utkastet till observationen, som det skrevs – texten ändras aldrig av koden. needsReview: texten hänvisar till underlaget
+   * ("Enligt anteckningen …") – den är inte ifylld och märks "kontrollera" (samordnarens beslut 2026-12-03).
+   */
+  aiObservationDraft: { text: string; sources: string[]; noEvidence: boolean; needsReview: boolean } | null;
+  /**
+   * Källorna för observationen när den är AI-utkastets text ("Mötesrapport 24 nov", "Anteckning 9 nov", "Närvaroregistrering",
+   * "Kartläggning") – Karims beslut 2026-12-02 d: bara internt ("Källor" under området), aldrig i månadsrapporten. null = coachens
+   * egen text eller den automatiska.
+   */
+  observationSources: string[] | null;
   /**
    * Delmål i området som uppnåddes under månaden (Karims beslut 2026-11-11) – belägg för coachen, bara Miljonbemanning. Ett uppnått
    * delmål är ingen nivå: coachen väljer nivån själv, och förifyllnaden ändras inte. Skickas aldrig till AI. auto = satt
@@ -808,6 +826,10 @@ export type AssessmentPage = Gated<{
    */
   assessment: {
     status: "draft" | "approved"; decidedAt: LocalDateTime | null; summary: string; aiSummaryDraft: string | null; overallStatus: TrafficLight | null;
+    /** Godkänd automatiskt den 3:e arbetsdagen (Karims beslut 2026-12-03) – "Godkänd automatiskt" med datumet. Bara internt. */
+    autoApproved: boolean;
+    /** AI-utkastet till sammanfattningen hänvisar till underlaget – inte ifyllt, märkt "kontrollera" (samordnarens beslut 2026-12-03). */
+    aiSummaryDraftNeedsReview: boolean;
     /** Radens version – expectedVersion vid nästa sparning. null = raden finns inte ännu. */
     version: number | null;
     saved: boolean;
@@ -839,8 +861,9 @@ export type AssessmentPage = Gated<{
     status: "running" | "succeeded" | "failed";
     error: string | null;
     createdAt: LocalDateTime;
-    plan: { text: string; sources: string[]; noEvidence: boolean } | null;
-    summary: { text: string; sources: string[]; noEvidence: boolean } | null;
+    /** needsReview: texten hänvisar till underlaget – inte ifylld, märkt "kontrollera" (samordnarens beslut 2026-12-03). */
+    plan: { text: string; sources: string[]; noEvidence: boolean; needsReview: boolean } | null;
+    summary: { text: string; sources: string[]; noEvidence: boolean; needsReview: boolean } | null;
     /** En mötesrapport i månaden godkändes efter att utkastet skapades – den finns inte med i utkastet. */
     newerCheckIn: boolean;
   } | null;

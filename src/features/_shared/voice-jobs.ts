@@ -10,14 +10,17 @@
 //   transcribe_dictation    kommunens "Tala in": transcribe -> ljudet raderas -> texten i ai_runs.output (gallras efter 24 h)
 //   transcribe_participant  deltagarens länk: transcribe -> ljudet raderas -> translate till svenska -> participant_voice_notes
 //   draft_monthly           utkast till månadsbedömningen – BARA från godkända avstämningar, registrerad närvaro och (med
-//                           samtycke) anteckningarna i deltagarkortet utan personnummer (beslut 4 2026-10-09). Nivåförslag
-//                           1–3 per område bara med ett citat som finns i underlaget (verifyLevelSuggestion, Karims beslut
-//                           2026-10-22) – aldrig i nivån. Saknas raden skapas den förifylld (src/core/monthly-prefill.ts).
+//                           samtycke) anteckningarna i deltagarkortet utan personnummer (beslut 4 2026-10-09) och den godkända
+//                           kartläggningen (Karims beslut 2026-12-02 e). Nivåförslag 1–3 per område bara med ett citat som finns i
+//                           underlaget (verifyLevelSuggestion, Karims beslut 2026-10-22) – aldrig ur kartläggningen. AI:s observation
+//                           och nivåförslag skrivs in automatiskt där de fortfarande är AI:s (Karims beslut 2026-12-02 a, applyAiDraft)
+//                           – märkta och loggade. Saknas raden skapas den förifylld (src/core/monthly-prefill.ts).
 //   retention_audio         ljud som inte raderats efter 24 timmar raderas (CLAUDE.md punkt 7)
 //   retention_transcripts   råtranskript raderas när avstämningen godkänts, senast efter 30 dagar; dikteringens text efter 24 h
 //
-// Regler (CLAUDE.md punkt 5–8): AI sätter aldrig nivå, samlad status, avslutsorsak eller resultat (nivåförslag med belägg visas
-// bara som förslag – coachen godtar dem själv). Aldrig AI för skyddade
+// Regler (CLAUDE.md punkt 5–8): AI sätter aldrig samlad status, avslutsorsak eller resultat. Nivåförslag 1–3 med kontrollerat citat
+// fylls i automatiskt i månadsbedömningen, märkta och loggade (Karims beslut 2026-12-02) – coachen går igenom, ändrar och godkänner.
+// Aldrig AI för skyddade
 // personuppgifter och aldrig coachens inspelning utan samtycke – kontrolleras när jobbet läggs OCH när det körs (samtycket
 // kan ha återkallats). Ljudet raderas direkt efter lyckad transkribering. Ogiltiga AI-svar sparas som fel och visas aldrig.
 // Varje körning i ai_runs (leverantör, modell, tid, token, kostnad), varje radering och körning i revisionsloggen (bara id).
@@ -29,14 +32,14 @@ import { z } from "zod";
 import type { Ctx } from "@/api/server";
 import { aiAllowed } from "@/core/cases";
 import { aiLanguages, isOperational, progressionAreas, recordingEnabled, requireOperational, type ContractConfig } from "@/core/config";
-import { applyAiDraft, type AiAreaDraft } from "@/core/monthly-prefill";
+import { aiAppliedCount, aiNeedsReviewCount, applyAiDraft, type AiAreaDraft, type AiApplied, type AiNeedsReview } from "@/core/monthly-prefill";
 import { needsAssessment } from "@/core/report-schedule";
 import { addDays, addMinutes, monthKey, type LocalDateTime, type MonthKey } from "@/core/time";
 import type { AiRun, AiRunKind, AiRunStatus, AudioUpload, Case, CheckIn, CheckInAiDraft, Job, MonthlyAssessment, MonthlyPlan, ParticipantVoiceNote, Person } from "@/data/schema";
 import { UniqueError } from "@/data/repo";
 import {
   AI_OFF_TEXT,
-  aiRunRow, approvedCheckIns, draftNotes, internalNoteIds, EXTRACT_SCHEMAS, recordingBlock, requireAi, sumRuns, transcriptLines, TranscriptSchema, verifyLevelSuggestion,
+  aiRunRow, approvedCheckIns, cleanDraftText, draftInputFor, draftIntake, requireMonthSource, draftNotes, internalNoteIds, EXTRACT_SCHEMAS, recordingBlock, requireAi, sumRuns, transcriptLines, TranscriptSchema, verifyLevelSuggestion,
   type AiRunMeta, type CheckInSuggestions, type DraftInput, type DraftOptions, type DraftTemplateKey, type DraftText, type RecordingBlock, type Transcript,
 } from "./ai-port";
 import { SIMULATED_PROVIDER } from "./ai-sim";
@@ -536,7 +539,8 @@ async function transcribeParticipant(ctx: Ctx, p: VoiceJobPayloads["transcribe_p
  * Underlaget för månadens utkast: godkända avstämningar, registrerad närvaro (tillfällen som redan varit) och – bara när
  * deltagaren har registrerat samtycke till AI (samma samtycke som inspelningen, aiAllowed) – månadens anteckningar i
  * deltagarkortet, med personnummer tvättade och utan författare (Karims beslut 4, 2026-10-09) – utom motiveringen till ett byte
- * av yrkesområde (Karims beslut 2026-10-22). Nivå, grupper, taggar och gruppaktiviteter läses aldrig här och skickas aldrig till AI.
+ * av yrkesområde (Karims beslut 2026-10-22) – och den godkända kartläggningens textfält (Karims beslut 2026-12-02 e). Nivå,
+ * grupper, taggar och gruppaktiviteter läses aldrig här och skickas aldrig till AI.
  */
 export async function monthlyDraftInput(ctx: Ctx, caseId: string, month: MonthKey): Promise<DraftInput> {
   const now = ctx.now();
@@ -551,10 +555,18 @@ export async function monthlyDraftInput(ctx: Ctx, caseId: string, month: MonthKe
   const attendance = monthActs.map((a) => byActivity.get(a.id)).filter((x): x is NonNullable<typeof x> => !!x).map((x) => ({ status: x.status }));
   const person = c ? await ctx.system.table("persons").get(c.personId) : null;
   // Motiveringen till ett byte av yrkesområde eller ett ändrat startdatum är en anteckning men aldrig underlag till AI (internalNoteIds).
-  const notes = aiAllowed(c, person)
+  const allowed = aiAllowed(c, person);
+  const notes = allowed
     ? draftNotes(await ctx.system.table("case_notes").list({ caseId }), month, { exclude: internalNoteIds(await ctx.system.table("case_area_changes").list({ caseId }), await ctx.system.table("case_start_changes").list({ caseId })) })
     : [];
-  return { caseId, month, checkIns: approvedCheckIns(cis.filter((c) => monthKey(c.heldAt) === month)), attendance, notes };
+  // Den godkända kartläggningen (Karims beslut 2026-12-02 e): bara textfälten, samma samtycke som anteckningarna.
+  const intake = allowed ? draftIntake(latestApproved(await ctx.system.table("intake_assessments").list({ caseId, status: "approved" }))) : null;
+  return { caseId, month, checkIns: approvedCheckIns(cis.filter((c) => monthKey(c.heldAt) === month)), attendance, notes, intake };
+}
+
+/** Den senast godkända kartläggningen (en per ärende i praktiken). */
+function latestApproved<T extends { approvedAt: LocalDateTime | null; id: string }>(rows: readonly T[]): T | null {
+  return [...rows].sort((a, b) => ((a.approvedAt ?? "") < (b.approvedAt ?? "") ? -1 : (a.approvedAt ?? "") > (b.approvedAt ?? "") ? 1 : a.id < b.id ? -1 : 1)).pop() ?? null;
 }
 
 /** Så många gånger skrivs AI-utkastet om när coachen sparade samtidigt (versionen ändrades) innan det bara finns i körningen. */
@@ -613,9 +625,14 @@ async function draftMonthly(ctx: Ctx, p: VoiceJobPayloads["draft_monthly"]): Pro
   const runOf = (e: unknown): unknown => (e && typeof e === "object" ? (e as { run?: unknown }).run : undefined);
   const draft = async (key: DraftTemplateKey, opts?: DraftOptions): Promise<DraftText> => {
     try {
-      const r = await ai.draft(input, key, opts);
+      // Planen får aldrig kartläggningens anpassningar (draftInputFor – granskningen av Karims beslut 2026-12-02 e och f).
+      const r = await ai.draft(draftInputFor(input, key), key, opts);
       spent.push(r.run);
-      return r.value;
+      // Rena hänvisningar till underlaget bort och en hänvisning som står kvar märkt (needsReview – Karims beslut 2026-12-02 d och
+      // samordnarens beslut 2026-12-03) – oavsett leverantör, utan att någon mening skrivs om. Observationen per område bygger på
+      // månaden – bara kartläggningen är ingen iakttagelse (requireMonthSource). Ett kontrollerat nivåförslag behåller sin text
+      // (keepLevel – nivåns belägg försvinner aldrig tyst; ett okontrollerat förslag slängs nedan).
+      return requireMonthSource(cleanDraftText(r.value, input, (s) => !!verifyLevelSuggestion(s, input)), key);
     } catch (e) {
       const run = runOf(e);
       if (run && typeof run === "object") spent.push(run as AiRunMeta);
@@ -647,24 +664,36 @@ async function draftMonthly(ctx: Ctx, p: VoiceJobPayloads["draft_monthly"]): Pro
   });
   const summary = texts[keys.length];
   const plan = texts[keys.length + 1];
-
-  // Utkasten in i månadsbedömningen (om den inte redan är godkänd). Nivån, observationen, nästa steg och den samlade statusen
-  // rörs aldrig – coachen väljer själv (CLAUDE.md punkt 5). Nivåförslaget med belägg sparas bara som förslag. Sammanfattningen
-  // och planens aktiviteter fylls i bara där de fortfarande är förifyllda eller tomma (applyAiDraft). Saknas raden skapas den
-  // förifylld (Karims beslut 2026-10-22), med fasta id:n – utom i en månad som inte behöver någon bedömning (needed).
+  // Utkasten in i månadsbedömningen (om den inte redan är godkänd) – Karims beslut 2026-12-02 a: AI:s observation skrivs in där
+  // observationen fortfarande är AI:s att skriva (den automatiska texten, tom eller förra AI-utkastets oförändrade text), med källorna
+  // och märkningen "Ifyllt automatiskt från AI-utkastet – kontrollera", och det kontrollerade nivåförslaget (1–3 med citat) där nivån
+  // fortfarande är automatisk eller ett tidigare ifyllt förslag. Coachens text och val, nästa steg och den samlade statusen rörs
+  // aldrig. Sammanfattningen och planens aktiviteter fylls i bara där de fortfarande är förifyllda eller tomma (applyAiDraft). Saknas
+  // raden skapas den förifylld (Karims beslut 2026-10-22), med fasta id:n – utom i en månad som inte behöver någon bedömning.
   // Villkorat (version och status): coachen kan spara eller godkänna medan AI arbetar. Missar villkoret läses raden om och utkastet
-  // läggs in i den nya versionen – en godkänd bedömning ändras aldrig, och coachens sparade ändringar skrivs aldrig över. Skapas
-  // raden samtidigt av jobbet eller coachen (samma fasta id) läses den om på samma sätt.
+  // läggs in i den nya versionen bara där fälten fortfarande är AI:s – en godkänd bedömning ändras aldrig, och coachens sparade
+  // ändringar skrivs aldrig över. Skapas raden samtidigt av jobbet eller coachen (samma fasta id) läses den om på samma sätt. Missar
+  // villkoret varje gång skrivs ingenting in och det loggas (assessment.ai_apply_conflict).
   const table = ctx.system.table("monthly_assessments");
   const plans = ctx.system.table("monthly_plans");
   const drafts: Record<string, AiAreaDraft> = {};
-  for (const [k, d] of Object.entries(areas)) drafts[k] = { observation: { text: d.text, sources: d.sources, noEvidence: d.noEvidence }, suggestion: verified[k] ?? null };
+  for (const [k, d] of Object.entries(areas)) {
+    drafts[k] = { observation: { text: d.text, sources: d.sources, noEvidence: d.noEvidence, ...(d.needsReview ? { needsReview: true } : {}) }, suggestion: verified[k] ?? null };
+  }
   const aiSummaryDraft = summary.noEvidence ? null : summary.text;
   let assessmentId: string | null = null;
   let approved = false;
   let gone = false;
+  let applied: AiApplied | null = null;
+  let review: AiNeedsReview | null = null;
+  let seenId = prefillAssessmentId(cc.c.id, p.month);
   for (let attempt = 0; attempt < DRAFT_WRITE_ATTEMPTS && !assessmentId && !approved; attempt++) {
+    // Samtycket kan ha återkallats medan AI arbetade eller mellan två försök: då skrivs ingenting in (körningen misslyckas –
+    // blocked_no_consent). Kontrollen görs i varje försök, precis före skrivningen (granskningen efter Karims beslut 2026-12-02).
+    const fresh = await caseCtx(ctx, p.caseId);
+    if (!fresh || !aiAllowed(fresh.c, fresh.person)) throw new VoiceJobError("blocked_no_consent", { runs: spent });
     const cur = await table.first({ caseId: cc.c.id, month: p.month });
+    if (cur) seenId = cur.id;
     if (cur?.status === "approved") {
       approved = true;
       break;
@@ -674,16 +703,20 @@ async function draftMonthly(ctx: Ctx, p: VoiceJobPayloads["draft_monthly"]): Pro
       gone = true;
       break;
     }
-    const pre = cur ? null : await loadPrefill(ctx.system, cc.c, p.month, cfg, ctx.now());
-    const ma: MonthlyAssessment = cur ?? prefilledAssessment(prefillAssessmentId(cc.c.id, p.month), cc.c.id, p.month, pre!);
-    const curPlan = (await plans.first({ caseId: cc.c.id, month: p.month })) ?? (pre ? prefilledPlan(prefillPlanId(cc.c.id, p.month), cc.c.id, p.month, pre) : null);
-    const next = applyAiDraft(ma, curPlan ? planFieldsOf(curPlan) : null, {
+    // Förifyllnaden utan AI: raden när den saknas, och det som står när AI:s ifyllda sammanfattning eller plan inte ersätts (fallback).
+    const pre = await loadPrefill(ctx.system, cc.c, p.month, cfg, ctx.now());
+    const ma: MonthlyAssessment = cur ?? prefilledAssessment(prefillAssessmentId(cc.c.id, p.month), cc.c.id, p.month, pre);
+    const curPlan = (await plans.first({ caseId: cc.c.id, month: p.month })) ?? (!cur ? prefilledPlan(prefillPlanId(cc.c.id, p.month), cc.c.id, p.month, pre) : null);
+    const next = applyAiDraft(ma, curPlan && curPlan.status !== "approved" ? planFieldsOf(curPlan) : null, {
       areas: drafts, summary: summary.noEvidence ? null : summary.text, plan: plan.noEvidence ? null : plan.text,
-    });
-    // Ändras något som coachen ser i formuläret (sammanfattningen eller planen) får raden en ny version – ett öppet formulär
-    // får då "ändrats i en annan flik" i stället för att skriva över utkastet.
+      summaryNeedsReview: summary.needsReview === true, planNeedsReview: plan.needsReview === true,
+    }, { fallback: pre });
+    // Ändras något i raden – också bara utkasten och förslagen som coachen ser – får den en ny version: ett öppet formulär får då
+    // "ändrats i en annan flik" i stället för att skriva över utkastet, och ett godkännande med den äldre versionen (genomgången gjordes
+    // före det nya AI-innehållet) nekas – en ny genomgång krävs.
     if (cur) {
-      const version = next.visible ? cur.version + 1 : cur.version;
+      const draftChanged = (cur.aiSummaryDraft ?? null) !== aiSummaryDraft;
+      const version = next.changed || draftChanged ? cur.version + 1 : cur.version;
       const done = await table.updateIf(cur.id, { version: cur.version, status: cur.status }, { areas: next.ma.areas, aiSummaryDraft, summary: next.ma.summary, prefill: next.ma.prefill, version });
       if (!done) continue;
     } else {
@@ -694,7 +727,7 @@ async function draftMonthly(ctx: Ctx, p: VoiceJobPayloads["draft_monthly"]): Pro
         throw e;
       }
     }
-    if (curPlan && next.plan) {
+    if (curPlan && next.plan && curPlan.status !== "approved") {
       const row: MonthlyPlan = { ...curPlan, ...next.plan };
       // Bara fälten som utkastet ändrade (planerade aktiviteter) – coachens samtidiga ändringar i andra fält ligger kvar.
       const patch = Object.fromEntries(Object.entries(next.plan).filter(([k, v]) => curPlan[k as keyof MonthlyPlan] !== v)) as Partial<MonthlyPlan>;
@@ -710,9 +743,39 @@ async function draftMonthly(ctx: Ctx, p: VoiceJobPayloads["draft_monthly"]): Pro
       }
     }
     assessmentId = ma.id;
+    applied = next.applied;
+    review = next.review;
   }
   const output: MonthlyDraftOutput = { month: p.month, areas, summary, plan, assessmentId };
   await finishRun(ctx, run, spent, { output, evidence: { sourceIds: [...new Set([...Object.values(areas), summary, plan].flatMap((d) => d.sourceIds))] } });
+  // Revisionsloggen (Karims beslut 2026-12-02 a): det som AI-utkastet skrev in – bara id:n, områdenas nycklar och antal, aldrig text.
+  // Systemets steg (automatic) – samma stil som assessment.ai_accepted.
+  if (assessmentId && applied && aiAppliedCount(applied)) {
+    await ctx.audit({
+      action: "assessment.ai_applied", entity: "monthly_assessment", entityId: assessmentId, contractId: cc.c.contractId,
+      details: {
+        caseId: cc.c.id, month: p.month, aiRunId: run.id, count: aiAppliedCount(applied), observations: applied.observations, levels: applied.levels,
+        summary: applied.summary ? 1 : 0, plan: applied.plan ? 1 : 0, automatic: true,
+      },
+    });
+  }
+  // Utkast som inte fylldes i för att texten har en hänvisning till underlaget kvar (samordnarens beslut 2026-12-03): de står kvar som
+  // förslag och märks "kontrollera" i månadsbedömningen. Bara id:n, områdenas nycklar och antal – aldrig text.
+  if (assessmentId && review && aiNeedsReviewCount(review)) {
+    await ctx.audit({
+      action: "assessment.ai_needs_review", entity: "monthly_assessment", entityId: assessmentId, contractId: cc.c.contractId,
+      details: {
+        caseId: cc.c.id, month: p.month, aiRunId: run.id, count: aiNeedsReviewCount(review), areas: review.areas, summary: review.summary ? 1 : 0, plan: review.plan ? 1 : 0,
+        automatic: true,
+      },
+    });
+  }
+  if (!assessmentId && !approved && !gone) {
+    await ctx.audit({
+      action: "assessment.ai_apply_conflict", entity: "monthly_assessment", entityId: seenId, contractId: cc.c.contractId,
+      details: { caseId: cc.c.id, month: p.month, aiRunId: run.id, attempts: DRAFT_WRITE_ATTEMPTS, automatic: true },
+    });
+  }
   // Redan godkänd månadsbedömning (eller ändrad hela tiden medan utkastet skrevs): utkasten finns bara i körningen.
   return assessmentId ? "succeeded" : approved ? "succeeded_approved" : gone ? "succeeded_not_needed" : "succeeded_conflict";
 }

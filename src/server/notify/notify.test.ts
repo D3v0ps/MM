@@ -434,7 +434,8 @@ describe("personnummer i utskick", () => {
     expect(await cmd(messageSend, { caseId: "case-260143", body: "Bra, tack!" }, as("u-amira", "coach"))).toMatchObject({ ok: true });
     // Ny rapport: januaris månadsrapport levereras (testdatat har inget mejl om veckorapporten – avtalet lämnar den utan e-post).
     const areas = Object.fromEntries(BOTKYRKA_CONFIG.progression.areas.map((k) => [k, { level: 1 as const, observation: "Följer instruktionen utan stöd.", nextStep: "Fortsätta öva." }]));
-    expect(await cmd(assessmentSave, { caseId: "case-260143", month: "2027-01", areas, summary: "Deltagaren följer planen.", overallStatus: "green", approve: true, reviewed: true }, as("u-amira", "coach"))).toMatchObject({ ok: true });
+    const expectedVersion = rt.store.rows("monthly_assessments").find((x) => x.caseId === "case-260143" && x.month === "2027-01")!.version;
+    expect(await cmd(assessmentSave, { caseId: "case-260143", month: "2027-01", areas, summary: "Deltagaren följer planen.", overallStatus: "green", approve: true, reviewed: true, expectedVersion }, as("u-amira", "coach"))).toMatchObject({ ok: true });
     expect(await cmd(reportApprove, { reportId: "rep-16011" }, as("u-amira", "coach"))).toMatchObject({ ok: true });
     expect(await cmd(reportDeliver, { reportId: "rep-16011" }, as("u-amira", "coach"))).toMatchObject({ ok: true });
     expect(await cmd(caseChangeCoach, { caseId: "case-260143", toCoachId: "u-erik", reason: "Föräldraledighet från vecka 8." }, as("u-sara", "samordnare"))).toMatchObject({ ok: true });

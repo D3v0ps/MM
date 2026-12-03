@@ -388,11 +388,10 @@ describe("draft_monthly (bara godkända uppgifter)", () => {
         a.aiObservationDraft && { text: a.aiObservationDraft.text, sources: a.aiObservationDraft.sources, ne: !!a.aiObservationDraft.noEvidence },
       );
     }
-    // Sammanfattningen: testdatats text + Petras anteckning 26 januari (Mehmet har samtycke till AI – beslut 4 2026-10-09).
-    expect(ma.aiSummaryDraft).toBe(
-      `${before.aiSummaryDraft} Ur anteckningarna – 26 jan: Mehmet har fått egna skyddsskor och arbetskläder till yrkesmomenten.`,
-    );
-    expect(before.aiSummaryDraft).toBe("Under januari deltog deltagaren i 10 av 11 registrerade tillfällen. Inga arbetsgivarkontakter framgår. (Källa: 2 godkända mötesrapporter, 8 jan, 22 jan.)");
+    // Sammanfattningen: testdatats text + Petras anteckning 26 januari (Mehmet har samtycke till AI – beslut 4 2026-10-09) – utan
+    // datum, "(Källa: …)" eller "Ur anteckningarna" (Karims beslut 2026-12-02 d). Anteckningen står som källa i körningen.
+    expect(ma.aiSummaryDraft).toBe(`${before.aiSummaryDraft} Mehmet har fått egna skyddsskor och arbetskläder till yrkesmomenten.`);
+    expect(before.aiSummaryDraft).toBe("Under januari deltog deltagaren i 10 av 11 registrerade tillfällen. Inga arbetsgivarkontakter framgår.");
     // Sammanfattningen var ifylld automatiskt från AI-utkastet och inte ändrad av coachen (Karims beslut 2026-10-22): det nya
     // utkastet ersätter den och märkningen står kvar. En sammanfattning som coachen skrivit rörs aldrig (monthly-prefill.test.ts).
     expect(before.prefill.summary).toBe("ai");
@@ -401,6 +400,9 @@ describe("draft_monthly (bara godkända uppgifter)", () => {
     const out = run.output as MonthlyDraftOutput;
     expect(run).toMatchObject({ kind: "monthly_draft", caseId: MEHMET, inputRef: "2027-01", status: "succeeded" });
     expect(out.plan).toEqual(simulatedDraft(await monthlyDraftInput(t.sys, MEHMET, "2027-01"), "monthly_plan"));
+    expect(out.summary.sources).toContain("Anteckning 26 jan");
+    // Kartläggningen (Karims beslut 2026-12-02 e) är underlag för planen – källan heter Kartläggning.
+    expect(out.plan.sources).toContain("Kartläggning");
     expect(out.assessmentId).toBe("ma-15934");
   });
 
@@ -411,12 +413,18 @@ describe("draft_monthly (bara godkända uppgifter)", () => {
     expect(input.checkIns.every((c) => c.heldAt.startsWith("2027-01"))).toBe(true);
     expect(input.attendance).toHaveLength(11);
     expect(input.notes).toEqual([{ id: "note-mehmet-handledare", date: "2027-01-26", kind: "practical", text: "Mehmet har fått egna skyddsskor och arbetskläder till yrkesmomenten. Inget mer behövs inför nästa vecka." }]);
-    // Aldrig författaren, nivån, grupperna eller taggarna – Mehmet har nivå 3, Måndagsgruppen och Deltid i testdatat.
-    expect(Object.keys(input).sort()).toEqual(["attendance", "caseId", "checkIns", "month", "notes"]);
+    // Aldrig författaren, nivån, grupperna eller taggarna – Mehmet har nivå 3, Måndagsgruppen och Deltid i testdatat. Den godkända
+    // kartläggningen följer med som textfält (Karims beslut 2026-12-02 e) – aldrig id, status eller vem som godkände.
+    expect(Object.keys(input).sort()).toEqual(["attendance", "caseId", "checkIns", "intake", "month", "notes"]);
+    expect(Object.keys(input.intake ?? {}).sort()).toEqual(
+      ["adaptations", "chosenTrack", "digitalSkills", "drivingLicence", "education", "firstWeekGoal", "languageNotes", "workExperience", "workGoals"],
+    );
+    expect(input.intake?.workGoals).toBe("Arbete inom transport och åkeri");
+    expect(JSON.stringify(input.intake)).not.toMatch(/ia-14563|u-amira|approved/);
     expect(JSON.stringify(input)).not.toMatch(/u-petra|Petra|grp-|Nivå \d|Måndagsgruppen|Deltid|Vill arbeta/);
   });
 
-  it("anteckningarna följer bara med när deltagaren har samtycke; borttagna och personnummer aldrig", async () => {
+  it("anteckningarna och kartläggningen följer bara med när deltagaren har samtycke; borttagna och personnummer aldrig", async () => {
     const t = setup();
     // Ett personnummer i en anteckning (borde ha stoppats när den skrevs) tvättas ändå bort; en borttagen följer inte med.
     t.store.insertRow("case_notes", { ...t.store.getRow("case_notes", "note-mehmet-handledare")!, id: "note-x-pnr", occurredOn: "2027-01-27", body: "Pnr 19850101-1234 på blanketten.", createdAt: "2027-01-27T09:00" });
@@ -426,9 +434,10 @@ describe("draft_monthly (bara godkända uppgifter)", () => {
       ["note-mehmet-handledare", "Mehmet har fått egna skyddsskor och arbetskläder till yrkesmomenten. Inget mer behövs inför nästa vecka."],
       ["note-x-pnr", "Pnr [personnummer borttaget] på blanketten."],
     ]);
-    // Utan samtycke: inga anteckningar i underlaget (och jobbet stoppas redan innan – blocked_no_consent).
+    // Utan samtycke: inga anteckningar och ingen kartläggning i underlaget (och jobbet stoppas redan innan – blocked_no_consent).
     t.store.updateRow("cases", MEHMET, { aiConsentStatus: "revoked" });
     expect((await monthlyDraftInput(t.sys, MEHMET, "2027-01")).notes).toEqual([]);
+    expect((await monthlyDraftInput(t.sys, MEHMET, "2027-01")).intake).toBeNull();
     const r = await enqueueVoiceJob(t.amira, { kind: "draft_monthly", caseId: MEHMET, month: "2027-01" });
     expect(r.error?.code).toBe("blocked_no_consent");
   });
