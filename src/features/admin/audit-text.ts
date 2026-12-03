@@ -238,7 +238,8 @@ const VALUE_BY_KEY: Record<string, Record<string, string>> = {
   // Varför månadsbedömningen inte godkändes automatiskt (Karims beslut 2026-12-03, HOLD_REASONS i src/core/auto-approve.ts).
   reasons: {
     overall_status: "samlad status saknas", incomplete: "ett område saknar observation", ai_without_consent: "AI-text utan samtycke till AI",
-    source_refs: "texten hänvisar till underlaget", needs_review: "AI-text märkt kontrollera", pnr: "personnummer i texten", sensitive: "känsliga ord i texten",
+    source_refs: "texten hänvisar till underlaget", needs_review: "AI-text märkt kontrollera",
+    evidence: "AI-nivå utan citat i underlaget", pnr: "personnummer i texten", sensitive: "känsliga ord i texten",
   },
   mimeType: {
     "application/pdf": "PDF", "application/msword": "Word", "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "Word",

@@ -292,6 +292,18 @@ export function verifyLevelSuggestion(raw: unknown, input: DraftInput): Verified
   return { level: p.data.level, evidence: { quote, source: src.label, date: src.date } };
 }
 
+/**
+ * Står citatet – belägget för en nivå som AI fyllt i (aiLevelEvidence.quote) – fortfarande ordagrant i en godkänd mötesrapport eller en
+ * anteckning i månadens underlag? Samma jämförelse som verifyLevelSuggestion (mellanslag hopslagna, citattecken runt bortplockade).
+ * Kontrollen före det automatiska godkännandet (granskningen 2026-12-03): en anteckning som ändrats eller tagits bort efter utkastet
+ * lämnar nivån utan belägg.
+ */
+export function quoteInSources(quote: string, sources: { checkIns: readonly Pick<ApprovedCheckIn, "note">[]; notes: readonly Pick<DraftNote, "text">[] }): boolean {
+  const q = normQuote(unquote(quote));
+  if (q.length < LEVEL_QUOTE_MIN) return false;
+  return [...sources.checkIns.map((c) => c.note), ...sources.notes.map((n) => n.text)].some((t) => normQuote(t ?? "").includes(q));
+}
+
 /** Bara godkända avstämningar som underlag (sorterade på tid). */
 export function approvedCheckIns(checkIns: readonly CheckIn[]): ApprovedCheckIn[] {
   return checkIns

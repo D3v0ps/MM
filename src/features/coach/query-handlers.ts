@@ -683,7 +683,8 @@ handleQuery(assessmentPage, { roles: ["coach"] }, async (ctx, p) => {
   // Ett AI-utkast som hänvisar till underlaget märks "kontrollera": märkt när det skrevs (needsReview) eller – för utkast från före
   // märkningen – samma kontroll nu (hasSourceRefs, bara läsning).
   // Samma regel som kontrollen före det automatiska godkännandet (draftNeedsReview i src/features/_shared/auto-approve-holds.ts).
-  const review = (text: string, flagged?: boolean) => draftNeedsReview({ text, needsReview: flagged }, month);
+  // Med källornas dagar (månadens godkända mötesrapporter och anteckningar, reviewSources nedan) – som kontrollen i jobbet.
+  const review = (text: string, flagged?: boolean) => draftNeedsReview({ text, needsReview: flagged }, month, reviewSources);
   // En månad som inte behöver någon månadsbedömning (för få inskrivna dagar – samma regel som rapportjobbet, coachens sparning
   // och AI-utkastet, needsAssessment) och inte har någon: sidan visar talen i stället för formuläret och AI-knappen.
   const need = monthReportNeed(c, month, env.cfg.reportSchedule?.monthly?.minEnrolledDays);
@@ -697,6 +698,8 @@ handleQuery(assessmentPage, { roles: ["coach"] }, async (ctx, p) => {
   const mStart = `${month}-01`;
   const mEnd = monthEnd(month);
   const cis = checkInsOf(db, c.id).filter((x) => x.status === "approved" && x.heldAt >= mStart && x.heldAt <= `${mEnd}T23:59`).sort(by("heldAt"));
+  const monthNoteRows = await monthNotes(ctx, c.id, month);
+  const reviewSources = { checkIns: cis, notes: monthNoteRows.map((n) => ({ date: n.occurredOn })) };
   const att = attendanceStats(db, c.id, mStart, mEnd, env);
   const events = eventsOf(db, c.id).filter((e) => e.occurredOn >= mStart && e.occurredOn <= mEnd);
   const rep = db.reports[0] ?? null;
@@ -708,7 +711,7 @@ handleQuery(assessmentPage, { roles: ["coach"] }, async (ctx, p) => {
     .filter((r) => goalOf.get(r.goalId)?.areaKey === key && !!r.achievedOn)
     .sort((a, b) => ((a.achievedOn ?? "") < (b.achievedOn ?? "") ? -1 : 1))
     .map((r) => ({ label: goalOf.get(r.goalId)?.label ?? "", achievedOn: r.achievedOn as LocalDate, auto: r.source === "auto" }));
-  const aiDraft = aiOk ? await latestMonthlyDraft(ctx, c.id, month, cis.map((x) => x.approvedAt ?? "").sort().pop() ?? null) : null;
+  const aiDraft = aiOk ? await latestMonthlyDraft(ctx, c.id, month, cis.map((x) => x.approvedAt ?? "").sort().pop() ?? null, reviewSources) : null;
   // Sammanfattningens utkast i raden har ingen egen märkning: märkt i körningen (needsReview) när texten är körningens, annars kontrollen.
   const summaryReview = (text: string) => review(text, aiDraft?.summary?.text.trim() === text.trim() && aiDraft.summary.needsReview);
   return {
@@ -774,7 +777,7 @@ handleQuery(assessmentPage, { roles: ["coach"] }, async (ctx, p) => {
     goals: [...(GOALS[Math.min(5, c.phase)] ?? [])],
     aiDraft,
     aiOff: aiOff(ctx),
-    notes: await monthNotes(ctx, c.id, month),
+    notes: monthNoteRows,
     // Övrig avvikelse (Karims beslut 2026-11-25): samma låsning som sparningen (coach.deviationSave med månad).
     otherDeviation: {
       description: (await ctx.repo.table("deviations").get(otherDeviationId(c.id, month)))?.description ?? null,
@@ -802,14 +805,14 @@ async function monthNotes(ctx: Ctx, caseId: string, month: MonthKey): Promise<{ 
  * Senaste AI-utkastet för månaden (coach.monthlyDraft) – körningen i ai_runs (inputRef = månaden). lastApprovedAt: när den senast
  * godkända mötesrapporten i månaden godkändes – är den senare än utkastet saknas den i utkastet (newerCheckIn).
  */
-async function latestMonthlyDraft(ctx: Ctx, caseId: string, month: MonthKey, lastApprovedAt: LocalDateTime | null) {
+async function latestMonthlyDraft(ctx: Ctx, caseId: string, month: MonthKey, lastApprovedAt: LocalDateTime | null, sources: Parameters<typeof draftNeedsReview>[2]) {
   const runs = (await ctx.repo.table("ai_runs").list({ caseId, kind: "monthly_draft" })).filter((r) => r.inputRef === month);
   const run = runs.sort(by("createdAt")).pop();
   if (!run) return null;
   const out = run.status === "succeeded" ? (run.output as MonthlyDraftOutput | null) : null;
   // Utkastet som det skrevs – texten ändras aldrig. needsReview: märkt när det skrevs, eller samma kontroll nu för ett äldre utkast.
   const draft = (d: MonthlyDraftOutput["plan"] | undefined) =>
-    d ? { text: d.text, sources: [...d.sources], noEvidence: d.noEvidence, needsReview: draftNeedsReview(d, month) } : null;
+    d ? { text: d.text, sources: [...d.sources], noEvidence: d.noEvidence, needsReview: draftNeedsReview(d, month, sources) } : null;
   return {
     aiRunId: run.id, status: run.status, error: aiRunError(run)?.text ?? null, createdAt: run.createdAt, plan: draft(out?.plan), summary: draft(out?.summary),
     newerCheckIn: run.status === "succeeded" && !!lastApprovedAt && lastApprovedAt > run.createdAt,

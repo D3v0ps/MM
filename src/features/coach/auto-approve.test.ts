@@ -28,6 +28,7 @@ import { addMinutes } from "@/core/time";
 import { caseMonthBasis, caseTimeline } from "@/features/arenden/api";
 import { kommunCase, kommunCaseList, kommunReports, kommunStart } from "@/features/kommun/api";
 import { reportApprove, reportDeliver, reportDocument } from "@/features/rapporter/api";
+import { caseNoteRemove, caseNoteSave } from "@/features/arenden/api";
 import { assessmentPage, assessmentSave, minVecka } from "./api";
 import { closeHeldTask, ensureAutoApprovals, HELD_TASK_KIND, IN_FLIGHT_HOURS } from "./auto-approve";
 
@@ -488,6 +489,48 @@ describe("orsakerna att inte godkänna automatiskt – en uppgift till huvudcoac
       expect(rows("reports").find((x) => x.id === NADIA_JAN)?.status).toBe("draft");
     });
   }
+
+  it("granskningen 2026-12-03: ett datum som är en antecknings dag stoppar – jobbet prövar med månadens underlag", async () => {
+    clean(NADIA, { summary: "Deltagaren har uppdaterat sitt CV – 12 jan." });
+    // Ingen källa den dagen: ingen hänvisning.
+    at(`${DAY3}T00:05`);
+    expect((await job()).pending).toContain(maOf(NADIA).id);
+    // En anteckning från 12 januari (Amira): datumet är nu en källas dag – stoppad.
+    at(`${DAY3}T00:30`);
+    expect(await run(caseNoteSave, { caseId: NADIA, occurredOn: "2027-01-12", kind: "practical", audience: "full", body: "Har gått igenom CV:t tillsammans." }, amira())).toMatchObject({ ok: true });
+    at(`${DAY3}T01:05`);
+    const r = await job();
+    expect(r.approved).not.toContain(maOf(NADIA).id);
+    expect(r.held.find((h) => h.id === maOf(NADIA).id)?.reasons).toEqual(["source_refs"]);
+  });
+
+  it("granskningen 2026-12-03: en AI-nivå vars anteckning ändras eller tas bort efter utkastet godkänns inte – evidence, uppgift till Amira", async () => {
+    const quote = "Har ringt tre arbetsgivare om praktik på egen hand.";
+    expect(await run(caseNoteSave, { caseId: NADIA, occurredOn: "2027-01-20", kind: "practical", audience: "full", body: `Bra vecka. ${quote}` }, amira())).toMatchObject({ ok: true });
+    const noteId = rows("case_notes").find((n) => n.caseId === NADIA && n.body.includes(quote))!.id;
+    const area = AREAS[1];
+    clean(NADIA, { prefill: { areas: { [area]: { observation: "ai", level: "ai" } } } });
+    withArea(NADIA, area, { level: 3, levelSource: "ai", observation: "Har tagit egna kontakter med arbetsgivare.", aiLevelSuggestion: 3, aiLevelEvidence: { quote, source: "Anteckning 20 jan", date: "2027-01-20" } });
+    // Citatet står i anteckningen: klarar kontrollen.
+    at(`${DAY3}T00:05`);
+    expect((await job()).pending).toContain(maOf(NADIA).id);
+    // Amira rättar anteckningen: citatet finns inte längre – stoppad med evidence, nivån står kvar men godkänns inte.
+    at(`${DAY3}T00:30`);
+    expect(await run(caseNoteSave, { caseId: NADIA, noteId, occurredOn: "2027-01-20", kind: "practical", audience: "full", body: "Bra vecka. Har ringt två arbetsgivare." }, amira())).toMatchObject({ ok: true });
+    at(`${DAY3}T01:05`);
+    const r = await job();
+    const id = maOf(NADIA).id;
+    expect(r.approved).not.toContain(id);
+    expect(r.held.find((h) => h.id === id)?.reasons).toEqual(["evidence"]);
+    expect(maOf(NADIA)).toMatchObject({ status: "draft" });
+    expect(taskOf(id)?.text).toContain(HOLD_REASON_TEXT.evidence);
+    expect(taskOf(id)?.text).not.toContain("arbetsgivare om praktik");
+    expect(JSON.stringify(log("assessment.auto_approve_held").filter((x) => x.entityId === id).map((x) => x.details))).not.toMatch(/arbetsgivare|Bra vecka/);
+    // Borttagen anteckning: fortfarande stoppad.
+    expect(await run(caseNoteRemove, { caseId: NADIA, noteId }, amira())).toMatchObject({ ok: true });
+    at(`${DAY3}T01:15`);
+    expect((await job()).held.find((h) => h.id === id)?.reasons).toEqual(["evidence"]);
+  });
 
   it("ett AI-utkast som inte är ifyllt (bara förslaget i rutan) stoppar inget", async () => {
     clean();

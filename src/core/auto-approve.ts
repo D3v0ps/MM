@@ -70,11 +70,13 @@ export const autoApproveDue = (now: LocalDateTime, month: MonthKey, workingDay: 
  *   ai_without_consent   AI-ifylld text står kvar men deltagaren har inte samtycke till AI (återställningen väntar)
  *   source_refs          text som kommunen ser hänvisar till underlaget (hasSourceRefs)
  *   needs_review         AI-text som är märkt "kontrollera" står kvar i text som kommunen ser
+ *   evidence             en nivå som AI fyllt i (1–3) har inte längre sitt citat ordagrant i månadens godkända mötesrapporter eller
+ *                        anteckningar – anteckningen har ändrats eller tagits bort (granskningen 2026-12-03)
  *   pnr                  text som kommunen ser innehåller ett personnummer
  *   sensitive            text som kommunen ser nämner hälsa, diagnos, medicin, sjukskrivning, läkare eller vård, belastningsregister
  *                        eller brott (samordnarens standard, öppen för Karim – src/core/sensitive-words.ts)
  */
-export const HOLD_REASONS = ["overall_status", "incomplete", "ai_without_consent", "source_refs", "needs_review", "pnr", "sensitive"] as const;
+export const HOLD_REASONS = ["overall_status", "incomplete", "ai_without_consent", "source_refs", "needs_review", "evidence", "pnr", "sensitive"] as const;
 export type HoldReason = (typeof HOLD_REASONS)[number];
 
 /** Orsakerna i klarspråk (uppgiften på Min vecka). Inga personuppgifter och aldrig ordet som kontrollen hittade. */
@@ -84,6 +86,7 @@ export const HOLD_REASON_TEXT: Readonly<Record<HoldReason, string>> = {
   ai_without_consent: "Deltagaren har inte samtycke till AI, men text från AI står kvar.",
   source_refs: "Texten hänvisar till anteckningar eller mötesrapporter.",
   needs_review: "Text från AI är märkt kontrollera.",
+  evidence: "En nivå från AI saknar sitt citat i månadens mötesrapporter och anteckningar.",
   pnr: "Texten innehåller ett personnummer.",
   sensitive: "Texten nämner hälsa, vård, medicin eller brott.",
 };

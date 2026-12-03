@@ -100,6 +100,44 @@ describe("autoApproveHolds", () => {
     expect(autoApproveHolds(optional)).toEqual(["sensitive"]);
   });
 
+  it("granskningen 2026-12-03: hänvisningarna prövas med källornas dagar – ett datum som är en antecknings dag stoppar", () => {
+    const text = "Deltagaren har uppdaterat sitt CV – 9 nov.";
+    const sources = { checkIns: [{ heldAt: "2026-11-03T10:00", note: "Gick igenom CV:t." }], notes: [{ date: "2026-11-09", text: "Ringde om CV." }] };
+    // Utan underlaget syns inte hänvisningen; med anteckningens dag gör den det.
+    expect(autoApproveHolds(base({ summary: text }))).toEqual([]);
+    expect(autoApproveHolds({ ...base({ summary: text }), sources })).toEqual(["source_refs"]);
+    // Ett utkast från en äldre körning utan märkning: samma kontroll med dagarna – märkt kontrollera.
+    expect(autoApproveHolds({ ...base({ summary: text }), sources, draft: { summary: { text }, plan: null } })).toEqual(["source_refs", "needs_review"]);
+    expect(draftNeedsReview({ text }, "2026-11")).toBe(false);
+    expect(draftNeedsReview({ text }, "2026-11", sources)).toBe(true);
+    // Ett datum som inte är en källas dag är ingen hänvisning.
+    expect(autoApproveHolds({ ...base({ summary: "Deltagaren har uppdaterat sitt CV – 12 nov." }), sources })).toEqual([]);
+  });
+
+  it("granskningen 2026-12-03: en nivå som AI fyllt i stoppas när citatet inte längre står i månadens mötesrapporter eller anteckningar", () => {
+    const quote = "Har ringt tre arbetsgivare om praktik på egen hand.";
+    const withLevel = (sources: HoldInput["sources"], evidence: { quote: string; source: string; date: string } | null = { quote, source: "Anteckning 20 nov", date: "2026-11-20" }) => {
+      const i = { ...base({ prefill: { areas: { [B]: { observation: "ai", level: "ai" } } } }), sources };
+      i.ma.areas[B] = { ...autoArea(), level: 3, levelSource: "ai", observation: "Har tagit egna kontakter med arbetsgivare.", aiLevelSuggestion: 3, aiLevelEvidence: evidence };
+      return i;
+    };
+    const note = { date: "2026-11-20", text: `Bra vecka. ${quote} Fortsätter nästa vecka.` };
+    expect(autoApproveHolds(withLevel({ checkIns: [], notes: [note] }))).toEqual([]);
+    // Citatet i en godkänd mötesrapport räcker lika bra.
+    expect(autoApproveHolds(withLevel({ checkIns: [{ heldAt: "2026-11-24T10:00", note: quote }], notes: [] }))).toEqual([]);
+    // Anteckningen ändrad efter utkastet, eller borttagen (inte längre i underlaget): stoppad.
+    expect(autoApproveHolds(withLevel({ checkIns: [], notes: [{ ...note, text: "Bra vecka. Har ringt två arbetsgivare." }] }))).toEqual(["evidence"]);
+    expect(autoApproveHolds(withLevel({ checkIns: [], notes: [] }))).toEqual(["evidence"]);
+    // Utan underlag eller utan belägg på raden: stoppad (aldrig en AI-nivå utan kontrollerat citat).
+    expect(autoApproveHolds(withLevel(undefined))).toEqual(["evidence"]);
+    expect(autoApproveHolds(withLevel({ checkIns: [], notes: [note] }, null))).toEqual(["evidence"]);
+    // Coachen har valt nivån själv (märkningen borta): inget citat behövs.
+    const coach = withLevel({ checkIns: [], notes: [] });
+    coach.ma.prefill = {};
+    coach.ma.areas[B] = { ...coach.ma.areas[B], levelSource: "coach" };
+    expect(autoApproveHolds(coach)).toEqual([]);
+  });
+
   it("draftNeedsReview: märkt, eller ett äldre utkast med en hänvisning; aldrig utan belägg", () => {
     expect(draftNeedsReview({ text: "Har skrivit ett CV.", needsReview: true }, "2026-11")).toBe(true);
     expect(draftNeedsReview({ text: "Enligt anteckningen har hen skrivit ett CV." }, "2026-11")).toBe(true);

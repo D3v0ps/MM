@@ -33,9 +33,10 @@
 -- Filen tål att köras igen: har avtalet redan nyckeln med dag 3 ändras ingenting och ingen ny rad skrivs i revisionsloggen.
 --
 -- Följder: filen ändrar inga månadsbedömningar själv. Rapportjobbet (var tionde minut) godkänner från dagen – status approved,
--- decided_by 'system', tidigast en timme efter körningen som först såg samma version – det som klarar kontrollen (samlad status finns, inget område saknar observation, ingen AI-text utan samtycke,
--- inga källhänvisningar, inget märkt "kontrollera", inga personnummer och inga känsliga ord i det som kommunen ser), och flyttar
--- månadsrapporten från utkast till granskad. Inget levereras. Resten blir en uppgift till huvudcoachen på Min vecka. Bara månaden att
+-- decided_by 'system', tidigast en timme efter körningen som först såg samma version – det som klarar kontrollen (samlad status
+-- finns, inget område saknar observation, ingen AI-text utan samtycke, inga källhänvisningar, inget märkt "kontrollera", ingen
+-- AI-nivå utan sitt citat i månadens mötesrapporter och anteckningar, inga personnummer och inga känsliga ord i det som kommunen
+-- ser), och flyttar planen till godkänd och månadsrapporten från utkast till granskad. Inget levereras. Resten blir en uppgift till huvudcoachen på Min vecka. Bara månaden att
 -- bedöma nu (november i december) – äldre utkast rörs aldrig.
 --
 -- Återställning (före en återställning av koden – docs/DRIFT.md): ta bort nyckeln, annars stoppar den äldre koden avtalet.

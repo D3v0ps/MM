@@ -22,7 +22,8 @@
 // Per månadsbedömning för månaden som fortfarande är ett utkast (status draft) och behövs (needsAssessment):
 //   - ett AI-utkast för ärendet och månaden pågår (ai_runs running, högst IN_FLIGHT_HOURS gammalt): vänta till nästa körning – inget
 //     görs, inget loggas
-//   - kontrollen (autoApproveHolds i src/features/_shared/auto-approve-holds.ts) stoppar: bedömningen godkänns inte. Huvudcoachen
+//   - kontrollen (autoApproveHolds i src/features/_shared/auto-approve-holds.ts, med månadens godkända mötesrapporter och anteckningar
+//     – källornas dagar och nivåernas citat) stoppar: bedömningen godkänns inte. Huvudcoachen
 //     (annars avtalets intagsansvarige, annars samordnaren) får EN uppgift på Min vecka (tasks, fast id task-ma-held-<bedömning>,
 //     kind assessment_held): "Månadsbedömningen för november väntar på dig" med orsakerna i klarspråk – aldrig personuppgifter eller
 //     ordet som kontrollen hittade. Revisionsloggen assessment.auto_approve_held (id:n och orsakernas koder) när uppgiften skapas
@@ -51,10 +52,11 @@ import { aiAllowed } from "@/core/cases";
 import { autoApproveOf, isOperational, requireOperational } from "@/core/config";
 import { approvalCounts, withAutoAreas } from "@/core/monthly-prefill";
 import { needsAssessment } from "@/core/report-schedule";
-import { addMinutes, addMonths, monthEnd, type LocalDateTime, type MonthKey } from "@/core/time";
+import { addMinutes, addMonths, monthEnd, monthKey, type LocalDateTime, type MonthKey } from "@/core/time";
 import { UniqueError } from "@/data/repo";
 import type { AiRun, Case, Contract, MonthlyAssessment, Task } from "@/data/schema";
-import { autoApproveHolds, type DraftMark } from "../_shared/auto-approve-holds";
+import { approvedCheckIns, draftNotes, internalNoteIds } from "../_shared/ai-port";
+import { autoApproveHolds, type DraftMark, type HoldSources } from "../_shared/auto-approve-holds";
 import { planFieldsOf } from "../_shared/monthly-prefill";
 import type { MonthlyDraftOutput } from "../_shared/voice-jobs";
 import { assessMonthOf } from "./ensure-assessments";
@@ -124,14 +126,27 @@ export async function ensureAutoApprovals(ctx: Ctx, opts: { floor: LocalDateTime
     }
     if (!drafts.length) continue;
     const draftCaseIds = drafts.map((m) => m.caseId);
-    const [plans, persons, runs, tasks, seen] = await Promise.all([
+    const inMonth = { gte: `${month}-01`, lte: monthEnd(month) };
+    const [plans, persons, runs, tasks, seen, checkIns, notes, areaChanges, startChanges] = await Promise.all([
       s.table("monthly_plans").list({ caseId: { in: draftCaseIds }, month }),
       s.table("persons").list({ id: { in: [...new Set(drafts.map((m) => caseById.get(m.caseId)?.personId).filter((x): x is string => !!x))] } }),
       s.table("ai_runs").list({ caseId: { in: draftCaseIds }, kind: "monthly_draft" }),
       s.table("tasks").list({ id: { in: drafts.map((m) => heldTaskId(m.id)) } }),
       // Körningarna som sett bedömningarna klara kontrollen (revisionsloggen, index på entity och entity_id).
       s.table("audit_log").list({ entity: "monthly_assessment", entityId: { in: drafts.map((m) => m.id) }, action: AUTO_APPROVE_SEEN_ACTION }),
+      // Månadens underlag (granskningen 2026-12-03): de godkända mötesrapporterna och anteckningarna – källornas dagar för hänvisningarna
+      // och texten för nivåernas citat, som när AI-utkastet skrevs (monthlyDraftInput).
+      s.table("check_ins").list({ caseId: { in: draftCaseIds }, status: "approved", heldAt: { gte: `${inMonth.gte}T00:00`, lte: `${inMonth.lte}T23:59` } }),
+      s.table("case_notes").list({ caseId: { in: draftCaseIds }, occurredOn: inMonth }),
+      s.table("case_area_changes").pick(["caseId", "noteId"], { caseId: { in: draftCaseIds } }),
+      s.table("case_start_changes").pick(["caseId", "noteId"], { caseId: { in: draftCaseIds } }),
     ]);
+    // Motiveringen till ett byte av yrkesområde eller ett ändrat startdatum är aldrig underlag (internalNoteIds, som AI-utkastet).
+    const internal = internalNoteIds(areaChanges, startChanges);
+    const sourcesOf = (caseId: string): HoldSources => ({
+      checkIns: approvedCheckIns(checkIns.filter((x) => x.caseId === caseId && monthKey(x.heldAt) === month)),
+      notes: draftNotes(notes.filter((n) => n.caseId === caseId), month, { exclude: internal }),
+    });
     for (const ma of drafts) {
       const c = caseById.get(ma.caseId);
       if (!c) continue;
@@ -147,7 +162,7 @@ export async function ensureAutoApprovals(ctx: Ctx, opts: { floor: LocalDateTime
         const planRow = plans.find((p) => p.caseId === c.id) ?? null;
         const reasons = autoApproveHolds({
           ma, plan: planRow ? planFieldsOf(planRow) : null, progression: cfg.progression,
-          aiAllowed: aiAllowed(c, persons.find((p) => p.id === c.personId) ?? null), draft: draftMarks(caseRuns),
+          aiAllowed: aiAllowed(c, persons.find((p) => p.id === c.personId) ?? null), draft: draftMarks(caseRuns), sources: sourcesOf(c.id),
         });
         if (reasons.length) {
           res.held.push({ id: ma.id, reasons });
