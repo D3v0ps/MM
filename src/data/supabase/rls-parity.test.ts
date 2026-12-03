@@ -5980,11 +5980,46 @@ describe("beställarrapporten (0057, granskningen 2026-12-03): godkänns bara av
     expect(await run("u-sara", [{ insert: copy }])).toEqual(same([false]));
     expect(await run("u-sara", [{ insert: draft }, upd(DELIVERED.id, { correctionPending: draft.id })])).toEqual(same([true, true]));
     expect(await run("u-sara", [upd(DRAFT.id, { kind: "weekly_attendance" })])).toEqual(same([false]));
+    // Rättelsens orsak (rapporter.correctionNote) skrivs på det nya utkastet – aldrig på den lämnade rapporten.
     expect(await run("u-sara", [
+      { insert: draft },
+      upd(draft.id, { correctionReason: "Fel siffra.", correctedBy: "u-sara", correctedAt: at, qualityReviewedBy: null, qualityReviewedAt: null, snapshot: null }),
       upd(DELIVERED.id, { superseded: true, supersededAt: at, supersededBy: draft.id }),
       upd(DELIVERED.id, { qualityReviewedBy: "u-sara", qualityReviewedAt: at }),
-      upd(DELIVERED.id, { correctionReason: "Fel siffra.", correctedBy: "u-sara", correctedAt: at, snapshot: null }),
-    ])).toEqual(same([true, true, true]));
+    ])).toEqual(same([true, true, true, true]));
+  });
+
+  // Granskningen 2026-12-03, andra varvet: innehållet bakom avtalsansvarigs godkännande och det som lämnades.
+  const snapshotOf = (id: string, summary: string): Report["snapshot"] => ({ reportId: id, takenAt: at, deliveredAt: at, model: { kind: "customer_summary", summary } });
+  const forge = (id: string) => upd(id, { snapshot: snapshotOf(id, "Påhittad.") });
+  const wipe = (id: string) => upd(id, { snapshot: null });
+  const APPROVED = { id: DRAFT.id, patch: { status: "approved", approvedBy: "u-johan", approvedAt: at, summary: "Godkänd." } as Partial<Report> };
+  const FROZEN = { id: DELIVERED.id, patch: { snapshot: snapshotOf(DELIVERED.id, "Lämnad.") } as Partial<Report> };
+
+  it("samordnaren lämnar aldrig en egen ögonblicksbild eller en annan period under avtalsansvarigs godkännande", async () => {
+    expect(await run("u-sara", [forge(DRAFT.id), deliver(DRAFT.id)], APPROVED)).toEqual(same([false, true]));
+    expect(await run("u-sara", [upd(DRAFT.id, { month: "2027-02", periodStart: "2027-02-01", periodEnd: "2027-02-28" }), deliver(DRAFT.id)], APPROVED)).toEqual(same([false, true]));
+    // Vilken rapport det är ändras aldrig, inte heller i ett utkast eller av avtalsansvarig; ögonblicksbilden skrivs bara av systemsteget.
+    for (const key of ["u-sara", "u-johan"]) {
+      for (const patch of [{ periodEnd: "2027-01-15" }, { caseId: data.cases[0].id }, { version: 2 }, { previousId: DELIVERED.id }] as Partial<Report>[]) {
+        expect(await run(key, [upd(DRAFT.id, patch)])).toEqual(same([false]));
+      }
+      expect(await run(key, [forge(DRAFT.id)])).toEqual(same([false]));
+    }
+    // En ny rad (rättelsen) har ingen ögonblicksbild.
+    const forgedDraft: Report = { ...DELIVERED, id: "rep-x-rattelse", version: 2, previousId: DELIVERED.id, status: "draft", approvedBy: null, approvedAt: null, deliveredAt: null, snapshot: snapshotOf("rep-x-rattelse", "Påhittad.") };
+    expect(await run("u-sara", [{ insert: forgedDraft }])).toEqual(same([false]));
+  });
+
+  it("en lämnad rapports ögonblicksbild skrivs aldrig över eller töms, och en lämnad rapport förblir lämnad", async () => {
+    for (const key of ["u-sara", "u-johan"]) {
+      expect(await run(key, [forge(DELIVERED.id)], FROZEN)).toEqual(same([false]));
+      expect(await run(key, [wipe(DELIVERED.id)], FROZEN)).toEqual(same([false]));
+      for (const status of ["reviewed", "draft", "approved"] as const) {
+        expect(await run(key, [upd(DELIVERED.id, { status })], FROZEN)).toEqual(same([false]));
+      }
+    }
+    expect(await run("u-sara", [upd(DELIVERED.id, { status: "reviewed" }), wipe(DELIVERED.id)], FROZEN)).toEqual(same([false, false]));
   });
 
   it("triggern reports_customer_summary_guard finns på reports för insert och update", async () => {

@@ -5,22 +5,31 @@
 -- vilka kolumner eller vilka övergångar – och triggern reports_protect_columns (0014) gäller bara kommunens roller. Ett direktanrop
 -- mot databasens API kunde därför låta samordnaren registrera en beställarrapport som lämnad till kommunen utan att avtalsansvarig
 -- godkänt den (status = 'delivered' på ett utkast), godkänna den själv (status = 'approved', approved_by), byta den godkända
--- sammanfattningen före leveransen, skapa en ny rad som redan är levererad eller byta rapportens slag och tillbaka. I appen fanns
--- samma lucka i rapporter.saveFinal (gjorde en beställarrapport granskad) och rapporter.reportDeliver (lämnade en granskad) –
--- rättade i koden i samma ändring.
+-- sammanfattningen före leveransen, skapa en ny rad som redan är levererad eller byta rapportens slag och tillbaka. Samordnaren
+-- kunde också byta innehållet bakom avtalsansvarigs godkännande: skriva en egen ögonblicksbild (snapshot) i en godkänd rapport och
+-- sedan lämna den – frysningen (freeze.ts) hoppar över en rapport som redan har en ögonblicksbild, så den påhittade blev det som
+-- lämnades – eller flytta en godkänd rapport till en annan månad eller ett annat avtal före leveransen. I en lämnad rapport kunde
+-- samordnaren skriva över eller tömma ögonblicksbilden (det som lämnades), också genom att först flytta tillbaka statusen. I appen
+-- fanns samma lucka i rapporter.saveFinal (gjorde en beställarrapport granskad), rapporter.reportDeliver (lämnade en granskad) och
+-- rapporter.correctionNote (tömde ögonblicksbilden i en lämnad rapport) – rättade i koden i samma ändring.
 --
 -- Triggern reports_customer_summary_guard (före insert och update, bara inloggade – rollerna authenticated och anon; service role,
 -- alltså systemstegen, påverkas inte):
---   * En ny beställarrapport (rättelsen, rapporter.reportCorrect) är ett utkast: status draft, utan approved_by, approved_at och
---     delivered_at.
+--   * En ny beställarrapport (rättelsen, rapporter.reportCorrect) är ett utkast: status draft, utan approved_by, approved_at,
+--     delivered_at och ögonblicksbild.
 --   * Rapportens slag ändras aldrig till eller från beställarrapport.
+--   * Vilken rapport det är ändras aldrig: avtal, ärende, månad, period, version och föregående version (contract_id, case_id,
+--     month, period_start, period_end, version, previous_id).
+--   * Ögonblicksbilden skrivs bara av systemsteget (freeze.ts). En inloggad användare får bara tömma den, och aldrig i en lämnad
+--     rapport.
+--   * En lämnad rapport (delivered/opened) förblir lämnad.
 --   * Godkännandet – status blir approved, eller approved_by/approved_at ändras – bara av avtalsansvarig, i eget namn
 --     (approved_by = mm.current_profile_id(), approved_at satt) och aldrig i en rapport som redan är lämnad.
 --   * Leveransen – status blir delivered/opened, eller delivered_at ändras – bara från en godkänd rapport (approved → delivered,
 --     delivered_at satt). Samordnaren får fortfarande registrera att en godkänd rapport är lämnad.
 --   * Sammanfattningen (summary, summary_ai_used) ändras bara av avtalsansvarig (rapporter.saveSummary).
--- Allt annat som appen skriver är oförändrat: ersatt version (superseded_*), correction_pending, kvalitetsgranskningen,
--- rättelsens orsak och ögonblicksbilden. Andra rapporttyper rörs inte.
+-- Allt annat som appen skriver är oförändrat: ersatt version (superseded_*), correction_pending, kvalitetsgranskningen och
+-- rättelsens orsak. Andra rapporttyper rörs inte.
 --
 -- Speglas i src/data/policy.ts (customerSummaryWrite i reportWrite), prövas i src/data/supabase/migration-0057.test.ts och
 -- src/data/supabase/rls-parity.test.ts.
@@ -46,7 +55,8 @@ begin
   end if;
   if tg_op = 'INSERT' then
     if new.kind = 'customer_summary'
-       and (new.status <> 'draft' or new.approved_by is not null or new.approved_at is not null or new.delivered_at is not null) then
+       and (new.status <> 'draft' or new.approved_by is not null or new.approved_at is not null or new.delivered_at is not null
+            or new.snapshot is not null) then
       raise exception 'En ny beställarrapport är ett utkast' using errcode = '42501';
     end if;
     return new;
@@ -59,6 +69,19 @@ begin
   end if;
   if new.kind <> 'customer_summary' then
     return new;
+  end if;
+  if new.contract_id is distinct from old.contract_id or new.case_id is distinct from old.case_id
+     or new.month is distinct from old.month or new.period_start is distinct from old.period_start
+     or new.period_end is distinct from old.period_end or new.version is distinct from old.version
+     or new.previous_id is distinct from old.previous_id then
+    raise exception 'Beställarrapportens avtal, period och version ändras inte' using errcode = '42501';
+  end if;
+  if new.snapshot is distinct from old.snapshot
+     and (new.snapshot is not null or old.status in ('delivered', 'opened')) then
+    raise exception 'Beställarrapportens ögonblicksbild skrivs bara när den lämnas' using errcode = '42501';
+  end if;
+  if old.status in ('delivered', 'opened') and new.status not in ('delivered', 'opened') then
+    raise exception 'En lämnad beställarrapport förblir lämnad' using errcode = '42501';
   end if;
   v_manager := coalesce(mm.current_role(), '') = 'avtalsansvarig';
   if (new.approved_by is distinct from old.approved_by or new.approved_at is distinct from old.approved_at
