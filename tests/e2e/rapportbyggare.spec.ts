@@ -24,11 +24,11 @@ const action = (page: Page, name: string) => main(page).getByRole("button", { na
 /** Visa en sökväg som en annan testperson utan att nollställa det som gjorts i testet. */
 async function go(page: Page, info: TestInfo, to: string, as: As) {
   if (isDemo(info)) {
-    await page.evaluate(({ key, as, to }) => {
-      localStorage.setItem(key, JSON.stringify(as));
-      window.location.hash = to;
-    }, { key: PERSONA_KEY, as, to });
-    await page.reload();
+    // Personen byts innan sidan öppnas: sökvägen ändras aldrig medan den förra personen är inloggad (Kommunens vy leder
+    // systemadministratören och avtalsansvarig från portalens sidor till valet, src/shell/app.tsx).
+    await page.evaluate(({ key, as }) => localStorage.setItem(key, JSON.stringify(as)), { key: PERSONA_KEY, as });
+    await page.goto("about:blank");
+    await page.goto(`http://proto.test/index.html#${to}`);
   } else {
     await switchPersona(page, as);
     await page.goto(to);

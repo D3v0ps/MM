@@ -8,7 +8,7 @@
 //   3. Rapportens rubrik och status när rapporten inte får visas (för att kunna säga varför) – aldrig innehållet.
 // Namn på deltagare läses alltid via ctx.repo, så att bara de namn läsaren får se lämnas ut.
 import type { Actor } from "@/api/roles";
-import { isCustomerRole } from "@/api/roles";
+import { isCustomerRole, isUnitManager } from "@/api/roles";
 import type { Ctx } from "@/api/server";
 import { caseAccess, displayName, lookupsFor, type AccessSource, type CaseAccess } from "@/core/access";
 import { requireOperational, type OperationalConfig } from "@/core/config";
@@ -110,7 +110,7 @@ export async function viewerFor(ctx: Ctx, cases: readonly Case[]): Promise<Viewe
 }
 
 // ---------------------------------------------------------------- Får läsaren se rapporten? (prototypens reportAccess)
-const VIEW_ROLES = ["samordnare", "avtalsansvarig", "coach", "handledare", "chef", "kommun_handlaggare"] as const;
+const VIEW_ROLES = ["samordnare", "avtalsansvarig", "coach", "handledare", "chef", "kommun_handlaggare", "kommun_enhetschef"] as const;
 export type ReportAccess =
   | { ok: true; access: "full" | "team" | "customer"; partial?: boolean; recipient?: boolean }
   | { ok: false; reason: "role" | "handledare" | "handledare_order" | "missing" | "not_assigned" | "protected" | "not_yours" | "not_delivered" | "protected_customer" };
@@ -127,7 +127,8 @@ export function reportAccess(r: Pick<Report, "kind" | "status" | "deliveredTo" |
   const { role, userId } = viewer.actor;
   if (isCustomerRole(role)) {
     const recipient = r.deliveredTo.includes(userId);
-    const mine = recipient || recipientOf(r, c) === userId || (!!c && c.referrerId === userId);
+    // Kommunens enhetschef (Karims beslut 2026-12-02) läser de levererade rapporterna i avtalet – också andra handläggares.
+    const mine = isUnitManager(role) || recipient || recipientOf(r, c) === userId || (!!c && c.referrerId === userId);
     if (!mine || r.kind === "customer_summary") return { ok: false, reason: "not_yours" };
     if (!isDelivered(r)) return { ok: false, reason: "not_delivered" };
     if (c) {

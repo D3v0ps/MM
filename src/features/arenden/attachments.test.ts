@@ -149,6 +149,19 @@ describe("hämta och ta bort", () => {
     expect(await run(attachmentStart, { caseId: NADIA, fileName: "mer.pdf", mimeType: "application/pdf", bytes: 10 }, as("k-omar", "kommun_handlaggare"))).toMatchObject({ ok: false });
     await expect(run(attachmentStart, { caseId: NADIA, fileName: "mer.pdf", mimeType: "application/pdf", bytes: 10 }, as("u-amira", "coach"))).rejects.toBeInstanceOf(ApiError);
   });
+
+  it("kommunens enhetschef bifogar hela vägen (start och klar) i sin egen beställning – aldrig i en annan handläggares (Karims beslut 2026-12-02)", async () => {
+    const sanna = as("k-sanna", "kommun_enhetschef");
+    // Före beställningen (som handläggaren) och i den skickade beställningen.
+    const before = await upload(sanna, null);
+    const c = await run(caseCreate, { ...ORDER, pnr: "19790305-1234", attachmentIds: [before] }, sanna);
+    if (!c.ok) throw new Error(c.error);
+    expect(rt.raw().get("cases", c.caseId)?.referrerId).toBe("k-sanna");
+    const id = await upload(sanna, c.caseId, "enhetschef.pdf");
+    expect(rt.raw().get("case_attachments", before)).toMatchObject({ caseId: c.caseId, uploadedBy: "k-sanna", status: "uploaded" });
+    expect(rt.raw().get("case_attachments", id)).toMatchObject({ caseId: c.caseId, uploadedBy: "k-sanna", status: "uploaded" });
+    expect(await run(attachmentStart, { caseId: NADIA, fileName: "mer.pdf", mimeType: "application/pdf", bytes: 10 }, sanna)).toMatchObject({ ok: false });
+  });
 });
 
 describe("städningen (jobbet attachments_retention)", () => {

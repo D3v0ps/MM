@@ -33,7 +33,7 @@ export function createSessionRefresh(inner: Backend, reload: () => void): Sessio
   return {
     backend: {
       mode: inner.mode,
-      query: (k, p) => inner.query(k, p).catch(on401),
+      query: (k, p, o) => inner.query(k, p, o).catch(on401),
       command: (k, p, o) => inner.command(k, p, o).catch(on401),
     },
     sessionLoaded: (authenticated) => {

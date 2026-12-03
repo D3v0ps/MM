@@ -16,9 +16,10 @@ import { feedbackPortOf, type FeedbackPort } from "@/features/synpunkter/api";
 import { FeedbackToolbar } from "@/features/synpunkter/panel";
 import type { SessionView } from "@/server/session-view";
 import { App } from "@/shell/app";
-import { BackendProvider, httpBackend } from "@/shell/backend";
+import { httpBackend } from "@/shell/backend";
 import { RuntimeProvider } from "@/shell/runtime";
-import { ANONYMOUS, SessionProvider, type AuthPort, type AuthResult, type Session } from "@/shell/session";
+import { ANONYMOUS, type AuthPort, type AuthResult, type Session } from "@/shell/session";
+import { ViewAsRoot } from "@/shell/view-as";
 import { APP_ROUTES } from "@/shell/route-table";
 import { cancelLeaveDocument, confirmLeaveDocument } from "@/shell/nav";
 import { PORTAL_FIRST_LOGIN_PATH } from "@/shell/nav-config";
@@ -133,17 +134,16 @@ export function ClientRoot() {
   const actor = session.actor;
   return (
     <RuntimeProvider mode="app">
-      <BackendProvider key={`${actor.userId}|${actor.role}`} backend={backend}>
-        <SessionProvider session={session}>
-          <Suspense>
-            <NextNavProvider>
-              {/* Raden ligger innanför sessionen och navigeringen: "Lämna synpunkt" sparar sidan och rollen. */}
-              {view.backend === "supabase" && view.environment === "staging" ? <StagingBar view={view} /> : view.backend === "memory" && view.isTester ? <SimulatedTesterBar /> : null}
-              <App routes={APP_ROUTES} />
-            </NextNavProvider>
-          </Suspense>
-        </SessionProvider>
-      </BackendProvider>
+      {/* Kommunens vy (Karims beslut 2026-12-02): backend och session byts mot kommunanvändarens – bara läsning. */}
+      <ViewAsRoot key={`${actor.userId}|${actor.role}`} session={session} backend={backend}>
+        <Suspense>
+          <NextNavProvider>
+            {/* Raden ligger innanför sessionen och navigeringen: "Lämna synpunkt" sparar sidan och rollen. */}
+            {view.backend === "supabase" && view.environment === "staging" ? <StagingBar view={view} /> : view.backend === "memory" && view.isTester ? <SimulatedTesterBar /> : null}
+            <App routes={APP_ROUTES} />
+          </NextNavProvider>
+        </Suspense>
+      </ViewAsRoot>
     </RuntimeProvider>
   );
 }

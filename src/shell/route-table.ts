@@ -9,6 +9,7 @@ import { routes as rapporter } from "@/features/rapporter/routes";
 import { routes as ledning } from "@/features/ledning/routes";
 import { routes as ekonomi } from "@/features/ekonomi/routes";
 import { routes as kommun } from "@/features/kommun/routes";
+import { routes as kommunvy } from "@/features/kommunvy/routes";
 import { routes as admin } from "@/features/admin/routes";
 import { routes as praktik } from "@/features/praktik/routes";
 import { routes as puls } from "@/features/puls/routes";
@@ -33,6 +34,7 @@ export const APP_ROUTES: readonly RouteDef[] = [
   // Före kommun: /portal/bonus/:claimId är mer specifik än portalens övriga sökvägar.
   ...bonus,
   ...kommun,
+  ...kommunvy,
   ...admin,
   ...praktik,
   ...puls,

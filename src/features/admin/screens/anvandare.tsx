@@ -24,7 +24,8 @@ import { emailValid } from "@/core/validation";
 import { escWord } from "../audit-text";
 import { MATRIX_ROLE_LABEL, MATRIX_ROLES, ROLE_DESCRIPTIONS, roleMatrix, type MatrixCell, type MatrixRow } from "../role-matrix";
 import {
-  adminInviteCustomer, adminInviteStaff, adminSetCustomerActive, adminSetStaffActive, adminSetStaffRoles, adminUsers, type CustomerUserRow, type MbUserRow, type UsersView,
+  adminInviteCustomer, adminInviteStaff, adminSetCustomerActive, adminSetCustomerRole, adminSetStaffActive, adminSetStaffRoles, adminUsers, type CustomerUserRow, type MbUserRow,
+  type UsersView,
 } from "../api";
 import { INVITE_TEXT, STAFF_INVITE_TEXT } from "../templates";
 
@@ -63,6 +64,7 @@ function UsersContent({ d, contractLink }: { d: UsersView; contractLink: boolean
   const [inviting, setInviting] = useState(false);
   const [staffDialog, setStaffDialog] = useState<StaffDialog>(null);
   const setActive = useCommand(adminSetCustomerActive);
+  const setCustomerRole = useCommand(adminSetCustomerRole);
   const setStaffActive = useCommand(adminSetStaffActive);
   const toggleStaffActive = async (u: MbUserRow) => {
     const r = await setStaffActive.run({ userId: u.id, active: !u.active }).catch(() => null);
@@ -88,6 +90,13 @@ function UsersContent({ d, contractLink }: { d: UsersView; contractLink: boolean
     const r = await setActive.run({ userId: u.id, active: !u.active }).catch(() => null);
     if (!r || !r.ok) toast("Ändringen kunde inte sparas.", "error");
     else toast(u.active ? `${u.name} är spärrad och kan inte logga in.` : `${u.name} kan logga in igen.`);
+  };
+  // Kommunens enhetschef (Karims beslut 2026-12-02): bara systemadministratören ger och tar rollen.
+  const toggleUnitManager = async (u: CustomerUserRow) => {
+    const chef = u.role === "kommun_enhetschef";
+    const r = await setCustomerRole.run({ userId: u.id, role: chef ? "kommun_handlaggare" : "kommun_enhetschef" }).catch(() => null);
+    if (!r || !r.ok) toast((r && !r.ok && r.message) || "Ändringen kunde inte sparas.", "error");
+    else toast(chef ? `${u.name} är handläggare.` : `${u.name} är kommunens enhetschef.`);
   };
   return (
     <Page
@@ -224,7 +233,7 @@ function UsersContent({ d, contractLink }: { d: UsersView; contractLink: boolean
                   key: "unit", label: "Roll och enhet",
                   render: (u) => (
                     <>
-                      <span className="font-bold">Handläggare</span>
+                      <span className="font-bold">{u.role === "kommun_enhetschef" ? "Enhetschef" : "Handläggare"}</span>
                       <div>{u.unit || "Enhet inte ifylld"}</div>
                     </>
                   ),
@@ -234,9 +243,16 @@ function UsersContent({ d, contractLink }: { d: UsersView; contractLink: boolean
                 {
                   key: "act", label: "Åtgärd",
                   render: (u) => (
-                    <Button kind="ghost" icon={u.active ? "lock" : "refresh"} onClick={() => void toggleActive(u)}>
-                      {u.active ? "Spärra" : "Aktivera"}
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                      <Button kind="ghost" icon={u.active ? "lock" : "refresh"} onClick={() => void toggleActive(u)}>
+                        {u.active ? "Spärra" : "Aktivera"}
+                      </Button>
+                      {d.isAdmin && (
+                        <Button kind="ghost" icon="users" pending={setCustomerRole.pending} onClick={() => void toggleUnitManager(u)}>
+                          {u.role === "kommun_enhetschef" ? "Gör till handläggare" : "Gör till enhetschef"}
+                        </Button>
+                      )}
+                    </div>
                   ),
                 },
               ]}

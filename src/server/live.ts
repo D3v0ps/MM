@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ApiError, type Ctx } from "@/api/server";
 import { execute } from "@/api/handlers";
+import { executeViewAs } from "@/api/view-as";
 import type { Actor } from "@/api/roles";
 import type { LocalDateTime } from "@/core/time";
 import { PARTICIPANT_USER_ID } from "@/data/actors";
@@ -152,12 +153,16 @@ export function ctxFor(s: LiveSession): Ctx {
   });
 }
 
-/** Kör en fråga eller ett kommando i supabase-läget. Samma regler som minnesläget (execute validerar och kontrollerar roll). */
-export async function runLive(kind: "query" | "command", key: string, input: unknown): Promise<unknown> {
+/**
+ * Kör en fråga eller ett kommando i supabase-läget. Samma regler som minnesläget (execute validerar och kontrollerar roll).
+ * viewAs = kommunens vy (Karims beslut 2026-12-02, src/api/view-as.ts): läsarens egen klient (RLS) genom kommunanvändarens regler.
+ */
+export async function runLive(kind: "query" | "command", key: string, input: unknown, viewAs?: string): Promise<unknown> {
   const s = await liveSession();
   if (s.authUserId && !s.identity) throw new ApiError(403, "no_access", "Ditt konto har inte tillgång till Miljonmatch. Kontakta den som bjöd in dig.");
   try {
-    const res = await execute(kind, key, input, ctxFor(s));
+    const ctx = ctxFor(s);
+    const res = viewAs ? await executeViewAs(kind, key, input, ctx, viewAs, execute) : await execute(kind, key, input, ctx);
     return res === undefined ? null : res;
   } catch (e) {
     // Inte inloggad och åtgärden kräver en roll: 401, så att webbläsaren skickas till inloggningen.

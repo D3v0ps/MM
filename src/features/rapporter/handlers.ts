@@ -1,6 +1,6 @@
 // Hanterare för området rapporter (frågor och kommandon). Registreras via src/api/handlers.ts – importeras aldrig av skärmar.
 import { fail, ok } from "@/api/contract";
-import type { Actor, Role } from "@/api/roles";
+import { CUSTOMER_ROLES, type Actor, type Role } from "@/api/roles";
 import { handleCommand, type Ctx } from "@/api/server";
 import { reportDeliveryEmail } from "@/core/config";
 import { reportKindLabel } from "@/core/labels";
@@ -140,10 +140,10 @@ handleCommand(reportCorrect, { roles: REPORT_ROLES }, async (ctx, p) => {
 });
 
 // ---------------------------------------------------------------- report.open (tyst)
-handleCommand(reportOpen, { roles: ["kommun_handlaggare"], silent: true }, async (ctx, p) => {
+handleCommand(reportOpen, { roles: CUSTOMER_ROLES, silent: true }, async (ctx, p) => {
   const r = await ctx.repo.table("reports").get(p.reportId);
   if (!r) return fail("not_found", NOT_FOUND);
-  // Kvittens bara när en mottagare själv öppnar en levererad rapport.
+  // Kvittens bara när en mottagare själv öppnar en levererad rapport (enhetschefen kvitterar aldrig andras, Karims beslut 2026-12-02).
   const acknowledged = r.deliveredTo.includes(ctx.actor.userId);
   if (acknowledged && !r.openedAt && r.status === "delivered") await ctx.repo.table("reports").update(r.id, { openedAt: ctx.now(), openedBy: ctx.actor.userId });
   await ctx.audit({ action: "report.view", entity: "report", entityId: r.id, contractId: r.contractId, details: { by: "customer", acknowledged } });

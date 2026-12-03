@@ -74,6 +74,14 @@ export type Session = {
    */
   ownRoles?: Role[];
   chooseRole?: (role: Role) => Promise<void>;
+  /**
+   * Kommunens vy (Karims beslut 2026-12-02): Miljonbemanning ser portalen som en kommunanvändare – bara läsning. Då är actor och
+   * user kommunanvändarens (från servern, kommunvy.oppna) och varje anrop bär hens id (src/shell/view-as.tsx). name = hens namn
+   * för raden "Kommunens vy: …"; exit avslutar vyn (sidan byts av den som anropar).
+   */
+  viewAs?: { name: string; exit: () => void };
+  /** Bara systemadministratören och avtalsansvarig: öppna kommunens vy med svaret från kommunvy.oppna. */
+  startViewAs?: (target: { actor: Actor; user: SessionUser }) => void;
   /** Bara prototypen: byt roll/persona. */
   switchRole?: (role: Role, userId?: string) => void;
   signOut?: () => void;

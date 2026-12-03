@@ -10,11 +10,12 @@
 import type { EscalationRole } from "@/core/config";
 
 /** Kolumnerna: rollerna i appen (den vilande rollen handledare visas inte). */
-export const MATRIX_ROLES = ["admin", "avtalsansvarig", "samordnare", "coach", "chef", "ekonom", "kommun_handlaggare"] as const;
+export const MATRIX_ROLES = ["admin", "avtalsansvarig", "samordnare", "coach", "chef", "ekonom", "kommun_handlaggare", "kommun_enhetschef"] as const;
 export type MatrixRole = (typeof MATRIX_ROLES)[number];
 export const MATRIX_ROLE_LABEL: Record<MatrixRole, string> = {
   admin: "Admin", avtalsansvarig: "Avtals­ansvarig", samordnare: "Sam­ordnare", coach: "Coach", chef: "Chef och con­troller", ekonom: "Ekonom",
   kommun_handlaggare: "Kommunens hand­läggare",
+  kommun_enhetschef: "Kommunens enhets­chef",
 };
 
 /** Cellens värde (text och ikon på skärmen). */
@@ -37,9 +38,10 @@ export function roleMatrix(escalateTo: readonly EscalationRole[], escWord: Escal
     {
       title: "Ser",
       rows: [
-        row("cases", "Ärenden i avtalet", { admin: "las", avtalsansvarig: "alla", samordnare: "alla", coach: "alla", chef: "las", ekonom: "nummer", kommun_handlaggare: "egna" }),
+        // Kommunens enhetschef (Karims beslut 2026-12-02): läser alla beställningar i avtalet, skriver bara i sina egna.
+        row("cases", "Ärenden i avtalet", { admin: "las", avtalsansvarig: "alla", samordnare: "alla", coach: "alla", chef: "las", ekonom: "nummer", kommun_handlaggare: "egna", kommun_enhetschef: "las" }),
         row("notes", "Coachanteckningar", { admin: "las", avtalsansvarig: "ja", samordnare: "ja", coach: "ja", chef: "las" }),
-        row("reports", "Rapporter", { avtalsansvarig: "ja", samordnare: "ja", coach: "ja", chef: "las", kommun_handlaggare: "egna" }),
+        row("reports", "Rapporter", { avtalsansvarig: "ja", samordnare: "ja", coach: "ja", chef: "las", kommun_handlaggare: "egna", kommun_enhetschef: "las" }),
         row("billing", "Fakturaunderlag och belopp", { ekonom: "ja" }),
         row("config", "Avtalskonfiguration", { admin: "ja" }),
         row("audit", "Revisionslogg", { admin: "ja", chef: "ja" }),
@@ -52,6 +54,7 @@ export function roleMatrix(escalateTo: readonly EscalationRole[], escWord: Escal
         row("decline", "Avböja avrop", all(["avtalsansvarig", "samordnare"])),
         row("customers", "Bjuda in och spärra kommunanvändare", all(["admin", "avtalsansvarig"])),
         row("staff", "Lägga till kollegor och ändra roller", all(["admin"])),
+        row("unitmanager", "Ge och ta rollen Kommunens enhetschef", all(["admin"])),
         row("admin", "Ändra avtal och köra bakgrundsjobb", all(["admin"])),
         row("alerts", "Kvittera flaggor", all(["avtalsansvarig", "samordnare", "coach", "chef"])),
         row("deviations", "Registrera avtalsavvikelser och åtgärdsplaner", all(["avtalsansvarig", "samordnare", "chef"])),
@@ -108,6 +111,10 @@ export const ROLE_DESCRIPTIONS: readonly RoleDescription[] = [
   {
     key: "kommun_handlaggare", role: "Kommunens handläggare", org: "Botkyrka kommun", sees: "Egna beställda ärenden",
     does: "Beställer, läser rapporter, skickar meddelanden, kvitterar. Skapar sitt konto själv med en adress på kommunens domän", login: "E-post och engångskod",
+  },
+  {
+    key: "kommun_enhetschef", role: "Kommunens enhetschef", org: "Botkyrka kommun", sees: "Alla handläggares beställningar i avtalet",
+    does: "Som handläggaren, men bara i sina egna beställningar. Får rollen av Miljonbemanning", login: "E-post och engångskod",
   },
   { key: "deltagare", role: "Deltagare", org: "Utan inloggning i piloten", sees: "Egen plan och bokningar (utvecklingsfas 4)", does: "Svarar på Puls & kvalitetsmätningen via engångslänk", login: "Ingen – BankID senare" },
 ];

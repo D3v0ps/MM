@@ -65,7 +65,7 @@ const isWarningStep = (n: number) => n >= WARNING_STEPS.min && n <= WARNING_STEP
 /** Roller per sida som flaggorna länkar till (prototypens vyer och roller) – länken visas bara om rollen kan öppna sidan. */
 const VIEW_ROLES: Partial<Record<ViewId, readonly Role[]>> = {
   "arende.kort": ["samordnare", "avtalsansvarig", "coach", "handledare", "chef", "admin"],
-  "rapport.visa": ["samordnare", "avtalsansvarig", "coach", "handledare", "chef", "kommun_handlaggare"],
+  "rapport.visa": ["samordnare", "avtalsansvarig", "coach", "handledare", "chef", "kommun_handlaggare", "kommun_enhetschef"],
   // Ekonomi bara för ekonomen (beslut 5, 2026-10-07).
   "eko.start": ["ekonom"],
   "sam.inkorg": ["samordnare", "avtalsansvarig"],

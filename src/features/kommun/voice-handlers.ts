@@ -11,7 +11,9 @@ import { enqueueVoiceJob, ownDictation } from "../_shared/voice-jobs";
 import { confirmOwnUpload } from "../_shared/voice-upload";
 import { dictationFinish, dictationOptions, dictationState, type DictationOptions, type DictationState } from "./api";
 
-const HANDL = ["kommun_handlaggare"] as const;
+import { CUSTOMER_ROLES } from "@/api/roles";
+
+const HANDL = CUSTOMER_ROLES;
 
 async function stateOf(ctx: Ctx, aiRunId: string): Promise<DictationState | null> {
   const d = await ownDictation(ctx, aiRunId);

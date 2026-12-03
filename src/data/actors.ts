@@ -31,6 +31,8 @@ export const PROTOTYPE_ROLES: readonly PrototypeRole[] = [
   { key: "ekonom", label: "Ekonom", org: "mb", personaId: "u-lars", description: "Fakturaunderlag per ärende och månad – inga anteckningar eller rapporter." },
   { key: "admin", label: "Systemadmin", org: "mb", personaId: "u-robin", description: "Avtalskonfiguration, användare, underbiträden och logg." },
   { key: "kommun_handlaggare", label: "Kommunens handläggare", org: "customer", personaId: "k-maria", description: "Beställer, läser rapporter och skickar meddelanden." },
+  // Kommunens enhetschef (Karims beslut 2026-12-02): påhittad testperson, ser alla handläggares beställningar.
+  { key: "kommun_enhetschef", label: "Kommunens enhetschef", org: "customer", personaId: "k-sanna", description: "Ser alla handläggares beställningar. Skriver och beslutar bara i sina egna." },
   { key: "deltagare", label: "Deltagare (Puls & kvalitetsmätning)", org: "participant", personaId: null, description: "Svarar på Puls & kvalitetsmätningen via engångslänk – ingen inloggning." },
 ];
 
@@ -38,7 +40,7 @@ export type PrototypePerspective = { key: "leverantor" | "kund" | "deltagare"; l
 /** Perspektiven i prototypfältet (prototypens MM.PERSPECTIVES). */
 export const PERSPECTIVES: readonly PrototypePerspective[] = [
   { key: "leverantor", label: "Leverantör", long: "Leverantörens perspektiv – Miljonbemanning", roles: ["samordnare", "avtalsansvarig", "coach", "chef", "ekonom", "admin"], defaultRole: "samordnare" },
-  { key: "kund", label: "Kund", long: "Kundens perspektiv – Botkyrka kommun", roles: ["kommun_handlaggare"], defaultRole: "kommun_handlaggare" },
+  { key: "kund", label: "Kund", long: "Kundens perspektiv – Botkyrka kommun", roles: ["kommun_handlaggare", "kommun_enhetschef"], defaultRole: "kommun_handlaggare" },
   { key: "deltagare", label: "Deltagare", long: "Deltagarens perspektiv", roles: ["deltagare"], defaultRole: "deltagare" },
 ];
 

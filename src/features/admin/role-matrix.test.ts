@@ -36,6 +36,8 @@ describe("behörighetsmatrisen stämmer med hanterarna, rutterna och policyn (pa
       decline: ["arenden.caseDecline"],
       customers: ["admin.inviteCustomer", "admin.setCustomerActive"],
       staff: ["admin.inviteStaff", "admin.setStaffRoles"],
+      // Kommunens enhetschef (Karims beslut 2026-12-02): bara systemadministratören ger och tar rollen.
+      unitmanager: ["admin.setCustomerRole"],
       admin: ["admin.setContractManager", "admin.setIntakeCoach", "admin.setCustomerContact", "admin.setOrgRule", "admin.runJob"],
       alerts: ["ledning.alertAck"],
       deviations: ["ledning.cdevSave"],
@@ -91,6 +93,12 @@ describe("behörighetsmatrisen stämmer med hanterarna, rutterna och policyn (pa
     const coach = { userId: "u-amira", role: "coach" as const, contractIds: ["c-bot"] };
     expect(caseAccess(c, coach, { protectedIdentity: false, teamUserIds: [] })).toBe("full");
     expect(caseAccess(c, { userId: "u-eko", role: "ekonom", contractIds: ["c-bot"] }, { protectedIdentity: false, teamUserIds: [] })).toBe("billing");
+    // Kommunens enhetschef (Karims beslut 2026-12-02): läser alla beställningar i avtalet (kommunens nivå), skriver bara i egna.
+    expect(cells.kommun_enhetschef).toBe("las");
+    expect(has("kommun.deltagareLista", "kommun_enhetschef")).toBe(true);
+    const chef = { userId: "k-chef", role: "kommun_enhetschef" as const, contractIds: ["c-bot"] };
+    expect(caseAccess(c, chef, { protectedIdentity: false, teamUserIds: [] })).toBe("customer");
+    expect(caseAccess({ ...c, contractId: "c-annat" }, chef, { protectedIdentity: false, teamUserIds: [] })).toBe("none");
   });
 
   it("Ser: coachanteckningar – de som skriver, de som läser och aldrig ekonomen eller kommunen", () => {
@@ -105,7 +113,10 @@ describe("behörighetsmatrisen stämmer med hanterarna, rutterna och policyn (pa
   it("Ser: rapporter – de som godkänner, de som läser och kommunens egna", () => {
     for (const r of MATRIX_ROLES) {
       const expected: MatrixCell =
-        r === "kommun_handlaggare" ? (has("rapporter.reportOpen", r) ? "egna" : "nej") : has("rapporter.reportApprove", r) ? "ja" : has("rapporter.visa", r) ? "las" : "nej";
+        r === "kommun_handlaggare" ? (has("rapporter.reportOpen", r) ? "egna" : "nej")
+        // Enhetschefen läser alla levererade rapporter i avtalet men kvitterar bara sina egna (Karims beslut 2026-12-02).
+        : r === "kommun_enhetschef" ? (has("kommun.rapporter", r) ? "las" : "nej")
+        : has("rapporter.reportApprove", r) ? "ja" : has("rapporter.visa", r) ? "las" : "nej";
       expect(rowOf("reports").cells[r], r).toBe(expected);
     }
   });

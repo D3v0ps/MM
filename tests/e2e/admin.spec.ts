@@ -273,8 +273,8 @@ test("användare: avtalsansvarig bjuder in och spärrar en kommunanvändare", as
     await page.setViewportSize({ width: 1280, height: 900 });
   }
   const table = page.getByRole("table", { name: "Kommunens användare" });
-  // Kommunens chef finns inte längre (beslut 2026-10-07): fyra handläggare och rubrikraden.
-  await expect(table.getByRole("row")).toHaveCount(5);
+  // Kommunens chef finns inte längre (beslut 2026-10-07): fyra handläggare, enhetschefen (Karims beslut 2026-12-02) och rubrikraden.
+  await expect(table.getByRole("row")).toHaveCount(6);
   // Konto utan inbjudan (beslut 2026-10-07) står som en rad under tabellen – inte som förklaring i dialogen.
   await expect(main(page)).toContainText("Konto utan inbjudan: alla med en adress på @botkyrka.se");
   await btn(page, "Bjud in kommunanvändare").click();
@@ -288,11 +288,11 @@ test("användare: avtalsansvarig bjuder in och spärrar en kommunanvändare", as
   await dialog.getByRole("button", { name: "Skicka inbjudan" }).click();
   await expect(dialog).toContainText("Adressen måste sluta på @botkyrka.se");
   // Ingen användare skapas med fel domän (tabellen är dold för skärmläsare medan dialogen är öppen)
-  await expect(page.getByRole("table", { name: "Kommunens användare", includeHidden: true }).getByRole("row", { includeHidden: true })).toHaveCount(5);
+  await expect(page.getByRole("table", { name: "Kommunens användare", includeHidden: true }).getByRole("row", { includeHidden: true })).toHaveCount(6);
   await page.locator("#inv-email").fill("kim.andersson@botkyrka.se");
   await dialog.getByRole("button", { name: "Skicka inbjudan" }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(table.getByRole("row")).toHaveCount(6);
+  await expect(table.getByRole("row")).toHaveCount(7);
   const row = page.getByRole("row", { name: /Kim Andersson/ });
   await expect(row).toContainText("Handläggare");
   await expect(row).toContainText("Arbetsmarknadsenheten Tumba");
@@ -308,9 +308,9 @@ test("användare: avtalsansvarig bjuder in och spärrar en kommunanvändare", as
   expect(t).toContain("Eskaleringar: chef/controller – syns inte för coachen");
   // Matrisen stämmer med verkligheten (paket 1, A1): bara ekonomen ser belopp, coachen alla ärenden, chefen signerar loggkontrollen.
   const cells = async (key: string) => (await main(page).locator(`[data-matrix-row="${key}"] td`).allInnerTexts()).map((x) => x.trim());
-  expect(await cells("billing")).toEqual(["Nej", "Nej", "Nej", "Nej", "Nej", "Ja", "Nej"]);
+  expect(await cells("billing")).toEqual(["Nej", "Nej", "Nej", "Nej", "Nej", "Ja", "Nej", "Nej"]);
   expect((await cells("cases"))[3]).toBe("Alla");
-  expect(await cells("logcheck")).toEqual(["Nej", "Nej", "Nej", "Nej", "Ja", "Nej", "Nej"]);
+  expect(await cells("logcheck")).toEqual(["Nej", "Nej", "Nej", "Nej", "Ja", "Nej", "Nej", "Nej"]);
   expect((await cells("alerts"))[4]).toBe("Ja");
   await expect(page.getByRole("tab", { name: /Miljonbemanning/ })).toHaveCount(0);
 

@@ -522,7 +522,7 @@ describe("beslut 5: belopp bara för rollen ekonom – alla andra roller får te
     // Rollen handledare är vilande (beslut 2026-10-09): ingen testperson har den – aktören byggs här så att den också prövas.
     const dormant = { actor: { userId: "u-petra", role: "handledare", contractIds: ["c-bot"], customerUnit: null } satisfies Actor };
     const others = [...listPersonas(rt.raw()).filter((p) => p.actor.role !== "ekonom"), dormant];
-    expect(new Set(others.map((p) => p.actor.role))).toEqual(new Set(["samordnare", "avtalsansvarig", "coach", "handledare", "chef", "admin", "kommun_handlaggare", "deltagare"]));
+    expect(new Set(others.map((p) => p.actor.role))).toEqual(new Set(["samordnare", "avtalsansvarig", "coach", "handledare", "chef", "admin", "kommun_handlaggare", "kommun_enhetschef", "deltagare"]));
     for (const p of others) {
       for (const key of EKONOMI) {
         const e = await errorOf(rt.run(EKONOMI_COMMAND.test(key) ? "command" : "query", key, {}, p.actor));
