@@ -69,7 +69,10 @@ handleCommand(reportDeliver, { roles: REPORT_ROLES }, async (ctx, p) => {
   if (r.status !== "approved" && r.status !== "reviewed" && r.kind !== "weekly_attendance") return fail("not_approved", "Rapporten måste vara godkänd innan den levereras.");
   // Beställarrapporten lämnas till kommunen utanför Miljonmatch av avtalsansvarig (beslut 2026-10-07: kommunens chef finns inte
   // i portalen). Leveransen registreras – ingen mottagare, inget mejl och ingen bilaga i vanlig e-post (CLAUDE.md punkt 9).
+  // Bara när avtalsansvarig har godkänt den (status approved) – aldrig en granskad, och aldrig med den som levererar som
+  // godkännare (granskningen 2026-12-03; samma regel i RLS, 0057, och policy.ts).
   const outside = r.kind === "customer_summary";
+  if (outside && r.status !== "approved") return fail("not_approved", "Avtalsansvarig godkänner beställarrapporten innan den lämnas till kommunen.");
   const to = outside ? null : r.recipientUserId || c?.referrerId || null;
   if (r.kind === "weekly_attendance" && r.status === "waiting" && (!to || !r.week || !(await weeklyComplete(ctx, r.contractId, to, r.week as WeekKey)))) {
     return fail("incomplete", "All närvaro för veckan är inte registrerad ännu.");
@@ -77,7 +80,7 @@ handleCommand(reportDeliver, { roles: REPORT_ROLES }, async (ctx, p) => {
   if (r.kind === "final" && !r.finalText?.recommendation?.trim()) return fail("final_text", "Huvudcoachen skriver kvarstående hinder och rekommenderad fortsättning innan slutrapporten levereras.");
   const now = ctx.now();
   const patch: Partial<Report> = { status: "delivered", deliveredAt: now, deliveredTo: to ? [to] : [] };
-  if (!r.approvedAt) {
+  if (!r.approvedAt && !outside) {
     patch.approvedAt = now;
     patch.approvedBy = ctx.actor.userId;
   }

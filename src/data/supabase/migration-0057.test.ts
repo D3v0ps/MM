@@ -1,0 +1,141 @@
+// Migrationen 0057 (beställarrapporten godkänns bara av avtalsansvarig och lämnas bara när den är godkänd, granskningen 2026-12-03)
+// på data från före migrationen. Kör migrationerna före 0057, läser in testdatat och kör sedan 0057 och eventuella senare
+// migrationer – samma ordning som i driften. Bevisar att samordnaren före migrationen kunde registrera ett utkast som lämnat och
+// godkänna det själv direkt mot databasen, att det stoppas efter, att det appen gör fortfarande går (avtalsansvarig godkänner i eget
+// namn, samordnaren lämnar en godkänd rapport, rättelse, ersatt version, kvalitetsgranskning), att andra rapporter och service role
+// inte påverkas, att inga rader eller policyer ändras och att en andra körning inte ändrar något.
+// Bara påhittade uppgifter. Kör: npx vitest run src/data/supabase/migration-0057.test.ts
+import { readFileSync } from "node:fs";
+import { PGlite } from "@electric-sql/pglite";
+import { beforeAll, describe, expect, it } from "vitest";
+import { authUserIdFor } from "../../../scripts/db/seed-sql";
+import { allowed, asUser, attempt, loadSeedForExistingTables, migrationFiles, SUPABASE_STUB_SQL, type Attempt, type Tx } from "./pglite";
+
+const MIGRATION = "0057_bestallarrapport_godkannande.sql";
+/** Beställarrapporten för januari 2027 (utkast) och december 2026 (lämnad, godkänd av Johan). */
+const CS_JAN = "rep-16699";
+const CS_DEC = "rep-16698";
+const AT = "2027-02-01T09:30";
+
+let db: PGlite;
+let failure: string | null = null;
+type Row = { id: string; kind: string; status: string; approved_by: string | null; delivered_at: string | null; summary: string | null };
+const reports = async (): Promise<Row[]> =>
+  (await db.query<Row>("select id, kind, status, approved_by, delivered_at::text, summary from public.reports order by id")).rows;
+const reportPolicies = async () =>
+  (await db.query("select policyname, cmd, qual, with_check from pg_policies where schemaname = 'public' and tablename = 'reports' order by policyname")).rows;
+/** Som en testperson (rollen authenticated, rullas tillbaka): satserna i tur och ordning, varje sats som en Attempt. */
+const as = (userId: string, ...sqls: string[]) =>
+  asUser(db, authUserIdFor(userId), async (tx: Tx) => {
+    const out: Attempt[] = [];
+    for (const sql of sqls) out.push(await attempt(tx, sql, [], { keep: true }));
+    return out;
+  });
+const sara = (...sqls: string[]) => as("u-sara", ...sqls);
+const johan = (...sqls: string[]) => as("u-johan", ...sqls);
+/** true = satsen gick och träffade en rad. */
+const ok = (xs: Attempt[]) => xs.map(allowed);
+
+const deliver = (id: string) => `update public.reports set status = 'delivered', delivered_at = '${AT}', delivered_to = '{}' where id = '${id}'`;
+const approveAs = (id: string, by: string) => `update public.reports set status = 'approved', approved_by = '${by}', approved_at = '${AT}' where id = '${id}'`;
+const setSummary = (id: string) => `update public.reports set summary = 'Ändrad sammanfattning.', summary_ai_used = false where id = '${id}'`;
+
+let before: Row[] = [];
+let policiesBefore: unknown[] = [];
+let gapBefore: boolean[] = [];
+
+beforeAll(async () => {
+  const files = migrationFiles();
+  const at = files.findIndex((f) => f.endsWith(MIGRATION));
+  expect(at).toBeGreaterThan(0);
+  db = new PGlite();
+  await db.waitReady;
+  await db.exec(SUPABASE_STUB_SQL);
+  for (const f of files.slice(0, at)) await db.exec(readFileSync(f, "utf8"));
+  await loadSeedForExistingTables(db);
+  before = await reports();
+  policiesBefore = await reportPolicies();
+  // Luckan före 0057: samordnaren registrerar utkastet som lämnat, respektive godkänner det i avtalsansvarigs namn.
+  gapBefore = [ok(await sara(deliver(CS_JAN)))[0], ok(await sara(approveAs(CS_JAN, "u-johan")))[0], ok(await sara(approveAs(CS_JAN, "u-sara"), deliver(CS_JAN))).every(Boolean)];
+  try {
+    for (const f of files.slice(at)) await db.exec(readFileSync(f, "utf8"));
+  } catch (e) {
+    failure = (e as Error).message;
+  }
+}, 120_000);
+
+describe(`migrationen ${MIGRATION}`, () => {
+  it("går igenom – och före migrationen kunde samordnaren lämna och godkänna beställarrapporten direkt mot databasen", () => {
+    expect(failure).toBeNull();
+    expect(gapBefore).toEqual([true, true, true]);
+    expect(before.find((x) => x.id === CS_JAN)).toMatchObject({ kind: "customer_summary", status: "draft", approved_by: null, delivered_at: null });
+  });
+
+  it("efter: samordnaren lämnar aldrig ett utkast eller en granskad rapport, och godkänner aldrig – i eget eller någon annans namn", async () => {
+    expect(ok(await sara(deliver(CS_JAN)))).toEqual([false]);
+    expect(ok(await sara(approveAs(CS_JAN, "u-johan")))).toEqual([false]);
+    expect(ok(await sara(approveAs(CS_JAN, "u-sara")))).toEqual([false]);
+    expect(ok(await sara(`update public.reports set status = 'reviewed' where id = '${CS_JAN}'`, deliver(CS_JAN)))).toEqual([true, false]);
+    expect(ok(await sara(`update public.reports set delivered_at = '${AT}' where id = '${CS_JAN}'`))).toEqual([false]);
+    // Felkoden är behörighet saknas (42501), som policyerna.
+    expect((await sara(deliver(CS_JAN)))[0]).toMatchObject({ ok: false, code: "42501" });
+  });
+
+  it("efter: avtalsansvarig godkänner i eget namn – samordnaren lämnar sedan rapporten men byter aldrig den godkända sammanfattningen", async () => {
+    expect(ok(await johan(approveAs(CS_JAN, "u-sara")))).toEqual([false]);
+    expect(ok(await johan(`update public.reports set status = 'approved' where id = '${CS_JAN}'`))).toEqual([false]);
+    expect(ok(await johan(setSummary(CS_JAN), approveAs(CS_JAN, "u-johan"), deliver(CS_JAN)))).toEqual([true, true, true]);
+    // Samordnaren i samma transaktion efter avtalsansvarigs godkännande (godkänt som postgres först).
+    const approved = await asUser(db, authUserIdFor("u-sara"), async (tx) => [
+      await attempt(tx, setSummary(CS_JAN), [], { keep: true }),
+      await attempt(tx, deliver(CS_JAN), [], { keep: true }),
+    ], { before: async (tx) => void (await tx.query(`update public.reports set status = 'approved', approved_by = 'u-johan', approved_at = '${AT}', summary = 'Godkänd.' where id = '${CS_JAN}'`)) });
+    expect(ok(approved)).toEqual([false, true]);
+  });
+
+  it("efter: en lämnad rapport godkänns inte igen; en ny rad är ett utkast; slaget ändras aldrig till eller från beställarrapport", async () => {
+    expect(ok(await johan(approveAs(CS_DEC, "u-johan")))).toEqual([false]);
+    const copy = (status: string, approvedBy: string | null) =>
+      `insert into public.reports (id, contract_id, kind, month, period_start, period_end, status, version, approved_by, approved_at, delivered_to, summary_ai_used, previous_id, superseded, provisional_due)
+       values ('rep-x-kopia', 'c-bot', 'customer_summary', '2026-12', '2026-12-01', '2026-12-31', '${status}', 2, ${approvedBy ? `'${approvedBy}', '${AT}'` : "null, null"}, '{}', false, '${CS_DEC}', false, false)`;
+    expect(ok(await sara(copy("delivered", "u-johan")))).toEqual([false]);
+    expect(ok(await sara(copy("approved", "u-johan")))).toEqual([false]);
+    expect(ok(await sara(copy("draft", null)))).toEqual([true]);
+    const weekly = before.find((x) => x.kind === "weekly_attendance" && x.status === "draft")?.id ?? before.find((x) => x.kind === "weekly_attendance")!.id;
+    expect(ok(await sara(`update public.reports set kind = 'weekly_attendance' where id = '${CS_JAN}'`))).toEqual([false]);
+    expect(ok(await sara(`update public.reports set kind = 'customer_summary' where id = '${weekly}'`))).toEqual([false]);
+  });
+
+  it("efter: det appen gör med en lämnad rapport går som förut – rättelse, ersatt version, kvalitetsgranskning och rättelsens orsak", async () => {
+    expect(ok(await sara(
+      `update public.reports set correction_pending = 'rep-x-ny' where id = '${CS_DEC}'`,
+      `update public.reports set superseded = true, superseded_at = '${AT}', superseded_by = 'rep-x-ny' where id = '${CS_DEC}'`,
+      `update public.reports set quality_reviewed_by = 'u-sara', quality_reviewed_at = '${AT}' where id = '${CS_DEC}'`,
+      `update public.reports set correction_reason = 'Fel siffra.', corrected_by = 'u-sara', corrected_at = '${AT}', snapshot = null where id = '${CS_DEC}'`,
+      `update public.reports set id = id where id = '${CS_JAN}'`,
+    ))).toEqual([true, true, true, true, true]);
+  });
+
+  it("efter: andra rapporter och service role påverkas inte", async () => {
+    const monthly = before.find((x) => x.kind === "monthly" && x.status === "approved")!.id;
+    const res = await asUser(db, null, (tx) => attempt(tx, deliver(CS_JAN)), { role: "service_role" });
+    expect(allowed(res)).toBe(true);
+    expect(ok(await sara(deliver(monthly)))).toEqual([true]);
+  });
+
+  it("inga rader ändras och policyerna på reports är oförändrade", async () => {
+    expect(await reports()).toEqual(before);
+    expect(await reportPolicies()).toEqual(policiesBefore);
+  });
+
+  it("en andra körning ändrar ingenting – en trigger, och lås- och tidsgränsen är återställda efteråt", async () => {
+    const file = migrationFiles().find((f) => f.endsWith(MIGRATION))!;
+    await db.exec(readFileSync(file, "utf8"));
+    expect(await reports()).toEqual(before);
+    const n = async (sql: string) => (await db.query<{ n: number }>(sql)).rows[0].n;
+    expect(await n("select count(*)::int as n from pg_trigger where tgname = 'reports_customer_summary_guard'")).toBe(1);
+    const setting = async (name: string) => (await db.query<{ v: string }>(`select current_setting('${name}') as v`)).rows[0].v;
+    expect([await setting("lock_timeout"), await setting("statement_timeout")]).toEqual(["0", "0"]);
+    expect(ok(await sara(deliver(CS_JAN)))).toEqual([false]);
+  });
+});

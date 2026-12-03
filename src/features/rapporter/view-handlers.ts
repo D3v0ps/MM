@@ -466,6 +466,9 @@ handleCommand(reportQualityReview, { roles: ["samordnare"] }, async (ctx, p) => 
 handleCommand(reportSaveFinal, { roles: ["coach", "samordnare"] }, async (ctx, p) => {
   const r = await ctx.repo.table("reports").get(p.reportId);
   if (!r) return fail("not_found", NOT_FOUND);
+  // Bara slutrapporten har coachens text. Kommandot ändrar annars statusen i en annan rapport: en beställarrapport blev granskad
+  // (och en godkänd fick tillbaka granskad) utan avtalsansvarig – granskningen 2026-12-03.
+  if (r.kind !== "final") return fail("wrong_status", "Bara slutrapporten har kvarstående hinder och rekommenderad fortsättning.");
   const c = r.caseId ? await ctx.repo.table("cases").get(r.caseId) : null;
   // Coachen skriver i alla ärenden i avtalet (beslut 2026-10-09) – full åtkomst = personen läsbar (canEditCase).
   if (ctx.actor.role === "coach" && (!c || !(await canEditCase(ctx, c)))) return fail("forbidden", "Coachen skriver kvarstående hinder och rekommenderad fortsättning innan slutrapporten godkänns.");

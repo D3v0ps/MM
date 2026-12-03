@@ -358,10 +358,30 @@ function reportWrite(r: Report, a: Actor, raw: Raw): boolean {
     return !!cur && reportRead(r, a, raw) && reportToMe(cur, a) && customerReceiptOnly(cur, r, a);
   }
   if (!isMB(a) || !member(a, r.contractId)) return false;
+  if (!customerSummaryWrite(raw.get("reports", r.id), r, a)) return false;
   if (r.kind === "weekly_attendance") return has(CASE_WORKERS, a);
   if (r.kind === "customer_summary" || r.kind === "statistics") return a.role === "samordnare" || a.role === "avtalsansvarig";
   if (r.caseId) return has(CASE_EDITORS, a) && accessTo(raw, a, r.caseId) === "full";
   return false;
+}
+const deliveredStatus = (s: Report["status"]) => s === "delivered" || s === "opened";
+/**
+ * Beställarrapporten (granskningen 2026-12-03, triggern reports_customer_summary_guard i 0057): godkänns bara av avtalsansvarig i
+ * eget namn (status approved, approvedBy och approvedAt – och aldrig en levererad rapport) och registreras som lämnad bara när den
+ * är godkänd (approved → delivered, deliveredAt). Sammanfattningen ändras bara av avtalsansvarig. En ny rad (rättelsen) är ett
+ * utkast utan godkännande och leverans, och slaget ändras aldrig till eller från beställarrapport. Andra rapporter rörs inte.
+ */
+function customerSummaryWrite(cur: Report | undefined, next: Report, a: Actor): boolean {
+  if (!cur) return next.kind !== "customer_summary" || (next.status === "draft" && next.approvedBy == null && next.approvedAt == null && next.deliveredAt == null);
+  if (cur.kind !== next.kind) return cur.kind !== "customer_summary" && next.kind !== "customer_summary";
+  if (next.kind !== "customer_summary") return true;
+  const manager = a.role === "avtalsansvarig";
+  const changed = new Set(changedFields(cur, next));
+  const approving = changed.has("approvedBy") || changed.has("approvedAt") || (next.status === "approved" && cur.status !== "approved");
+  if (approving && !(manager && next.status === "approved" && !deliveredStatus(cur.status) && self(a, next.approvedBy) && next.approvedAt != null)) return false;
+  const delivering = changed.has("deliveredAt") || (deliveredStatus(next.status) && !deliveredStatus(cur.status));
+  if (delivering && !(cur.status === "approved" && next.status === "delivered" && next.deliveredAt != null)) return false;
+  return manager || (!changed.has("summary") && !changed.has("summaryAiUsed"));
 }
 
 // ---------------------------------------------------------------- Röstinspelning

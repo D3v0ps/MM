@@ -28,7 +28,8 @@ export const reportApprove = command("rapporter.reportApprove", z.object({
 /**
  * Leverera i portalen (prototypens report.deliver): mottagaren får ett mejl utan personuppgifter ("… finns i portalen –
  * logga in för att läsa"). Föregående version markeras som ersatt. Veckorapporten kan levereras när all närvaro är
- * registrerad (incomplete annars), slutrapporten när coachen skrivit rekommenderad fortsättning (final_text).
+ * registrerad (incomplete annars), slutrapporten när coachen skrivit rekommenderad fortsättning (final_text). Beställarrapporten
+ * registreras som lämnad bara när avtalsansvarig har godkänt den (not_approved annars).
  */
 export const reportDeliver = command("rapporter.reportDeliver", z.object({
   reportId: IdSchema,
@@ -289,13 +290,13 @@ export const reportQualityReview = command("rapporter.qualityReview", z.object({
 
 /**
  * Slutrapportens kvarstående hinder och rekommenderade fortsättning – huvudcoachens text (prototypens rap.saveFinal).
- * Rapporten blir granskad. En ändrad text i en godkänd rapport måste godkännas igen.
+ * Rapporten blir granskad. En ändrad text i en godkänd rapport måste godkännas igen. Bara slutrapporten (wrong_status annars).
  */
 export const reportSaveFinal = command("rapporter.saveFinal", z.object({
   reportId: IdSchema,
   obstacles: z.string().max(400),
   recommendation: z.string().max(600),
-}), { invalidates: [REPORTS, CASES, PORTAL, INBOX, COACH, MGMT, NAV, ...LOG] }).returns<Result<object, "not_found" | "forbidden" | "delivered" | "recommendation">>();
+}), { invalidates: [REPORTS, CASES, PORTAL, INBOX, COACH, MGMT, NAV, ...LOG] }).returns<Result<object, "not_found" | "forbidden" | "wrong_status" | "delivered" | "recommendation">>();
 
 /**
  * Beställarrapportens sammanfattning – avtalsansvarigs text (prototypens rap.saveSummary). aiUsed = texten är förslaget ur
