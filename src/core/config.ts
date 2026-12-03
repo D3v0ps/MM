@@ -345,6 +345,10 @@ const BonusSchema = z
   .strictObject({
     enabled: z.boolean(),
     model: z.string().min(1),
+    /**
+     * true = egen bonusfaktura per avtal och månad, skild från månadens faktura (beslutet 2026-11-04); false = stegen står på månadens
+     * faktura med deltagarveckorna, en rad per anspråk (Karims beslut 2026-12-03: "Dem ska gå iväg i samma faktura").
+     */
     separateInvoice: z.boolean(),
     /** Taket per deltagare (ärende), öre exkl. moms. */
     capOre: z.int().min(1).optional(),
@@ -378,10 +382,39 @@ const BonusSchema = z
      * regeln inte alls (som före beslutet).
      */
     stepItemActivities: z.partialRecord(z.enum(STEP_ITEMS), z.array(z.enum(ACTIVITY_TYPES)).min(1).max(ACTIVITY_TYPES.length)).optional(),
+    /**
+     * Händelsernas aktiviteter (samordnarens standard för SPEC §13 fråga 43, Karims godkända koppling mellan punkterna och aktiviteterna
+     * använd på händelserna, öppen för Karim): ett anspråk på steg 2 från en händelse av typen kräver att minst en av aktiviteterna är
+     * ikryssad i en godkänd mötesrapport (src/core/step-activities.ts eventActivityGate). Bara händelsetyper i step2EventKinds. En typ
+     * som inte står här prövas som förut mot alla aktiviteter för punkterna i steg 2.
+     */
+    eventActivities: z.partialRecord(z.enum(OUTCOME_EVENT_KINDS), z.array(z.enum(ACTIVITY_TYPES)).min(1).max(ACTIVITY_TYPES.length)).optional(),
+    /**
+     * När progressionen faktureras (Karims beslut 2026-12-03): "submitted" = när anspråket skickas till kommunen – raden står på
+     * fakturan för månaden då det skickades, och ett avslag eller ett återtagande krediteras på nästa faktura; "approved" = när
+     * kommunen godkänner (beslutet 2026-11-04). Saknas: "approved". Gäller alla fem stegen (steg 4 och 5 behåller sina regler för
+     * när de kan skickas) – src/core/bonus-billing.ts.
+     */
+    invoiceOn: z.enum(["submitted", "approved"]).optional(),
+    /**
+     * Steg 1 – progressionsbedömning före och efter (Karims beslut 2026-12-03: "Kartläggning + en månadsbedömning"): intakeApproved =
+     * en godkänd kartläggning (före) krävs; minApprovedMonthly = så många godkända månadsbedömningar (efter). Saknas: ingen
+     * kartläggning och två månadsbedömningar (före och efter, beslutet 2026-11-04).
+     */
+    step1Evidence: z.strictObject({ intakeApproved: z.boolean(), minApprovedMonthly: z.int().min(0).max(24) }).optional(),
   })
   .superRefine((b, ctx) => {
     for (const [item, types] of Object.entries(b.stepItemActivities ?? {})) {
       if (types && new Set(types).size !== types.length) ctx.addIssue({ code: "custom", message: "Samma aktivitet står två gånger för punkten", path: ["stepItemActivities", item] });
+    }
+    for (const [kind, types] of Object.entries(b.eventActivities ?? {})) {
+      if (types && new Set(types).size !== types.length) ctx.addIssue({ code: "custom", message: "Samma aktivitet står två gånger för händelsen", path: ["eventActivities", kind] });
+      if (!(b.step2EventKinds ?? []).includes(kind as (typeof OUTCOME_EVENT_KINDS)[number])) {
+        ctx.addIssue({ code: "custom", message: "Händelsen ger inget förslag till steg 2 (step2EventKinds)", path: ["eventActivities", kind] });
+      }
+    }
+    if (b.step1Evidence && !b.step1Evidence.intakeApproved && b.step1Evidence.minApprovedMonthly < 1) {
+      ctx.addIssue({ code: "custom", message: "Steg 1 kräver minst en bedömning före och efter", path: ["step1Evidence"] });
     }
     if (!b.enabled) return;
     if (isUnset(b.model)) ctx.addIssue({ code: "custom", message: "Bonus kan inte slås på medan modellen inte är fastställd", path: ["model"] });
@@ -767,12 +800,20 @@ export type BonusSection = OperationalConfig["bonus"];
  * kommunens version av avtalet saknar det (mm.customer_safe_config, customerSafeConfig nedan) – bara faktureringen behöver det
  * (BonusBillingModel).
  */
-export type BonusModel = Required<Omit<BonusSection, "capOre" | "stepItemMin" | "stepItemActivities">> & {
+export type BonusModel = Required<Omit<BonusSection, "capOre" | "stepItemMin" | "stepItemActivities" | "eventActivities" | "invoiceOn" | "step1Evidence">> & {
   enabled: true;
   capOre?: number;
   stepItemMin?: NonNullable<BonusSection>["stepItemMin"];
   stepItemActivities?: NonNullable<BonusSection>["stepItemActivities"];
+  eventActivities?: NonNullable<BonusSection>["eventActivities"];
+  invoiceOn?: NonNullable<BonusSection>["invoiceOn"];
+  step1Evidence?: NonNullable<BonusSection>["step1Evidence"];
 };
+/** När progressionen faktureras (bonus.invoiceOn, Karims beslut 2026-12-03): "approved" när avtalet inte säger något (beslutet 2026-11-04). */
+export const bonusInvoiceOn = (m: Pick<BonusModel, "invoiceOn"> | null | undefined): "submitted" | "approved" => m?.invoiceOn ?? "approved";
+export type Step1Evidence = NonNullable<NonNullable<BonusSection>["step1Evidence"]>;
+/** Steg 1:s bedömningar före och efter (bonus.step1Evidence, Karims beslut 2026-12-03). Saknas: två godkända månadsbedömningar (2026-11-04). */
+export const step1EvidenceOf = (m: Pick<BonusModel, "step1Evidence"> | null | undefined): Step1Evidence => m?.step1Evidence ?? { intakeApproved: false, minApprovedMonthly: 2 };
 /** Bonusmodellen med taket – för faktureringen och prislistan (bara ekonomen, som läser hela avtalet). */
 export type BonusBillingModel = BonusModel & { capOre: number };
 const BONUS_RULE_KEYS = ["offset", "attendanceMinPercent", "speedWeeks", "sustainMonths", "resultWindowMonthsAfterEnd", "step2EventKinds", "step3EventKinds", "steps"] as const;
@@ -1208,7 +1249,11 @@ export const BOTKYRKA_CONFIG: OperationalConfig = /*#__PURE__*/ deepFreeze(
     bonus: {
       enabled: true,
       model: "Miljonbemannings incitamentsmodell med bonussteg 1–5, godtagen av Botkyrka kommun",
-      separateInvoice: true,
+      // Karims beslut 2026-12-03: progressionen faktureras på månadens faktura (samma faktura som deltagarveckorna) när anspråket
+      // skickas till kommunen – ett avslag eller ett återtagande krediteras på nästa faktura. Produktionen:
+      // supabase/manual/2026-12-incitamentsmodellen-faktura-botkyrka.sql.
+      separateInvoice: false,
+      invoiceOn: "submitted",
       capOre: 1200000,
       offset: "never",
       attendanceMinPercent: 80,
@@ -1229,10 +1274,12 @@ export const BOTKYRKA_CONFIG: OperationalConfig = /*#__PURE__*/ deepFreeze(
       stepItemMin: { ansokningshandlingar: 2 },
       // Aktiviteter före progressionsersättning (Karims beslut 2026-12-02, mappningen godkänd av Karim): en punkt räknas bara när minst
       // en av aktiviteterna är ikryssad i en godkänd mötesrapport. Produktionen: supabase/manual/2026-12-aktiviteter-progression-botkyrka.sql.
+      // Karims beslut 2026-12-02 (aktiviteterna speglar progressionen): branschintroduktion → Branschkännedom, teknisk kompetens →
+      // Teknisk kompetensutveckling eller Yrkesförberedande träning. Produktionen: 2026-12-incitamentsmodellen-faktura-botkyrka.sql.
       stepItemActivities: {
         individuell_plan: ["Kartläggning och individuell planering"],
         ansokningshandlingar: ["CV och ansökningar"],
-        branschintroduktion: ["Yrkesförberedande träning"],
+        branschintroduktion: ["Branschkännedom"],
         arbetsgivarnara: ["Studiebesök och arbetsplatsbesök", "Matchning mot arbetsgivare"],
         praktik: ["Praktik/APL"],
         validering: ["Vägledning om studier och validering"],
@@ -1240,8 +1287,19 @@ export const BOTKYRKA_CONFIG: OperationalConfig = /*#__PURE__*/ deepFreeze(
         jobbspar: ["Vägledning om studier och validering"],
         branschintyg: ["Yrkesspecifika moment"],
         arbetsintervju: ["Intervjuträning", "Matchning mot arbetsgivare"],
-        teknisk_kompetens: ["Yrkesförberedande träning"],
+        teknisk_kompetens: ["Teknisk kompetensutveckling", "Yrkesförberedande träning"],
       },
+      // Samordnarens standard för SPEC §13 fråga 43 (Karims koppling mellan punkterna och aktiviteterna använd på händelserna, öppen för
+      // Karim): ett anspråk på steg 2 från en händelse kräver händelsens aktivitet i en godkänd mötesrapport.
+      eventActivities: {
+        praktik_startad: ["Praktik/APL"],
+        validering_uppnadd: ["Vägledning om studier och validering"],
+        yrkesbevis: ["Yrkesspecifika moment"],
+        intervju_arbetsgivarkontakt: ["Intervjuträning", "Matchning mot arbetsgivare"],
+      },
+      // Karims beslut 2026-12-03: progressionsbedömning före och efter i steg 1 = en godkänd kartläggning och minst en godkänd
+      // månadsbedömning.
+      step1Evidence: { intakeApproved: true, minApprovedMonthly: 1 },
     },
     // Puls & kvalitetsmätningen (Karims beslut 2026-11-25): skalan 1–6 (nöjd 4–6) och decemberutskicket – mejl måndag 14 december
     // 09.00, påminnelse 21 december, länken gäller till och med 3 januari. Produktionen: supabase/manual/2026-12-puls-kvalitet-botkyrka.sql.

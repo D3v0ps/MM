@@ -4,14 +4,16 @@
 // står i prislistan (price_items, unit bonus_step) och räknas bara på bonusfakturan (./bonus-billing.ts).
 //
 // Regler (förslag – regelstyrt, ingen AI; en människa skickar alltid):
-//   Steg 1  närvaron från start till i dag (eller slutdatum) är minst attendanceMinPercent, ärendet har minst två godkända
-//           månadsbedömningar (före och efter) och de fyra punkterna (individuell plan, förbättrade ansökningshandlingar,
+//   Steg 1  närvaron från start till i dag (eller slutdatum) är minst attendanceMinPercent, ärendet har progressionsbedömningen före
+//           och efter (bonus.step1Evidence – Karims beslut 2026-12-03: en godkänd kartläggning och minst en godkänd
+//           månadsbedömning; utan nyckeln två godkända månadsbedömningar) och de fyra punkterna (individuell plan, förbättrade ansökningshandlingar,
 //           branschintroduktion, arbetsgivarnära aktivitet) är uppfyllda av uppnådda delmål (Karims beslut 2026-11-11 –
 //           stepItemStatuses i ./progress-goals.ts; minst bonus.stepItemMin delmål per punkt, annars ett). Coachens äldre checklista
 //           läses bara i anspråk som redan är skickade (det frysta underlaget).
-//   Steg 2  en händelse av typerna step2EventKinds under insatsen, eller (Karims beslut 2026-11-11) en punkt i steg 2 som blir
-//           uppfylld av uppnådda delmål under insatsen – dagen då punkten blev uppfylld. Coachen fyller i verifieringens typ och
-//           datum. Ett förslag från delmålen skapas en gång per ärende.
+//   Steg 2  en händelse av typerna step2EventKinds under insatsen – med händelsens aktivitet ikryssad i en godkänd mötesrapport när
+//           avtalet kopplar händelsen till aktiviteter (bonus.eventActivities, samordnarens standard för SPEC §13 fråga 43) – eller
+//           (Karims beslut 2026-11-11) en punkt i steg 2 som blir uppfylld av uppnådda delmål under insatsen – dagen då punkten blev
+//           uppfylld. Coachen fyller i verifieringens typ och datum. Ett förslag från delmålen skapas en gång per ärende.
 //   Steg 3  en händelse av typerna step3EventKinds med registrerad verifiering, från start till och med resultWindowMonthsAfterEnd
 //           månader efter slutdatum (pågående insats: allt från start). Resultatdatum = händelsens dag.
 //   Steg 5  tillsammans med steg 3 när resultatdatum är senast speedWeeks veckor från start.
@@ -26,12 +28,14 @@
 // ordning efter kommunens beslut (decidedAt, sedan id) får beloppet min(pris, max(0, tak − summan av de tidigare)). Ett anspråk
 // som redan står på en skapad faktura räknas med det fakturerade beloppet; ett anspråk utan ett riktigt pris stoppar de senare
 // anspråken i ärendet (taket går inte att räkna).
-import type { BonusClaim, BonusClaimStatus, BonusKind, Case, Db, MonthlyAssessment, OutcomeEvent } from "@/data/schema";
+import type { BonusClaim, BonusClaimStatus, BonusKind, Case, Db, IntakeAssessment, MonthlyAssessment, OutcomeEvent } from "@/data/schema";
 import { BONUS_ACTIVE_STATUSES, BONUS_CHECKLIST_ITEMS } from "@/data/schema";
 import { step1ItemsMet, step2ReachedOn, stepItemStatuses } from "./progress-goals";
-import { gateStepItems, missingActivityLines, step2ActivityLine, type ActivityCheckIn, type GatedStepItem } from "./step-activities";
+import {
+  eventActivityGate, eventActivityLine, gateStepItems, missingActivityLines, step2ActivityLine, type ActivityCheckIn, type ActivityGate, type GatedStepItem,
+} from "./step-activities";
 import { attendanceStats } from "./attendance";
-import { bonusStepLabel, type BonusModel } from "./config";
+import { bonusStepLabel, step1EvidenceOf, type BonusModel } from "./config";
 import type { DomainEnv } from "./env";
 import { addDays, addMonthsDate, dayOf, type LocalDate, type LocalDateTime } from "./time";
 import { looksLikePnr } from "./validation";
@@ -120,12 +124,49 @@ export function bonusAttendance(db: Pick<Db, "activities" | "attendance">, c: Pi
 /** Godkända månadsbedömningar i ärendet, äldst först (före och efter). */
 export const approvedAssessments = (db: Pick<Db, "monthly_assessments">, caseId: string): MonthlyAssessment[] =>
   db.monthly_assessments.filter((a) => a.caseId === caseId && a.status === "approved").sort((a, b) => (a.month < b.month ? -1 : a.month > b.month ? 1 : 0));
+/** Det steg 1 läser ur kartläggningen: bara att den är godkänd – aldrig nivån eller texten. */
+export type IntakeEvidence = Pick<IntakeAssessment, "caseId" | "status">;
+/** Ärendet har en godkänd kartläggning (bedömningen före, Karims beslut 2026-12-03). */
+export const hasApprovedIntake = (rows: readonly IntakeEvidence[], caseId: string): boolean => rows.some((r) => r.caseId === caseId && r.status === "approved");
+/**
+ * Felraderna för progressionsbedömningen före och efter i steg 1 (bonus.step1Evidence, Karims beslut 2026-12-03: "Kartläggning + en
+ * månadsbedömning"). Tom lista = uppfyllt. Utan nyckeln: två godkända månadsbedömningar (före och efter, beslutet 2026-11-04).
+ */
+export function step1EvidenceLines(m: Pick<BonusModel, "step1Evidence">, approvedIntake: boolean, approvedMonthly: number): string[] {
+  const e = step1EvidenceOf(m);
+  const out: string[] = [];
+  if (e.intakeApproved && !approvedIntake) out.push("Det behövs en godkänd kartläggning (före).");
+  if (approvedMonthly < e.minApprovedMonthly) {
+    const n = e.minApprovedMonthly;
+    out.push(
+      e.intakeApproved
+        ? n === 1 ? "Det behövs minst en godkänd månadsbedömning (efter)." : `Det behövs minst ${n} godkända månadsbedömningar (efter).`
+        : n === 2 ? "Det behövs minst två godkända månadsbedömningar (före och efter)." : `Det behövs minst ${n} godkända månadsbedömningar (före och efter).`,
+    );
+  }
+  return out;
+}
 
 // ---------------------------------------------------------------- Förslagen
 export type BonusRuleDb = Pick<Db, "cases" | "activities" | "attendance" | "monthly_assessments" | "outcome_events" | "bonus_claims" | "progress_goals" | "case_progress_goals"> & {
   /** Mötesrapporterna (bara de godkända räknas) – aktiviteterna före progressionsersättning (Karims beslut 2026-12-02). */
   check_ins: readonly ActivityCheckIn[];
+  /** Kartläggningarna (bara att en är godkänd räknas) – steg 1:s bedömning före (Karims beslut 2026-12-03). */
+  intake_assessments: readonly IntakeEvidence[];
 };
+/**
+ * Aktiviteten för ett anspråk på steg 2 från en händelse (samordnarens standard för SPEC §13 fråga 43): händelsens aktiviteter ur
+ * bonus.eventActivities prövade till i dag (datumet är händelsens och flyttas inte). null = anspråket bygger inte på en händelse, eller
+ * avtalet kopplar inte händelsens typ till aktiviteter (då gäller step2ActivityLine som förut).
+ */
+export function claimEventActivity(
+  db: { check_ins: readonly ActivityCheckIn[]; outcome_events: readonly Pick<OutcomeEvent, "id" | "kind">[] }, k: Pick<BonusClaim, "caseId" | "step" | "outcomeEventId">,
+  m: Pick<BonusModel, "eventActivities">, today: LocalDate,
+): ActivityGate | null {
+  if (k.step !== 2 || !k.outcomeEventId) return null;
+  const ev = db.outcome_events.find((e) => e.id === k.outcomeEventId);
+  return ev ? eventActivityGate(db.check_ins, k.caseId, ev.kind, m, today) : null;
+}
 /** Det som punkterna i steg 1–2 läses ur: delmålen och mötesrapporternas ikryssade aktiviteter. */
 export type StepItemDb = Pick<Db, "progress_goals" | "case_progress_goals"> & { check_ins: readonly ActivityCheckIn[] };
 /**
@@ -195,20 +236,26 @@ export function bonusSuggestions(db: BonusRuleDb, m: BonusModel, env: Pick<Domai
     if (step3 && step3.id !== "new" && !active(4) && (step3.status === "submitted" || step3.status === "approved") && today >= sustainDate(step3.reachedOn, m) && !usedFollows(4, step3.id)) {
       out.push({ ...base, step: 4, kind: stepKind(4), outcomeEventId: null, follows: step3.id, reachedOn: sustainDate(step3.reachedOn, m), verificationKind: null });
     }
-    // Steg 2: en händelse under insatsen – annars en punkt i steg 2 som uppnådda delmål uppfyller under insatsen (en gång per ärende:
-    // inte om ärendet redan haft ett förslag från reglerna utan händelse).
+    // Steg 2: en händelse under insatsen (med händelsens aktivitet ikryssad när avtalet kopplar den – samordnarens standard för SPEC §13
+    // fråga 43) – annars en punkt i steg 2 som uppnådda delmål uppfyller under insatsen (en gång per ärende: inte om ärendet redan haft
+    // ett förslag från reglerna utan händelse).
     if (!active(2)) {
-      const e = events.find((x) => (m.step2EventKinds as readonly string[]).includes(x.kind) && duringInsats(c, x.occurredOn, today) && !usedEvent(2, x.id));
+      const ticked = (x: OutcomeEvent) => {
+        const gate = eventActivityGate(db.check_ins, c.id, x.kind, m, today);
+        return !gate || !!gate.tickedOn;
+      };
+      const e = events.find((x) => (m.step2EventKinds as readonly string[]).includes(x.kind) && duringInsats(c, x.occurredOn, today) && !usedEvent(2, x.id) && ticked(x));
       if (e) out.push({ ...base, step: 2, kind: stepKind(2), outcomeEventId: e.id, follows: null, reachedOn: e.occurredOn, verificationKind: e.verificationKind });
       else if (!claims.some((x) => x.step === 2 && x.source === "auto" && x.outcomeEventId == null)) {
         const reached = step2ReachedOn(caseStepItems(db, c, 2, m, today));
         if (reached && duringInsats(c, reached, today)) out.push({ ...base, step: 2, kind: stepKind(2), outcomeEventId: null, follows: null, reachedOn: reached, verificationKind: null });
       }
     }
-    // Steg 1: närvaron, minst två godkända bedömningar och de fyra punkterna (uppnådda delmål) – en gång per ärende.
+    // Steg 1: närvaron, bedömningarna före och efter (step1Evidence) och de fyra punkterna (uppnådda delmål) – en gång per ärende.
     if (!claims.some((x) => x.step === 1)) {
       const att = bonusAttendance(db, c, m, env);
-      if (att.meets && approvedAssessments(db, c.id).length >= 2 && step1ItemsMet(caseStepItems(db, c, 1, m, today))) {
+      const evidence = step1EvidenceLines(m, hasApprovedIntake(db.intake_assessments, c.id), approvedAssessments(db, c.id).length);
+      if (att.meets && !evidence.length && step1ItemsMet(caseStepItems(db, c, 1, m, today))) {
         out.push({ ...base, step: 1, kind: stepKind(1), outcomeEventId: null, follows: null, reachedOn: today, verificationKind: null });
       }
     }
@@ -264,6 +311,13 @@ export type SubmitContext = {
   step3: Pick<BonusClaim, "status" | "reachedOn"> | null;
   attendance: Pick<BonusAttendance, "meets" | "percent">;
   approvedAssessments: number;
+  /** Steg 1: ärendet har en godkänd kartläggning (bedömningen före – bonus.step1Evidence, Karims beslut 2026-12-03). */
+  approvedIntake: boolean;
+  /**
+   * Steg 2 från en händelse: händelsens aktivitet (claimEventActivity – bonus.eventActivities, samordnarens standard för SPEC §13 fråga
+   * 43). null = prövas mot alla aktiviteter för punkterna i steg 2 (step2ActivityLine).
+   */
+  eventActivity: ActivityGate | null;
   /**
    * Steg 1–2: punkterna ur de uppnådda delmålen och de ikryssade aktiviteterna (caseStepItems med anspråkets datum – stepItemsUntil).
    * Steg 2 prövar bara aktiviteterna (step2ActivityLine), oavsett om anspråket bygger på punkterna, en händelse eller Skapa underlag.
@@ -302,7 +356,7 @@ export function submitProblems(x: SubmitContext, m: BonusModel): string[] {
   }
   if (step === 1) {
     if (!x.attendance.meets) out.push(`Närvaron är under ${m.attendanceMinPercent} procent.`);
-    if (x.approvedAssessments < 2) out.push("Det behövs minst två godkända månadsbedömningar (före och efter).");
+    out.push(...step1EvidenceLines(m, x.approvedIntake, x.approvedAssessments));
     // Punkterna räknas fram ur de uppnådda delmålen (Karims beslut 2026-11-11) – coachen markerar delmålen på deltagarkortet.
     for (const it of x.stepItems) {
       if (!it.goalsMet) out.push(`${it.label}: inte uppfyllt (${it.goals.length} av ${it.need} delmål uppnådda).`);
@@ -314,8 +368,9 @@ export function submitProblems(x: SubmitContext, m: BonusModel): string[] {
   // Steg 2 – från punkterna, från en händelse eller skapat med Skapa underlag (Karims beslut 2026-12-02: "aktiviteter måste vara
   // ikryssat innan det ens är möjligt att begära progressionsersättning"): minst en av aktiviteterna för punkterna i steg 2 är
   // ikryssad i en godkänd mötesrapport. Bara aktiviteten – delmålen prövas när förslaget skapas, som före beslutet (SPEC §13 fråga 43).
+  // Ett anspråk från en händelse som avtalet kopplar till aktiviteter (bonus.eventActivities) prövas mot händelsens aktivitet.
   if (step === 2) {
-    const line = step2ActivityLine(x.stepItems);
+    const line = x.eventActivity ? eventActivityLine(x.eventActivity) : step2ActivityLine(x.stepItems);
     if (line) out.push(line);
   }
   if (step === 3 && (!k.reachedOn || !inResultWindow(x.case, k.reachedOn, m) || k.reachedOn > x.today)) {

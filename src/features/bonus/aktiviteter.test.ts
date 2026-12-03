@@ -95,32 +95,39 @@ describe("ett förslag som inte uppfyller regeln står kvar, visar felet och kan
     expect(rows("bonus_claims").find((k) => k.id === res.claimId)).toMatchObject({ outcomeEventId: null, source: "manual" });
     const activityLines = async () => (await q(bonusReview, { claimId: res.claimId }, amira()))!.problems.filter((p) => p.startsWith("Aktiviteten") || p.startsWith("Ingen punkt"));
     expect(await activityLines()).toEqual([
-      missingActivityText(["Praktik/APL", "Vägledning om studier och validering", "Yrkesspecifika moment", "Intervjuträning", "Matchning mot arbetsgivare", "Yrkesförberedande träning"]),
+      missingActivityText([
+        "Praktik/APL", "Vägledning om studier och validering", "Yrkesspecifika moment", "Intervjuträning", "Matchning mot arbetsgivare", "Teknisk kompetensutveckling",
+        "Yrkesförberedande träning",
+      ]),
     ]);
     // En godkänd mötesrapport med Intervjuträning – utan något delmål för steg 2 – räcker.
     expect(await run(checkinSave, { caseId: ONE, data: meeting(["Intervjuträning"]), approve: true }, amira())).toMatchObject({ ok: true });
     expect(await activityLines()).toEqual([]);
   });
 
-  it("steg 2 från en händelse prövas också: utan en av aktiviteterna för steg 2 kan det inte skickas – med den går det", async () => {
+  it("steg 2 från en händelse prövas mot händelsens aktivitet (samordnarens standard för SPEC §13 fråga 43): utan Praktik/APL kan en praktik inte skickas – med den går det", async () => {
     clearActivities(ONE);
     const ev = await run(eventAdd, { caseId: ONE, kind: "praktik_startad", occurredOn: "2027-01-20", actor: "Lagret i Tumba", verificationKind: "Praktikavtal" }, amira());
     if (!ev.ok) throw new Error(ev.error);
-    // Förslaget från händelsen (som jobbet skapar det – bonusSuggestions är oförändrad för händelser).
+    // Förslaget från händelsen (som det låg kvar från före regeln – jobbet skapar det först när Praktik/APL är ikryssad).
     const k = { ...rows("bonus_claims")[0], id: "bonus-test-ev", caseId: ONE, step: 2, kind: stepKind(2), status: "suggested" as const, source: "auto" as const, outcomeEventId: ev.eventId,
       followsClaimId: null, reachedOn: "2027-01-20", verificationKind: "Praktikavtal", verificationOn: "2027-01-19", basis: "", checklist: {}, snapshot: null, submittedAt: null, submittedBy: null,
       withdrawnAt: null, withdrawnBy: null, customerDecision: null, decidedAt: null, decidedBy: null, decisionNote: null, amountOre: null, invoiceDraftId: null };
     rt.store.insertRow("bonus_claims", k);
     const lines = async () => (await q(bonusReview, { claimId: k.id }, amira()))!.problems.filter((p) => p.startsWith("Aktiviteten"));
-    expect(await lines()).toEqual([
-      missingActivityText(["Praktik/APL", "Vägledning om studier och validering", "Yrkesspecifika moment", "Intervjuträning", "Matchning mot arbetsgivare", "Yrkesförberedande träning"]),
-    ]);
+    expect(await lines()).toEqual([MISSING_PRAKTIK]);
+    // Kortet visar samma felrad under steget.
+    expect(step(await q(bonusCard, { caseId: ONE }, amira()), 2)!.missing).toEqual([MISSING_PRAKTIK]);
+    // En annan aktivitet för steg 2 räcker inte för en praktik.
+    expect(await run(checkinSave, { caseId: ONE, data: meeting(["Intervjuträning"]), approve: true }, amira())).toMatchObject({ ok: true });
+    expect(await lines()).toEqual([MISSING_PRAKTIK]);
     const submit = () => run(bonusSubmit, { claimId: k.id, basis: "", reachedOn: k.reachedOn, verificationKind: k.verificationKind, verificationOn: k.verificationOn, checklist: {} }, amira());
     expect(await submit()).toMatchObject({ ok: false, error: "problems" });
     expect(rows("bonus_claims").find((x) => x.id === k.id)).toMatchObject({ status: "suggested", submittedAt: null });
     // Praktik/APL i en godkänd mötesrapport efter händelsen (mötet 1 februari): ett anspråk på en händelse prövas till i dag.
     expect(await run(checkinSave, { caseId: ONE, data: meeting(["Praktik/APL"]), approve: true }, amira())).toMatchObject({ ok: true });
     expect(await lines()).toEqual([]);
+    expect(step(await q(bonusCard, { caseId: ONE }, amira()), 2)!.missing).toEqual([]);
   });
 
   it("steg 1 i BOT-26-0002: utan ikryssade aktiviteter – fyra felrader, Skicka nekas, anspråket ligger kvar som förslag", async () => {
@@ -132,7 +139,7 @@ describe("ett förslag som inte uppfyller regeln står kvar, visar felet och kan
     expect(review?.problems).toEqual([
       "Aktiviteten Kartläggning och individuell planering är inte ikryssad i någon godkänd mötesrapport.",
       "Aktiviteten CV och ansökningar är inte ikryssad i någon godkänd mötesrapport.",
-      "Aktiviteten Yrkesförberedande träning är inte ikryssad i någon godkänd mötesrapport.",
+      "Aktiviteten Branschkännedom är inte ikryssad i någon godkänd mötesrapport.",
       "Aktiviteten Studiebesök och arbetsplatsbesök eller Matchning mot arbetsgivare är inte ikryssad i någon godkänd mötesrapport.",
     ]);
     expect(review?.facts.stepItems.every((x) => !x.fulfilled && !!x.missingActivity)).toBe(true);
@@ -150,11 +157,11 @@ describe("ett förslag som inte uppfyller regeln står kvar, visar felet och kan
     // 1 februari med alla fyra. Kortet visade Uppfyllt (i dag) medan granskningen sa att aktiviteterna inte var ikryssade.
     clearActivities(TWO);
     expect(rows("bonus_claims").find((x) => x.id === STEP1_CLAIM)?.reachedOn).toBe("2027-01-30");
-    const all = ["Kartläggning och individuell planering", "CV och ansökningar", "Yrkesförberedande träning", "Matchning mot arbetsgivare"];
+    const all = ["Kartläggning och individuell planering", "CV och ansökningar", "Branschkännedom", "Matchning mot arbetsgivare"];
     expect(await run(checkinSave, { caseId: TWO, data: meeting(all), approve: true }, erik())).toMatchObject({ ok: true });
     const later = (t: string) => `Aktiviteten ${t} är ikryssad först i mötesrapporten från 1 februari 2027, efter datumet när steget nåddes.`;
     const lines = [
-      later("Kartläggning och individuell planering"), later("CV och ansökningar"), later("Yrkesförberedande träning"),
+      later("Kartläggning och individuell planering"), later("CV och ansökningar"), later("Branschkännedom"),
       later("Studiebesök och arbetsplatsbesök eller Matchning mot arbetsgivare"),
     ];
     const review = await q(bonusReview, { claimId: STEP1_CLAIM }, erik());

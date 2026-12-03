@@ -8,14 +8,18 @@
 // med en av aktiviteterna – så att ett förslag till steg 2 aldrig får ett datum då aktiviteten ännu inte var ikryssad.
 // En punkt utan aktiviteter i avtalet kräver ingen aktivitet; saknas stepItemActivities i avtalet gäller regeln inte alls.
 // Gäller steg 1 och steg 2 – aldrig steg 3–5. Steg 2 kräver när anspråket skickas bara att minst en av aktiviteterna för punkterna i
-// steg 2 är ikryssad (step2ActivityLine) – också ett anspråk på en händelse eller ett som coachen skapat själv. Vilken aktivitet som
-// hör till vilken händelse är inte beslutat (SPEC §13 fråga 43), så ingen händelse kopplas till en viss punkt.
-import type { CheckIn, StepItem } from "@/data/schema";
+// steg 2 är ikryssad (step2ActivityLine) – också ett anspråk som coachen skapat själv. Ett anspråk på en händelse prövas mot
+// händelsens aktiviteter när avtalet kopplar dem (bonus.eventActivities – samordnarens standard för SPEC §13 fråga 43, Karims
+// godkända koppling mellan punkterna och aktiviteterna använd på händelserna: praktik → Praktik/APL, validering → Vägledning om
+// studier och validering, yrkesbevis → Yrkesspecifika moment, intervju → Intervjuträning eller Matchning mot arbetsgivare).
+import type { CheckIn, OutcomeEventKind, StepItem } from "@/data/schema";
 import type { StepItemStatus } from "./progress-goals";
 import { dayOf, fmtDateFull, type LocalDate } from "./time";
 
 /** Avtalets aktiviteter per punkt (bonus.stepItemActivities). */
 export type StepItemActivities = Partial<Record<StepItem, readonly string[]>>;
+/** Avtalets aktiviteter per händelsetyp (bonus.eventActivities). */
+export type EventActivities = Partial<Record<OutcomeEventKind, readonly string[]>>;
 /** Det regeln läser ur en mötesrapport. */
 export type ActivityCheckIn = Pick<CheckIn, "caseId" | "status" | "heldAt" | "activitiesDone">;
 /**
@@ -96,6 +100,19 @@ export function missingActivityLines(items: readonly Pick<GatedStepItem, "activi
   }
   return out;
 }
+/**
+ * Aktivitetskravet för en händelse (bonus.eventActivities, samordnarens standard för SPEC §13 fråga 43), prövat till until (i dag –
+ * händelsens datum flyttas inte). null = avtalet kopplar inte händelsens typ till någon aktivitet.
+ */
+export function eventActivityGate(
+  checkIns: readonly ActivityCheckIn[], caseId: string, kind: string, m: { eventActivities?: EventActivities } | null | undefined, until: LocalDate,
+): ActivityGate | null {
+  const required = m?.eventActivities?.[kind as OutcomeEventKind];
+  if (!required || !required.length) return null;
+  return { required, tickedOn: firstTickedOn(checkIns, caseId, required, until), laterOn: null };
+}
+/** Felet för ett anspråk på en händelse när händelsens aktivitet inte är ikryssad, annars null. */
+export const eventActivityLine = (gate: ActivityGate): string | null => (gate.tickedOn ? null : missingActivityText(gate.required, gate.laterOn));
 /**
  * Steg 2 när anspråket skickas (Karims beslut 2026-12-02): felet när ingen av aktiviteterna för punkterna i steg 2 är ikryssad i en
  * godkänd mötesrapport (senast gränsen som punkterna prövades till), annars null. Bara punkter med aktiviteter i avtalet räknas;

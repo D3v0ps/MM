@@ -10,13 +10,15 @@
 // Aldrig med: belopp, nivå (grupperingen), taggar, gruppaktiviteter, gruppmål, delmålen själva (kommunen ser inga delmål), coachens
 // anteckningar, avstämningarnas text, personnummer och deltagarens namn (namnet visas för kommunen när underlaget öppnas, se
 // bonus.underlag). Coachens äldre checklista (steg 1) finns bara i underlag som frystes före 2026-11-11.
-import { approvedAssessments, bonusAttendance, caseStepItems, FOLLOWS_STEP3, progressStepLabel, resultWindowEnd, speedDeadline, stepItemsUntil, sustainDate } from "@/core/bonus";
+import {
+  approvedAssessments, bonusAttendance, caseStepItems, FOLLOWS_STEP3, progressStepLabel, resultWindowEnd, speedDeadline, stepItemsUntil, sustainDate,
+} from "@/core/bonus";
 import type { ActivityCheckIn } from "@/core/step-activities";
-import { progressionAreas, type BonusModel, type OperationalConfig } from "@/core/config";
+import { progressionAreas, step1EvidenceOf, type BonusModel, type OperationalConfig } from "@/core/config";
 import { areaName, eventLabel, personName, TRAFFIC_LIGHT_LABEL } from "@/core/labels";
 import { STEP_ITEM_LABEL, stepItemsOf } from "@/core/progress-goals";
 import { dayOf, type LocalDateTime } from "@/core/time";
-import type { BonusClaim, Case, Db } from "@/data/schema";
+import type { BonusClaim, Case, Db, IntakeAssessment } from "@/data/schema";
 import type { BonusUnderlag } from "./api";
 
 export type UnderlagDb = Pick<
@@ -26,6 +28,8 @@ export type UnderlagDb = Pick<
 > & {
   /** Mötesrapporternas ikryssade aktiviteter – punkterna räknas bara med en av sina aktiviteter (Karims beslut 2026-12-02). */
   check_ins: readonly ActivityCheckIn[];
+  /** Kartläggningarna – bara att en är godkänd och när (steg 1:s bedömning före, Karims beslut 2026-12-03). Aldrig nivån eller texten. */
+  intake_assessments: readonly Pick<IntakeAssessment, "caseId" | "status" | "approvedAt">[];
 };
 
 /** Tillfällenas typer i underlaget (deltagarens egna tillfällen – gruppaktiviteterna räknas inte). */
@@ -41,7 +45,8 @@ function itemsInText(step: number): string {
 export function bonusRuleText(m: BonusModel, step: number): string {
   switch (step) {
     case 1:
-      return `Dokumenterad progression: närvaro minst ${m.attendanceMinPercent} procent, genomförd individuell plan, förbättrade ansökningshandlingar, genomförd branschintroduktion och aktivt deltagande i arbetsgivarnära aktivitet. Underlag: närvaron, progressionsbedömningen före och efter, coachens bedömning och aktivitetsloggen.`;
+      // Bedömningen före och efter (Karims beslut 2026-12-03): kartläggningen och månadsbedömningen när avtalet säger så (step1Evidence).
+      return `Dokumenterad progression: närvaro minst ${m.attendanceMinPercent} procent, genomförd individuell plan, förbättrade ansökningshandlingar, genomförd branschintroduktion och aktivt deltagande i arbetsgivarnära aktivitet. Underlag: närvaron, progressionsbedömningen före och efter${step1EvidenceOf(m).intakeApproved ? " (kartläggningen och månadsbedömningen)" : ""}, coachens bedömning och aktivitetsloggen.`;
     case 2:
       return `Stark progression: ${itemsInText(2)}. Underlag: praktikintyg, arbetsgivarens återkoppling, valideringsunderlag, kallelse till intervju, utbildningsunderlag, kursintyg eller coachens dokumentation av teknisk kompetensutveckling.`;
     case 3:
@@ -104,6 +109,9 @@ export function buildUnderlag(x: UnderlagInput): BonusUnderlag {
         scale: Object.entries(cfg.progression.scale).map(([n, t]) => `${n} = ${t}`).join(", "),
       }
     : null;
+  // Steg 1 (Karims beslut 2026-12-03): kartläggningen som bedömningen före – bara att den är godkänd och när.
+  const intakeRow = db.intake_assessments.filter((r) => r.caseId === c.id && r.status === "approved").sort((a, b) => ((a.approvedAt ?? "") < (b.approvedAt ?? "") ? -1 : 1))[0];
+  const intake = step === 1 && step1EvidenceOf(m).intakeApproved ? { intake: intakeRow ? { approvedOn: intakeRow.approvedAt ? dayOf(intakeRow.approvedAt) : null } : null } : {};
   // Målen ur den senaste godkända planen.
   const plan = db.monthly_plans.filter((p) => p.caseId === c.id && p.status === "approved").sort((a, b) => (a.month < b.month ? 1 : -1))[0];
   const goals = plan ? [plan.goal1, plan.goal2].map((g) => g.trim()).filter(Boolean) : [];
@@ -137,6 +145,8 @@ export function buildUnderlag(x: UnderlagInput): BonusUnderlag {
     attendance: { percent: att.percent, planned: att.planned, registered: att.registered, attended: att.attended, from: c.startDate, to, minPercent: m.attendanceMinPercent },
     activities,
     progression,
+    ...intake,
+    latestMonthly: !progression && latest ? { month: latest.month, overall: overall(latest.overallStatus) } : null,
     reachedOn: resultDay,
     event: ev ? { label: eventLabel(ev.kind), date: ev.occurredOn } : null,
     speed: step === 5 && c.startDate ? { deadline: speedDeadline(c.startDate, m), weeks: m.speedWeeks } : null,

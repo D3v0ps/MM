@@ -50,6 +50,13 @@ export type BonusUnderlag = {
     rows: { label: string; first: number | null; latest: number | null }[];
     scale: string;
   } | null;
+  /**
+   * Steg 1 med bonus.step1Evidence.intakeApproved (Karims beslut 2026-12-03: "Kartläggning + en månadsbedömning"): kartläggningen som
+   * bedömningen före – bara att den är godkänd och när, aldrig nivån eller texten. null = ingen godkänd. Saknas i äldre underlag.
+   */
+  intake?: { approvedOn: LocalDate | null } | null;
+  /** Den senaste godkända månadsbedömningen när det inte finns två att jämföra (bedömningen efter). Saknas i äldre underlag. */
+  latestMonthly?: { month: MonthKey; overall: string | null } | null;
   reachedOn: LocalDate | null;
   event: { label: string; date: LocalDate } | null;
   /** Steg 5: senaste dag för steg 3 (start + veckor). */
@@ -114,6 +121,12 @@ export type BonusStepRow = {
    * visar punkterna som de skickades (utan key och options – de kryssas inte i).
    */
   items: StepItemView[];
+  /**
+   * Felrader för steget som inte står under en punkt: steg 1 utan bedömningen före och efter (bonus.step1Evidence, Karims beslut
+   * 2026-12-03) och ett förslag till steg 2 från en händelse utan händelsens aktivitet (bonus.eventActivities, SPEC §13 fråga 43).
+   * Tom när inget saknas och för skickade och beslutade anspråk.
+   */
+  missing: string[];
 };
 /**
  * Kortet Bonus på deltagarkortet (fliken Progression och resultat). on false = bonus är avstängd i avtalet, eller aktören får inte se bonus
@@ -160,6 +173,11 @@ export type BonusReviewView = {
   /** Den som arbetar i ärendet granskar och skickar ett förslag. */
   canAct: boolean;
   canWithdraw: boolean;
+  /**
+   * Progressionen faktureras när anspråket skickas (bonus.invoiceOn "submitted", Karims beslut 2026-12-03): dialogerna för Skicka och
+   * Återta säger att steget kommer med på månadens faktura och att ett återtaget anspråk krediteras. Inga belopp.
+   */
+  invoicedWhenSent: boolean;
   /** Samordnare och avtalsansvarig registrerar ett beslut som kommunen skickade med mejl. */
   canRecordMail: boolean;
   rule: string;
@@ -174,6 +192,10 @@ export type BonusReviewView = {
     attendanceMeets: boolean;
     minPercent: number;
     approvedAssessments: number;
+    /** Steg 1: så många godkända månadsbedömningar som krävs (bonus.step1Evidence, Karims beslut 2026-12-03). */
+    minApprovedMonthly: number;
+    /** Steg 1: ärendet har en godkänd kartläggning (bedömningen före). null = avtalet kräver ingen (step1Evidence). */
+    intakeApproved: boolean | null;
     event: { label: string; date: LocalDate; actor: string; verificationKind: string | null } | null;
     step3: { status: BonusClaimStatus; statusText: string; reachedOn: LocalDate | null } | null;
     sustainDue: LocalDate | null;

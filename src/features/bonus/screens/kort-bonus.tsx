@@ -125,6 +125,17 @@ function BonusCardContent({ v }: { v: Extract<BonusCardView, { on: true }> }) {
               {s.canCreate && <CreateButton caseId={v.caseId} step={s.step} />}
             </span>
             <StepItemList items={s.items} onPick={v.canTick ? (it) => it.key && setPicking(it.key) : undefined} />
+            {/* Det som saknas utanför punkterna: bedömningen före och efter i steg 1 och händelsens aktivitet i steg 2. */}
+            {s.missing.length > 0 && (
+              <ul className="m-0 flex list-none flex-col gap-1 p-0 text-body" data-testid="steg-saknas">
+                {s.missing.map((t) => (
+                  <li key={t} className="flex items-start gap-1.5">
+                    <Icon name="circle" size="sm" className="mt-0.5 flex-none" />
+                    <span>{t}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
             {s.history.length > 0 && (
               <span className="text-body text-text-muted">
                 Tidigare: {s.history.map((h) => `${h.statusText.toLowerCase()}${h.at ? ` ${fmtDate(h.at)}` : ""}`).join(", ")}

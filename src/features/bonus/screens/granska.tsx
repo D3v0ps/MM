@@ -79,7 +79,9 @@ function Facts({ v }: { v: BonusReviewView }) {
           ["Ärende", <span key="n" className="tabular-nums">{v.caseNumber}</span>],
           ["Insatsen", `${fmtDate(f.start)} – ${f.end ? fmtDate(f.end) : "pågår"}`],
           v.step === 1 ? ["Närvaro", `${f.attendancePercent == null ? "Ingen registrerad" : `${String(f.attendancePercent).replace(".", ",")} procent`} (gräns ${f.minPercent} procent) – ${f.attendanceMeets ? "räcker" : "räcker inte"}`] : null,
-          v.step === 1 ? ["Godkända månadsbedömningar", `${f.approvedAssessments} (minst 2)`] : null,
+          // Bedömningen före och efter (Karims beslut 2026-12-03): kartläggningen och månadsbedömningarna enligt avtalet.
+          v.step === 1 && f.intakeApproved != null ? ["Godkänd kartläggning", f.intakeApproved ? "Ja" : "Nej"] : null,
+          v.step === 1 ? ["Godkända månadsbedömningar", `${f.approvedAssessments} (minst ${f.minApprovedMonthly})`] : null,
           f.event ? ["Händelse", `${f.event.label} ${fmtDate(f.event.date)}${f.event.actor ? ` · ${f.event.actor}` : ""}${f.event.verificationKind ? ` · verifierad: ${f.event.verificationKind}` : ""}`] : null,
           f.windowEnd ? ["I anslutning till insatsen", `Senast ${fmtDate(f.windowEnd)}`] : null,
           f.step3 ? ["Steg 3", `${f.step3.statusText}${f.step3.reachedOn ? ` · resultatdatum ${fmtDate(f.step3.reachedOn)}` : ""}`] : null,
@@ -160,7 +162,7 @@ function SubmitCard({ v, form, dirty }: { v: BonusReviewView; form: Form; dirty:
   const onSubmit = async () => {
     const yes = await confirm({
       title: "Skicka till kommunen?",
-      body: "Underlaget fryses och kommunens handläggare får ett mejl om att logga in och besluta. Mejlet har bara ärendenumret. Du kan återta anspråket tills kommunen har beslutat.",
+      body: `Underlaget fryses och kommunens handläggare får ett mejl om att logga in och besluta. Mejlet har bara ärendenumret.${v.invoicedWhenSent ? " Steget kommer med på månadens faktura till kommunen." : ""} Du kan återta anspråket tills kommunen har beslutat.`,
       confirmLabel: "Skicka till kommunen",
     });
     if (!yes) return;
@@ -216,7 +218,12 @@ function Actions({ v }: { v: BonusReviewView }) {
   const onWithdraw = async () => {
     const yes = await confirm({
       title: "Återta anspråket?",
-      body: v.step === 3 ? "Steg 4 och 5 som bygger på steg 3 och inte är beslutade återtas också. Kommunen ser inte längre anspråket." : "Kommunen ser inte längre anspråket.",
+      body: [
+        v.step === 3 ? "Steg 4 och 5 som bygger på steg 3 och inte är beslutade återtas också." : null,
+        "Kommunen ser inte längre anspråket.",
+        // Karims beslut 2026-12-03: ett skickat anspråk är fakturerat eller kommer med på månadens faktura – återtaget krediteras det.
+        v.status === "submitted" && v.invoicedWhenSent ? "Har steget fakturerats krediteras det på nästa faktura." : null,
+      ].filter(Boolean).join(" "),
       confirmLabel: "Återta",
       tone: "danger",
     });
