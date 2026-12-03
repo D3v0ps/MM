@@ -2506,6 +2506,19 @@ describe("bonusstegen på månadens faktura (0056, Karims beslut 2026-12-03): de
   const asLars = <T,>(fn: (tx: Tx) => Promise<T>, before?: (tx: Tx) => Promise<void>) => asUser(db, authOf("u-lars"), fn, before ? { before } : {});
   const CLAIMS = ["bc-1", "bc-2", "bc-3", "bc-4", "bc-5", "bc-6"];
 
+  it("bonusraderna (med belopp) på månadens faktura läses som veckoraderna – aldrig av coachen, samordnaren eller kommunen", async () => {
+    const row = bonusLine(paid().id, "bc-2", 1, "frozen-read-bc-2");
+    const readers: Record<string, boolean> = {};
+    const expected: Record<string, boolean> = {};
+    for (const userId of ["u-lars", "u-amira", "u-sara", "k-maria"]) {
+      expected[userId] = canReadRow("invoice_lines", row, actorOf(findPersona(userId)), rawWith(row));
+      readers[userId] = await asUser(db, authOf(userId), async (tx) =>
+        (await tx.query<{ n: number }>("select count(*)::int as n from public.invoice_lines where id = $1", [row.id])).rows[0].n === 1, { before: withFrozen(row) });
+    }
+    expect(expected).toEqual({ "u-lars": true, "u-amira": false, "u-sara": false, "k-maria": false });
+    expect(readers).toEqual(expected);
+  });
+
   it("debitering: ett skickat eller godkänt anspråk – aldrig ett förslag, ett återtaget eller ett avslaget; antal 0 nekas", async () => {
     const actor = actorOf(lars());
     const expected = Object.fromEntries(CLAIMS.map((id) => [id, canWriteRow("invoice_lines", bonusLine(open().id, id, 1), actor, raw)]));
