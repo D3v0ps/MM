@@ -17,7 +17,7 @@ import { reportKindLabel, reportStatusLabel } from "@/core/labels";
 import { addDays, fmtDateFull, fmtDateTimeFull, MONTHS, monthEnd, monthKey, monthName, weekday, weekMonday, WEEKDAYS, type MonthKey, type WeekKey } from "@/core/time";
 import type { BadgeTone, IconName } from "@/ui";
 import type { Report, ReportKind, ReportStatus } from "@/data/schema";
-import type { AttStats, RateModel, SummaryModel } from "./model";
+import type { AttStats, MonthlyProgression, ProgressionRow, RateModel, SummaryModel } from "./model";
 import type { StatRowKind, Statistics } from "@/core/statistics";
 
 /** Fälten i en rapport som hjälparna behöver (vy-modellerna skickar bara dessa). */
@@ -71,6 +71,20 @@ export function goalSentence(g: { yes: number; partly: number; no: number }): st
 }
 /** Förkortningar skrivs ut (dokumenten visas i kommunportalen): "Praktik/APL" → "Praktik (arbetsplatsförlagt lärande)". */
 export const plain = (t: string | null | undefined): string => String(t == null ? "" : t).replace(/\/APL\b/i, " (arbetsplatsförlagt lärande)");
+
+/** Avsnitt 4 i månadsrapporten när inget område når avtalets gräns (Karims beslut 2026-12-02, "Bara nivå 3"). */
+export const NO_PROGRESSION_TEXT = "Inget uppnått delmål denna månad.";
+/**
+ * Raderna som avsnitt 4 i månadsrapporten visar (Karims beslut 2026-12-02): bara områdena i shown (progressionsnivå från avtalets
+ * progression.reportFromLevel när modellen byggdes), i avtalets ordning. Utan shown – ett avtal utan gränsen eller en ögonblicksbild
+ * från före beslutet – visas alla rader. En tom lista ger NO_PROGRESSION_TEXT i stället för tabellen. Samma regel i HTML-pappret och
+ * PDF:en, för kommunen (vars rader redan är bara de i shown) och Miljonbemanning.
+ */
+export function progressionRowsShown(p: Pick<MonthlyProgression, "rows" | "shown">): ProgressionRow[] {
+  if (!p.shown) return p.rows;
+  const shown = new Set(p.shown);
+  return p.rows.filter((r) => shown.has(r.key));
+}
 
 /**
  * Antal för kommunen: 1 till minN − 1 skrivs "färre än 5" (små grupper redovisas inte). Används inte längre i

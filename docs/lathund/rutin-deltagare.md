@@ -110,6 +110,8 @@ Vem: huvudcoachen.
 5. Kryssa i **Jag har gått igenom bedömningen** och tryck på **Godkänn bedömningen**.
 6. Tryck på **Öppna rapportutkastet**. Tryck på **Godkänn** och sedan på **Leverera till kommunen**.
 
+I månadsrapporten står bara de områden som har progressionsnivå 3, Uppnått delmål. Har inget område det står det **Inget uppnått delmål denna månad.** Under **Genomförda aktiviteter** står bara kryssen.
+
 ### 10. Avbrott – kommunen mejlar
 
 Vem: samordnaren och huvudcoachen, samma dag.

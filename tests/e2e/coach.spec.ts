@@ -676,6 +676,19 @@ test("Månadsbedömning januari: allt är ifyllt automatiskt – coachen går ig
   expect(errors).toEqual([]);
 });
 
+// ================================================================ Månadsbedömning: planen för nästa månad (Karims beslut 2026-12-02)
+test("Månadsbedömning januari: planen för februari har bara Mål 1, Mål 2 och Planerade aktiviteter (Nadia)", async ({ page }, info) => {
+  const errors = await open(page, info, `/manadsbedomning/${SC.nadia}?manad=2027-01`, COACH);
+  await expect(page.getByRole("heading", { level: 1, name: "Månadsbedömning januari 2027" })).toBeVisible();
+  const plan = card(page, "Plan för februari 2027");
+  await expect(plan).toBeVisible();
+  for (const id of ["#pl-g1", "#pl-g2", "#pl-act"]) await expect(plan.locator(id)).toBeVisible();
+  // Planerad arbetsgivarkontakt, Planerad anpassning och Nästa möte med kommunen är borttagna.
+  for (const id of ["#pl-emp", "#pl-adapt", "#pl-meet"]) await expect(page.locator(id)).toHaveCount(0);
+  await expect(plan).not.toContainText(/arbetsgivarkontakt|anpassning|möte med kommunen/i);
+  expect(errors).toEqual([]);
+});
+
 // ================================================================ Månadsbedömning: anteckningar från månaden (rapporter steg 2)
 test("Månadsbedömning januari: 'Lägg till i sammanfattningen' lägger in anteckningen, och den finns kvar efter sparning (Nadia)", async ({ page }, info) => {
   const errors = await open(page, info, `/manadsbedomning/${SC.nadia}?manad=2027-01`, COACH);

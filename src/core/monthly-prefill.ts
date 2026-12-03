@@ -13,8 +13,9 @@
 //                mötesrapport: tom – coachen väljer.
 //   Sammanfattning AI:s utkast när det finns, annars en saklig text ur godkända uppgifter (närvaroregistreringar, antal
 //                godkända mötesrapporter, senaste veckomålet) – inga bedömningar, inga gissningar, "framgår inte".
-//   Planen       AI:s utkast när det finns (planerade aktiviteter), mål 1 = senaste godkända veckomålet, övriga fält från förra
-//                månadens plan.
+//   Planen       AI:s utkast när det finns (planerade aktiviteter), mål 1 = senaste godkända veckomålet, mål 2 (och planerade
+//                aktiviteter utan AI-utkast) från förra månadens plan. Planerad arbetsgivarkontakt, anpassning och nästa
+//                uppföljning med kommunen finns inte längre i planen (Karims beslut 2026-12-02) – kolumnerna ligger kvar vilande.
 //   Märkningen   allt förifyllt märks "Ifyllt automatiskt – kontrollera" (MonthlyPrefill) tills coachen ändrar det.
 // Godkännandet kräver att coachen kryssat "Jag har gått igenom bedömningen" (reviewed) – approvalMissing nedan.
 import type {
@@ -26,8 +27,9 @@ import { addMonths, MONTHS, type MonthKey } from "./time";
 
 /**
  * Observationen i ett område utan belägg för en förändring (Karims beslut). Neutral: den påstår aldrig att underlaget saknas
- * (närvaron kan vara registrerad hela månaden) – bara att ingen förändring är noterad. Står i kommunens månadsrapport om
- * coachen inte ändrar den.
+ * (närvaron kan vara registrerad hela månaden) – bara att ingen förändring är noterad. Ett område på nivå 0 visas inte i
+ * månadsrapporten när avtalet har progression.reportFromLevel (Karims beslut 2026-12-02, Botkyrka: bara nivå 3); i ett avtal utan
+ * gränsen står meningen i kommunens månadsrapport om coachen inte ändrar den.
  */
 export const AUTO_OBSERVATION = "Ingen förändring noterad denna månad.";
 /**
@@ -69,8 +71,13 @@ export function withAutoAreas(areas: Readonly<Record<string, AreaAssessment>>, k
 
 // ---------------------------------------------------------------- Förifyllnaden
 export type PrefillCheckIn = Pick<CheckIn, "id" | "heldAt" | "status" | "overallStatus" | "nextGoal">;
-export type PrefillPlan = Pick<MonthlyPlan, "goal1" | "goal2" | "plannedActivities" | "plannedEmployerContact" | "plannedAdaptation">;
-export type PlanFields = PrefillPlan & { nextCustomerMeeting: string | null };
+/**
+ * Planens fält i formuläret och förifyllnaden: mål 1, mål 2 och planerade aktiviteter. Planerad arbetsgivarkontakt, planerad
+ * anpassning och nästa uppföljning med kommunen är borttagna (Karims beslut 2026-12-02) – kolumnerna i monthly_plans ligger kvar
+ * vilande och fylls aldrig i automatiskt.
+ */
+export type PrefillPlan = Pick<MonthlyPlan, "goal1" | "goal2" | "plannedActivities">;
+export type PlanFields = PrefillPlan;
 
 export type PrefillInput = {
   month: MonthKey;
@@ -161,7 +168,7 @@ export function prefillAssessment(input: PrefillInput): Prefill {
   const prev = input.previousPlan;
   const goal = latestGoal(input.checkIns, month);
   const aiPlan = input.ai?.plan?.trim() || null;
-  const plan: PlanFields = { goal1: "", goal2: "", plannedActivities: "", plannedEmployerContact: "", plannedAdaptation: "", nextCustomerMeeting: null };
+  const plan: PlanFields = { goal1: "", goal2: "", plannedActivities: "" };
   const planMarks: NonNullable<MonthlyPrefill["plan"]> = {};
   if (goal) {
     plan.goal1 = goal;
@@ -171,7 +178,7 @@ export function prefillAssessment(input: PrefillInput): Prefill {
     plan.plannedActivities = aiPlan;
     planMarks.plannedActivities = "ai";
   }
-  for (const k of ["goal2", "plannedActivities", "plannedEmployerContact", "plannedAdaptation"] as const) {
+  for (const k of ["goal2", "plannedActivities"] as const) {
     const v = prev?.[k]?.trim();
     if (!plan[k] && v) {
       plan[k] = v;
@@ -244,8 +251,11 @@ export function nextLevelSource(
   return levelSourceOf(cur ? { level, levelSource: cur.levelSource } : { level, levelSource: undefined }) ?? undefined;
 }
 
-/** Fälten i planen som kan vara förifyllda. */
-export const PREFILL_PLAN_FIELDS = ["goal1", "goal2", "plannedActivities", "plannedEmployerContact", "plannedAdaptation"] as const;
+/**
+ * Fälten i planen som kan vara förifyllda. Äldre rader kan ha märkningen för planerad arbetsgivarkontakt och anpassning (före
+ * Karims beslut 2026-12-02) – den följer inte med vid nästa sparning.
+ */
+export const PREFILL_PLAN_FIELDS = ["goal1", "goal2", "plannedActivities"] as const;
 
 /**
  * Märkningen efter en sparning: ett förifyllt fält vars värde coachen ändrat är inte längre förifyllt. before/after är radens

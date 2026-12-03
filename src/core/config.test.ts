@@ -42,6 +42,7 @@ import {
   progressionAreas,
   progressionFlags,
   progressionRuleText,
+  reportFromLevel,
   progressionScaleLabel,
   pulseCampaigns,
   pulseScale,
@@ -145,11 +146,13 @@ describe("avtalskonfigurationen – samma värden som den gamla prototypen", () 
     expect(billFromPlannedStart).toBe(true);
     expect(areaChangeFrom).toBe("change_month");
     expect({ ...billingRest, invoicePer: "case_and_month", collectiveInvoiceAllowed: false }).toStrictEqual(protoBilling);
-    const { clearFromLevel, anyFromLevel, goalsAchievedAtStart, ...prog } = progression;
+    const { clearFromLevel, anyFromLevel, goalsAchievedAtStart, reportFromLevel: monthlyReportFrom, ...prog } = progression;
     const { statDefinition, ...protoProg } = protoProgression as { statDefinition: { clear: string; any: string } };
     expect(prog).toStrictEqual(protoProg);
     // Delmålen vid start (Karims beslut 2026-12-02) finns inte i prototypen: testdatats individuella plan, CV och personligt brev.
     expect(goalsAchievedAtStart).toEqual(["pg-c-bot-10", "pg-c-bot-20", "pg-c-bot-21"]);
+    // Månadsrapportens avsnitt 4 bara från nivå 3 (Karims beslut 2026-12-02, "Bara nivå 3") finns inte i prototypen.
+    expect(monthlyReportFrom).toBe(3);
     // Samma gränser som prototypens text ("minst ett område på nivå >= 2" / ">= 1").
     expect(statDefinition).toStrictEqual({ clear: "minst ett område på nivå >= 2", any: "minst ett område på nivå >= 1" });
     expect([clearFromLevel, anyFromLevel]).toEqual([2, 1]);
@@ -613,6 +616,20 @@ describe("tydlig och någon progression (beslut 2026-10-01)", () => {
     // Den äldre fritexten (statDefinition) validerar fortfarande men behövs inte.
     expect(parse({ statDefinition: { clear: "minst ett område på nivå >= 2", any: "minst ett område på nivå >= 1" } }).success).toBe(true);
     expect("statDefinition" in BOTKYRKA_CONFIG.progression).toBe(false);
+  });
+  it("månadsrapportens avsnitt 4 (Karims beslut 2026-12-02, progression.reportFromLevel): heltal 1–3, valfritt – saknas = alla områden", () => {
+    const parse = (patch: Record<string, unknown>) => OperationalConfigSchema.safeParse(withProg(patch));
+    expect(reportFromLevel(BOTKYRKA_CONFIG)).toBe(3);
+    for (const level of [1, 2, 3]) expect([level, parse({ reportFromLevel: level }).success]).toEqual([level, true]);
+    for (const level of [0, 4, 2.5, "3", null]) expect([level, parse({ reportFromLevel: level }).success]).toEqual([level, false]);
+    // Ett avtal utan nyckeln (produktionens avtal före den manuella filen) validerar och visar alla områden.
+    const { reportFromLevel: _r, ...without } = BOTKYRKA_CONFIG.progression;
+    void _r;
+    expect(OperationalConfigSchema.safeParse({ ...BOTKYRKA_CONFIG, progression: without }).success).toBe(true);
+    expect(reportFromLevel({ ...BOTKYRKA_CONFIG, progression: { ...without, reportFromLevel: undefined } })).toBeNull();
+    expect(reportFromLevel({})).toBeNull();
+    // Kommunens version av avtalet har gränsen kvar – den är ingen intern uppgift.
+    expect(customerSafeConfig(BOTKYRKA_CONFIG).progression.reportFromLevel).toBe(3);
   });
 });
 

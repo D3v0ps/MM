@@ -79,7 +79,7 @@ Lämna bara de uppgifter som behövs.
 
 1. Du får ett **ordererkännande** med ett ärendenummer till din e-postadress inom den tid som står i avtalet. Mejlet innehåller bara ärendenumret – inga personuppgifter.
 2. När Miljonbemanning har accepterat beställningen får du en **orderbekräftelse** i portalen och ett mejl om att den finns där. I orderbekräftelsen står coach, startdatum och tid för första mötet. Första mötet bokas inom den tid som står i avtalet.
-3. Insatsen startar. Varje månad får du en **månadsrapport** för deltagaren. Varje vecka får du en **veckorapport om närvaro**. Den visar närvarograden i procent för varje deltagare.
+3. Insatsen startar. Varje månad får du en **månadsrapport** för deltagaren. Under **Progression** står bara de områden där deltagaren har uppnått delmål. Varje vecka får du en **veckorapport om närvaro**. Den visar närvarograden i procent för varje deltagare.
 4. När insatsen avslutas får du en **slutrapport**.
 
 När en orderbekräftelse, månadsrapport eller slutrapport finns i portalen får du ett mejl utan personuppgifter med en länk till portalen. Veckorapporten om närvaro kommer varje vecka utan mejl. Du ser den under **Rapporter och meddelanden** när du loggar in. Nya rapporter har märket **Ny**.

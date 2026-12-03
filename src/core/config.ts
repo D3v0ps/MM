@@ -162,6 +162,13 @@ const ProgressionSchema = z
      * inaktiverat hoppas över när insatsen startar (bara id:t loggas). Botkyrka: individuell plan, CV och personligt brev.
      */
     goalsAchievedAtStart: z.array(z.string().min(1).max(100)).max(20).optional(),
+    /**
+     * Avsnitt 4 Progression i månadsrapporten visar bara områdena från den här progressionsnivån (Karims beslut 2026-12-02: "I
+     * progressions månadsrapporten ska det inte finnas med delmål som inte är uppnådda. Vi behöver inte skriva dem. Bara det som är
+     * uppnått." – på frågan vilka nivåer: "Bara nivå 3"). Botkyrka: 3. Saknas = alla områden, som före beslutet (reportFromLevel
+     * nedan). Bara visningen: månadsbedömningen, beställarrapporten och resultatfilen räknar som förut.
+     */
+    reportFromLevel: z.int().min(1).max(3).optional(),
   })
   .superRefine((p, ctx) => {
     for (const key of [...p.areas, ...p.optionalAreas]) {
@@ -980,6 +987,11 @@ export function progressionAreas(cfg: Pick<OperationalConfig, "progression">, op
 }
 /** Delmålen som blir Uppnått automatiskt när insatsen startar (Karims beslut 2026-12-02) – inga när avsnittet saknar nyckeln. */
 export const goalsAchievedAtStart = (cfg: { progression?: { goalsAchievedAtStart?: readonly string[] } }): readonly string[] => cfg.progression?.goalsAchievedAtStart ?? [];
+/**
+ * Lägsta progressionsnivån som avsnitt 4 i månadsrapporten visar (Karims beslut 2026-12-02, progression.reportFromLevel) – null när
+ * avtalet saknar nyckeln: då visas alla områden, som före beslutet.
+ */
+export const reportFromLevel = (cfg: { progression?: { reportFromLevel?: number } }): number | null => cfg.progression?.reportFromLevel ?? null;
 // ---------------------------------------------------------------- Tydlig och någon progression (beslut 2026-10-01)
 // Gränserna är tal i konfigurationen (clearFromLevel, anyFromLevel). Andelen med tydlig/någon progression räknas bara på de
 // obligatoriska områdena (progressionAreas) – de valfria (hälsa, livskvalitet) räknas aldrig i statistik till kommunen.
@@ -1174,6 +1186,9 @@ export const BOTKYRKA_CONFIG: OperationalConfig = /*#__PURE__*/ deepFreeze(
       // "Genomförd individuell plan" – i stället startlistans "Följer sin individuella plan" (10), "Har ett uppdaterat CV" (20)
       // och "Har ett personligt brev" (21). Produktionen: pg-c-bot-26, pg-c-bot-20 och pg-c-bot-21 (docs/DRIFT.md).
       goalsAchievedAtStart: ["pg-c-bot-10", "pg-c-bot-20", "pg-c-bot-21"],
+      // Karims beslut 2026-12-02: månadsrapportens avsnitt 4 visar "Bara nivå 3" (Uppnått delmål). Produktionen: den manuella filen
+      // supabase/manual/2026-12-manadsrapport-progression-botkyrka.sql efter koden (docs/DRIFT.md).
+      reportFromLevel: 3,
     },
     result: {
       definition: "ATT_FASTSTÄLLA",

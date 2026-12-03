@@ -15,11 +15,12 @@ import { decodeTestPnr } from "@/data/seed/pnr";
 import { SEED_ABSENCE_CASE } from "@/data/seed/decisions-2026-11-25";
 import { pct } from "@/core/format";
 import { reportDocument, reportSnapshot, type ReportDocResult, type ReportDocView } from "../api";
-import { customerFinalModel, customerMonthlyModel, customerWeeklyModel, customerWeeklySection, type WeeklyModel } from "../model";
+import { customerFinalModel, customerMonthlyModel, customerWeeklyModel, customerWeeklySection, PLAN_LABELS_BEFORE_2026_12_02, type FinalModel, type MonthlyModel, type WeeklyModel } from "../model";
+import { beforeDecision } from "../parity/decisions-2026-12-02.test-helper";
 import { ReportDocument } from "../components/report-document";
 import { metaTitle, ReportPdf } from "./documents";
 import { pdfMultiUnicodeMappings, pdfPages, pdfText as renderedText, type PdfPage } from "./pdf-text";
-import { AUTO_SUMMARY_MARK } from "../report-helpers";
+import { AUTO_SUMMARY_MARK, NO_PROGRESSION_TEXT, plain } from "../report-helpers";
 import { DRAFT_WATERMARK, P, PdfDocument, Table } from "./primitives";
 import { registerPdfFonts } from "./theme";
 
@@ -457,6 +458,17 @@ describe("kommunens månads- och slutrapport: bara närvarograden lämnas ut –
       expect([r.id, mb.kind === "monthly" ? Array.isArray(full.weeks) : Array.isArray(full.months)]).toEqual([r.id, true]);
       expect([r.id, Object.keys(full.total as object).sort()]).toEqual([r.id, ["absentInvalid", "absentValid", "late", "planned", "present", "rate", "reasons", "unregistered"]]);
       expect(kom.m).toEqual(mb.kind === "monthly" ? customerMonthlyModel(mb.m as Parameters<typeof customerMonthlyModel>[0]) : customerFinalModel(mb.m as Parameters<typeof customerFinalModel>[0]));
+      // Avsnitt 3 och 4 (Karims beslut 2026-12-02): kommunen får inte dokumentationen och bara raderna som avsnitt 4 visar (nivå 3).
+      // Miljonbemanning har kvar texten och alla rader (resultatfilen och kontrollen av levererade rapporter läser dem).
+      expect([r.id, kom.m.docTextHidden, "docText" in kom.m]).toEqual([r.id, true, false]);
+      expect([r.id, typeof (mb.m as MonthlyModel | FinalModel).docText]).toEqual([r.id, "string"]);
+      if (kom.kind === "monthly" && mb.kind === "monthly" && kom.m.progression && mb.m.progression) {
+        const shown = mb.m.progression.shown!;
+        expect([r.id, kom.m.progression.shown, kom.m.progression.rows.map((x) => x.key)]).toEqual([r.id, shown, shown]);
+        expect([r.id, mb.m.progression.rows.length]).toEqual([r.id, (mb.m as MonthlyModel).progression!.rows.length]);
+        expect([r.id, mb.m.progression.rows.filter((x) => shown.includes(x.key)).every((x) => x.level.startsWith("3 "))]).toEqual([r.id, true]);
+        expect([r.id, mb.m.progression.rows.filter((x) => !shown.includes(x.key)).some((x) => x.level.startsWith("3 "))]).toEqual([r.id, false]);
+      }
       // Samma text i HTML-pappret och i PDF:en (react-pdf-trädet) för kommunen och för Miljonbemanning.
       expect([r.id, htmlBlocks(kom)]).toEqual([r.id, htmlBlocks(mb)]);
       expect([r.id, pdfText(<ReportPdf doc={kom} />)]).toEqual([r.id, pdfText(<ReportPdf doc={mb} />)]);
@@ -1121,4 +1133,225 @@ describe("avvikelse vid ogiltig frånvaro över 20 % i avsnitt 6 – utan antal,
       expect(pdfText(<ReportPdf doc={kom} />), r.id).toEqual(pdfText(<ReportPdf doc={mb} />));
     }
   }, 120_000);
+});
+
+// ---------------------------------------------------------------- Karims beslut 2026-12-02: månadsrapportens innehåll
+describe("månadsrapporten (Karims beslut 2026-12-02): HTML, react-pdf-trädet och den renderade PDF:en", () => {
+  type MonthlyDoc = Extract<ReportDocView, { kind: "monthly" }>;
+  const DEC = "rep-16008";
+  const FIN = "rep-16258";
+  /** BOT-26-0102:s månadsrapport för december, levererad till Maria Ekdahl: nivå 3 i två områden, nivå 1–2 i resten. */
+  const DEC_LEVEL3 = "rep-15786";
+  const mbActor = () => as("u-sara", "samordnare");
+  const komActor = (id: string) => as(rt.store.getRow("reports", id)!.deliveredTo.find((u) => u.startsWith("k-"))!, "kommun_handlaggare");
+  const monthlyDoc = async (id: string, actor: Actor): Promise<MonthlyDoc> => {
+    const d = await docOf(id, actor);
+    if (d.kind !== "monthly") throw new Error(`${id}: ${d.kind}`);
+    return d;
+  };
+  /** Texterna i ett numrerat avsnitt i PDF-trädet: från rubriken "n. …" till nästa avsnitts rubrik. */
+  const pdfSection = (texts: string[], n: number) => {
+    const from = texts.findIndex((t) => t.startsWith(`${n}. `));
+    const to = texts.findIndex((t) => t.startsWith(`${n + 1}. `));
+    expect(from, `avsnitt ${n}`).toBeGreaterThanOrEqual(0);
+    return texts.slice(from, to > from ? to : undefined);
+  };
+  /** Raderna i den renderade PDF:en (utan sidfot och vattenstämpel) ihopskrivna utan mellanslag. */
+  const renderedBody = async (d: ReportDocView) => squash(bodyLines(pdfPages(await render(d))).map((l) => l.text).join(""));
+  const PLAN = ["Mål 1", "Mål 2", "Planerade aktiviteter"];
+
+  it("avsnitt 7 Plan för nästa månad: bara mål 1, mål 2 och planerade aktiviteter – för kommunen och för Miljonbemanning", async () => {
+    const kom = await monthlyDoc(DEC, komActor(DEC));
+    const mb = await monthlyDoc(DEC, mbActor());
+    for (const [who, d] of [["kommunen", kom], ["Miljonbemanning", mb]] as const) {
+      expect(d.m.approved, who).toBe(true);
+      expect(d.m.plan?.map(([label]) => label), who).toEqual(PLAN);
+      expect(Object.keys(htmlKv(d, "7.")), who).toEqual(PLAN);
+      const pdf = pdfSection(pdfText(<ReportPdf doc={d} />), 7);
+      for (const label of PLAN) expect(pdf, `${who} ${label}`).toContain(label);
+      const body = await renderedBody(d);
+      for (const label of PLAN_LABELS_BEFORE_2026_12_02) {
+        expect(pdf, `${who} PDF-trädet`).not.toContain(label);
+        expect(htmlSection(d, "7.").textContent, `${who} HTML`).not.toContain(label);
+        expect(body.includes(squash(label)), `${who} renderad: ${label}`).toBe(false);
+      }
+      expect(body, who).not.toMatch(/Ingensärskildanpassning|Intebokad|Nästamötemedkommunen/);
+    }
+    // Kommunens dokument och Miljonbemannings är identiska (Karims beslut 2026-11-25, PR #44).
+    expect(kom.m).toEqual(customerMonthlyModel(mb.m as Parameters<typeof customerMonthlyModel>[0]));
+    expect(htmlBlocks(kom)).toEqual(htmlBlocks(mb));
+    expect(pdfText(<ReportPdf doc={kom} />)).toEqual(pdfText(<ReportPdf doc={mb} />));
+  }, 60_000);
+
+  /** Områdena i tabellen i avsnitt 4 i HTML-pappret (första kolumnen). */
+  const htmlProgressionLabels = (d: ReportDocView) => [...htmlSection(d, "4.").querySelectorAll("tbody tr")].map((tr) => (tr.querySelector("td")?.textContent ?? "").trim());
+  /** Avsnitt 4 i den renderade PDF:en, ihopskrivet utan mellanslag. */
+  const renderedSection4 = (body: string) => body.slice(body.search(/4\.Progression/i), body.search(/5\.Resultatochutfall/i));
+
+  it("avsnitt 3 Genomförda aktiviteter: bara kryssen, ingen dokumentation – månadsrapport och slutrapport, kommunen och Miljonbemanning", async () => {
+    for (const id of [DEC, FIN]) {
+      const kom = await docOf(id, komActor(id));
+      const mb = await docOf(id, mbActor());
+      if ((mb.kind !== "monthly" && mb.kind !== "final") || (kom.kind !== "monthly" && kom.kind !== "final")) throw new Error(mb.kind);
+      // Miljonbemannings modell har texten kvar (resultatfilen) – den får inte synas någonstans i dokumentet.
+      const docText = (mb.m as MonthlyModel | FinalModel).docText;
+      expect(docText.length, id).toBeGreaterThan(20);
+      expect("docText" in kom.m, `${id} kommunen`).toBe(false);
+      for (const [who, d] of [["kommunen", kom], ["Miljonbemanning", mb]] as const) {
+        const tag = `${id} ${who}`;
+        expect(d.m.docTextHidden, tag).toBe(true);
+        const html = htmlSection(d, "3.").textContent ?? "";
+        expect(html, tag).not.toContain("Dokumentation");
+        expect(html, tag).not.toContain(docText);
+        for (const type of d.m.activities.types) expect(html, `${tag} ${type}`).toContain(plain(type));
+        const pdf = pdfSection(pdfText(<ReportPdf doc={d} />), 3);
+        expect(pdf.join("\n"), tag).not.toContain("Dokumentation");
+        for (const type of d.m.activities.types) expect(pdf.join("\n"), `${tag} ${type}`).toContain(plain(type));
+        const body = await renderedBody(d);
+        expect(body.includes("Dokumentation:"), tag).toBe(false);
+        expect(body.includes(squash(docText)), tag).toBe(false);
+      }
+      expect(htmlBlocks(kom), id).toEqual(htmlBlocks(mb));
+      expect(pdfText(<ReportPdf doc={kom} />), id).toEqual(pdfText(<ReportPdf doc={mb} />));
+    }
+  }, 120_000);
+
+  it("avsnitt 4 Progression: bara områdena på nivå 3 (\"Bara nivå 3\") – samma dokument för kommunen och Miljonbemanning, och kommunen får inga andra rader", async () => {
+    const kom = await monthlyDoc(DEC_LEVEL3, komActor(DEC_LEVEL3));
+    const mb = await monthlyDoc(DEC_LEVEL3, mbActor());
+    const p = mb.m.progression!;
+    const shown = p.rows.filter((x) => p.shown!.includes(x.key));
+    const hidden = p.rows.filter((x) => !p.shown!.includes(x.key));
+    expect(shown.map((x) => x.key)).toEqual(["beredskap", "sprak_kommunikation"]);
+    expect(shown.every((x) => x.level === "3 – uppnått delmål")).toBe(true);
+    expect(hidden.length).toBe(8);
+    expect(hidden.every((x) => /^[12] – /.test(x.level))).toBe(true);
+    // Kommunens svar: bara de två raderna.
+    expect(kom.m.progression).toEqual({ scale: p.scale, rows: shown, shown: p.shown });
+    const komJson = JSON.stringify(kom);
+    for (const row of hidden) expect([row.key, komJson.includes(`"${row.key}"`), komJson.includes(row.label)]).toEqual([row.key, false, false]);
+    for (const [who, d] of [["kommunen", kom], ["Miljonbemanning", mb]] as const) {
+      expect(htmlProgressionLabels(d), who).toEqual(shown.map((x) => x.label));
+      const html = htmlSection(d, "4.").textContent ?? "";
+      expect(html, who).toContain(`Skala: ${p.scale}.`);
+      expect(html, who).not.toContain(NO_PROGRESSION_TEXT);
+      const pdf4 = pdfSection(pdfText(<ReportPdf doc={d} />), 4);
+      for (const row of shown) expect([who, row.label, pdf4.includes(row.label), pdf4.includes(row.level)]).toEqual([who, row.label, true, true]);
+      for (const row of hidden) expect([who, row.label, pdf4.includes(row.label)]).toEqual([who, row.label, false]);
+      expect(pdf4, who).not.toContain(NO_PROGRESSION_TEXT);
+      const sec4 = renderedSection4(await renderedBody(d));
+      for (const row of shown) expect([who, row.label, sec4.includes(squash(row.label))]).toEqual([who, row.label, true]);
+      for (const row of hidden) expect([who, row.label, sec4.includes(squash(row.label))]).toEqual([who, row.label, false]);
+    }
+    expect(htmlBlocks(kom)).toEqual(htmlBlocks(mb));
+    expect(pdfText(<ReportPdf doc={kom} />)).toEqual(pdfText(<ReportPdf doc={mb} />));
+    expect(pdfPages(await render(kom))).toEqual(pdfPages(await render(mb)));
+  }, 60_000);
+
+  it("avsnitt 4 utan något område på nivå 3: bara raden \"Inget uppnått delmål denna månad.\" – ingen tabell och ingen skala", async () => {
+    expect(NO_PROGRESSION_TEXT).toBe("Inget uppnått delmål denna månad.");
+    // Nadias december har nivå 0–2.
+    const kom = await monthlyDoc(DEC, komActor(DEC));
+    const mb = await monthlyDoc(DEC, mbActor());
+    expect(mb.m.progression?.shown).toEqual([]);
+    expect(mb.m.progression?.rows.length).toBe(10);
+    expect(kom.m.progression).toEqual({ scale: mb.m.progression!.scale, rows: [], shown: [] });
+    for (const [who, d] of [["kommunen", kom], ["Miljonbemanning", mb]] as const) {
+      const sec = htmlSection(d, "4.");
+      expect(sec.querySelectorAll("table"), who).toHaveLength(0);
+      expect([...sec.querySelectorAll("p")].map((e) => e.textContent?.trim()), who).toEqual([NO_PROGRESSION_TEXT]);
+      expect(pdfSection(pdfText(<ReportPdf doc={d} />), 4), who).toEqual(["4. Progression", NO_PROGRESSION_TEXT]);
+      expect(renderedSection4(await renderedBody(d)).replace(/^4\.Progression/i, ""), who).toBe(squash(NO_PROGRESSION_TEXT));
+    }
+    expect(htmlBlocks(kom)).toEqual(htmlBlocks(mb));
+    expect(pdfText(<ReportPdf doc={kom} />)).toEqual(pdfText(<ReportPdf doc={mb} />));
+  }, 60_000);
+
+  it("kommunen öppnar rapporten först: den fryses med Miljonbemannings hela modell – dokumentationen och alla rader – och kommunen får ändå bara det som visas", async () => {
+    const before = structuredClone(rt.store.getRow("reports", DEC_LEVEL3)!.snapshot);
+    const kommun = komActor(DEC_LEVEL3);
+    rt.store.updateRow("reports", DEC_LEVEL3, { snapshot: null });
+    try {
+      const first = (await rt.run("query", reportDocument.key, { reportId: DEC_LEVEL3 }, kommun)) as ReportDocResult;
+      if (!first.ok) throw new Error(first.reason);
+      expect(first.needsSnapshot).toBe(true);
+      expect(await rt.run("command", reportSnapshot.key, { reportIds: [DEC_LEVEL3] }, kommun)).toMatchObject({ ok: true, reportIds: [DEC_LEVEL3] });
+      const frozen = rt.store.getRow("reports", DEC_LEVEL3)!.snapshot!.model as MonthlyModel;
+      expect([frozen.docTextHidden, frozen.docText.length > 20, frozen.progression?.rows.length, frozen.progression?.shown]).toEqual([true, true, 10, ["beredskap", "sprak_kommunikation"]]);
+      const kom = await monthlyDoc(DEC_LEVEL3, kommun);
+      expect(kom).toEqual(first.doc);
+      expect(kom.m).toEqual(customerMonthlyModel(frozen));
+      expect("docText" in kom.m).toBe(false);
+      expect(kom.m.progression?.rows.map((x) => x.key)).toEqual(["beredskap", "sprak_kommunikation"]);
+    } finally {
+      rt.store.updateRow("reports", DEC_LEVEL3, { snapshot: before });
+    }
+  }, 60_000);
+
+  /** Kör fn med en ögonblicksbild som den såg ut före beslutet – efteråt som förut. */
+  async function withLegacySnapshot(id: string, fn: (legacy: MonthlyModel | FinalModel) => Promise<void>) {
+    const before = structuredClone(rt.store.getRow("reports", id)!.snapshot);
+    expect(await rt.run("command", reportSnapshot.key, { reportIds: [id] }, mbActor())).toMatchObject({ ok: true });
+    const original = structuredClone(rt.store.getRow("reports", id)!.snapshot!);
+    const legacy = beforeDecision(original.model as MonthlyModel | FinalModel, rt.store.rows("monthly_plans"));
+    rt.store.updateRow("reports", id, { snapshot: { ...original, model: legacy } });
+    try {
+      const frozen = structuredClone(rt.store.getRow("reports", id)!.snapshot);
+      await fn(legacy);
+      // Ögonblicksbilden ändras inte av att rapporten visas.
+      expect(rt.store.getRow("reports", id)!.snapshot).toEqual(frozen);
+    } finally {
+      rt.store.updateRow("reports", id, { snapshot: before });
+    }
+  }
+
+  it("en månadsrapport som levererades och frystes före beslutet visas som den levererades – planen med alla sex rader, dokumentationen och alla områden", async () => {
+    await withLegacySnapshot(DEC, async (legacy) => {
+      if (legacy.kind !== "monthly") throw new Error(legacy.kind);
+      expect(legacy.docTextHidden).toBeUndefined();
+      expect(legacy.progression?.shown).toBeUndefined();
+      const kom = await monthlyDoc(DEC, komActor(DEC));
+      const mb = await monthlyDoc(DEC, mbActor());
+      const all = [...PLAN, ...PLAN_LABELS_BEFORE_2026_12_02];
+      // Kommunen får rapporten som den levererades: dokumentationen och alla områden.
+      expect(kom.m.docText).toBe(legacy.docText);
+      expect(kom.m.progression).toEqual(legacy.progression);
+      for (const [who, d] of [["kommunen", kom], ["Miljonbemanning", mb]] as const) {
+        expect(d.m.plan, who).toEqual(legacy.plan);
+        expect(Object.keys(htmlKv(d, "7.")), who).toEqual(all);
+        const pdf = pdfSection(pdfText(<ReportPdf doc={d} />), 7);
+        for (const [label, value] of legacy.plan!) expect([who, label, pdf.includes(label), pdf.includes(value)]).toEqual([who, label, true, true]);
+        const body = await renderedBody(d);
+        for (const label of PLAN_LABELS_BEFORE_2026_12_02) expect(body.includes(squash(label)), `${who} renderad: ${label}`).toBe(true);
+        // Avsnitt 3 med dokumentationen.
+        expect(htmlSection(d, "3.").textContent, who).toContain(`Dokumentation: ${legacy.docText}`);
+        expect(pdfSection(pdfText(<ReportPdf doc={d} />), 3), who).toContain(`Dokumentation: ${legacy.docText}`);
+        expect(body.includes(squash(`Dokumentation: ${legacy.docText}`)), who).toBe(true);
+        // Avsnitt 4 med alla områden – också de på nivå 0 – och ingen rad om uppnådda delmål.
+        expect(legacy.progression?.rows.some((x) => x.level.startsWith("0 ")), who).toBe(true);
+        expect(htmlProgressionLabels(d), who).toEqual(legacy.progression!.rows.map((x) => x.label));
+        const pdf4 = pdfSection(pdfText(<ReportPdf doc={d} />), 4);
+        for (const row of legacy.progression!.rows) expect([who, row.label, pdf4.includes(row.label)]).toEqual([who, row.label, true]);
+        expect(pdf4, who).not.toContain(NO_PROGRESSION_TEXT);
+        const sec4 = renderedSection4(body);
+        for (const row of legacy.progression!.rows) expect([who, row.label, sec4.includes(squash(row.label))]).toEqual([who, row.label, true]);
+      }
+      expect(htmlBlocks(kom)).toEqual(htmlBlocks(mb));
+      expect(pdfText(<ReportPdf doc={kom} />)).toEqual(pdfText(<ReportPdf doc={mb} />));
+    });
+  }, 60_000);
+
+  it("en slutrapport som levererades och frystes före beslutet visas med dokumentationen i avsnitt 3", async () => {
+    await withLegacySnapshot(FIN, async (legacy) => {
+      for (const actor of [komActor(FIN), mbActor()]) {
+        const d = await docOf(FIN, actor);
+        if (d.kind !== "final") throw new Error(d.kind);
+        expect(d.m.docTextHidden).toBeUndefined();
+        expect(d.m.docText).toBe(legacy.docText);
+        expect(htmlSection(d, "3.").textContent).toContain(`Dokumentation: ${legacy.docText}`);
+        expect(pdfSection(pdfText(<ReportPdf doc={d} />), 3)).toContain(`Dokumentation: ${legacy.docText}`);
+        expect((await renderedBody(d)).includes(squash(`Dokumentation: ${legacy.docText}`))).toBe(true);
+      }
+    });
+  }, 60_000);
 });
