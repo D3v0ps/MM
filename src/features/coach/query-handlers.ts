@@ -534,8 +534,9 @@ handleQuery(casePicker, { roles: ["coach"] }, async (ctx, p) => {
       const ma = assessmentFor(db, c.id, month);
       rows.push({
         ...base,
+        // Godkänd automatiskt den 3:e arbetsdagen (Karims beslut 2026-12-03) – text och ikon, bara internt.
         badge: ma?.status === "approved"
-          ? { tone: "blue", icon: "check", text: "Godkänd" }
+          ? { tone: "blue", icon: "check", text: isAutoApproved(ma) ? "Godkänd automatiskt" : "Godkänd" }
           : !ma || hasPrefill(ma) ? { tone: "outline", icon: "edit", text: "Ifylld automatiskt – gå igenom" } : { tone: "outline", icon: "edit", text: "Utkast" },
         note: null,
       });

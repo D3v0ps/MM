@@ -620,8 +620,6 @@ handleCommand(assessmentSave, { roles: ["coach"] }, async (ctx, p) => {
   if (p.approve) {
     const rep = await ctx.repo.table("reports").first({ kind: "monthly", caseId: c.id, month: p.month });
     if (rep && rep.status === "draft") await ctx.repo.table("reports").update(rep.id, { status: "reviewed" });
-    // Uppgiften "Månadsbedömningen … väntar på dig" (det automatiska godkännandet stoppades, Karims beslut 2026-12-03) är klar.
-    await closeHeldTask(ctx, ma.id, "Godkänd av coachen.");
   }
   if (nextPlan) await upsert(plans, nextPlan);
   // Revisionsloggen: vid godkännandet antalen per ursprung och att coachen gått igenom bedömningen – bara antal.
@@ -634,6 +632,15 @@ handleCommand(assessmentSave, { roles: ["coach"] }, async (ctx, p) => {
   // En loggrad per anteckning: bara id:n och månaden – aldrig texten.
   for (const id of usedNotes) {
     await ctx.audit({ action: "case_note.used_in_summary", entity: "case_note", entityId: id, contractId: c.contractId, details: { caseId: c.id, month: p.month } });
+  }
+  // Uppgiften "Månadsbedömningen … väntar på dig" (det automatiska godkännandet stoppades, Karims beslut 2026-12-03) är klar – sist och
+  // utan att stoppa godkännandet: går den inte att stänga nu stänger rapportjobbet den (finishApproved i ./auto-approve.ts).
+  if (p.approve) {
+    try {
+      await closeHeldTask(ctx, ma.id, "Godkänd av coachen.");
+    } catch {
+      /* rapportjobbet stänger uppgiften */
+    }
   }
   return ok({ assessmentId: ma.id, savedAt: ctx.now(), version: ma.version });
 });

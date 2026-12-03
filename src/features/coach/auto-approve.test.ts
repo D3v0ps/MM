@@ -18,7 +18,7 @@ import type { MemoryData } from "@/data/memory";
 import { createMemoryRuntime, demoClock, type MemoryRuntime } from "@/data/memory-runtime";
 import type { AppRepo, AreaAssessment, TableName, Tables } from "@/data/schema";
 import { createSeed, DEMO_START } from "@/data/seed";
-import { AUTO_APPROVED_SEED } from "@/data/seed/decisions-2026-12-03";
+import { AUTO_APPROVED_SEED } from "@/data/seed/decisions-2026-12-03-godkannande";
 import { personName } from "@/core/labels";
 import { ApiError } from "@/api/server";
 import { addMinutes } from "@/core/time";
@@ -231,6 +231,19 @@ describe("jobbsteget", () => {
     expect(r.waiting).toBeGreaterThan(0);
     expect(maOf(NADIA).status).toBe("draft");
     expect(taskOf(maOf(NADIA).id)).toBeUndefined();
+  });
+});
+
+describe("körs av minnesläget och prototypen", () => {
+  it("när dagen byts till den 3:e arbetsdagen godkänner körningen själv – vid nästa anrop, utan att jobbsteget anropas", async () => {
+    clean();
+    at("2027-02-02T16:00");
+    await q(minVecka, {}, amira());
+    expect(maOf(NADIA).status).toBe("draft");
+    at(`${DAY3}T07:30`);
+    await q(minVecka, {}, amira());
+    expect(maOf(NADIA)).toMatchObject({ status: "approved", decidedBy: AUTO_APPROVER, decidedAt: `${DAY3}T07:30` });
+    expect(rows("reports").find((x) => x.id === NADIA_JAN)?.status).toBe("reviewed");
   });
 });
 

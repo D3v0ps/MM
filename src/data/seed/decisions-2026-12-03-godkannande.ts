@@ -17,7 +17,7 @@ import type { Db } from "../schema";
 /** Ärendet och månaden med en automatiskt godkänd bedömning i testdatat. */
 export const AUTO_APPROVED_SEED = { caseId: "case-260145", month: "2026-12" } as const;
 
-export function applyDecisions20261203(db: Db): void {
+export function applyDecisions20261203Godkannande(db: Db): void {
   const ma = db.monthly_assessments.find((m) => m.caseId === AUTO_APPROVED_SEED.caseId && m.month === AUTO_APPROVED_SEED.month);
   const c = db.cases.find((k) => k.id === AUTO_APPROVED_SEED.caseId);
   const rule = BOTKYRKA_CONFIG.progression.autoApprove;

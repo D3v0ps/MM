@@ -18,6 +18,9 @@ import type { AppRepo, TableName } from "@/data/schema";
 import { MESSAGING_OFF } from "@/features/_shared/messaging-port";
 import { ensureAutoApprovals } from "@/features/coach/auto-approve";
 import { authUserIdFor } from "../../../scripts/db/seed-sql";
+import type { JobRow } from "../notify/types";
+import { JOB_HANDLERS, type JobDeps } from "./registry";
+import { REPORT_SCHEDULE_JOB } from "./reports";
 import { jobCtx } from "./system-ctx";
 
 const NOW = "2027-02-03T00:05";
@@ -66,6 +69,19 @@ describe("ensureAutoApprovals mot databasen", () => {
       expect(again.approved).toEqual([]);
       expect(await rowOf(tx)).toEqual(after);
       expect((await tx.query("select 1 from public.audit_log where action = 'assessment.auto_approved' and entity_id = $1", [before.id])).rows).toHaveLength(1);
+    });
+  });
+
+  it("rapportjobbet (report_schedule) kör steget: den 3:e arbetsdagen godkänns det som klarar kontrollen", async () => {
+    await asService(async (tx) => {
+      await clean(tx);
+      const before = await rowOf(tx);
+      // Rapportutkasten är redan gjorda fram till nu (högvattenmärket) – bara stegen efter dem.
+      const state = { floor: null, checkedThrough: async () => NOW, markChecked: async () => undefined };
+      const job = { id: "job-report_schedule-test", kind: REPORT_SCHEDULE_JOB, payload: {}, status: "running", attempts: 1, runAfter: NOW, lastError: null, createdAt: NOW, createdBy: null, finishedAt: null } as unknown as JobRow;
+      const out = await JOB_HANDLERS[REPORT_SCHEDULE_JOB].run(job, { reportSchedule: async () => ({ ctx: ctxOf(tx), state }) } as unknown as JobDeps);
+      expect(out).toBe("created");
+      expect(await rowOf(tx)).toMatchObject({ status: "approved", decided_by: "system", decided_at: NOW, version: before.version + 1 });
     });
   });
 

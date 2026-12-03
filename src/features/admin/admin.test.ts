@@ -545,7 +545,7 @@ describe("revisionslogg och loggkontroll", () => {
     // seed/decisions-2026-11-11-delmal.ts) = 51. Plus Puls & kvalitetsmätningens två körningar i december (Karims beslut 2026-11-25,
     // seed/decisions-2026-11-25-puls.ts) = 53. Plus delmålet för teknisk kompetensutveckling (Karims beslut 2026-12-01,
     // seed/decisions-2026-12-01.ts) = 54. Plus decembers automatiskt godkända månadsbedömning för BOT-26-0145 (Karims beslut
-    // 2026-12-03, seed/decisions-2026-12-03.ts) = 55.
+    // 2026-12-03, seed/decisions-2026-12-03-godkannande.ts) = 55.
     expect(d.rows).toHaveLength(55);
     expect([d.views, d.exports, d.byTester]).toEqual([2, 0, 0]);
     const details = d.rows.map((r) => r.detailText).join("\n");
@@ -616,7 +616,7 @@ describe("revisionslogg och loggkontroll", () => {
     // (Karims beslut 2026-11-04, seed/decisions-2026-11-04.ts) är januaris poster som inte finns i den gamla prototypen – de
     // kommer med i stickprovet (var n:e post efter visningarna) i stället för prototypens poster. Delmålens poster i januari (Karims
     // beslut 2026-11-11, seed/decisions-2026-11-11-delmal.ts) och det automatiska godkännandet 7 januari (Karims beslut 2026-12-03,
-    // seed/decisions-2026-12-03.ts) flyttar vilka poster som blir var n:e.
+    // seed/decisions-2026-12-03-godkannande.ts) flyttar vilka poster som blir var n:e.
     expect(d.logCheck.sample.map((s) => [s.actionLabel, s.at, s.actorName, s.entityLabel, s.caseNumber])).toEqual([
       ["Visade rapport", "2027-01-29T16:10", "Karin Wallin", "Rapport", ""],
       ["Föreslog progressionssteg automatiskt", "2027-01-02T06:00", "Miljonmatch (automatiskt)", "Underlag om progression och resultat", "BOT-26-0043"],
