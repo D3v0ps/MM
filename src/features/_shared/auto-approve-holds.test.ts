@@ -4,6 +4,7 @@ import { HOLD_REASONS, heldTaskReasons, heldTaskText, HOLD_REASON_TEXT } from "@
 import { BOTKYRKA_CONFIG } from "@/core/config";
 import { AUTO_OBSERVATION, autoArea, rulesSummary } from "@/core/monthly-prefill";
 import type { MonthlyAssessment } from "@/data/schema";
+import { cleanDraftText } from "./ai-port";
 import { autoApproveHolds, draftNeedsReview, type HoldInput } from "./auto-approve-holds";
 
 const P = BOTKYRKA_CONFIG.progression;
@@ -55,6 +56,27 @@ describe("autoApproveHolds", () => {
     const plan = { ...base(), plan: { goal1: "", goal2: "", plannedActivities: text }, draft: { summary: null, plan: { text, needsReview: true } } };
     expect(autoApproveHolds(plan)).toEqual(["needs_review"]);
     expect(autoApproveHolds({ ...plan, draft: { summary: null, plan: { text, needsReview: false } } })).toEqual([]);
+  });
+
+  it("granskningen 2026-12-03: kartläggningen, närvaron och avstämningen som källa – AI-utkastet fylls inte i, och ifylld text stoppas", () => {
+    const refs = [
+      "Kartläggningen visar att deltagaren vill arbeta inom lager.",
+      "Enligt närvaron har deltagaren deltagit i nästan alla tillfällen.",
+      "I kartläggningen framkom att deltagaren vill arbeta inom lager.",
+      "Deltagaren berättade vid avstämningen att hen har sökt två jobb.",
+    ];
+    for (const text of refs) {
+      // AI-utkastet: märkt needsReview när det skrivs – det fylls aldrig i automatiskt.
+      expect([text, cleanDraftText({ text, sources: ["Kartläggning"], sourceIds: ["intake"], noEvidence: false }, { month: "2026-11" }).needsReview]).toEqual([text, true]);
+      // Ifylld (eller skriven av coachen) i en observation, sammanfattningen eller planen: stoppad.
+      const obs = base({ prefill: { areas: { [B]: { observation: "ai" } } } });
+      obs.ma.areas[B] = { ...autoArea(), observation: text };
+      expect([text, autoApproveHolds(obs)]).toEqual([text, ["source_refs"]]);
+      expect([text, autoApproveHolds(base({ summary: text, prefill: { summary: "ai" } }))]).toEqual([text, ["source_refs"]]);
+      expect([text, autoApproveHolds({ ...base(), plan: { goal1: "", goal2: "", plannedActivities: text } })]).toEqual([text, ["source_refs"]]);
+    }
+    // Närvaron och kartläggningen som det de är – ingen källa som visar något – stoppar inget.
+    expect(autoApproveHolds(base({ summary: "Närvaron har varit god under månaden. Kartläggningen genomfördes i oktober." }))).toEqual([]);
   });
 
   it("regelns sammanfattning (märkt rules, \"Godkända mötesrapporter: 1.\") prövas inte mot källhänvisningar – men mot personnummer och känsliga ord", () => {

@@ -116,6 +116,24 @@ describe("(d) inga källhänvisningar i texten – bara rena hänvisningar tas b
     "18 nov: Ringde arbetsgivaren om praktik.",
     "Deltagaren har uppdaterat sitt CV – 9 nov.",
     "Deltagaren har en intervju (9 nov hos Coop).",
+    // Granskningen 2026-12-03: kartläggningen och närvaron som källa, "framkom", och mötet med coachen i dåtid utan datum – också med
+    // verbet före ("berättade vid avstämningen"). "Under mötet berättade …" stod förut bland de vanliga meningarna; nu märks mötet
+    // ensamt i dåtid (hellre en text för mycket till coachen än en hänvisning i kommunens rapport).
+    "Kartläggningen visar att deltagaren vill arbeta inom lager.",
+    "Kartläggningen från oktober pekar på ett intresse för lager.",
+    "Enligt närvaron har deltagaren deltagit i nästan alla tillfällen.",
+    "Enligt närvarolistan har deltagaren kommit i tid.",
+    "Av närvarolistan framgår att deltagaren har kommit i tid.",
+    "Det framgår av närvaron att deltagaren har kommit i tid.",
+    "Närvaron under november visar att deltagaren kommer i tid.",
+    "I kartläggningen framkom att deltagaren vill arbeta inom lager.",
+    "Det framkom i kartläggningen att deltagaren vill arbeta inom lager.",
+    "Deltagaren berättade vid avstämningen att hen har sökt två jobb.",
+    "Deltagaren berättade på den senaste avstämningen om en intervju.",
+    "Vid mötet berättade deltagaren om en intervju.",
+    "På samtalet framkom att deltagaren har sökt jobb.",
+    "Det framkom på mötet att deltagaren har sökt jobb.",
+    "Under mötet berättade deltagaren om sin praktik.",
   ];
   // Vanliga meningar – också planens kommande möten och det deltagaren själv gjort – är inga hänvisningar: de fylls i som de är.
   const PLAIN: string[] = [
@@ -135,7 +153,15 @@ describe("(d) inga källhänvisningar i texten – bara rena hänvisningar tas b
     "Vid mötet den 9 december ska deltagaren visa sitt CV.",
     "Deltagaren ska visa sitt CV vid mötet den 9 december.",
     "Vid mötet den 3 november hos Arbetsförmedlingen fick deltagaren information om praktik.",
-    "Under mötet berättade deltagaren om sin praktik.",
+    // Granskningen 2026-12-03: närvaron och kartläggningen som det de är – inte som källa som visar något – och ett annat möte.
+    "Närvaron har varit god under månaden.",
+    "Närvaron har varit hög och deltagaren kommer i tid.",
+    "Deltagaren har god närvaro och visar engagemang.",
+    "Kartläggningen genomfördes i oktober.",
+    "Vid mötet har deltagaren med sig sitt CV.",
+    "Vid mötet med arbetsgivaren fick deltagaren ett erbjudande.",
+    "Deltagaren deltog på mötet hos Coop.",
+    "Ta med CV:t till mötet.",
     "Coachen och deltagaren har gått igenom CV:t.",
     "Tillsammans skrev coachen och deltagaren ett nytt CV.",
     "Under månaden registrerade coachen tre arbetsgivarkontakter.",

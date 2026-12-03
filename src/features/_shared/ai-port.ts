@@ -446,7 +446,21 @@ const NOTED_VERB =
 /** Verben som är en hänvisning bara med "att" ("Coachen beskrev att …") – "Tillsammans skrev coachen och deltagaren ett CV." är det inte. */
 const TOLD_VERB = "(?:skrev|skrivit|skriver|beskrev|beskrivit|beskriver|registrerade|registrerat|registrerar)(?![\\p{L}])";
 /** Verben som har källan som plats: "I anteckningen står …", "… framgår av mötesrapporten". */
-const SOURCE_VERB = "(?:står|stod|framgår|framgick|noteras|noterades|nämns|nämndes|beskrivs|beskrevs|anges|angavs|antecknas|antecknades|dokumenteras|dokumenterades|redovisas|redovisades)(?![\\p{L}])";
+const SOURCE_VERB = "(?:står|stod|framgår|framgick|framkommer|framkom|framkommit|noteras|noterades|nämns|nämndes|beskrivs|beskrevs|anges|angavs|antecknas|antecknades|dokumenteras|dokumenterades|redovisas|redovisades)(?![\\p{L}])";
+/**
+ * Närvaron som källa (granskningen 2026-12-03): "enligt närvaron", "framgår av närvarolistan". Bara i kontrollen (REF_PATTERNS) – inte i
+ * städningen, som bara tar bort det som bevisligen är en hänvisning.
+ */
+const ATT_NOUN = "(?:närvaron|närvarolistan|närvarolistorna|närvarolistor|närvarostatistiken|närvarorapporten|närvarorapporterna|närvaroregistrering(?:en|ar|arna)?)(?![\\p{L}])";
+/**
+ * Verben när kartläggningen eller närvaron är den som visar något: "Kartläggningen visar att …", "Närvaron tyder på …". Utan ett sådant
+ * verb är "Närvaron har varit god." och "Kartläggningen genomfördes i oktober." vanliga meningar om närvaron och aktiviteten – inga
+ * hänvisningar.
+ */
+const SHOW_VERB =
+  "(?:visar|visade|visat|pekar|pekade|tyder|tydde|anger|angav|beskriver|beskrev|nämner|nämnde|bekräftar|bekräftade|framhåller|framhöll|redovisar|redovisade|säger|sade|indikerar|indikerade|påvisar|påvisade|belyser|belyste|lyfter|lyfte)(?![\\p{L}])";
+/** Mötet ensamt – "Vid mötet berättade …" (med "med" eller "hos" efter är det ett annat möte). */
+const BARE_MEETING = "(?:mötet|samtalet|träffen)(?![\\p{L}])(?!\\s+(?:med|hos)(?![\\p{L}]))";
 const WB = "(?<![\\p{L}\\p{N}])";
 
 /** Ett ordagrant citat: citattecken runt minst tre ord – också enkla citattecken (’…’, ‘…’, '…'). */
@@ -614,13 +628,15 @@ export type SourceRefContext = { month?: MonthKey; checkIns?: readonly Pick<Appr
 /** Hänvisningar oavsett datum – varje mönster är en källa eller coachens dokumentation, aldrig en vanlig mening om aktiviteten. */
 const REF_PATTERNS: readonly RegExp[] = [
   // "enligt anteckningen", "enligt mötesrapporten 24 nov", "enligt coachen"
-  new RegExp(`${WB}enligt\\s+${SRC_DET}(?:${SRC_NOUN}|${COACH_NOUN})`, "iu"),
+  new RegExp(`${WB}enligt\\s+${SRC_DET}(?:${SRC_NOUN}|${COACH_NOUN}|${ATT_NOUN})`, "iu"),
   // "av anteckningen", "i mötesrapporten", "ur dokumentationen", "från anteckningarna"
   new RegExp(`${WB}(?:i|av|ur|från)\\s+${SRC_DET}(?:${NOTE_WORD}(?:en|ar|arna)?|mötesrapport(?:en|er|erna)?|dokumentation(?:en)?|journal(?:en|er|erna)?|underlaget)(?![\\p{L}])`, "iu"),
-  // "framgår av kartläggningen", "står i avstämningen"
-  new RegExp(`${WB}${SOURCE_VERB}\\s+(?:det\\s+)?(?:av|i|ur)\\s+${SRC_DET}${SRC_NOUN}`, "iu"),
-  // "Av kartläggningen framgår", "I avstämningen den 3 november står"
-  new RegExp(`${WB}(?:av|i|ur)\\s+${SRC_DET}${SRC_NOUN}[^.!?…]{0,60}?\\s${SOURCE_VERB}`, "iu"),
+  // "framgår av kartläggningen", "står i avstämningen", "framkom i kartläggningen", "framgår av närvaron"
+  new RegExp(`${WB}${SOURCE_VERB}\\s+(?:det\\s+)?(?:av|i|ur)\\s+${SRC_DET}(?:${SRC_NOUN}|${ATT_NOUN})`, "iu"),
+  // "Av kartläggningen framgår", "I avstämningen den 3 november står", "I kartläggningen framkom att …"
+  new RegExp(`${WB}(?:av|i|ur)\\s+${SRC_DET}(?:${SRC_NOUN}|${ATT_NOUN})[^.!?…]{0,60}?\\s${SOURCE_VERB}`, "iu"),
+  // Kartläggningen eller närvaron som den som visar: "Kartläggningen visar att …", "Närvaron under november tyder på …"
+  new RegExp(`${WB}${SRC_DET}(?:kartläggning(?:en|arna)|${ATT_NOUN})(?:\\s+[\\p{L}\\p{N}]+){0,3}?\\s+${SHOW_VERB}`, "iu"),
   // Källan först i meningen: "Mötesrapporten nämner …", "Anteckningarna visar …", "Dokumentationen beskriver …"
   new RegExp(`(?:^|[.!?…]\\s+)${SRC_DET}(?:mötesrapport(?:en|erna)|${NOTE_WORD}(?:en|arna)|dokumentationen|journalen|underlaget)(?![\\p{L}])`, "iu"),
   // "anteckningen från den 9 november", "mötesrapport 24 nov"
@@ -640,6 +656,11 @@ const REF_PATTERNS: readonly RegExp[] = [
   // Mötet med coachen i dåtid: "Vid avstämningen berättade …", "Under coachmötet, diskuterades …", "vid den senaste avstämningen"
   new RegExp(`${WB}(?:vid|på|under|efter|i)\\s+(?:den\\s+|det\\s+)?(?:senaste\\s+)?${CHECKIN_NOUN}\\s*,?\\s+${PAST_VERB}`, "iu"),
   new RegExp(`${WB}(?:vid|på|under|efter|i)\\s+(?:den\\s+|det\\s+)?senaste\\s+(?:${CHECKIN_NOUN}|${MEETING_NOUN})`, "iu"),
+  // Mötet ensamt i dåtid (granskningen 2026-12-03): "Vid mötet berättade deltagaren …", "Under samtalet framkom …" – inte planens "Vid
+  // mötet har deltagaren med sig …" och inte ett möte med eller hos någon annan
+  new RegExp(`${WB}(?:vid|på|under)\\s+(?:den\\s+|det\\s+)?${BARE_MEETING}\\s*,?\\s+(?:${PRETERITE}|${PASSIVE})`, "iu"),
+  // Verbet före mötet: "Deltagaren berättade vid avstämningen att …", "Det framkom på mötet att …"
+  new RegExp(`${WB}${PAST_VERB}\\s+(?:vid|på|under)\\s+(?:den\\s+|det\\s+)?(?:senaste\\s+)?(?:${CHECKIN_NOUN}|${BARE_MEETING})`, "iu"),
   // Ett datum som etikett först i meningen: "18 nov: Ringde …", "Den 9 november – …"
   new RegExp(`(?:^|[.!?…]\\s+)(?:den\\s+)?${DAY_MONTH}\\s*(?::|–|—)\\s*`, "iu"),
 ];
