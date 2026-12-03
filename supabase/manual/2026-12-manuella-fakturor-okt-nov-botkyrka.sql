@@ -31,7 +31,14 @@
 --     annan skapad faktura, priset ur prislistan för veckan (samma pris hela månaden, inget exempelpris), att anspråket finns en gång,
 --     räknas (förslag, skickat eller godkänt) och inte är fakturerat, stegets pris, och summorna ovan. Vägrar också om månaden redan har
 --     en skapad, krediterad eller registrerad faktura i appen.
--- Tål att köras igen: en månad som redan är registrerad med samma fakturanummer hoppas över (ingenting ändras, ingen ny loggrad).
+--   - Sist listar filen veckorna som appen fakturerar i oktober och november (samma regel som fakturakörningen: varje ISO-vecka med minst
+--     en inskriven dag, från planerat startdatum när avtalet fakturerar därifrån, utan uppehåll, torsdagsregeln) men som inte står på
+--     någon skapad eller registrerad faktura – ärendenummer och vecka, som NOTICE och som filens sista resultat (tabellen under SQL
+--     Editor). De stoppar inget: ta dem till Karim innan något mer faktureras för månaderna. Inga rader = allt står på en faktura.
+-- Tål att köras igen: en månad som redan är registrerad med samma fakturanummer och EXAKT filens rader (ärendena och veckorna, stegen
+-- per ärende, antal och belopp) hoppas över – ingenting ändras, ingen ny loggrad. Har månaden samma fakturanummer men andra rader
+-- (till exempel registrerad för hand med Registrera faktura från Fortnox) vägrar filen – fråga Karim; återställningen nedan tar bort
+-- de registrerade fakturorna så att filen kan köras på nytt.
 --
 -- Kontroll efteråt:
 --   select id, month, status, manual_invoice_no from public.invoice_drafts where registered_externally and month in ('2026-10', '2026-11') order by month;
@@ -39,6 +46,7 @@
 --          count(*) filter (where l.bonus_claim_id is not null) as steg, sum(l.quantity * l.unit_price_ore) as ore
 --     from public.invoice_lines l join public.invoice_drafts d on d.id = l.invoice_draft_id where d.registered_externally group by d.month order by d.month;
 --   -- svarar 2026-10: 2 rader, 2 veckor, 0 steg, 264600 öre; 2026-11: 26 rader, 66 veckor, 7 steg, 11635800 öre.
+--   Filens sista resultat (Ärende, Vecka, Månad): veckorna som appen fakturerar i månaderna men som inte står på någon faktura.
 --
 -- Återställning (bara innan något annat har fakturerats för månaderna), i en egen transaktion som postgres:
 --   set local session_replication_role = replica;
@@ -80,6 +88,11 @@ insert into mf_plan (month, case_number, area, weeks) values
   ('2026-11', 'BOT-26-0030', 'A', array['2026-W48']),
   ('2026-11', 'BOT-26-0031', 'L', array['2026-W47', '2026-W48']),
   ('2026-11', 'BOT-26-0033', 'H', array['2026-W48']);
+
+-- Veckorna som appen fakturerar i månaderna men som inte står på någon skapad eller registrerad faktura – filens sista resultat
+-- (tabellen finns kvar efter commit, till sessionens slut, så att den kan visas).
+drop table if exists pg_temp.mf_open;
+create temp table mf_open (month text not null, case_number text not null, week text not null);
 
 create temp table mf_steps (month text not null, case_number text not null, step integer not null) on commit drop;
 insert into mf_steps (month, case_number, step) values
@@ -123,6 +136,17 @@ declare
   v_step_item record;
   v_lines integer;
   v_run text;
+  v_have text[];
+  v_want text[];
+  v_have_steps text[];
+  v_want_steps text[];
+  v_have_ore bigint;
+  v_have_weeks numeric;
+  v_have_step_ore bigint;
+  v_bad_qty integer;
+  v_today date;
+  v_open record;
+  v_open_n integer;
 begin
   -- ---- Förutsättningar
   if not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'invoice_drafts' and column_name = 'registered_externally') then
@@ -149,11 +173,39 @@ begin
 
   for m in select key as month, value as exp from jsonb_each(v_expected) order by key loop
     v_no := case m.month when '2026-10' then v_no_okt else v_no_nov end;
-    -- Redan registrerad (en andra körning): ingenting ändras.
+    -- Redan registrerad med samma fakturanummer (en andra körning): raderna ska vara exakt filens – ärendena och veckorna, stegen per
+    -- ärende (anspråkets ärende och steg, vilken status det än har nu), antal och belopp. Då ändras ingenting. Annars har månaden
+    -- registrerats på något annat sätt (till exempel för hand i appen med bara några ärenden): vägra.
     select id into v_existing from public.invoice_drafts
      where contract_id = c.id and month = m.month and kind = 'periodic' and registered_externally and status = 'manual' and manual_invoice_no = v_no;
     if found then
-      raise notice 'Fakturan för % är redan registrerad med fakturanummer % – ingenting ändras.', m.month, v_no;
+      v_have := array(
+        select coalesce(k.case_number, l.case_id) || ' ' || array_to_string(array(select w from unnest(l.iso_weeks) w order by w), ',')
+          from public.invoice_lines l left join public.cases k on k.id = l.case_id
+         where l.invoice_draft_id = v_existing.id and l.bonus_claim_id is null order by 1);
+      v_want := array(
+        select case_number || ' ' || array_to_string(array(select w from unnest(weeks) w order by w), ',') from mf_plan where month = m.month order by 1);
+      v_have_steps := array(
+        select coalesce(k.case_number, l.case_id) || ' steg ' || coalesce(b.step::text, '?')
+          from public.invoice_lines l
+          left join public.bonus_claims b on b.id = l.bonus_claim_id and b.case_id = l.case_id
+          left join public.cases k on k.id = b.case_id
+         where l.invoice_draft_id = v_existing.id and l.bonus_claim_id is not null order by 1);
+      v_want_steps := array(select case_number || ' steg ' || step from mf_steps where month = m.month order by 1);
+      select coalesce(sum(l.quantity * l.unit_price_ore) filter (where l.bonus_claim_id is null), 0)::bigint,
+             coalesce(sum(l.quantity) filter (where l.bonus_claim_id is null), 0)::numeric,
+             coalesce(sum(l.quantity * l.unit_price_ore) filter (where l.bonus_claim_id is not null), 0)::bigint,
+             count(*) filter (where (l.bonus_claim_id is null and l.quantity <> cardinality(l.iso_weeks)) or (l.bonus_claim_id is not null and l.quantity <> 1))
+        into v_have_ore, v_have_weeks, v_have_step_ore, v_bad_qty
+        from public.invoice_lines l where l.invoice_draft_id = v_existing.id;
+      if v_have is distinct from v_want or v_have_steps is distinct from v_want_steps or v_bad_qty > 0
+         or v_have_ore <> (m.exp ->> 'weeksOre')::bigint or v_have_weeks <> (m.exp ->> 'weeks')::numeric
+         or v_have_step_ore <> (m.exp ->> 'steps')::bigint * (m.exp ->> 'stepOre')::bigint then
+        raise exception 'Fakturan för % är redan registrerad med fakturanummer %, men med andra rader än i filen (registrerad: % veckorader, % veckor, % steg; filen: % veckorader, % veckor, % steg). Ingenting ändras – fråga Karim.',
+          m.month, v_no, cardinality(v_have), v_have_weeks, cardinality(v_have_steps),
+          (select count(*) from mf_plan where month = m.month), m.exp ->> 'weeks', m.exp ->> 'steps';
+      end if;
+      raise notice 'Fakturan för % är redan registrerad med fakturanummer % och samma rader – ingenting ändras.', m.month, v_no;
       continue;
     end if;
     -- En faktura i appen som är skapad, krediterad eller registrerad med ett annat nummer: vägra. Ett underlag eller en godkänd faktura
@@ -294,7 +346,70 @@ begin
             jsonb_build_object('month', m.month, 'invoiceNo', v_no, 'cases', (select count(*) from mf_plan where month = m.month), 'weeks', v_weeks,
                                'steps', (m.exp ->> 'steps')::int, 'buyerReference', false, 'source', 'manual'));
   end loop;
+
+  -- ---- Veckor som appen fakturerar i månaderna men som inte står på någon skapad eller registrerad faktura (stoppar inget).
+  -- Samma regel som fakturakörningen (billableWeeks i src/core/billing.ts): från startdatumet varje ISO-vecka till och med slutdatumet
+  -- eller innevarande vecka; med billing.billFromPlannedStart före starten varje vecka från planerat startdatum (annars första mötets
+  -- dag) till och med den tidigaste av dagen före starten, slut-/avslutsdagen och i dag, när beställningen är bekräftad. Pausade veckor
+  -- räknas inte; veckan hör till månaden där torsdagen infaller. En vecka står på en faktura när en skapad eller registrerad periodisk
+  -- faktura i månaden har den på ärendets rad (en rad utan veckor täcker alla), eller – när ärendet inte har någon sådan rad – när
+  -- månaden har en skapad faktura utan rader (äldre data), som invoiceLookup.createdHolder.
+  v_today := (now() at time zone 'Europe/Stockholm')::date;
+  insert into mf_open (month, case_number, week)
+  with k as (
+    select x.id, x.case_number, x.status, x.confirmed_at, x.start_date, x.end_date, coalesce(x.paused_weeks, '{}') as paused_weeks,
+           x.start_date - (extract(isodow from x.start_date)::int - 1) as start_mon,
+           coalesce(x.planned_start, (x.first_meeting_at at time zone 'Europe/Stockholm')::date) as planned_from,
+           least(x.start_date - 1, coalesce(x.end_date, (x.closed_at at time zone 'Europe/Stockholm')::date)) as planned_last
+      from public.cases x where x.contract_id = c.id
+  ), mondays as (
+    -- Från startdatumet.
+    select k.id, k.case_number, k.paused_weeks, g.d::date as mon
+      from k cross join lateral generate_series(
+        k.start_mon::timestamp,
+        coalesce(k.end_date, v_today - (extract(isodow from v_today)::int - 1) + 6)::timestamp,
+        interval '7 days') g(d)
+     where k.start_date is not null and k.start_date <= v_today
+    union all
+    -- Före starten, från planerat startdatum (billing.billFromPlannedStart).
+    select k.id, k.case_number, k.paused_weeks, g.d::date as mon
+      from k cross join lateral generate_series(
+        (k.planned_from - (extract(isodow from k.planned_from)::int - 1))::timestamp,
+        least(v_today, k.planned_last)::timestamp,
+        interval '7 days') g(d)
+     where coalesce((c.config -> 'billing' ->> 'billFromPlannedStart')::boolean, false)
+       and k.confirmed_at is not null and k.status in ('confirmed', 'active', 'paused', 'closed')
+       and k.planned_from is not null and k.planned_from <= v_today and (k.planned_last is null or k.planned_last >= k.planned_from)
+       and (k.start_date is null or g.d::date < k.start_mon)
+  ), weeks as (
+    select mo.id, mo.case_number, to_char(mo.mon + 3, 'YYYY-MM') as month, to_char(mo.mon, 'IYYY-"W"IW') as week, mo.paused_weeks from mondays mo
+  )
+  select w.month, w.case_number, w.week from weeks w
+   where w.month in (select key from jsonb_each(v_expected))
+     and not (w.week = any (w.paused_weeks))
+     and not exists (
+       select 1 from public.invoice_lines l join public.invoice_drafts d on d.id = l.invoice_draft_id
+        where d.contract_id = c.id and d.kind = 'periodic' and d.month = w.month and d.status = any (v_created)
+          and l.case_id = w.id and l.bonus_claim_id is null and (cardinality(l.iso_weeks) = 0 or w.week = any (l.iso_weeks)))
+     and not (
+       not exists (
+         select 1 from public.invoice_lines l join public.invoice_drafts d on d.id = l.invoice_draft_id
+          where d.contract_id = c.id and d.kind = 'periodic' and d.month = w.month and d.status = any (v_created)
+            and l.case_id = w.id and l.bonus_claim_id is null)
+       and exists (
+         select 1 from public.invoice_drafts d
+          where d.contract_id = c.id and d.kind = 'periodic' and d.month = w.month and d.status = any (v_created)
+            and not exists (select 1 from public.invoice_lines l where l.invoice_draft_id = d.id)));
+  select count(*) into v_open_n from mf_open;
+  raise notice 'Veckor som appen fakturerar i oktober och november 2026 men som inte står på någon faktura: %. Ta dem till Karim – filens sista resultat listar dem.', v_open_n;
+  for v_open in select * from mf_open order by month, case_number, week loop
+    raise notice 'Står inte på någon faktura: % %, %.', v_open.case_number, v_open.week, v_open.month;
+  end loop;
 end
 $$;
 
 commit;
+
+-- Filens sista resultat: veckorna som appen fakturerar i oktober och november men som inte står på någon skapad eller registrerad
+-- faktura (ärendenummer och vecka). Inga rader = allt står på en faktura. Stoppar inget – ta dem till Karim.
+select case_number as "Ärende", week as "Vecka", month as "Månad" from mf_open order by month, case_number, week;

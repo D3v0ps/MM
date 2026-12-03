@@ -3,14 +3,22 @@
 // (avtalsområde, start), inga fakturor för månaderna i appen, ett förslag till steg 2 i sju ärenden och påhittade priser som ger Karims
 // summor. Bevisar att filen vägrar utan ifyllda värden, registrerar fakturorna med appens id:n och format (invoiceIdOf, raderna som
 // writeLines skriver dem), att summorna stämmer, att revisionsloggen aldrig får referensen, att en andra körning inte ändrar något och
-// att den vägrar när appens regel säger något annat (avtalsområdet, en vecka som redan är fakturerad, ett steg som saknas). Bara påhittade
-// uppgifter – också Er referens. Kör: npx vitest run src/data/supabase/manual-manuella-fakturor.test.ts
+// att den vägrar när appens regel säger något annat (avtalsområdet, en vecka som redan är fakturerad, ett steg som saknas). Granskningen
+// 2026-12-03: en andra körning med samma fakturanummer jämför raderna och vägrar när månaden registrerats med andra rader (till exempel
+// för hand i appen), också efter att stegen skickats eller avslagits ändras ingenting, filen listar veckorna som appen fakturerar i
+// månaderna men som inte står på någon faktura (samma veckor som billingLines – jämförs mot koden), och kontrollen i docs/DRIFT.md för
+// registrerade förslag som aldrig skickats fungerar. Bara påhittade uppgifter – också Er referens.
+// Kör: npx vitest run src/data/supabase/manual-manuella-fakturor.test.ts
 import { readFileSync } from "node:fs";
-import { PGlite } from "@electric-sql/pglite";
+import { PGlite, type Results } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
-import { invoiceIdOf } from "@/core/billing";
+import { loadDb } from "@/api/load";
+import { billingLines, invoiceIdOf, invoiceLookup } from "@/core/billing";
 import { bonusLineIdOf } from "@/core/bonus-billing";
-import { createMigratedDatabase, loadSeed } from "./pglite";
+import { requireOperational } from "@/core/config";
+import type { LocalDateTime, MonthKey } from "@/core/time";
+import { appRepo } from "@/data/supabase";
+import { asUser, createMigratedDatabase, loadSeed, postgrestClient } from "./pglite";
 
 const FILE = `${process.cwd()}/supabase/manual/2026-12-manuella-fakturor-okt-nov-botkyrka.sql`;
 const ORIGINAL = readFileSync(FILE, "utf8");
@@ -47,6 +55,49 @@ const refused = async (sql: string): Promise<string> => {
 const drafts = async () => (await db.query<Record<string, unknown>>("select id, month, status, kind, grouping_key, manual_invoice_no, buyer_reference, registered_externally from public.invoice_drafts order by id")).rows;
 const lines = async (id: string) => (await db.query<Record<string, unknown>>("select * from public.invoice_lines where invoice_draft_id = $1 order by id", [id])).rows;
 const logs = async () => (await db.query<{ details: Record<string, unknown> }>("select details from public.audit_log where action = 'billing.registered_external' order by id")).rows;
+
+type Open = { month: string; caseNumber: string; week: string };
+/** Kör filen: filens sista resultat (veckorna som inte står på någon faktura) och NOTICE-raderna. */
+async function runFile(d: PGlite, sql: string): Promise<{ open: Open[]; notices: string[] }> {
+  const notices: string[] = [];
+  const results: Results[] = await d.exec(sql, { onNotice: (n) => notices.push(n.message ?? "") });
+  const last = results[results.length - 1].rows as { Ärende: string; Vecka: string; Månad: string }[];
+  return { open: last.map((r) => ({ month: r.Månad, caseNumber: r.Ärende, week: r.Vecka })), notices };
+}
+
+/**
+ * Det koden säger: veckorna som fakturakörningen (billingLines) fakturerar i oktober och november, utan dem som en skapad eller
+ * registrerad faktura har (invoiceLookup.createdHolder) – läst ur databasen med SupabaseRepo, som appen. Samma dag som databasen.
+ */
+async function openByCode(d: PGlite): Promise<Open[]> {
+  const now = (await d.query<{ n: string }>(`select to_char(now() at time zone 'Europe/Stockholm', 'YYYY-MM-DD"T"HH24:MI') as n`)).rows[0].n as LocalDateTime;
+  return asUser(d, null, async (tx) => {
+    const repo = appRepo(postgrestClient(tx));
+    const contract = await repo.table("contracts").get("c-bot");
+    const cfg = requireOperational(contract!.config);
+    const data = await loadDb(repo, ["cases", "activities", "attendance", "price_items", "billing_week_approvals", "case_area_changes", "invoice_drafts"], {
+      cases: { contractId: "c-bot" }, price_items: { contractId: "c-bot" }, billing_week_approvals: { contractId: "c-bot" }, case_area_changes: { contractId: "c-bot" },
+      invoice_drafts: { contractId: "c-bot" },
+    });
+    const ids = data.invoice_drafts.map((x) => x.id);
+    const invoice_lines = ids.length ? await repo.table("invoice_lines").list({ invoiceDraftId: { in: ids } }) : [];
+    const lookup = invoiceLookup({ invoice_drafts: data.invoice_drafts, invoice_lines });
+    const out: Open[] = [];
+    for (const month of ["2026-10", "2026-11"] as MonthKey[]) {
+      for (const l of billingLines(data, month, { now, cfg })) {
+        for (const w of l.weeks) if (!lookup.createdHolder({ id: l.caseId, contractId: l.contractId }, month, w.key)) out.push({ month, caseNumber: l.caseNumber, week: w.key });
+      }
+    }
+    return out.sort((a, b) => (a.month + a.caseNumber + a.week < b.month + b.caseNumber + b.week ? -1 : 1));
+  }, { role: "service_role" });
+}
+
+/** Kontrollen i docs/DRIFT.md steg 5: registrerade (fakturerade) steg som fortfarande är förslag – läst ur DRIFT, så att de är samma. */
+const DRIFT_SUGGESTED = (() => {
+  const m = readFileSync(`${process.cwd()}/docs/DRIFT.md`, "utf8").match(/\*\*Inget fakturerat steg står kvar som förslag\*\*[^`]*`([^`]+)`/);
+  if (!m) throw new Error("Hittar inte kontrollen för fakturerade förslag i docs/DRIFT.md");
+  return m[1];
+})();
 
 /** Produktionen före filen: inga fakturor i appen för månaderna, ärendena som på Karims lista, priserna och ett förslag till steg 2. */
 async function fixture(): Promise<PGlite> {
@@ -105,7 +156,13 @@ describe("supabase/manual/2026-12-manuella-fakturor-okt-nov-botkyrka.sql", () =>
   });
 
   it("registrerar oktober och november med appens id:n och format, Karims summor och Er referens – loggen har bara id:n och antal", async () => {
-    await run(filled());
+    const { open, notices } = await runFile(db, filled());
+    // Sist: veckorna som appen fakturerar i månaderna men som inte står på någon faktura – samma som koden, och inga av Karims.
+    expect(open).toEqual(await openByCode(db));
+    const listed = new Set(CASES.map(([n]) => `BOT-26-${n}`));
+    expect(open.filter((x) => listed.has(x.caseNumber))).toEqual([]);
+    expect(notices).toContain(`Veckor som appen fakturerar i oktober och november 2026 men som inte står på någon faktura: ${open.length}. Ta dem till Karim – filens sista resultat listar dem.`);
+    for (const x of open) expect(notices).toContain(`Står inte på någon faktura: ${x.caseNumber} ${x.week}, ${x.month}.`);
     const oct = invoiceIdOf("c-bot", "2026-10", "avtal");
     const nov = invoiceIdOf("c-bot", "2026-11", "avtal");
     expect(await drafts()).toEqual([
@@ -139,8 +196,28 @@ describe("supabase/manual/2026-12-manuella-fakturor-okt-nov-botkyrka.sql", () =>
 
   it("tål att köras igen: ingenting ändras och ingen ny loggrad", async () => {
     const before = [await drafts(), await lines(invoiceIdOf("c-bot", "2026-11", "avtal")), await logs()];
-    await run(filled());
+    const { notices } = await runFile(db, filled());
+    expect(notices).toContain("Fakturan för 2026-11 är redan registrerad med fakturanummer 91002 och samma rader – ingenting ändras.");
     expect([await drafts(), await lines(invoiceIdOf("c-bot", "2026-11", "avtal")), await logs()]).toEqual(before);
+  });
+
+  it("DRIFT steg 5: de registrerade stegen som ännu är förslag syns med id:n – inga när de skickats; en körning till ändrar ingenting", async () => {
+    const suggested = async () => (await db.query<Record<string, unknown>>(DRIFT_SUGGESTED)).rows;
+    const nov = invoiceIdOf("c-bot", "2026-11", "avtal");
+    expect((await suggested()).map((r) => [r.id, r.case_id, r.step, r.invoice_draft_id])).toEqual(STEP2.map((n) => [`bonus-${caseId(n)}-2-1`, caseId(n), 2, nov]));
+    // Bara id:n – inga ärendenummer, namn eller belopp.
+    expect(Object.keys((await suggested())[0]).sort()).toEqual(["case_id", "id", "invoice_draft_id", "step"]);
+    // Jobbet skickar stegen (Karims beslut 2026-12-03, G) och kommunen avslår ett: inga förslag kvar på fakturan.
+    await db.exec(`set session_replication_role = replica;
+      update public.bonus_claims set status = 'submitted', submitted_at = now(), submitted_by = 'system', snapshot = '{}'::jsonb where id in (${STEP2.map((n) => `'bonus-${caseId(n)}-2-1'`).join(", ")});
+      update public.bonus_claims set status = 'rejected', customer_decision = 'rejected', decided_at = now() where id = 'bonus-${caseId("0024")}-2-1';
+      set session_replication_role = origin;`);
+    expect(await suggested()).toEqual([]);
+    // En körning till jämför fakturans rader med anspråkens ärende och steg – vilken status de än har nu – och ändrar ingenting.
+    const before = [await drafts(), await lines(nov), await logs()];
+    const { notices } = await runFile(db, filled());
+    expect(notices).toContain("Fakturan för 2026-11 är redan registrerad med fakturanummer 91002 och samma rader – ingenting ändras.");
+    expect([await drafts(), await lines(nov), await logs()]).toEqual(before);
   });
 
   it("med andra fakturanummer vägrar den – månaden har redan en registrerad faktura", async () => {
@@ -187,5 +264,54 @@ describe("när ekonomen redan har något för månaden i appen", () => {
     await other.exec("rollback");
     expect(message).toMatch(/Månaden 2026-10 har redan en skapad eller registrerad faktura i appen/);
     expect((await other.query("select * from public.invoice_drafts order by id")).rows).toEqual(before);
+  });
+
+  it("samma fakturanummer men andra rader (november registrerad för hand i appen med ett ärende och inga steg): vägrar – ingenting ändras", async () => {
+    await other.exec(`set session_replication_role = replica; delete from public.invoice_lines; delete from public.invoice_drafts;
+      insert into public.invoice_drafts (id, contract_id, month, kind, grouping_key, invoiced_object, status, manual_invoice_no, buyer_reference, registered_externally)
+        values ('inv-c-bot-2026-11-avtal', 'c-bot', '2026-11', 'periodic', 'avtal', '332026110', 'manual', '91002', '${REF}', true);
+      insert into public.invoice_lines (id, invoice_draft_id, case_id, price_item_id, quantity, unit_price_ore, vat_rate, description, iso_weeks, zero_attendance_weeks, note)
+        values ('inv-c-bot-2026-11-avtal:${caseId("0010")}', 'inv-c-bot-2026-11-avtal', '${caseId("0010")}', 'x', 4, 150000, 0.25, '', '{2026-W45,2026-W46,2026-W47,2026-W48}', '{}', '');
+      set session_replication_role = origin;`);
+    const before = [(await other.query("select * from public.invoice_drafts order by id")).rows, (await other.query("select * from public.invoice_lines order by id")).rows];
+    let message = "";
+    try {
+      await other.exec(filled());
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    await other.exec("rollback");
+    expect(message).toMatch(/Fakturan för 2026-11 är redan registrerad med fakturanummer 91002, men med andra rader än i filen \(registrerad: 1 veckorader, 4 veckor, 0 steg; filen: 26 veckorader, 66 veckor, 7 steg\)/);
+    expect([(await other.query("select * from public.invoice_drafts order by id")).rows, (await other.query("select * from public.invoice_lines order by id")).rows]).toEqual(before);
+    // Samma ärenden och veckor men utan stegen: vägrar också.
+    await other.exec(`set session_replication_role = replica; delete from public.invoice_lines; delete from public.invoice_drafts; set session_replication_role = origin;`);
+    await other.exec(filled());
+    await other.exec(`set session_replication_role = replica; delete from public.invoice_lines where bonus_claim_id = 'bonus-${caseId("0024")}-2-1'; set session_replication_role = origin;`);
+    message = "";
+    try {
+      await other.exec(filled());
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    await other.exec("rollback");
+    expect(message).toMatch(/2026-11 är redan registrerad med fakturanummer 91002, men med andra rader än i filen \(registrerad: 26 veckorader, 66 veckor, 6 steg;/);
+  });
+
+  it("listar veckorna som appen fakturerar men som inte står på någon faktura: ett avslut som saknas, ett ärende som inte står på listan, veckor före starten – inte uppehåll", async () => {
+    await other.exec(`set session_replication_role = replica; delete from public.invoice_lines; delete from public.invoice_drafts;
+      update public.cases set end_date = null where id = '${caseId("0013")}';
+      update public.cases set status = 'active', primary_area_code = 'B', confirmed_at = '2026-11-02T09:00:00Z', planned_start = '2026-11-09', start_date = '2026-11-16',
+        end_date = null, closed_at = null, paused_weeks = '{2026-W48}' where id = '${caseId("0032")}';
+      set session_replication_role = origin;`);
+    const { open, notices } = await runFile(other, filled());
+    expect(open).toEqual(await openByCode(other));
+    const of = (n: string) => open.filter((x) => x.caseNumber === n).map((x) => x.week);
+    // BOT-26-0013 utan slutdatum: v. 46–48 fakturerar appen, men bara v. 45 står på Karims faktura.
+    expect(of("BOT-26-0013")).toEqual(["2026-W46", "2026-W47", "2026-W48"]);
+    // BOT-26-0032 står inte på listan: v. 46 före starten (från planerat startdatum) och v. 47 – v. 48 är uppehåll.
+    expect(of("BOT-26-0032")).toEqual(["2026-W46", "2026-W47"]);
+    expect(notices).toContain("Står inte på någon faktura: BOT-26-0032 2026-W46, 2026-11.");
+    // Fakturorna är registrerade ändå – listan stoppar inget.
+    expect((await other.query("select month from public.invoice_drafts where registered_externally order by month")).rows).toEqual([{ month: "2026-10" }, { month: "2026-11" }]);
   });
 });
