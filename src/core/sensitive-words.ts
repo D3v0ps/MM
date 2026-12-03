@@ -11,16 +11,12 @@
 // och "vård och omsorg" är arbete, inte hälsa – därför finns inte "hälsa", "vård", "vården" eller "sjukvård" i listan, utan
 // bestämd form ("hälsan") och sammansättningar som bara handlar om en person ("vårdcentralen", "läkarbesök").
 // Utökad efter granskningen 2026-12-03 inom samma kategorier ("Ligger på sjukhus", "Har diabetes", "Tar antidepressiva",
-// "Alkoholproblem", "Har en funktionsnedsättning", "Sitter i häkte", "tandläkaren" …). Samma skäl som ovan styr formerna:
-//   sjukhus        bara personliga fraser ("ligger på sjukhus", "inlagd på sjukhuset", "sjukhusvistelse") – en praktik eller ett jobb
-//                  på ett sjukhus är arbete i vårdspåret
-//   alkohol        bara problemen ("alkoholproblem", "alkoholberoende", "alkoholmissbruk") – "ansvarsfull alkoholservering" är en
-//                  kurs i restaurangspåret
+// "Alkoholproblem", "Har en funktionsnedsättning", "Sitter i häkte", "tandläkaren" …), med granskningens stammar som de står
+// (sjukhus*, alkohol*, rehabilitering*, funktionsnedsättning*, funktionshinder*): en text som stoppas i onödan kostar coachen ett
+// klick, en text som slinker igenom når kommunen oläst. Därför stoppas också arbete med orden ("praktik på sjukhuset", "ansvarsfull
+// alkoholservering", "boende för personer med funktionsnedsättning") – coachen godkänner själv (SPEC §13 fråga 47). Undantag:
 //   beroende       bara som substantiv ("ett beroende", "beroendet", "spelberoende") – "beroende på" och "beroende av körkort" är
-//                  vanlig svenska
-//   funktionsnedsättning och rehabilitering   bara om personen ("har en funktionsnedsättning", "behöver rehabilitering",
-//                  "rehabiliteringsplanen") – ett boende för personer med funktionsnedsättning och en rehabiliteringsavdelning är
-//                  arbetsplatser i vårdspåret
+//                  vanlig svenska i nästan varje plan ("Är beroende av alkohol" stoppas av alkohol*)
 //   läkare         också sammansättningar framför ("tandläkaren", "distriktsläkare")
 // Listan returnerar aldrig ordet till anroparen som text i loggar eller uppgifter – bara kategorin (koden sensitive).
 
@@ -36,16 +32,12 @@ export type SensitiveCategory = (typeof SENSITIVE_CATEGORIES)[number];
 export const SENSITIVE_WORDS: Readonly<Record<SensitiveCategory, readonly string[]>> = {
   hälsa: [
     "hälsan", "hälsans", "ohälsa*", "hälsoproblem*", "hälsoskäl*", "hälsotillstånd*", "dålig hälsa", "sjuk", "sjuka", "sjukdom*", "sjukfrånvaro*",
-    "sjukanmäl*", "ligger på sjukhus*", "låg på sjukhus*", "inlagd på sjukhus*", "inlades på sjukhus*", "sjukhusvistelse*", "akuten",
-    "operation", "operationen", "operationer", "opererad*", "opereras", "behöver rehabilitering", "rehabiliteringen", "rehabiliteringsplan*",
-    "rehabiliteringsmöte*",
-    "missbruk*", "alkoholproblem*", "alkoholberoende*", "alkoholmissbruk*", "alkoholism", "alkoholist*", "ett beroende", "beroendet",
-    "beroendeproblem*", "beroendevård*", "spelberoende*", "drogberoende*",
+    "sjukanmäl*", "sjukhus*", "akuten", "operation", "operationen", "operationer", "opererad*", "opereras", "rehabilitering*",
+    "missbruk*", "alkohol*", "ett beroende", "beroendet", "beroendeproblem*", "beroendevård*", "spelberoende*", "drogberoende*",
   ],
   diagnos: [
     "diagnos*", "adhd", "add", "autism*", "asperger*", "depression*", "deprimerad*", "ångest*", "ptsd", "psykisk*", "psykiatri*", "diabetes", "cancer*",
-    "utmattning*", "utbränd*", "har en funktionsnedsättning", "har funktionsnedsättning*", "sin funktionsnedsättning", "funktionsnedsättningen",
-    "har ett funktionshinder", "har funktionshinder", "sitt funktionshinder", "funktionshindret",
+    "utmattning*", "utbränd*", "funktionsnedsättning*", "funktionshinder*",
   ],
   medicin: ["medicin", "medicinen", "mediciner", "medicinerna", "medicinering*", "medicinerar", "läkemedel*", "antidepressiv*"],
   sjukskrivning: ["sjukskriv*", "sjukintyg*", "sjukpenning*", "sjukersättning*"],

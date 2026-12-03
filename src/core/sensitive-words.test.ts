@@ -54,6 +54,10 @@ describe("känsliga ord", () => {
       ["Har missbruksproblem.", "hälsa"],
       ["Alkoholproblem.", "hälsa"],
       ["Har ett beroende.", "hälsa"],
+      ["Är beroende av alkohol.", "hälsa"],
+      ["Var på sjukhuset i helgen.", "hälsa"],
+      ["Går på rehabilitering två dagar i veckan.", "hälsa"],
+      ["Har en fysisk funktionsnedsättning.", "diagnos"],
       ["Har gått i behandling för spelberoende.", "hälsa"],
       // brott
       ["Sitter i häkte.", "belastningsregister och brott"],
@@ -68,21 +72,28 @@ describe("känsliga ord", () => {
     }
   });
 
-  it("granskningen 2026-12-03: vanlig svenska och arbete träffar inte – beroende på, oberoende, operatör, sjukhuset som arbetsplats, alkoholservering", () => {
+  it("granskningen 2026-12-03: vanlig svenska träffar inte – beroende på, beroende av körkort, oberoende, operatör", () => {
     for (const t of [
       "Schemat är beroende på praktikplatsen.",
       "Jobbet är beroende av körkort.",
       "Arbetar oberoende av handledaren.",
       "Har sökt jobb som industrioperatör.",
-      "Har praktik på sjukhuset i köket.",
-      "Har sökt jobb på ett sjukhus som lokalvårdare.",
-      "Har gått kursen ansvarsfull alkoholservering.",
-      "Praktik på ett boende för personer med funktionsnedsättning.",
-      "Vill arbeta på en rehabiliteringsavdelning.",
       "Kör med operationsplanering på lagret.",
       "Har varit hos frisören.",
     ]) {
       expect([t, hasSensitiveWords(t)]).toEqual([t, false]);
+    }
+  });
+
+  it("granskningen 2026-12-03: granskningens stammar som de står – också arbete med orden stoppas, och coachen godkänner själv", () => {
+    // En text som stoppas i onödan kostar ett klick; en som slinker igenom når kommunen oläst (samordnarens standard, §13 fråga 47).
+    for (const t of [
+      "Har praktik på sjukhuset i köket.",
+      "Har gått kursen ansvarsfull alkoholservering.",
+      "Praktik på ett boende för personer med funktionsnedsättning.",
+      "Vill arbeta på en rehabiliteringsavdelning.",
+    ]) {
+      expect([t, hasSensitiveWords(t)]).toEqual([t, true]);
     }
   });
 

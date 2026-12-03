@@ -8,6 +8,8 @@
 //   * versionsvakten i databasen: en samtidig sparning av coachen gör att inget skrivs; en senare körning godkänner
 //   * uppgiften till huvudcoachen (tasks, kind assessment_held) – och RLS: mottagaren ser den, kommunens handläggare inte
 //   * revisionsloggen bara med id:n och koder; idempotent
+//   * månadens underlag läses ur databasen (granskningen 2026-12-03): en AI-nivå vars anteckning ändras stoppas (evidence), och ett
+//     datum som är en antecknings dag är en hänvisning (source_refs)
 // Bara påhittade uppgifter. Kör: npx vitest run src/server/jobs/auto-approve-db.test.ts
 import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -142,6 +144,51 @@ describe("ensureAutoApprovals mot databasen", () => {
       expect((await ensureAutoApprovals(ctxOf(tx, "2027-02-03T02:15"), { floor: null })).approved).toContain(before.id);
       expect(await rowOf(tx)).toMatchObject({ status: "approved", decided_by: "system", version: before.version + 2 });
       expect((await tx.query<{ summary: string }>("select summary from public.monthly_assessments where id = $1", [before.id])).rows[0].summary).toBe("Coachens nya text.");
+    });
+  });
+
+  it("månadens underlag ur databasen: en AI-nivå med citatet i en anteckning väntar; ändras anteckningen stoppas den (evidence); en antecknings dag är en hänvisning", async () => {
+    await asService(async (tx) => {
+      await clean(tx);
+      const quote = "Har ringt tre arbetsgivare om praktik på egen hand.";
+      await tx.query(
+        "insert into public.case_notes (id, contract_id, case_id, author_id, occurred_on, kind, audience, body, created_at) values ('note-aa-test', 'c-bot', $1, 'u-amira', '2027-01-20', 'practical', 'full', $2, '2027-01-20T15:00')",
+        [NADIA, `Bra vecka. ${quote}`],
+      );
+      const [k] = BOTKYRKA_CONFIG.progression.areas;
+      const areas = { ...AREAS, [k]: { ...AREAS[k], level: 3, levelSource: "ai", observation: "Har tagit egna kontakter med arbetsgivare.", aiLevelSuggestion: 3, aiLevelEvidence: { quote, source: "Anteckning 20 jan", date: "2027-01-20" } } };
+      await tx.query("update public.monthly_assessments set areas = $2::jsonb, prefill = $3::jsonb where case_id = $1 and month = '2027-01'", [
+        NADIA, JSON.stringify(areas), JSON.stringify({ areas: { [k]: { observation: "ai", level: "ai" } } }),
+      ]);
+      const ma = await rowOf(tx);
+      // Citatet står i anteckningen: klarar kontrollen och väntar på sin timme.
+      const r1 = await ensureAutoApprovals(ctxOf(tx), { floor: null });
+      expect(r1.pending).toContain(ma.id);
+      expect(r1.held.find((h) => h.id === ma.id)).toBeUndefined();
+      // Anteckningen ändras: citatet finns inte längre i underlaget.
+      await tx.query("update public.case_notes set body = 'Bra vecka. Har ringt två arbetsgivare.', updated_at = '2027-02-03T00:10' where id = 'note-aa-test'");
+      const r2 = await ensureAutoApprovals(ctxOf(tx, "2027-02-03T00:15"), { floor: null });
+      expect(r2.held.find((h) => h.id === ma.id)?.reasons).toEqual(["evidence"]);
+      // Ett datum sist i sammanfattningen som är en antecknings dag (12 januari): en hänvisning.
+      await clean(tx, "Deltagaren har uppdaterat sitt CV – 12 jan.");
+      await tx.query(
+        "insert into public.case_notes (id, contract_id, case_id, author_id, occurred_on, kind, audience, body, created_at) values ('note-aa-test-2', 'c-bot', $1, 'u-amira', '2027-01-12', 'practical', 'full', 'Gick igenom CV:t.', '2027-01-12T15:00')",
+        [NADIA],
+      );
+      const r3 = await ensureAutoApprovals(ctxOf(tx, "2027-02-03T00:25"), { floor: null });
+      expect(r3.held.find((h) => h.id === ma.id)?.reasons).toEqual(["source_refs"]);
+      // Citatet ur en godkänd mötesrapport i januari (läst ur check_ins med tiden i Stockholm): klarar kontrollen.
+      const ci = (await tx.query<{ note: string }>("select note from public.check_ins where case_id = $1 and status = 'approved' and held_at >= '2027-01-01' and held_at < '2027-02-01' and length(note) > 30 order by held_at limit 1", [NADIA])).rows[0];
+      expect(ci).toBeTruthy();
+      const ciQuote = ci.note.replace(/\s+/g, " ").trim().split(" ").slice(0, 6).join(" ");
+      await clean(tx);
+      const fromCheckIn = { ...AREAS, [k]: { ...areas[k], aiLevelEvidence: { quote: ciQuote, source: "Mötesrapport", date: "2027-01-11" } } };
+      await tx.query("update public.monthly_assessments set areas = $2::jsonb, prefill = $3::jsonb where case_id = $1 and month = '2027-01'", [
+        NADIA, JSON.stringify(fromCheckIn), JSON.stringify({ areas: { [k]: { observation: "ai", level: "ai" } } }),
+      ]);
+      const r4 = await ensureAutoApprovals(ctxOf(tx, "2027-02-03T00:35"), { floor: null });
+      expect(r4.held.find((h) => h.id === ma.id)).toBeUndefined();
+      expect(r4.pending).toContain(ma.id);
     });
   });
 
