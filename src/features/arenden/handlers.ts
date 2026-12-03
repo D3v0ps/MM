@@ -955,6 +955,8 @@ handleCommand(consentSet, { roles: ["samordnare", "avtalsansvarig", "coach"] }, 
   // godkända uppgifter och förra månadens plan), i månadsbedömningar som inte är godkända (revertAiFill – granskningen av Karims beslut
   // 2026-12-02). Villkorat på version och status: en samtidig sparning vinner, och godkännandet stoppar då det som står kvar
   // (ai_without_consent i coach.assessmentSave) tills coachen ändrat det.
+  // Planen skrivs först, villkorad på AI:s text (granskningen 2026-12-03): märkningen "ai" på planerade aktiviteter tas bara bort när
+  // texten faktiskt är återställd. Går planen inte att skriva står märkningen kvar – godkännandet stoppas (aldrig AI-text utan märkning).
   if (p.value !== "given") {
     const table = ctx.repo.table("monthly_assessments");
     const plans = ctx.repo.table("monthly_plans");
@@ -964,16 +966,24 @@ handleCommand(consentSet, { roles: ["samordnare", "avtalsansvarig", "coach"] }, 
       const planRow = await plans.first({ caseId: c.id, month: ma.month });
       const plan = planRow && planRow.status !== "approved" ? planFieldsOf(planRow) : null;
       const fallback = cfg ? await loadPrefill(ctx.repo, c, ma.month, cfg, now) : null;
-      const r = revertAiFill(ma, plan, fallback);
+      let r = revertAiFill(ma, plan, fallback);
       if (!r.changed) continue;
+      let planDone = false;
+      if (planRow && r.planReverted && r.plan) {
+        planDone = !!(await plans.updateIf(planRow.id, { plannedActivities: planRow.plannedActivities }, { plannedActivities: r.plan.plannedActivities }).catch(() => null));
+        // Planen ändrades samtidigt eller fick inte skrivas: utan planen – dess märkning står kvar.
+        if (!planDone) r = revertAiFill(ma, null, fallback);
+      }
       const patch = { areas: r.ma.areas, summary: r.ma.summary, prefill: r.ma.prefill, version: ma.version + 1 };
-      if (!(await table.updateIf(ma.id, { version: ma.version, status: ma.status }, patch))) continue;
-      if (planRow && r.planReverted && r.plan) await plans.update(planRow.id, { plannedActivities: r.plan.plannedActivities });
-      const count = r.levels.length + r.observations.length + (r.summaryReverted ? 1 : 0) + (r.planReverted ? 1 : 0);
+      // Missar bedömningen villkoret (en samtidig sparning) står dess märkningar kvar och stoppar godkännandet; en återställd plan loggas ändå.
+      const written = r.changed && !!(await table.updateIf(ma.id, { version: ma.version, status: ma.status }, patch));
+      if (!written && !planDone) continue;
+      const done = written ? r : { levels: [], observations: [], summaryReverted: false };
+      const count = done.levels.length + done.observations.length + (done.summaryReverted ? 1 : 0) + (planDone ? 1 : 0);
       await ctx.audit({
         action: "assessment.ai_reverted", entity: "monthly_assessment", entityId: ma.id, contractId: c.contractId,
         details: {
-          caseId: c.id, month: ma.month, levels: r.levels, observations: r.observations, summary: r.summaryReverted ? 1 : 0, plan: r.planReverted ? 1 : 0, count,
+          caseId: c.id, month: ma.month, levels: done.levels, observations: done.observations, summary: done.summaryReverted ? 1 : 0, plan: planDone ? 1 : 0, count,
           consent: p.value,
         },
       });

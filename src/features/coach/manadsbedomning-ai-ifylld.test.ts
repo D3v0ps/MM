@@ -6,7 +6,7 @@
 //   * samordnarens beslut 2026-12-03: ett utkast som hänvisar till underlaget fylls aldrig i, och ingen text skrivs om – varken på sidan,
 //     i sparningen eller i kommunens rapport; ny AI-text efter genomgången kräver en ny genomgång; samtycket kontrolleras i varje försök
 //   * kommunens månadsrapport visar aldrig källorna eller att texten kommer från AI
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CommandDef, ParamsOf, QueryDef, ResultOf } from "@/api/contract";
 import { SYSTEM_ACTOR, type Actor, type Role } from "@/api/roles";
 import type { Ctx } from "@/api/server";
@@ -501,6 +501,48 @@ describe("samtycket till AI återkallas efter att utkastet fyllts i (granskninge
     // En godkänd bedömning rörs aldrig.
     const approved = rows("monthly_assessments").filter((m) => m.caseId === MEHMET && m.status === "approved");
     expect(approved.every((m) => !log("assessment.ai_reverted").some((l) => l.entityId === m.id))).toBe(true);
+  });
+
+  it("planen: AI:s planerade aktiviteter blir förifyllnaden utan AI – planen skrivs först och märkningen tas bort bara när texten är återställd", async () => {
+    resetToAuto();
+    await draftJob();
+    const filled = structuredClone(maOf(MEHMET));
+    const planOf = () => rows("monthly_plans").find((x) => x.caseId === MEHMET && x.month === JAN)!;
+    const aiPlan = planOf().plannedActivities;
+    expect(filled.prefill.plan?.plannedActivities).toBe("ai");
+    expect(aiPlan.length).toBeGreaterThan(0);
+    const samordnare = listPersonas(rt.raw()).find((x) => x.actor.role === "samordnare")!.actor;
+    expect(await run(consentSet, { caseId: MEHMET, value: "revoked" }, samordnare)).toMatchObject({ ok: true });
+    const ma = maOf(MEHMET);
+    expect(planOf().plannedActivities).not.toBe(aiPlan);
+    expect(ma.prefill.plan?.plannedActivities).not.toBe("ai");
+    expect(log("assessment.ai_reverted").at(-1)).toMatchObject({ entityId: ma.id, details: { plan: 1, consent: "revoked" } });
+    expect(JSON.stringify(log("assessment.ai_reverted").at(-1)!.details)).not.toContain(aiPlan);
+  });
+
+  it("planen går inte att skriva: AI:s text och dess märkning står kvar (aldrig AI-text utan märkning) och godkännandet stoppas", async () => {
+    resetToAuto();
+    await draftJob();
+    const planOf = () => rows("monthly_plans").find((x) => x.caseId === MEHMET && x.month === JAN)!;
+    const aiPlan = planOf().plannedActivities;
+    const orig = rt.store.updateRow.bind(rt.store);
+    const spy = vi.spyOn(rt.store, "updateRow").mockImplementation(((name: string, id: string, patch: unknown) => {
+      if (name === "monthly_plans") throw new Error("planen kunde inte skrivas");
+      return (orig as (n: string, i: string, p: unknown) => unknown)(name, id, patch);
+    }) as typeof rt.store.updateRow);
+    try {
+      expect(await run(consentSet, { caseId: MEHMET, value: "revoked" }, amira())).toMatchObject({ ok: true });
+    } finally {
+      spy.mockRestore();
+    }
+    const ma = maOf(MEHMET);
+    expect(planOf().plannedActivities).toBe(aiPlan);
+    expect(ma.prefill.plan?.plannedActivities).toBe("ai");
+    // Det andra är återställt som förut – bara planens märkning står kvar.
+    expect(Object.values(ma.prefill.areas ?? {}).some((m) => m.level === "ai" || m.observation === "ai")).toBe(false);
+    expect(log("assessment.ai_reverted").at(-1)).toMatchObject({ entityId: ma.id, details: { plan: 0 } });
+    const r = await run(assessmentSave, { caseId: MEHMET, month: JAN, approve: true, reviewed: true, expectedVersion: ma.version }, amira());
+    expect(r).toMatchObject({ ok: false, error: "ai_without_consent" });
   });
 
   it("samordnaren avböjer samtycket: samma återställning (RLS och policyn låter samordnaren skriva bedömningen)", async () => {
