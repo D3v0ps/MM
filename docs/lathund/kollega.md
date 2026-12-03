@@ -468,28 +468,9 @@ Punkterna i steg 1 och 2 – till exempel **Förbättrade ansökningshandlingar*
 
 Punkten visar **Uppfyllt** när tillräckligt många delmål är uppnådda. Förbättrade ansökningshandlingar kräver två delmål. Blev det fel? Tryck på punkten och ta bort krysset. Välj **Tränar** eller **Inte påbörjat** och tryck på **Spara**. Delmålen står också under fliken **Delmål**. Kommunen ser bara om punkten är uppfylld – aldrig delmålen.
 
-En punkt räknas bara när aktiviteten för punkten är ikryssad under **Genomförda aktiviteter** i en godkänd mötesrapport. Saknas den står det under punkten, till exempel ”Aktiviteten CV och ansökningar är inte ikryssad i någon godkänd mötesrapport.”. Kryssa i aktiviteten i nästa mötesrapport och godkänn den.
+Delmålen räcker. Ingen aktivitet i mötesrapporten behövs för en punkt.
 
-Står det att aktiviteten är ikryssad först i en senare mötesrapport? Då ligger mötet efter **Datum när steget nåddes** i förslaget. Ändra datumet till mötesdagen eller senare i **Granska och skicka**.
-
-- **Genomförd individuell plan**: Kartläggning och individuell planering
-- **Förbättrade ansökningshandlingar**: CV och ansökningar
-- **Genomförd branschintroduktion**: Branschkännedom
-- **Aktivt deltagande i arbetsgivarnära aktivitet**: Studiebesök och arbetsplatsbesök, eller Matchning mot arbetsgivare
-- **Praktik eller arbetsträning**: Praktik/APL
-- **Validering**, **Påbörjat jobbspår** och **Antagning till utbildningsförberedande aktivitet**: Vägledning om studier och validering
-- **Branschintyg**: Yrkesspecifika moment
-- **Genomförd arbetsintervju**: Intervjuträning, eller Matchning mot arbetsgivare
-- **Genomförd teknisk kompetensutveckling**: Teknisk kompetensutveckling, eller Yrkesförberedande träning
-
-Steg 2 kan bara skickas när en av aktiviteterna för steg 2 är ikryssad i en godkänd mötesrapport. Steg 2 från en händelse kräver händelsens egen aktivitet:
-
-- **Påbörjad praktik**: Praktik/APL
-- **Validering**: Vägledning om studier och validering
-- **Yrkesbevis**: Yrkesspecifika moment
-- **Arbetsintervju eller arbetsgivarkontakt**: Intervjuträning, eller Matchning mot arbetsgivare
-
-Steg 1 föreslås när närvaron räcker, kartläggningen och minst en månadsbedömning är godkända och alla fyra punkter är uppfyllda. Steg 2 föreslås när en punkt i steg 2 är uppfylld. Punkterna i steg 2 är:
+Steg 1 skickas när närvaron räcker, kartläggningen och minst en månadsbedömning är godkända och alla fyra punkter är uppfyllda. Steg 2 skickas när en punkt i steg 2 är uppfylld. Punkterna i steg 2 är:
 
 - Praktik eller arbetsträning
 - Validering
@@ -499,11 +480,14 @@ Steg 1 föreslås när närvaron räcker, kartläggningen och minst en månadsbe
 - Antagning till utbildningsförberedande aktivitet
 - Genomförd teknisk kompetensutveckling
 
-1. Miljonmatch föreslår ett underlag när reglerna är uppfyllda, till exempel när punkterna är uppfyllda eller när arbete med verifiering är registrerat. Förslaget står i kortet och på Min vecka som **Progression att granska**.
-2. Tryck på **Öppna förslaget** eller **Granska och skicka**.
-3. Fyll i vilken verifiering som finns och verifieringens datum. Skriv aldrig personnummer.
-4. Läs förhandsvisningen av redovisningsunderlaget. Tryck på **Spara**.
-5. Tryck på **Skicka till kommunen**. Underlaget låses och handläggaren får ett mejl med bara ärendenumret. Steget kommer med på månadens faktura till kommunen.
+Miljonmatch skickar steget till kommunen själv när reglerna är uppfyllda – till exempel när punkterna är uppfyllda eller när arbete med verifiering är registrerat. Du trycker inte på något. Handläggaren får ett mejl med bara ärendenumret. Steget kommer med på månadens faktura till kommunen. I kortet står **Skickad till kommunen automatiskt** och datumet.
+
+Saknas något, till exempel verifieringens datum, står steget kvar som **Förslag att granska**:
+
+1. Tryck på **Granska** vid steget i kortet, eller på **Progression att granska** på Min vecka.
+2. Under **Det här saknas** står vad som fattas.
+3. Fyll i det. Skriv aldrig personnummer.
+4. Tryck på **Spara**. Steget skickas till kommunen direkt när allt finns.
 
 Står det **Skapa underlag** vid ett steg kan du skapa underlaget själv. Det gäller till exempel när kommunen har avslagit ett tidigare underlag, eller när deltagaren har fått arbete eller börjat studera men verifieringen inte är registrerad.
 
@@ -524,7 +508,7 @@ Fliken **Ekonomi** har **Fakturering**, **Fakturakörning** för förra månaden
 På Min vecka står en rad per faktura med allt som behöver göras – till exempel att beställarreferensen saknas, att veckor utan närvaro ska godkännas eller att veckor snart preskriberas – och en knapp. Dina uppgifter står på egna rader.
 
 1. Öppna **Fakturering**. Där står **Att åtgärda** – samma rader som på Min vecka, en per faktura – och fakturakörningarna per månad.
-2. Öppna månadens fakturakörning. Det blir en faktura per avtal och månad, med ett ärende per rad. Bonusstegen som skickats till kommunen under månaden står på samma faktura, en rad per steg.
+2. Öppna månadens fakturakörning. Det blir en faktura per avtal och månad. I körningen står ett ärende per rad. Bonusstegen som skickats till kommunen under månaden står på samma faktura, en rad per steg. På fakturan till kommunen blir det en rad per artikel, och ärendena står i specifikationen som bifogas.
 3. Fyll i beställarreferensen under **Fyll i beställarreferensen** (8–10 siffror). Utan referens kan fakturan inte skapas.
 4. Under **Granska raderna och godkänn** kontrollerar du debiterbara veckor och godkänner.
    Rader med märket **Ej startad** är beställningar som faktureras från planerat startdatum, fast deltagaren inte har startat. Varje sådan vecka har **Ingen närvaro** och godkänns som andra veckor. Ärendets sida visar **Planerad start**.
@@ -538,11 +522,14 @@ När Fortnox inte är kopplat skapar du fakturan i Fortnox själv. Excel-filen h
 2. Fliken **Faktura** visar varje faktura: status, Er referens, Ert ordernummer, betalningsvillkor, antal rader, veckor, summa, moms och att betala.
 3. Skapa bara en faktura med status **Klar att skapa**. Står det **Stoppad** eller **Väntar** rättar du det i fakturakörningen först och exporterar igen.
 4. I Fortnox: skriv beställarreferensen i **Er referens**. Lämna **Ert ordernummer** tomt om det är tomt i filen. Skriv aldrig ärendenumret där.
-5. Fliken **Fakturarader** har en rad per ärende och en per bonussteg: artikelnummer, benämning, antal (veckor eller st), à-pris, moms och radens anmärkning. Kolumnen **Anmärkningar för ekonomen** är bara för dig och står inte på fakturan.
-6. Skicka fakturan som e-faktura (Peppol).
-7. Tillbaka i Miljonmatch: tryck på **Markera som manuellt fakturerad** och skriv fakturanumret från Fortnox.
+5. Fliken **Fakturarader** har en rad per artikel, som på fakturan: deltagarveckorna per avtalsområde, till exempel ”Deltagarveckor jan 2027 – avtalsområde G”, och **Progression** per steg. Skriv in artikelnummer, benämning, antal, à-pris och moms.
+6. Fliken **Specifikation** är bilagan med ärendenumren. Öppna fakturans förhandsvisning och tryck på **Specifikation (PDF)**. Bifoga PDF:en till fakturan i Fortnox.
+7. Skicka fakturan som e-faktura (Peppol).
+8. Tillbaka i Miljonmatch: tryck på **Markera som manuellt fakturerad** och skriv fakturanumret från Fortnox.
 
-**Bonussteg på månadens faktura:** bonusstegen (Progression och resultat) faktureras på samma faktura som deltagarveckorna, i månaden då coachen skickade anspråket till kommunen. Varje steg är en rad med artikeln BOT-BONUS-1 till 5, till exempel ”BOT-26-0042 · Bonussteg 2 · Stark progression”. Kommunens beslut flyttar inte raden. Taket per deltagare räknas automatiskt – en sänkt rad har en anmärkning, och ett steg som taket stoppar står under **Taket är nått – faktureras inte**.
+Upparbetat och återstående står bara i förhandsvisningen – inte på fakturan eller i specifikationen.
+
+**Bonussteg på månadens faktura:** bonusstegen (Progression och resultat) faktureras på samma faktura som deltagarveckorna, i månaden då steget skickades till kommunen. Miljonmatch skickar stegen själv. I körningen är varje steg en rad, till exempel ”BOT-26-0042 · Bonussteg 2 · Stark progression”. På fakturan står en rad per steg med artikeln BOT-BONUS-1 till 5 och benämningen **Progression**, och i specifikationen ärendenumret och steget. Kommunens beslut flyttar inte raden. Taket per deltagare räknas automatiskt – en sänkt rad har en anmärkning, och ett steg som taket stoppar står under **Taket är nått – faktureras inte**.
 
 Avslår kommunen ett fakturerat steg, eller återtar coachen det, står en kreditering på nästa faktura: **Kreditering bonussteg**, antal −1 och samma belopp. Ett steg som skickas efter att månadens faktura är skapad hamnar på en tilläggsfaktura för månaden.
 
@@ -550,12 +537,15 @@ Avslår kommunen ett fakturerat steg, eller återtar coachen det, står en kredi
 
 ### Registrera en faktura som är skapad utanför Miljonmatch
 
-Har en månad redan fakturerats i Fortnox utan Miljonmatch registrerar du fakturan här. Då fakturerar Miljonmatch aldrig de veckorna eller stegen igen.
+Har en faktura skapats i Fortnox utan Miljonmatch registrerar du den här. Då fakturerar Miljonmatch aldrig de veckorna eller stegen igen.
 
-1. Öppna månadens fakturakörning och tryck på **Exportera underlag (Excel)**.
-2. Jämför raderna med fakturan i Fortnox: samma ärenden, samma veckor och samma bonussteg. Skiljer de sig? Markera inte – fråga avtalsansvarig.
-3. Fyll i samma beställarreferens som på fakturan i Fortnox. Godkänn veckorna utan närvaro.
-4. Tryck på **Markera som manuellt fakturerad** och skriv fakturanumret från Fortnox.
+1. Öppna månadens fakturakörning och tryck på **Registrera faktura från Fortnox**.
+2. Skriv fakturanumret från Fortnox och Er referens som den står på fakturan.
+3. Under **Vilka ärenden står på fakturan?** är alla ärenden med veckor i månaden ikryssade. Ta bort krysset för ärenden som inte står på fakturan.
+4. Under **Vilka steg står på fakturan?** kryssar du i stegen som står på fakturan.
+5. Tryck på **Registrera**.
+
+Fakturan står som **Manuellt fakturerad**. Är Er referens inte en beställarreferens med 8–10 siffror står den med **Saknas**. Stämmer fakturan inte med Miljonmatch – till exempel en vecka som inte är debiterbar i månaden – säger Miljonmatch vad som skiljer. Fråga avtalsansvarig. Ett registrerat steg som kommunen avslår eller som återtas krediteras på nästa faktura.
 
 Fliken **Om underlaget** förklarar reglerna och kolumnerna. Filen har bara ärendenummer – inga namn eller personnummer. Varje export sparas i revisionsloggen. CSV-filen finns kvar för den som vill ha en enkel textfil.
 

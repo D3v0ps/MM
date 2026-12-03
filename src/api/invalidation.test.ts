@@ -171,6 +171,8 @@ const WRITES: Record<string, string[]> = {
   "ekonomi.billingExport": [AUDIT], "ekonomi.billingExportXlsx": [AUDIT], "ekonomi.invoiceSetBuyerRef": ["invoice_drafts", AUDIT], "ekonomi.invoiceSetPo": ["invoice_drafts", AUDIT],
   "ekonomi.fortnoxSync": ["fortnox_runs", "invoice_drafts", AUDIT], "ekonomi.reissue": ["invoice_credits", "invoice_drafts", AUDIT],
   "ekonomi.taskDone": ["tasks", AUDIT], "ekonomi.askCoordinator": ["tasks", AUDIT], "ekonomi.closeRun": ["billing_runs", AUDIT],
+  // Karims beslut 2026-12-03: specifikationen (H2, loggas som export.billing) och en faktura från Fortnox (I).
+  "ekonomi.specification": [AUDIT], "ekonomi.billingRegisterExternal": ["invoice_drafts", "invoice_lines", AUDIT],
   "inkorg.emailSetStatus": ["inbound_emails", AUDIT_CASE, AUDIT], "inkorg.emailApplySupplement": ["cases", "inbound_emails", AUDIT_CASE, AUDIT],
   "inkorg.correct": ["cases", "inbound_emails", AUDIT_CASE, AUDIT],
   "inkorg.taskDone": ["tasks", AUDIT], "inkorg.revealPnr": [AUDIT_CASE, AUDIT],
