@@ -48,11 +48,11 @@ const drafts = async () => (await db.query<Record<string, unknown>>("select id, 
 const lines = async (id: string) => (await db.query<Record<string, unknown>>("select * from public.invoice_lines where invoice_draft_id = $1 order by id", [id])).rows;
 const logs = async () => (await db.query<{ details: Record<string, unknown> }>("select details from public.audit_log where action = 'billing.registered_external' order by id")).rows;
 
-beforeAll(async () => {
-  db = await createMigratedDatabase();
-  await loadSeed(db);
-  // Produktionen före filen: inga fakturor i appen för månaderna, ärendena som på Karims lista, priserna och ett förslag till steg 2.
-  await db.exec(`
+/** Produktionen före filen: inga fakturor i appen för månaderna, ärendena som på Karims lista, priserna och ett förslag till steg 2. */
+async function fixture(): Promise<PGlite> {
+  const d = await createMigratedDatabase();
+  await loadSeed(d);
+  await d.exec(`
     begin;
     set local session_replication_role = replica;
     delete from public.invoice_credits;
@@ -69,6 +69,11 @@ beforeAll(async () => {
       values ('bonus-${caseId(n)}-2-1', '${caseId(n)}', 'c-bot', 2, 'progression', 'suggested', 'auto', '', '{}', '{}', 'system', '2026-11-25T10:00:00Z', '2026-11-20');`).join("\n")}
     commit;
   `);
+  return d;
+}
+
+beforeAll(async () => {
+  db = await fixture();
 }, 180_000);
 
 describe("supabase/manual/2026-12-manuella-fakturor-okt-nov-botkyrka.sql", () => {
@@ -138,7 +143,49 @@ describe("supabase/manual/2026-12-manuella-fakturor-okt-nov-botkyrka.sql", () =>
     expect([await drafts(), await lines(invoiceIdOf("c-bot", "2026-11", "avtal")), await logs()]).toEqual(before);
   });
 
-  it("med andra fakturanummer vägrar den – månaden har redan en faktura i appen", async () => {
-    expect(await refused(filled().replace("'91002'", "'91003'"))).toMatch(/Månaden 2026-11 har redan en faktura i appen/);
+  it("med andra fakturanummer vägrar den – månaden har redan en registrerad faktura", async () => {
+    expect(await refused(filled().replace("'91002'", "'91003'"))).toMatch(/Månaden 2026-11 har redan en skapad eller registrerad faktura i appen/);
+  });
+});
+
+describe("när ekonomen redan har något för månaden i appen", () => {
+  let other: PGlite;
+  beforeAll(async () => {
+    other = await fixture();
+  }, 180_000);
+  const draft = (status: string) =>
+    other.exec(`insert into public.invoice_drafts (id, contract_id, month, kind, grouping_key, invoiced_object, status, buyer_reference)
+      values ('inv-c-bot-2026-10-avtal', 'c-bot', '2026-10', 'periodic', 'avtal', '332026110', '${status}', '55102938')`);
+  const supplement = invoiceIdOf("c-bot", "2026-10", "avtal-tillagg-2");
+
+  it("ett underlag som inte är skapat står kvar – fakturan registreras som nästa tillägg (som i appen)", async () => {
+    await draft("draft");
+    await other.exec(filled());
+    const rows = (await other.query("select id, grouping_key, status, registered_externally, manual_invoice_no from public.invoice_drafts where month = '2026-10' order by id")).rows;
+    expect(rows).toEqual([
+      { id: "inv-c-bot-2026-10-avtal", grouping_key: "avtal", status: "draft", registered_externally: false, manual_invoice_no: null },
+      { id: supplement, grouping_key: "avtal-tillagg-2", status: "manual", registered_externally: true, manual_invoice_no: "91001" },
+    ]);
+    const ids = (await other.query<{ id: string }>("select id from public.invoice_lines where invoice_draft_id = $1 order by id", [supplement])).rows.map((r) => r.id);
+    expect(ids).toEqual([`${supplement}:${caseId("0007")}`, `${supplement}:${caseId("0008")}`]);
+    // En andra körning hittar den registrerade fakturan och ändrar ingenting.
+    await other.exec(filled());
+    expect((await other.query("select id from public.invoice_drafts where month = '2026-10'")).rows).toHaveLength(2);
+  });
+
+  it("en skapad faktura i månaden: vägrar – ingenting ändras", async () => {
+    await other.exec(`set session_replication_role = replica; delete from public.invoice_lines; delete from public.invoice_drafts; set session_replication_role = origin;`);
+    await draft("draft");
+    await other.exec(`update public.invoice_drafts set status = 'manual', manual_invoice_no = '90998' where id = 'inv-c-bot-2026-10-avtal'`);
+    const before = (await other.query("select * from public.invoice_drafts order by id")).rows;
+    let message = "";
+    try {
+      await other.exec(filled());
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    await other.exec("rollback");
+    expect(message).toMatch(/Månaden 2026-10 har redan en skapad eller registrerad faktura i appen/);
+    expect((await other.query("select * from public.invoice_drafts order by id")).rows).toEqual(before);
   });
 });

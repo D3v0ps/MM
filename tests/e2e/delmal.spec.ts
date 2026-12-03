@@ -3,8 +3,8 @@
 // tränar delmålet och registrerar Nadias närvaro; deltagarkortet visar Tränar (automatiskt); coachen markerar delmålet uppnått och
 // punkten i steg 1 under Progression och resultat blir uppfylld; kommunen ser inget av det. Karims beslut 2026-12-01: katalogen
 // erbjuder Genomförd teknisk kompetensutveckling i steg 2, och delmålet Genomfört teknisk kompetensutveckling räknas mot den.
-// Karims beslut 2026-12-02 (aktiviteterna speglar progressionen): punkten kräver också aktiviteten Branschkännedom i en godkänd
-// mötesrapport – coachen kryssar i den, och punkten blir uppfylld.
+// Karims beslut 2026-12-03 (G2, fråga 43 – "Nej, delmålet räcker"): punkten blir uppfylld av delmålet, utan aktivitet i en
+// mötesrapport.
 // Bara påhittade uppgifter.
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { isDemo, loaded, open, switchPersona } from "./helpers";
@@ -112,23 +112,9 @@ test("Delmål: avtalsansvarig lägger till – coachen tränar det i en gruppakt
   await expect(goal).toContainText("Uppnått 1 feb 2027");
   await expect(btn(goal, `Ångra – ${GOAL}`)).toBeVisible();
   await page.getByRole("tab", { name: /^Progression och resultat/ }).click();
-  // Delmålet räcker inte: punkten kräver aktiviteten Branschkännedom i en godkänd mötesrapport (Karims beslut 2026-12-02).
-  await expect(steps.getByTestId("steg-punkter").first()).toContainText(
-    `Genomförd branschintroduktion: Inte uppfyllt – ${GOAL} Aktiviteten Branschkännedom är inte ikryssad i någon godkänd mötesrapport.`,
-  );
-  // Mötesrapporten med Branschkännedom ikryssad – godkänd.
-  await go(page, info, `/avstamning/${NADIA}`);
-  await expect(page.getByRole("heading", { level: 1, name: "Möte" })).toBeVisible();
-  const group = (name: string) => page.getByRole("group", { name, exact: true });
-  await btn(group("Genomförda aktiviteter"), "Branschkännedom").click();
-  await btn(page.locator("#ci-goal"), "Ja").click();
-  await page.locator("#ci-nextgoal").fill("Ett studiebesök i ett storkök");
-  await btn(group("Antal arbetsgivarkontakter"), "1").click();
-  await group("Samlad status").getByRole("button", { name: /Grön/ }).click();
-  await btn(page, "Godkänn mötesrapporten").click();
-  await expect(page.getByRole("heading", { level: 1, name: "Mötesrapporten är godkänd" })).toBeVisible();
-  await go(page, info, `/arenden/${NADIA}?flik=handelser`);
-  await expect(card(page, "Progression och resultat").getByTestId("steg-punkter").first()).toContainText(`Genomförd branschintroduktion: Uppfyllt – ${GOAL}`);
+  // Delmålet räcker (Karims beslut 2026-12-03, G2): punkten är uppfylld utan aktivitet i en mötesrapport.
+  await expect(steps.getByTestId("steg-punkter").first()).toContainText(`Genomförd branschintroduktion: Uppfyllt – ${GOAL}`);
+  await expect(steps).not.toContainText("är inte ikryssad i någon godkänd mötesrapport");
   expect(await main(page).innerText()).not.toMatch(/undefined|NaN|\[object Object\]/);
 
   // 4. Kommunen: deltagarens sida i portalen har inga delmål.

@@ -398,7 +398,9 @@ describe("delmålen är interna: aldrig i kommunens vyer, rapporter, resultatfil
       "rapporter.dokument": await rt.run("query", "rapporter.dokument", { reportId: "rep-16008" }, as("u-sara", "samordnare")),
       "rapporter.dokument kommun": await rt.run("query", "rapporter.dokument", { reportId: "rep-16008" }, maria()),
       "ekonomi.csv": await rt.run("query", "ekonomi.csv", { month: "2027-02" }, lars()),
-      "ekonomi.run": await rt.run("query", "ekonomi.run", { month: "2027-02" }, lars()),
+      // Utan stegen som kan registreras från Fortnox (registerClaims, Karims beslut 2026-12-03, I): ett förslag som delmålet gör möjligt
+      // står där med bara ärendenumret och steget – det är progressionen, inte delmålet.
+      "ekonomi.run": { ...((await rt.run("query", "ekonomi.run", { month: "2027-02" }, lars())) as Record<string, unknown>), registerClaims: null },
     };
     for (const table of ["resultat", "progression", "handelser", "avslut", "faltbeskrivning"] as const) {
       out[`resultatfil ${table}`] = await rt.run("command", "rapporter.resultatfilExport", { contractId: "c-bot", from: "2026-09", to: "2027-02", format: "csv", table }, johan());

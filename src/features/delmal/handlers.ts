@@ -301,18 +301,24 @@ handleCommand(goalAchieve, { roles: GOAL_SETTERS }, async (ctx, p) => {
     details: { caseId: c.id, goalId: g.id, achievedOn: p.achievedOn, from, ...(wasAuto ? { wasAuto: true } : {}), ...(p.evidence ? { evidenceKind: p.evidence.kind, evidenceId: p.evidence.id } : {}) },
   });
   // Ett delmål som räknas mot steg 1–2 kan göra en punkt uppfylld: förslaget om Progression och resultat prövas direkt för ärendet
-  // (samma regler som jobbet, ingen AI – en människa granskar och skickar alltid). Bästa försök: delmålet är redan sparat.
+  // (samma regler som jobbet, ingen AI). Med bonus.autoSubmit (Karims beslut 2026-12-03, G) skickar systemet ett förslag som har allt
+  // – sent är stegen som skickades nu. Bästa försök: delmålet är redan sparat.
   let suggested = 0;
+  let sent: number[] = [];
   if (g.stepItems.some((it) => stepItemsOf(1).includes(it) || stepItemsOf(2).includes(it))) {
     try {
-      const created = (await ensureBonusClaims(ctx, { floor: null, caseIds: [c.id] })).created.length;
+      const r = await ensureBonusClaims(ctx, { floor: null, caseIds: [c.id] });
+      const sentIds = new Set(r.submitted.map((x) => x.id));
       // Progression och resultat är ett ekonomiskt villkor: en begränsad testare får inget besked om förslagen (samma som bonus.kort).
-      suggested = hidesCommercial(ctx.actor) ? 0 : created;
+      if (!hidesCommercial(ctx.actor)) {
+        suggested = r.created.filter((x) => !sentIds.has(x.id)).length;
+        sent = r.submitted.filter((x) => x.caseId === c.id).map((x) => x.step).sort((a, b) => a - b);
+      }
     } catch (e) {
       console.error("delmålen: förslaget om progression och resultat kunde inte prövas", (e as { code?: unknown; name?: unknown } | null)?.code ?? (e as { name?: unknown } | null)?.name ?? "error");
     }
   }
-  return ok({ suggested });
+  return ok({ suggested, sent });
 });
 
 handleCommand(goalUndo, { roles: GOAL_SETTERS }, async (ctx, p) => {

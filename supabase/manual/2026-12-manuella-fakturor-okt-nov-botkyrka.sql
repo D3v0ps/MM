@@ -21,18 +21,20 @@
 --   - Oktober 2026: BOT-26-0007 v. 44 (avtalsområde F) och BOT-26-0008 v. 44 (A) – 2 veckor, 2 646 kr exkl. moms.
 --   - November 2026: 26 ärenden, 66 veckor, 95 358 kr exkl. moms (listan nedan), och steg 2 (Stark progression) för BOT-26-0008,
 --     0010, 0014, 0016, 0018, 0022 och 0024 – 7 × 3 000 kr. Anspråken slås upp på ärendet och steg 2 (aldrig ett hårdkodat id).
---   - Varje faktura sparas som månadens faktura (id inv-<avtal>-<månad>-avtal, grupp "avtal" – samma id:n som appen) med
---     registered_externally = true, raderna med appens id:n (<faktura>:<ärende> och <faktura>:<ärende>:steg2), sist status manual med
---     fakturanumret och Er referens. Revisionsloggen får billing.registered_external med id:n och antal – aldrig referensen.
+--   - Varje faktura sparas som månadens faktura (id inv-<avtal>-<månad>-avtal, grupp "avtal" – samma id:n som appen; har ekonomen
+--     redan ett underlag eller en godkänd faktura för månaden i appen blir den nästa tillägg, avtal-tillagg-2, och underlaget räknas om
+--     utan veckorna och stegen här) med registered_externally = true, raderna med appens id:n (<faktura>:<ärende> och
+--     <faktura>:<ärende>:steg2), sist status manual med fakturanumret och Er referens. Revisionsloggen får billing.registered_external
+--     med id:n och antal – aldrig referensen.
 --   - Jämför med appens regel och VÄGRAR (ingenting ändras) vid avvikelse: avtalsområdet som gäller månaden (som areaForMonth – byten
 --     av yrkesområde räknas), att varje vecka hör till månaden (torsdagsregeln), inte är pausad, ligger inom insatsen och inte står på en
 --     annan skapad faktura, priset ur prislistan för veckan (samma pris hela månaden, inget exempelpris), att anspråket finns en gång,
 --     räknas (förslag, skickat eller godkänt) och inte är fakturerat, stegets pris, och summorna ovan. Vägrar också om månaden redan har
---     en annan faktura i appen.
+--     en skapad, krediterad eller registrerad faktura i appen.
 -- Tål att köras igen: en månad som redan är registrerad med samma fakturanummer hoppas över (ingenting ändras, ingen ny loggrad).
 --
 -- Kontroll efteråt:
---   select id, status, manual_invoice_no, registered_externally from public.invoice_drafts where id like 'inv-%-2026-1_-avtal' and registered_externally;
+--   select id, month, status, manual_invoice_no from public.invoice_drafts where registered_externally and month in ('2026-10', '2026-11') order by month;
 --   select d.month, count(*) filter (where l.bonus_claim_id is null) as veckorader, sum(l.quantity) filter (where l.bonus_claim_id is null) as veckor,
 --          count(*) filter (where l.bonus_claim_id is not null) as steg, sum(l.quantity * l.unit_price_ore) as ore
 --     from public.invoice_lines l join public.invoice_drafts d on d.id = l.invoice_draft_id where d.registered_externally group by d.month order by d.month;
@@ -104,6 +106,8 @@ declare
   v_id text;
   v_no text;
   v_existing record;
+  v_n integer;
+  v_group text;
   v_case record;
   v_area text;
   v_mon date;
@@ -145,19 +149,27 @@ begin
 
   for m in select key as month, value as exp from jsonb_each(v_expected) order by key loop
     v_no := case m.month when '2026-10' then v_no_okt else v_no_nov end;
-    v_id := 'inv-' || c.id || '-' || m.month || '-avtal';
     -- Redan registrerad (en andra körning): ingenting ändras.
-    select id, status, manual_invoice_no, registered_externally into v_existing from public.invoice_drafts where id = v_id;
+    select id into v_existing from public.invoice_drafts
+     where contract_id = c.id and month = m.month and kind = 'periodic' and registered_externally and status = 'manual' and manual_invoice_no = v_no;
     if found then
-      if v_existing.registered_externally and v_existing.status = 'manual' and v_existing.manual_invoice_no = v_no then
-        raise notice 'Fakturan för % är redan registrerad med fakturanummer % – ingenting ändras.', m.month, v_no;
-        continue;
-      end if;
-      raise exception 'Månaden % har redan en faktura i appen (%, status %). Ingenting ändras – fråga Karim.', m.month, v_id, v_existing.status;
+      raise notice 'Fakturan för % är redan registrerad med fakturanummer % – ingenting ändras.', m.month, v_no;
+      continue;
     end if;
-    if exists (select 1 from public.invoice_drafts where contract_id = c.id and month = m.month and kind = 'periodic') then
-      raise exception 'Månaden % har redan en annan faktura i appen. Ingenting ändras – fråga Karim.', m.month;
+    -- En faktura i appen som är skapad, krediterad eller registrerad med ett annat nummer: vägra. Ett underlag eller en godkänd faktura
+    -- som inte är skapad står kvar – den räknas om utan veckorna och stegen här (som när ekonomen registrerar i appen).
+    if exists (
+      select 1 from public.invoice_drafts where contract_id = c.id and month = m.month and kind = 'periodic'
+         and (registered_externally or status not in ('draft', 'approved'))
+    ) then
+      raise exception 'Månaden % har redan en skapad eller registrerad faktura i appen. Ingenting ändras – fråga Karim.', m.month;
     end if;
+    -- Fakturans grupp som i appen (billingRegisterExternal): nästa nummer i månadens grupp "avtal" – månadens faktura när månaden inte
+    -- har något underlag, annars nästa tillägg.
+    select coalesce(max(case when grouping_key = 'avtal' then 1 when grouping_key ~ '^avtal-tillagg-[0-9]+$' then substr(grouping_key, 15)::int end), 0) + 1
+      into v_n from public.invoice_drafts where contract_id = c.id and month = m.month and kind = 'periodic';
+    v_group := case when v_n <= 1 then 'avtal' else 'avtal-tillagg-' || v_n end;
+    v_id := 'inv-' || c.id || '-' || m.month || '-' || v_group;
 
     -- ---- Veckorna: jämförs med appens regel.
     v_total := 0;
@@ -248,7 +260,7 @@ begin
     -- ---- Skriv: fakturan (underlag), raderna, sist status manuellt fakturerad.
     v_run := (select id from public.billing_runs where contract_id = c.id and month = m.month limit 1);
     insert into public.invoice_drafts (id, billing_run_id, contract_id, month, kind, case_id, grouping_key, buyer_reference, purchase_order_number, invoiced_object, status, registered_externally)
-    values (v_id, v_run, c.id, m.month, 'periodic', null, 'avtal', null, '', v_contract_number, 'draft', true);
+    values (v_id, v_run, c.id, m.month, 'periodic', null, v_group, null, '', v_contract_number, 'draft', true);
     for p in select * from mf_plan where month = m.month order by case_number loop
       select * into v_case from public.cases where contract_id = c.id and case_number = p.case_number;
       v_mon := to_date(p.weeks[1], 'IYYY-"W"IW');

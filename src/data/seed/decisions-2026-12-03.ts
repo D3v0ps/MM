@@ -1,12 +1,13 @@
 // Steg efter mappningen: Karims beslut 2026-12-02 och 2026-12-03 (incitamentsmodellen i faktureringen) i testdatat. Bara påhittade
 // uppgifter.
 //
-//   Aktiviteterna speglar progressionen   Branschkännedom är en ny aktivitet i mötesrapporten (Karims beslut 2026-12-02), och punkten
-//                                          genomförd branschintroduktion kräver den (bonus.stepItemActivities). BOT-26-0002 har ett
-//                                          förslag till steg 1 i testdatat (decisions-2026-11-04.ts): Branschkännedom kryssas i i
-//                                          ärendets godkända mötesrapporter där Yrkesförberedande träning är ikryssad, så att förslaget
-//                                          fortfarande uppfyller regeln. Andra ärendens mötesrapporter rörs inte (äldre mötesrapporter
-//                                          behåller sina värden).
+//   Aktiviteterna speglar progressionen   Branschkännedom är en ny aktivitet i mötesrapporten (Karims beslut 2026-12-02). Sedan
+//                                          Karims beslut 2026-12-03 (G2, "Nej, delmålet räcker") krävs ingen aktivitet för en punkt –
+//                                          BOT-26-0002 (förslaget till steg 1, decisions-2026-11-04.ts) har ändå Branschkännedom ikryssad
+//                                          i de godkända mötesrapporter där Yrkesförberedande träning är ikryssad, som en coach skulle
+//                                          ha gjort. Andra ärendens mötesrapporter rörs inte (äldre mötesrapporter behåller sina värden).
+//   Skickas automatiskt                    Förslagen skickas till kommunen av jobbet (bonus.autoSubmit, Karims beslut 2026-12-03, G) –
+//                                          inte på testdatats första dag (golvet i jobbet), så förslagen i testdatat står kvar att granska.
 //   Progressionen på månadens faktura      Avtalet fakturerar progressionen när anspråket skickas, på samma faktura som
 //                                          deltagarveckorna (BOTKYRKA_CONFIG, Karims beslut 2026-12-03). Decembers bonusfaktura
 //                                          (decisions-2026-11-04.ts) skapades innan avtalet ändrades och står kvar som en skapad

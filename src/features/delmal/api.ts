@@ -120,7 +120,7 @@ export type EvidenceInput = { kind: ProgressEvidenceKind; id: string };
  */
 export const goalAchieve = command("delmal.uppnatt", z.object({ caseId: IdSchema, goalId: IdSchema, achievedOn: LocalDateSchema, evidence: EvidenceSchema.nullable() }), {
   invalidates: CASE_GOAL_WRITES,
-}).returns<Result<{ suggested: number }, "not_found" | "forbidden" | "wrong_status" | "date" | "inactive" | "evidence" | "already">>();
+}).returns<Result<{ suggested: number; sent: number[] }, "not_found" | "forbidden" | "wrong_status" | "date" | "inactive" | "evidence" | "already">>();
 
 /** Ångra Uppnått: tillbaka till Tränar eller till Inte påbörjat (läget tas bort). */
 export const goalUndo = command("delmal.angra", z.object({ caseId: IdSchema, goalId: IdSchema, to: z.enum(["training", "none"]) }), { invalidates: CASE_GOAL_WRITES })

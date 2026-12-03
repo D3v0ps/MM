@@ -48,7 +48,7 @@ import { billingXlsx, billingXlsxFilename } from "./billing-xlsx";
 import { articleRows, invoiceSpecification, specFilename, specInvoiceText } from "./specification";
 import {
   bucketOf, cap, caseLedger, checkText, fortnoxDue, invoiceSummary, invoiceTitle, monthRules, noteText, periodOf, poText, prescText, prescriptionDate, priceSpan,
-  invoiceTotals, refFromTask, refInfo, refLenText, remarksOf, tally, toCsv, weekText, type RefRules,
+  invoiceTotals, refFromTask, refInfo, refLenText, remarksOf, tally, toCsv, weekText, type RefInfo, type RefRules,
 } from "./model";
 
 /** Bara ekonomen gör fakturakörningen och ser fakturaunderlaget (SPEC §4, beslut 5 2026-10-07: belopp bara för ekonomen). */
@@ -181,9 +181,12 @@ function creditOf(credits: readonly InvoiceCredit[], inv: Pick<MonthInvoice, "id
 
 function invoiceView(b: Base, db: BillingData, inv: MonthInvoice, tasks: readonly Task[], credits: readonly InvoiceCredit[]): InvoiceView {
   const draft = db.invoice_drafts.find((d) => d.id === inv.id) ?? null;
+  // En faktura från Fortnox med en text som Er referens (H3): referensen står som den är, med läget Saknas – inte Fel format.
+  const textRef = inv.checks.some((ch) => ch.kind === "buyer_ref" && ch.severity === "info");
+  const ref: RefInfo = textRef ? { ok: false, label: "Saknas", text: "Beställarreferens saknas.", unit: null } : refInfo(inv.buyerReference, b.refRules);
   return {
     id: inv.id, month: inv.month, groupingKey: inv.groupingKey, number: inv.number, title: titleOf(inv), status: inv.status, created: inv.created,
-    buyerReference: inv.buyerReference, ref: refInfo(inv.buyerReference, b.refRules), refSuggestions: refSuggestions(b, db, inv, tasks),
+    buyerReference: inv.buyerReference, ref, refSuggestions: refSuggestions(b, db, inv, tasks),
     purchaseOrderNumber: inv.purchaseOrderNumber, poSet: draft?.purchaseOrderNumber != null, checks: inv.checks.map((ch) => checkView(b, ch)), blocked: inv.blocked,
     needsApproval: inv.needsApproval, remarks: inv.lines.filter((l) => remarksOfLine(l) > 0).length, bucket: bucketOf(inv), quantity: inv.quantity, bonusSteps: inv.bonusSteps,
     capped: inv.capped.map((x) => ({ ...x, label: bonusStepLabel(bonusModel(b.cfg), x.step) })),

@@ -12,10 +12,9 @@ import { createMigratedDatabase, loadSeed } from "./pglite";
 
 const FILE = `${process.cwd()}/supabase/manual/2026-11-bonus-botkyrka.sql`;
 const DELMAL_FILE = `${process.cwd()}/supabase/manual/2026-11-delmal-botkyrka.sql`;
-const ACTIVITIES_FILE = `${process.cwd()}/supabase/manual/2026-12-aktiviteter-progression-botkyrka.sql`;
 const INCITAMENT_FILE = `${process.cwd()}/supabase/manual/2026-12-incitamentsmodellen-faktura-botkyrka.sql`;
-/** Faktureringens nycklar (Karims beslut 2026-12-03) – läggs in av incitamentsfilen, inte av bonusfilen. */
-const BILLING_KEYS = ["invoiceOn", "step1Evidence", "eventActivities"] as const;
+/** Faktureringens och inskickningens nycklar (Karims beslut 2026-12-03) – läggs in av incitamentsfilen, inte av bonusfilen. */
+const BILLING_KEYS = ["invoiceOn", "step1Evidence", "autoSubmit"] as const;
 /** BOTKYRKA_CONFIG.bonus utan nycklarna, och med egen bonusfaktura (som före beslutet 2026-12-03). */
 const withoutLater = (drop: readonly string[]) => {
   const out = JSON.parse(JSON.stringify(BOTKYRKA_CONFIG.bonus)) as Record<string, unknown>;
@@ -55,11 +54,10 @@ describe("supabase/manual/2026-11-bonus-botkyrka.sql", () => {
   });
 
   it("sätter avsnittet bonus till samma modell som BOTKYRKA_CONFIG", () => {
-    // Trösklarna för punkterna i steg 1–2 (stepItemMin) läggs in av supabase/manual/2026-11-delmal-botkyrka.sql (Karims beslut 2026-11-11),
-    // aktiviteterna per punkt (stepItemActivities) av supabase/manual/2026-12-aktiviteter-progression-botkyrka.sql (2026-12-02) och
-    // faktureringen (invoiceOn, separateInvoice false, step1Evidence, eventActivities) av
+    // Trösklarna för punkterna i steg 1–2 (stepItemMin) läggs in av supabase/manual/2026-11-delmal-botkyrka.sql (Karims beslut 2026-11-11)
+    // och faktureringen och inskickningen (invoiceOn, separateInvoice false, step1Evidence, autoSubmit) av
     // supabase/manual/2026-12-incitamentsmodellen-faktura-botkyrka.sql (2026-12-03) – bonusfilen har egen bonusfaktura som före beslutet.
-    expect(first.bonus).toEqual(withoutLater(["stepItemMin", "stepItemActivities"]));
+    expect(first.bonus).toEqual(withoutLater(["stepItemMin"]));
   });
 
   it("revisionsloggen får en rad per prisrad och en för avtalet – utan belopp", () => {
@@ -80,16 +78,14 @@ describe("supabase/manual/2026-11-bonus-botkyrka.sql", () => {
 
   it("bonus → delmål → bonus (Karims beslut 2026-11-11): tröskeln stepItemMin står kvar och en ny körning ändrar ingenting – en verklig ändring loggas med en ny rad", async () => {
     await db.exec(readFileSync(DELMAL_FILE, "utf8"));
-    // Aktiviteterna per punkt (Karims beslut 2026-12-02) står också kvar när bonusfilen körs igen.
-    await db.exec(readFileSync(ACTIVITIES_FILE, "utf8"));
     expect((await snapshot()).bonus).toEqual(withoutLater([]));
     // Incitamentsmodellen i faktureringen (Karims beslut 2026-12-03): hela BOTKYRKA_CONFIG.bonus.
     await db.exec(readFileSync(INCITAMENT_FILE, "utf8"));
     const withGoals = await snapshot();
     expect(withGoals.bonus).toEqual(JSON.parse(JSON.stringify(BOTKYRKA_CONFIG.bonus)));
     expect((withGoals.bonus as { stepItemMin?: unknown }).stepItemMin).toEqual({ ansokningshandlingar: 2 });
-    expect((withGoals.bonus as { stepItemActivities?: unknown }).stepItemActivities).toEqual(BOTKYRKA_CONFIG.bonus?.stepItemActivities);
-    // Bonusfilen igen: faktureringens nycklar (också separateInvoice false) och kopplingen står kvar – ingen ny rad i loggen.
+    expect((withGoals.bonus as { autoSubmit?: unknown }).autoSubmit).toBe(true);
+    // Bonusfilen igen: faktureringens nycklar (också separateInvoice false) och autoSubmit står kvar – ingen ny rad i loggen.
     await db.exec(readFileSync(FILE, "utf8"));
     expect(await snapshot()).toEqual(withGoals);
     // Någon har ändrat modellen för hand: bonusfilen återställer den, tröskeln står kvar och ändringen får en egen rad i loggen.
