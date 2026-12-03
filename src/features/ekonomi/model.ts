@@ -265,15 +265,23 @@ export function invoiceTotals(inv: { amountOre: number; vatOre: number }): { gro
   return { grossOre, roundingOre: grossRoundedOre - grossOre, grossRoundedOre };
 }
 
-/** Fakturatexten (Peppol BT-22): avtalet, månaden, antal ärenden och veckor. Inga namn eller personnummer. */
-export function invoiceText(o: { contractNumber: string; month: MonthKey; lines: number; weeks: number; number: number; perContract: boolean; bonus?: { cases: number } }): string {
+/**
+ * Fakturatexten (Peppol BT-22): avtalet, månaden, antal ärenden och veckor – och bonusstegen när de står på månadens faktura (Karims
+ * beslut 2026-12-03, bonusSteps). Inga namn eller personnummer.
+ */
+export function invoiceText(o: {
+  contractNumber: string; month: MonthKey; lines: number; weeks: number; number: number; perContract: boolean; bonus?: { cases: number }; bonusSteps?: number;
+}): string {
   if (o.bonus) {
     const what = o.number > 1 ? `Tilläggsfaktura ${o.number} för bonus ${monthName(o.month)}` : `Bonus enligt incitamentsmodellen ${monthName(o.month)}`;
     return `${what}, avtal ${o.contractNumber}: ${plural(o.lines, "bonussteg", "bonussteg")} i ${plural(o.bonus.cases, "ärende", "ärenden")}, godkända av kommunen. En rad per bonussteg – ärendenumret är faktureringsobjekt.`;
   }
   const what = o.number > 1 ? `Tilläggsfaktura ${o.number} för ${monthName(o.month)}` : `Fakturaunderlag ${monthName(o.month)}`;
   const rows = o.perContract ? " En rad per ärende – ärendenumret är faktureringsobjekt." : " Ärendenumret är faktureringsobjekt.";
-  return `${what}, avtal ${o.contractNumber}: ${plural(o.lines, "ärende", "ärenden")}, ${plural(o.weeks, "deltagarvecka", "deltagarveckor")}.${rows}`;
+  const steps = o.bonusSteps
+    ? ` Progression och resultat enligt incitamentsmodellen: ${plural(o.bonusSteps, "bonussteg", "bonussteg")}, en rad per bonussteg.`
+    : "";
+  return `${what}, avtal ${o.contractNumber}: ${plural(o.lines, "ärende", "ärenden")}, ${plural(o.weeks, "deltagarvecka", "deltagarveckor")}.${rows}${steps}`;
 }
 
 // ---------------------------------------------------------------- Regler för körningen
@@ -305,7 +313,7 @@ const csvCell = (v: unknown): string => {
 };
 const krCsv = (ore: number): string => (ore / 100).toFixed(2).replace(".", ",");
 
-export type CsvLine = Pick<BillingLine, "caseNumber" | "articleNo" | "weeks" | "quantity" | "unitPriceOre" | "amountOre" | "vatRate"> & {
+export type CsvLine = Pick<BillingLine, "caseNumber" | "articleNo" | "weeks" | "quantity" | "unitPriceOre" | "amountOre" | "vatRate" | "lineText"> & {
   invoiceTitle: string;
   invoiceStatus: string;
   buyerReference: string | null;
@@ -326,7 +334,7 @@ export function toCsv(lines: readonly CsvLine[]): string {
   ];
   const rows = lines.map((x) => [
     x.invoiceTitle, x.invoiceStatus, x.buyerReference || "", x.purchaseOrderNumber || "", x.caseNumber, x.areaName, x.articleNo, x.weeks.map((w) => w.week).join(" "), x.quantity,
-    krCsv(x.unitPriceOre), krCsv(x.amountOre), x.vatRate, `${x.caseNumber} · ${weekText(x.weeks)}`, x.note, x.checkLabels.join(", "),
+    krCsv(x.unitPriceOre), krCsv(x.amountOre), x.vatRate, x.lineText, x.note, x.checkLabels.join(", "),
   ]);
   return [head, ...rows].map((r) => r.map(csvCell).join(";")).join("\r\n");
 }

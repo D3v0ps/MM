@@ -12,6 +12,7 @@
 // Beloppen räknas i öre (heltal) och delas med 100 en gång per cell – summorna är exakt fakturakörningens. Text skrivs alltid
 // som text (aldrig formel, src/core/export/xlsx.ts). Inga namn eller personnummer: ärendenumret är faktureringsobjekt.
 import { monthEnded, type MonthInvoice } from "@/core/billing";
+import { lineKeyOf } from "@/core/bonus-billing";
 import { buildXlsx, type XlsxCell, type XlsxSheet } from "@/core/export/xlsx";
 import { areaName, invoiceStatusLabel } from "@/core/labels";
 import { addMonths, dayOf, fmtDate, fmtDateFull, weekMonday, weeksOfMonth, type LocalDateTime, type MonthKey } from "@/core/time";
@@ -148,8 +149,9 @@ function invoiceSheet(input: BillingXlsxInput): XlsxSheet {
     rows.push(["Kundnummer i Fortnox", input.customerNumber || null]);
     rows.push(["Betalningsvillkor", `${input.paymentTermsDays} dagar`]);
     rows.push(["Antal rader", inv.lines.length]);
-    if (inv.kind === "bonus") rows.push(["Bonussteg", inv.quantity]);
-    else rows.push(["Veckor", inv.quantity]);
+    // Bonusstegen står på månadens faktura med veckorna sedan Karims beslut 2026-12-03 (bonus.separateInvoice false).
+    if (inv.kind !== "bonus") rows.push(["Veckor", inv.quantity]);
+    if (inv.kind === "bonus" || inv.lines.some((l) => l.bonusClaimId)) rows.push(["Bonussteg", inv.bonusSteps]);
     money("Summa exkl. moms", inv.amountOre);
     for (const v of inv.vat) money(`Moms ${v.rate} %`, v.vatOre);
     const t = invoiceTotals(inv);
@@ -158,7 +160,8 @@ function invoiceSheet(input: BillingXlsxInput): XlsxSheet {
     rows.push([
       "Fakturatext",
       invoiceText({
-        contractNumber: input.contract.contractNumber, month: inv.month, lines: inv.lines.length, weeks: inv.quantity, number: inv.number, perContract: input.perContract,
+        contractNumber: input.contract.contractNumber, month: inv.month, lines: inv.lines.filter((l) => !l.bonusClaimId).length, weeks: inv.quantity, number: inv.number,
+        perContract: input.perContract, bonusSteps: inv.bonusSteps,
         ...(inv.kind === "bonus" ? { bonus: { cases: new Set(inv.lines.map((l) => l.caseId)).size } } : {}),
       }),
     ]);
@@ -182,7 +185,7 @@ function linesSheet(input: BillingXlsxInput): XlsxSheet {
       r[COL["À-pris exkl. moms"]] = oreToKr(l.unitPriceOre);
       r[COL["Moms %"]] = l.vatRate;
       r[COL["Belopp exkl. moms"]] = oreToKr(l.amountOre);
-      r[COL.Anmärkning] = notes[l.bonusClaimId ?? l.caseId] || null;
+      r[COL.Anmärkning] = notes[lineKeyOf(l)] || null;
       r[COL["Anmärkningar för ekonomen"]] = lineRemarks(l) || null;
       rows.push(r);
     }
@@ -198,9 +201,10 @@ function aboutSheet(input: BillingXlsxInput): XlsxSheet {
   const rules = monthRules(month);
   const invs = input.invoices.map((x) => x.inv);
   const lines = invs.reduce((n, x) => n + x.lines.length, 0);
-  // Veckorna bara på de periodiska fakturorna – bonusfakturan har ett bonussteg per rad.
+  // Veckorna bara på veckoraderna – bonusstegen har ett steg per rad (månadens faktura eller bonusfakturan).
   const weeks = invs.reduce((n, x) => n + (x.kind === "bonus" ? 0 : x.quantity), 0);
   const bonusInvs = invs.filter((x) => x.kind === "bonus");
+  const bonusOnMonth = invs.some((x) => x.kind !== "bonus" && x.lines.some((l) => l.bonusClaimId));
   const created = invs.filter((x) => x.created).length;
   const rows: XlsxCell[][] = [];
   const boldRows: number[] = [];
@@ -228,6 +232,12 @@ function aboutSheet(input: BillingXlsxInput): XlsxSheet {
       ? "Månadens faktura har en rad per ärende. Ärendenumret är faktureringsobjekt. Veckor som registreras efter att fakturan skapats kommer på en tilläggsfaktura för samma månad."
       : "Varje ärende har en egen faktura för månaden. Ärendenumret är faktureringsobjekt. Veckor som registreras efter att fakturan skapats kommer på en tilläggsfaktura.",
   ]);
+  if (bonusOnMonth) {
+    rows.push([
+      "Bonussteg på fakturan",
+      "Progression och resultat enligt incitamentsmodellen står på månadens faktura med deltagarveckorna (Karims beslut 2026-12-03). En rad per bonussteg som skickats till kommunen under månaden (Antal = 1, Enhet = st, À-pris = bonusstegets pris i prislistan). Stegen läggs ihop utan avräkning upp till taket per deltagare. Ett fakturerat steg som kommunen avslår eller Miljonbemanning återtar krediteras på nästa faktura (Antal = −1).",
+    ]);
+  }
   if (bonusInvs.length) {
     rows.push([
       "Bonusfaktura",

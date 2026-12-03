@@ -540,7 +540,8 @@ function InvoiceCard({
   const pages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
   const pg = Math.min(page, pages - 1);
   const shown = list.slice(pg * PAGE_SIZE, (pg + 1) * PAGE_SIZE);
-  const sumQty = list.reduce((s, x) => s + x.quantity, 0);
+  // Antal: deltagarveckorna (bonusstegen står med sitt eget antal på raden – Karims beslut 2026-12-03).
+  const sumQty = list.reduce((s, x) => s + (x.bonusStep == null ? x.quantity : 0), 0);
   const sumAmount = list.reduce((s, x) => s + x.amountOre, 0);
   const editable = !inv.created || inv.status === "returned";
   const refProblem = inv.checks.find((c) => c.kind === "buyer_ref");
@@ -556,11 +557,16 @@ function InvoiceCard({
     {
       key: "area",
       label: "Område",
-      render: (r) => (
-        <>
-          <span className="font-bold">{r.areaCode}</span> <span className="text-text-muted">{r.areaTitle}</span>
-        </>
-      ),
+      render: (r) =>
+        r.bonusStep != null ? (
+          <>
+            <span className="font-bold">{r.bonusCredit ? "Kreditering bonussteg" : "Bonussteg"} {r.bonusStep}</span> <span className="text-text-muted">{r.bonusLabel}</span>
+          </>
+        ) : (
+          <>
+            <span className="font-bold">{r.areaCode}</span> <span className="text-text-muted">{r.areaTitle}</span>
+          </>
+        ),
     },
     { key: "weeks", label: "Veckor", nowrap: true, render: (r) => weekText(r.weeks, true) },
     { key: "quantity", label: "Antal", num: true },
@@ -584,7 +590,8 @@ function InvoiceCard({
         <div className="flex flex-wrap items-center gap-1.5">
           <InvStatus status={inv.status} />
           <span>
-            {plural(inv.lines.length, "rad", "rader")} · {plural(inv.quantity, "vecka", "veckor")} · {kr(inv.amountOre)} exkl. moms · {kr(inv.amountOre + inv.vatOre)} inkl. moms
+            {plural(inv.lines.length, "rad", "rader")} · {plural(inv.quantity, "vecka", "veckor")}
+            {inv.bonusSteps !== 0 ? ` · ${plural(inv.bonusSteps, "bonussteg", "bonussteg")}` : ""} · {kr(inv.amountOre)} exkl. moms · {kr(inv.amountOre + inv.vatOre)} inkl. moms
           </span>
         </div>
         <Kv
@@ -670,9 +677,9 @@ function InvoiceCard({
           caption={`Rader – ${inv.title}`}
           columns={columns}
           rows={shown}
-          rowKey="caseId"
-          onRowClick={(r) => onOpenLine(r.caseId)}
-          rowTone={(r) => (openId === r.caseId ? "selected" : null)}
+          rowKey="lineKey"
+          onRowClick={(r) => r.bonusStep == null && onOpenLine(r.caseId)}
+          rowTone={(r) => (openId === r.caseId && r.bonusStep == null ? "selected" : null)}
           empty={filter === "godkannande" ? "Inga veckor utan närvaro väntar på godkännande." : filter === "anmarkning" ? "Inga rader med anmärkning." : "Inga rader matchar sökningen."}
           footer={
             list.length > 0 && (
@@ -690,10 +697,23 @@ function InvoiceCard({
       {/* Under 620 px: lista i stället för tabell (samma innehåll). */}
       <div className="hidden flex-col border-t-2 border-antracit max-[620px]:flex">
         {shown.length === 0 && <div className="border-b border-ljusgra px-[18px] py-3 text-text-muted">Inga rader att visa.</div>}
-        {shown.map((r) => (
+        {shown.map((r) =>
+          r.bonusStep != null ? (
+            <div key={r.lineKey} className="flex w-full items-start gap-3 border-b border-ljusgra px-[18px] py-3">
+              <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
+                <span className="font-bold tabular-nums">{r.caseNumber}</span>
+                <span>
+                  {r.bonusCredit ? "Kreditering bonussteg" : "Bonussteg"} {r.bonusStep} · {r.bonusLabel}
+                </span>
+                <span>
+                  {r.quantity} × {kr(r.unitPriceOre)} = <b>{kr(r.amountOre)}</b>
+                </span>
+              </span>
+            </div>
+          ) : (
           <button
             type="button"
-            key={r.caseId}
+            key={r.lineKey}
             onClick={() => onOpenLine(r.caseId)}
             className="flex w-full cursor-pointer items-start gap-3 border-0 border-b border-ljusgra bg-transparent px-[18px] py-3 text-left hover:bg-ljusgra-ton"
           >
@@ -709,7 +729,8 @@ function InvoiceCard({
             </span>
             <Icon name="chevron-right" className="self-center" />
           </button>
-        ))}
+          ),
+        )}
         {list.length > 0 && (
           <div className="flex items-start gap-3 border-b border-ljusgra px-[18px] py-3">
             <span className="flex-1 font-bold">Summa ({plural(list.length, "rad", "rader")})</span>
@@ -717,6 +738,20 @@ function InvoiceCard({
           </div>
         )}
       </div>
+      {/* Bonusstegen på månadens faktura (Karims beslut 2026-12-03): steg som taket sänkt till 0 kr står utan rad. */}
+      {inv.capped.length > 0 && (
+        <div className="border-t border-ljusgra px-[18px] py-3">
+          <Notice tone="info" title="Taket är nått – faktureras inte">
+            <ul className="m-0 flex list-disc flex-col gap-1 pl-5">
+              {inv.capped.map((x) => (
+                <li key={x.claimId}>
+                  {x.caseNumber} · Bonussteg {x.step} ({x.label}) · pris i prislistan {kr(x.priceOre)}
+                </li>
+              ))}
+            </ul>
+          </Notice>
+        </div>
+      )}
     </Card>
   );
 }

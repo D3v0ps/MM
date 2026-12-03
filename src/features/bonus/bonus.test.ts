@@ -290,7 +290,20 @@ describe("teknisk kompetens i steg 2 (Karims beslut 2026-12-01) – från delmå
   });
 });
 
-describe("ekonomen: bonusfakturan", () => {
+/**
+ * Beslutet 2026-11-04 – egen bonusfaktura, fakturerad i månaden kommunen godkände (bonus.separateInvoice true, invoiceOn "approved"):
+ * konfigurationen före Karims beslut 2026-12-03, som fortfarande går att välja per avtal. Det nya läget prövas i
+ * src/features/ekonomi/bonus-faktura.test.ts och src/core/bonus-billing.test.ts.
+ */
+const separateApprovedBilling = () => {
+  const k = rt.raw().get("contracts", "c-bot")!;
+  const cfg = structuredClone(k.config);
+  cfg.bonus = { ...cfg.bonus!, separateInvoice: true, invoiceOn: "approved" };
+  rt.store.updateRow("contracts", k.id, { config: cfg });
+};
+
+describe("ekonomen: bonusfakturan (beslutet 2026-11-04 – egen faktura när kommunen godkänt)", () => {
+  beforeEach(separateApprovedBilling);
   it("godkänt i februari blir en rad på februaris bonusfaktura – aldrig på månadens faktura", async () => {
     await cmd(bonusDecide, { claimId: SENT3, decision: "approved" }, maria());
     await cmd(bonusDecide, { claimId: SENT5, decision: "approved" }, maria());
@@ -379,6 +392,7 @@ describe("avslag av bonussteg 3 (A1): steg 4 och 5 som bygger på det står aldr
 });
 
 describe("taket och priserna på bonusfakturan (A2, A3)", () => {
+  beforeEach(separateApprovedBilling);
   const K4 = "bonus-case-260008-4-1";
   const approveDirect = (id: string, decidedAt: string) =>
     rt.store.updateRow("bonus_claims", id, {

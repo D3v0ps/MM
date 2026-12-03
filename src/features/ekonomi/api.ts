@@ -172,9 +172,15 @@ export type LineRow = {
   /** Beställda veckor och upparbetade veckor till och med månaden. */
   orderWeeks: number;
   accruedWeeks: number;
-  /** Bonusfakturans rad: bonussteget och dess namn (saknas på periodiska rader). */
+  /** Radens nyckel i fakturan: veckorna per ärende, bonusstegen per anspråk och kreditering (lineKeyOf i src/core/bonus-billing.ts). */
+  lineKey: string;
+  /**
+   * Bonusraden (Karims beslut 2026-12-03 – månadens faktura, eller bonusfakturan): bonussteget och dess namn. bonusCredit = krediteringen
+   * av ett fakturerat steg som kommunen avslog eller Miljonbemanning återtog (antal −1). Saknas på veckoraderna.
+   */
   bonusStep?: number;
   bonusLabel?: string;
+  bonusCredit?: boolean;
 };
 
 /** Förslag till fakturans beställarreferens (människan bekräftar – fylls aldrig i av sig själv). */
@@ -204,7 +210,12 @@ export type InvoiceView = {
   /** Rader med anmärkning (kräver godkännande eller kontrollera). */
   remarks: number;
   bucket: Bucket;
+  /** Deltagarveckor på fakturan. */
   quantity: number;
+  /** Bonussteg på fakturan (debiteringar minus krediteringar – Karims beslut 2026-12-03). */
+  bonusSteps: number;
+  /** Bonussteg som taket sänkt till 0 kr – ingen rad ("Taket är nått"). */
+  capped: BonusCappedRow[];
   amountOre: number;
   vatOre: number;
   vat: { rate: number; baseOre: number; vatOre: number }[];

@@ -16,12 +16,17 @@
 //   efterhand) får kontrollen "not_billable". En returnerad faktura görs om med raderna frysta på nytt från dagens underlag –
 //   bara de veckor som fortfarande är debiterbara (reissueLines). Återstår inga veckor krediteras fakturan utan ny faktura
 //   (status credited – täcker inga veckor).
+// Incitamentsmodellen (Karims beslut 2026-12-03, ./bonus-billing.ts): med bonus.separateInvoice false står bonusstegen på månadens
+// faktura med veckorna – en rad per anspråk (bonusClaimId), antal 1 (kreditering −1), utan veckor. Bonusraderna täcker aldrig veckor
+// (invoiceLookup, frysta rader), räknas inte som deltagarveckor (quantity, weeks) och görs om oförändrade när en returnerad faktura
+// görs om (reissueLines).
 // Byt yrkesområde (Karims beslut 2026-10-22, 0036): priset och områdeskoden på en rad är yrkesområdet som gäller för månaden
 // (areaForMonth i ./area-changes.ts) – det nya från och med bytets månad (bytesmånaden enligt Karims beslut 2026-12-02, avtalets
 // billing.areaChangeFrom), det gamla före den.
 import type { Activity, BillingRun, BillingWeekApproval, Case, Contract, Db, InvoiceDisplayStatus, InvoiceDraft, InvoiceLine, InvoiceStatus, PriceItem, UserId } from "@/data/schema";
 import { WEEK_PLAN_KINDS, type OperationalConfig } from "./config";
 import { areaChangesByCase, areaForMonth } from "./area-changes";
+import { bonusOnMonthInvoice, bonusOpenLines, frozenBonusLine } from "./bonus-billing";
 import { priceFor, priceItem } from "./cases";
 import { activitiesOf, attendanceFor, groupedBy } from "./db-index";
 import type { DomainEnv } from "./env";
@@ -242,7 +247,8 @@ export function invoiceLookup(db: InvoiceDb) {
     for (const d of drafts.filter((x) => isCreated(x.status))) {
       const rows = linesOf.get(d.id) ?? [];
       if (!rows.length) legacy ??= d;
-      for (const r of rows) {
+      // Bonusraderna (Karims beslut 2026-12-03) har inga veckor och täcker aldrig ärendets veckor.
+      for (const r of rows.filter((x) => !x.bonusClaimId)) {
         const list = byCase.get(r.caseId) ?? [];
         list.push({ draft: d, weeks: r.isoWeeks.length ? new Set(r.isoWeeks) : null });
         byCase.set(r.caseId, list);
@@ -360,9 +366,14 @@ export type BillingLine = {
   needsApproval: boolean;
   /** Radtext: "BOT-26-0072 · v. 1, 3–4 2027" (ärendenumret är faktureringsobjekt – inga namn). */
   lineText: string;
-  /** Bonusfakturans rad (src/core/bonus-billing.ts): anspråket och bonussteget. Saknas på periodiska rader. */
+  /**
+   * Bonusraden (src/core/bonus-billing.ts – månadens faktura sedan Karims beslut 2026-12-03, eller bonusfakturan): anspråket och
+   * bonussteget. bonusCredit = krediteringen av ett fakturerat anspråk som kommunen avslog eller Miljonbemanning återtog (antal −1).
+   * Saknas på veckoraderna.
+   */
   bonusClaimId?: string;
   bonusStep?: number;
+  bonusCredit?: boolean;
 };
 
 export type BillingDb = Pick<
@@ -577,7 +588,10 @@ export type MonthInvoice = {
   /** Fakturan är skapad (Fortnox eller manuellt, också returnerad) – raderna är frysta. */
   created: boolean;
   lines: InvoiceLineView[];
+  /** Deltagarveckor på fakturan (bara veckoraderna). */
   quantity: number;
+  /** Bonussteg på fakturan: debiteringar minus krediteringar (Karims beslut 2026-12-03, bonusraderna). */
+  bonusSteps: number;
   amountOre: number;
   /** Moms per momssats (Peppol BT-116–BT-119): underlag och moms i öre. */
   vat: { rate: number; baseOre: number; vatOre: number }[];
@@ -604,9 +618,11 @@ export type BillingMonth = {
   /** Alla rader på månadens fakturor. */
   lines: InvoiceLineView[];
   totalOre: number;
-  /** Antal rader (ärenden). */
+  /** Antal veckorader (ärenden). */
   count: number;
   weeks: number;
+  /** Antal bonusrader – debiteringar och krediteringar (Karims beslut 2026-12-03). */
+  bonusLines: number;
   /** Fakturor som är stoppade respektive väntar på godkännande av en vecka utan närvaro. */
   blocked: number;
   needsApproval: number;
@@ -699,15 +715,24 @@ function invoicePo(draft: InvoiceDraft | null, lines: readonly BillingLine[]): {
 /**
  * Månadens fakturor: en per avtal och månad (eller per ärende med invoicePer "case_and_month"), med en rad per ärende.
  * Skapade fakturor visar sina frysta rader; veckor som inte står på någon skapad faktura samlas på den öppna fakturan
- * (huvudfakturan, eller en tilläggsfaktura om huvudfakturan redan är skapad).
+ * (huvudfakturan, eller en tilläggsfaktura om huvudfakturan redan är skapad). Med bonus.separateInvoice false (Karims beslut
+ * 2026-12-03) står också bonusstegen på fakturan – en rad per anspråk (./bonus-billing.ts), frysta och öppna som veckorna. Utan
+ * bonus_claims i db räknas inga bonusrader (bara veckorna).
  */
-export function monthInvoices(db: BillingDb, month: MonthKey, env: BillingEnv): BillingMonth {
+export function monthInvoices(db: BillingDb & Partial<Pick<Db, "bonus_claims">>, month: MonthKey, env: BillingEnv): BillingMonth {
   const cfg = env.cfg.billing;
   const lookup = invoiceLookup(db);
   const all = billingLines(db, month, env);
   const lineOf = new Map(all.map((l) => [l.caseId, l]));
   const caseNumberOf = new Map(db.cases.map((c) => [c.id, c.caseNumber]));
-  const contracts = [...new Set([...all.map((l) => l.contractId), ...db.invoice_drafts.filter((d) => periodic(d) && d.month === month).map((d) => d.contractId)])].sort();
+  // Bonusstegen på månadens faktura (Karims beslut 2026-12-03): de öppna raderna per avtal.
+  const bonusDb = db.bonus_claims && bonusOnMonthInvoice(env.cfg) ? { ...db, bonus_claims: db.bonus_claims } : null;
+  const bonusContracts = bonusDb ? [...new Set(bonusDb.bonus_claims.map((k) => k.contractId))] : [];
+  const bonusOpen = new Map(bonusContracts.map((id) => [id, bonusOpenLines(bonusDb!, id, month, env)]));
+  const contracts = [...new Set([
+    ...all.map((l) => l.contractId), ...db.invoice_drafts.filter((d) => periodic(d) && d.month === month).map((d) => d.contractId),
+    ...[...bonusOpen].filter(([, x]) => x.lines.length || x.capped.length).map(([id]) => id),
+  ])].sort();
   const linesOf = groupedBy(db.invoice_lines, "invoiceDraftId", (l) => l.invoiceDraftId);
 
   const invoices: MonthInvoice[] = [];
@@ -726,6 +751,11 @@ export function monthInvoices(db: BillingDb, month: MonthKey, env: BillingEnv): 
     for (const d of created) {
       const out: InvoiceLineView[] = [];
       for (const r of linesOf.get(d.id) ?? []) {
+        // En fryst bonusrad (Karims beslut 2026-12-03) täcker inga veckor.
+        if (r.bonusClaimId) {
+          out.push(frozenBonusLine(r, { cases: db.cases, bonus_claims: db.bonus_claims ?? [], price_items: db.price_items }, month, contractId));
+          continue;
+        }
         const l = lineOf.get(r.caseId);
         if (r.isoWeeks.length) {
           out.push(frozenLine(r, l, month, contractId, caseNumberOf.get(r.caseId) ?? r.description.split(" · ")[0]));
@@ -755,6 +785,19 @@ export function monthInvoices(db: BillingDb, month: MonthKey, env: BillingEnv): 
       list.push(live(restrictLine(l, keep)));
       open.set(base, list);
     }
+    // Bonusstegen som väntar på en faktura (debiteringar och krediteringar) – i ärendets grupp, som veckorna. Anspråk som taket
+    // sänkt till 0 kr står utan rad på fakturan i sin grupp ("Taket är nått").
+    const bonus = bonusOpen.get(contractId);
+    const cappedOf = new Map<string, MonthInvoice["capped"]>();
+    for (const l of bonus?.lines ?? []) {
+      const base = baseGroupOf(env.cfg, l.caseId);
+      open.set(base, [...(open.get(base) ?? []), l]);
+    }
+    for (const x of bonus?.capped ?? []) {
+      const base = baseGroupOf(env.cfg, x.caseId);
+      cappedOf.set(base, [...(cappedOf.get(base) ?? []), x]);
+      if (!open.has(base)) open.set(base, []);
+    }
 
     const build = (draft: InvoiceDraft | null, groupingKey: string, lines: InvoiceLineView[]): MonthInvoice =>
       buildMonthInvoice(db, env, { contractId, month, kind: "periodic" }, draft, groupingKey, lines);
@@ -764,13 +807,14 @@ export function monthInvoices(db: BillingDb, month: MonthKey, env: BillingEnv): 
       const drafts = m.drafts.filter((d) => parseGroupingKey(d.groupingKey).base === base);
       const waiting = drafts.find((d) => isOpen(d.status)) ?? null;
       const n = waiting ? parseGroupingKey(waiting.groupingKey).n : Math.max(0, ...drafts.map((d) => parseGroupingKey(d.groupingKey).n)) + 1;
-      invoices.push(build(waiting, waiting?.groupingKey ?? groupingKeyOf(base, n), lines));
+      invoices.push({ ...build(waiting, waiting?.groupingKey ?? groupingKeyOf(base, n), lines), capped: cappedOf.get(base) ?? [] });
     }
   }
   invoices.sort((a, b) => (a.contractId < b.contractId ? -1 : a.contractId > b.contractId ? 1 : 0) || compareGroup(a.groupingKey, b.groupingKey));
   const lines = invoices.flatMap((x) => x.lines);
+  const weekLines = lines.filter((l) => !l.bonusClaimId);
   return {
-    month, invoices, lines, totalOre: sum(invoices, (x) => x.amountOre), count: lines.length, weeks: sum(lines, (l) => l.quantity),
+    month, invoices, lines, totalOre: sum(invoices, (x) => x.amountOre), count: weekLines.length, weeks: sum(weekLines, (l) => l.quantity), bonusLines: lines.length - weekLines.length,
     blocked: invoices.filter((x) => x.blocked).length, needsApproval: invoices.filter((x) => x.needsApproval).length, invoicePer: cfg.invoicePer,
   };
 }
@@ -788,7 +832,9 @@ export function buildMonthInvoice(
   const { contractId, month } = at;
   const storedStatus: InvoiceStatus = draft?.status ?? "draft";
   const isCreatedInv = isCreated(storedStatus);
-  const sorted = lines.slice().sort((a, b) => (a.caseNumber < b.caseNumber ? -1 : a.caseNumber > b.caseNumber ? 1 : (a.bonusStep ?? 0) - (b.bonusStep ?? 0)));
+  // Veckoraden först i ärendet, sedan bonusstegen i ordning (debiteringen före krediteringen).
+  const sorted = lines.slice().sort((a, b) =>
+    a.caseNumber < b.caseNumber ? -1 : a.caseNumber > b.caseNumber ? 1 : (a.bonusStep ?? 0) - (b.bonusStep ?? 0) || Number(!!a.bonusCredit) - Number(!!b.bonusCredit));
   const checks: BillingCheck[] = [];
   // En faktura per ärende (invoicePer "case_and_month"): ärendets referens – den som Miljonbemanning fyllde i när
   // beställningen togs emot (beslut 3) – gäller tills ekonomen anger en annan. Kontrolleras som alla referenser nedan.
@@ -814,11 +860,14 @@ export function buildMonthInvoice(
   const blocked = checks.some((x) => x.severity === "blocking");
   const needsApproval = !isCreatedInv && sorted.some((l) => l.needsApproval);
   const amountOre = sum(sorted, (l) => l.amountOre);
+  // Deltagarveckor och bonussteg räknas för sig (Karims beslut 2026-12-03: bonusstegen står på samma faktura som veckorna).
+  const weekLines = sorted.filter((l) => !l.bonusClaimId);
+  const bonusSteps = sum(sorted.filter((l) => l.bonusClaimId), (l) => l.quantity);
   const vat = vatBreakdown(sorted);
   const id = draft?.id ?? invoiceIdOf(contractId, month, groupingKey);
   return {
     id, contractId, month, groupingKey, number: parseGroupingKey(groupingKey).n, stored: !!draft, storedStatus, kind: at.kind,
-    status: blocked && !isCreatedInv ? "blocked" : storedStatus, created: isCreatedInv, lines: sorted, quantity: sum(sorted, (l) => l.quantity), amountOre, vat,
+    status: blocked && !isCreatedInv ? "blocked" : storedStatus, created: isCreatedInv, lines: sorted, quantity: sum(weekLines, (l) => l.quantity), bonusSteps, amountOre, vat,
     vatOre: sum(vat, (v) => v.vatOre), buyerReference, purchaseOrderNumber: po, checks, blocked, needsApproval, approvedAt: draft?.approvedAt ?? null,
     // Bara det lagrade numret (satt av porten när fakturan skapades) – aldrig ett framräknat i vyn.
     approvedBy: draft?.approvedBy ?? null, fortnoxNo: FORTNOX_STATUSES.includes(storedStatus) ? (draft?.fortnoxDocumentNumber ?? null) : null,
@@ -836,12 +885,14 @@ export function compareGroup(a: string, b: string): number {
 /**
  * Raderna när en returnerad faktura görs om (eko.reissue): varje fryst rad med bara de veckor som fortfarande är
  * debiterbara, räknad på nytt från dagens underlag (pris, momssats, radtext och kontroller). Rader utan kvarvarande veckor
- * tas bort. Veckor som tillkommit efter att fakturan skapades läggs inte till – de står på månadens öppna faktura.
+ * tas bort. Veckor som tillkommit efter att fakturan skapades läggs inte till – de står på månadens öppna faktura. Bonusraderna
+ * (Karims beslut 2026-12-03) följer med oförändrade: ett anspråk som har avslagits eller återtagits efteråt krediteras på nästa
+ * faktura (./bonus-billing.ts), aldrig genom att raden tas bort här.
  */
 export function reissueLines(inv: Pick<MonthInvoice, "lines">, current: readonly BillingLine[]): InvoiceLineView[] {
   const byCase = new Map(current.map((l) => [l.caseId, l]));
-  const out: InvoiceLineView[] = [];
-  for (const l of inv.lines) {
+  const out: InvoiceLineView[] = inv.lines.filter((l) => l.bonusClaimId).map((l) => ({ ...l, frozen: false, lineId: null }));
+  for (const l of inv.lines.filter((x) => !x.bonusClaimId)) {
     const cur = byCase.get(l.caseId);
     if (!cur) continue;
     const was = new Set(l.weeks.map((w) => w.key));
@@ -849,7 +900,7 @@ export function reissueLines(inv: Pick<MonthInvoice, "lines">, current: readonly
     if (!keep.size) continue;
     out.push(live(restrictLine(cur, keep)));
   }
-  return out.sort(by<InvoiceLineView>("caseNumber"));
+  return out.sort((a, b) => (a.caseNumber < b.caseNumber ? -1 : a.caseNumber > b.caseNumber ? 1 : (a.bonusStep ?? 0) - (b.bonusStep ?? 0)));
 }
 
 /**
@@ -864,8 +915,11 @@ export function reissueRound(key: string | null): number {
 /** Fakturan med id (också en faktura som ännu inte är sparad), eller null. */
 export const findInvoice = (bm: BillingMonth, id: string): MonthInvoice | null => bm.invoices.find((x) => x.id === id) ?? null;
 /** Fakturan som har ärendets rad (den öppna före en skapad om raden är delad), eller null. */
-export const invoiceOfCase = (bm: BillingMonth, caseId: string): MonthInvoice | null =>
-  bm.invoices.find((x) => !x.created && x.lines.some((l) => l.caseId === caseId)) ?? bm.invoices.find((x) => x.lines.some((l) => l.caseId === caseId)) ?? null;
+export const invoiceOfCase = (bm: BillingMonth, caseId: string): MonthInvoice | null => {
+  // Veckoraden avgör (ärendets bonusrader kan stå på en annan faktura samma månad).
+  const has = (x: MonthInvoice) => x.lines.some((l) => l.caseId === caseId && !l.bonusClaimId);
+  return bm.invoices.find((x) => !x.created && has(x)) ?? bm.invoices.find(has) ?? bm.invoices.find((x) => x.lines.some((l) => l.caseId === caseId)) ?? null;
+};
 
 // ---------------------------------------------------------------- Månadsskiftet och fakturakörningen
 /**
@@ -890,6 +944,11 @@ export function missingBillingRuns(
   floor: LocalDateTime | null,
   /** Avtalets konfiguration: veckorna före starten räknas med billing.billFromPlannedStart (Karims beslut 2026-11-25). */
   cfg: OperationalConfig,
+  /**
+   * Månaderna med bonusrader på månadens faktura (Karims beslut 2026-12-03, bonusBillingMonths i ./bonus-billing.ts) – också en månad
+   * med bara en debitering eller kreditering får en körning.
+   */
+  bonusMonths: readonly MonthKey[] = [],
 ): MonthKey[] {
   const has = new Set(db.billing_runs.filter((r) => r.contractId === contract.id).map((r) => r.month));
   const months = new Set<MonthKey>();
@@ -900,6 +959,7 @@ export function missingBillingRuns(
     for (const w of billableWeeks(c, none, { now, cfg })) if (!w.paused) months.add(w.monthKey);
   }
   for (const d of db.invoice_drafts) if (d.contractId === contract.id && periodic(d)) months.add(d.month);
+  for (const mk of bonusMonths) months.add(mk);
   const first = monthKey(contract.startsOn);
   return [...months].filter((m) => m >= first && monthEnded(m, now) && !has.has(m) && (!floor || monthEndAt(m) > floor)).sort();
 }

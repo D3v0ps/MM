@@ -24,10 +24,10 @@
 // för steg 1 – något tidigare anspråk för steg 1 föreslås inte igen. Coachen kan alltid skapa ett nytt anspråk själv (ett
 // avslaget hindrar inte det).
 //
-// Taket: anspråken avräknas aldrig mot varandra (offset "never") – stegen läggs ihop. Per ärende: de godkända anspråken i
-// ordning efter kommunens beslut (decidedAt, sedan id) får beloppet min(pris, max(0, tak − summan av de tidigare)). Ett anspråk
-// som redan står på en skapad faktura räknas med det fakturerade beloppet; ett anspråk utan ett riktigt pris stoppar de senare
-// anspråken i ärendet (taket går inte att räkna).
+// Taket: anspråken avräknas aldrig mot varandra (offset "never") – stegen läggs ihop. Per ärende: de fakturerbara anspråken i den
+// ordning de blev fakturerbara (skickade – Karims beslut 2026-12-03, bonus.invoiceOn "submitted" – eller godkända av kommunen; sedan
+// id) får beloppet min(pris, max(0, tak − summan av de tidigare)). Ett anspråk som redan står på en skapad faktura räknas med det
+// fakturerade beloppet; ett anspråk utan ett riktigt pris stoppar de senare anspråken i ärendet (taket går inte att räkna).
 import type { BonusClaim, BonusClaimStatus, BonusKind, Case, Db, IntakeAssessment, MonthlyAssessment, OutcomeEvent } from "@/data/schema";
 import { BONUS_ACTIVE_STATUSES, BONUS_CHECKLIST_ITEMS } from "@/data/schema";
 import { step1ItemsMet, step2ReachedOn, stepItemStatuses } from "./progress-goals";
@@ -393,8 +393,9 @@ export function submitProblems(x: SubmitContext, m: BonusModel): string[] {
 export type CapClaim = {
   id: string;
   caseId: string;
-  decidedAt: LocalDateTime;
-  /** Priset i prislistan den dag kommunen beslutade – null när det inte finns ett riktigt pris (saknas, exempelpris, 0 kr). */
+  /** När anspråket blev fakturerbart: skickat (bonus.invoiceOn "submitted") eller godkänt av kommunen ("approved"). */
+  at: LocalDateTime;
+  /** Priset i prislistan den dagen – null när det inte finns ett riktigt pris (saknas, exempelpris, 0 kr). */
   priceOre: number | null;
   /** Beloppet på en skapad (fryst) faktura – det räknas mot taket i stället för dagens prislista. */
   frozenOre?: number | null;
@@ -408,14 +409,14 @@ export type CappedAmount = {
   blocked: boolean;
 };
 /**
- * Beloppet per godkänt anspråk med taket per ärende: i ordning efter kommunens beslut (decidedAt, sedan id) får varje anspråk
+ * Beloppet per fakturerbart anspråk med taket per ärende: i den ordning de blev fakturerbara (at, sedan id) får varje anspråk
  * min(pris, max(0, tak − summan av de tidigare)). Inget avräknas (offset "never") – stegen läggs ihop upp till taket.
  * Ett fryst anspråk räknas med det fakturerade beloppet. Ett anspråk utan riktigt pris får 0 kr (dess egen prisrad stoppar
  * fakturan) och alla senare anspråk i ärendet blir blocked – de räknas aldrig som om det första vore 0 kr.
  */
 export function capAmounts(claims: readonly CapClaim[], capOre: number): Map<string, CappedAmount> {
   const out = new Map<string, CappedAmount>();
-  const sorted = [...claims].sort((a, b) => (a.caseId < b.caseId ? -1 : a.caseId > b.caseId ? 1 : a.decidedAt < b.decidedAt ? -1 : a.decidedAt > b.decidedAt ? 1 : a.id < b.id ? -1 : 1));
+  const sorted = [...claims].sort((a, b) => (a.caseId < b.caseId ? -1 : a.caseId > b.caseId ? 1 : a.at < b.at ? -1 : a.at > b.at ? 1 : a.id < b.id ? -1 : 1));
   const used = new Map<string, number>();
   const stopped = new Set<string>();
   for (const k of sorted) {

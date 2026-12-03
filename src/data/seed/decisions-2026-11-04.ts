@@ -136,7 +136,9 @@ export function applyDecisions20261104(db: Db): void {
   const dec = "2026-12";
   const decided = db.bonus_claims.filter((k) => k.status === "approved" && k.decidedAt?.startsWith(dec));
   if (decided.length) {
-    const amounts = bonusAmounts(db, contract.id, m);
+    // Fakturan skapades innan avtalet ändrades (Karims beslut 2026-12-03): beloppen och anmärkningen som när kommunen godkände.
+    const old = { ...m, invoiceOn: "approved" as const };
+    const amounts = bonusAmounts(db, contract.id, old);
     const id = invoiceIdOf(contract.id, dec, BONUS_GROUP);
     const ref = db.invoice_drafts.find((d) => d.kind === "periodic" && d.month === dec && d.buyerReference)?.buyerReference ?? "55102938";
     db.invoice_drafts.push({
@@ -151,7 +153,7 @@ export function applyDecisions20261104(db: Db): void {
       if (!c || !a?.item) continue;
       db.invoice_lines.push({
         id: bonusLineIdOf(id, c.id, k.step as number), invoiceDraftId: id, caseId: c.id, priceItemId: a.item.id, quantity: 1, unitPriceOre: a.amountOre, vatRate: a.item.vatRate,
-        description: `${c.caseNumber} · Bonussteg ${k.step}`, isoWeeks: [], zeroAttendanceWeeks: [], note: bonusLineNote(k, m, a.reduced), bonusClaimId: k.id,
+        description: `${c.caseNumber} · Bonussteg ${k.step}`, isoWeeks: [], zeroAttendanceWeeks: [], note: bonusLineNote(k, old, a.reduced), bonusClaimId: k.id,
       });
     }
     db.audit_log.push({

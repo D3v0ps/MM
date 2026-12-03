@@ -3,6 +3,8 @@
 // Beslut 2026-10-07 (synpunkt #13): en faktura per avtal och månad med en rad per ärende. Raderna, summorna och veckorna är
 // desamma som den gamla prototypens fakturor per ärende (src/core/billing.test.ts jämför alla månader med facit).
 // Beslut 5 (2026-10-07): bara ekonomen ser fakturaunderlaget och beloppen.
+// Testdatat utan bonusanspråk (withoutBonusBilling): veckorna jämförs med den gamla modellen. Bonusstegen på månadens faktura (Karims
+// beslut 2026-12-03) prövas i ./bonus-faktura.test.ts med hela testdatat.
 import { beforeEach, describe, expect, it } from "vitest";
 import type { CommandDef, ParamsOf, QueryDef, ResultOf } from "@/api/contract";
 import "@/api/handlers";
@@ -13,14 +15,15 @@ import { listPersonas } from "@/data/actors";
 import type { MemoryData } from "@/data/memory";
 import { createMemoryRuntime, demoClock, type MemoryRuntime } from "@/data/memory-runtime";
 import { createSeed, DEMO_START, decodeTestPnr, normalizePnr } from "@/data/seed";
-import type { TableName, Tables } from "@/data/schema";
+import { withoutBonusBilling } from "@/data/seed/decisions-2026-12-03";
+import type { Db, TableName, Tables } from "@/data/schema";
 import {
   billingApproveInvoice, billingApproveZeroWeek, billingExport, billingMarkManual, billingSendFortnox, ekoAskCoordinator, ekoCase, ekoCaseList, ekoCloseRun, ekoCsv, ekoFortnoxSync, ekoLine,
   ekoPreview, ekoPriceList, ekoReissue, ekoRun, ekoStart, ekoTaskDone, invoiceSetBuyerRef,
 } from "./api";
 import { invoiceSummary, invoiceText, invoiceTitle, monthRules, noteText, poText, prescText, priceSpan, refError, refFromTask, refInfo, weekText, type LedgerRow, type RefRules } from "./model";
 
-const SEED: MemoryData<Tables> = createSeed();
+const SEED: MemoryData<Tables> = withoutBonusBilling(createSeed() as unknown as Db) as unknown as MemoryData<Tables>;
 let rt: MemoryRuntime;
 beforeEach(() => {
   rt = createMemoryRuntime({ data: structuredClone(SEED), clock: demoClock(DEMO_START) });

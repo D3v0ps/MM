@@ -550,10 +550,11 @@ describe("beslut 5: belopp bara för rollen ekonom – alla andra roller får te
     const start = await any("ekonomi.start", {}, lars);
     // Januari: Linnea (BOT-26-0163) bytte G → D den 27 januari och faktureras på D från bytesmånaden (Karims beslut 2026-12-02) –
     // fyra veckor à 1 445 kr i stället för 1 398 kr.
-    expect(start.current.totalOre).toBe(51293200);
+    // Och fyra bonussteg (16 000 kr) på samma faktura – skickade i januari (Karims beslut 2026-12-03).
+    expect(start.current.totalOre).toBe(51293200 + 1600000);
     expect(start.unbilled.totalOre).toBe(557400);
     const run = await any("ekonomi.run", { month: "2027-01" }, lars);
-    expect(run.invoices[0]).toMatchObject({ amountOre: 51293200, vatOre: 12823300 });
+    expect(run.invoices[0]).toMatchObject({ amountOre: 51293200 + 1600000, vatOre: 12823300 + 400000 });
     expect(JSON.stringify(run)).toMatch(MONEY_ONLY);
     const prices = await any("ekonomi.priceList", {}, lars);
     expect(prices.items).toHaveLength(12);

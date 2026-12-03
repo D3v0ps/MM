@@ -62,7 +62,7 @@ function Faktura({ v, crumbs }: { v: InvoicePreviewView & { month: string }; cru
   const [allNotes, setAllNotes] = useState(false);
   const stepIdx = STEPS.indexOf(inv.status);
   const [pStart, pEnd] = p.period;
-  const marked = v.caseId ? inv.lines.find((l) => l.caseId === v.caseId) ?? null : null;
+  const marked = v.caseId ? inv.lines.find((l) => l.caseId === v.caseId && l.bonusStep == null) ?? null : null;
   const first = marked ?? inv.lines[0];
   const remarks = inv.lines.filter((l) => !l.frozen && l.checks.some((c) => c.severity === "needs_approval" || c.severity === "warning")).length;
   const checks = inv.checks.filter((c) => c.kind !== "buyer_ref");
@@ -216,7 +216,10 @@ function Faktura({ v, crumbs }: { v: InvoicePreviewView & { month: string }; cru
           items={[
             ["Avtal", `${p.contractNumber}${p.dnr ? ` (dnr ${p.dnr})` : ""}`],
             ["Period", `${fmtDate(pStart)} – ${fmtDate(pEnd)}`],
-            ["Rader", `${plural(inv.lines.length, "ärende", "ärenden")}, ${plural(inv.quantity, "deltagarvecka", "deltagarveckor")}`],
+            [
+              "Rader",
+              `${plural(inv.lines.filter((l) => l.bonusStep == null).length, "ärende", "ärenden")}, ${plural(inv.quantity, "deltagarvecka", "deltagarveckor")}${inv.bonusSteps ? `, ${plural(inv.bonusSteps, "bonussteg", "bonussteg")}` : ""}`,
+            ],
           ]}
         />
         <h2>Fakturarader</h2>
@@ -234,18 +237,18 @@ function Faktura({ v, crumbs }: { v: InvoicePreviewView & { month: string }; cru
             </thead>
             <tbody>
               {inv.lines.map((l) => {
-                const isMarked = marked?.caseId === l.caseId;
+                const isMarked = marked?.caseId === l.caseId && l.bonusStep == null;
                 return (
-                  <tr key={l.caseId} className={cn(isMarked && "bg-bla-ton")} aria-current={isMarked ? "true" : undefined}>
+                  <tr key={l.lineKey} className={cn(isMarked && "bg-bla-ton")} aria-current={isMarked ? "true" : undefined}>
                     <td>
                       <b className="whitespace-nowrap">{l.articleNo}</b>
-                      <div className="text-small">{l.areaTitle}, deltagarvecka</div>
+                      <div className="text-small">{l.bonusStep != null ? `Bonussteg ${l.bonusStep}` : `${l.areaTitle}, deltagarvecka`}</div>
                     </td>
                     <td>
                       {l.lineText}
-                      {(allNotes || isMarked) && p.notes[l.caseId] && <div className="mt-1 text-small text-text-muted">{p.notes[l.caseId]}</div>}
+                      {(allNotes || isMarked) && p.notes[l.lineKey] && <div className="mt-1 text-small text-text-muted">{p.notes[l.lineKey]}</div>}
                     </td>
-                    <td className="text-right whitespace-nowrap tabular-nums">{plural(l.quantity, "vecka", "veckor")}</td>
+                    <td className="text-right whitespace-nowrap tabular-nums">{l.bonusStep != null ? `${l.quantity} st` : plural(l.quantity, "vecka", "veckor")}</td>
                     <td className="text-right whitespace-nowrap tabular-nums">{krExact(l.unitPriceOre)}</td>
                     <td className="text-right whitespace-nowrap tabular-nums">{l.vatRate} %</td>
                     <td className="text-right whitespace-nowrap tabular-nums">{krExact(l.amountOre)}</td>
@@ -277,9 +280,9 @@ function Faktura({ v, crumbs }: { v: InvoicePreviewView & { month: string }; cru
           skickas som Peppol BIS Billing 3 – inte som e-post eller papper.
         </PaperFixedText>
       </Paper>
-      {marked && p.notes[marked.caseId] && (
+      {marked && p.notes[marked.lineKey] && (
         <Card title={`Upparbetat och återstående – ${marked.caseNumber}`} icon="layers">
-          <p>{p.notes[marked.caseId]}</p>
+          <p>{p.notes[marked.lineKey]}</p>
         </Card>
       )}
       <Card title="Fältmappning Fortnox → Peppol" icon="link" flush>

@@ -24,3 +24,11 @@ export function applyDecisions20261203(db: Db): void {
     if (ci.activitiesDone.includes("Yrkesförberedande träning") && !ci.activitiesDone.includes("Branschkännedom")) ci.activitiesDone = [...ci.activitiesDone, "Branschkännedom"];
   }
 }
+
+/**
+ * Testdatat utan bonusanspråk – för jämförelserna med den gamla prototypen och den gamla modellens fakturor per ärende, som inte
+ * hade bonusstegen på månadens faktura (Karims beslut 2026-12-03). Bonusraderna prövas för sig.
+ */
+export function withoutBonusBilling(db: Db): Db {
+  return { ...db, bonus_claims: [], invoice_lines: db.invoice_lines.filter((l) => !l.bonusClaimId) };
+}

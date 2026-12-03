@@ -276,7 +276,7 @@ export const intakeSave = command("coach.intakeSave", z.object({
   }).partial().optional(),
   approve: z.boolean().optional(),
   ...AutosaveFields,
-}), { invalidates: [COACH, CASES, "kommun.deltagare", "kommun.deltagareLista", REPORTS, MGMT, GRUPPER, ...LOG] }).returns<Result<{ intakeId: string } & SavedInfo, "not_found" | "forbidden" | "invalid" | "conflict" | "level" | "track">>();
+}), { invalidates: [COACH, CASES, "kommun.deltagare", "kommun.deltagareLista", REPORTS, MGMT, GRUPPER, BONUS, ...LOG] }).returns<Result<{ intakeId: string } & SavedInfo, "not_found" | "forbidden" | "invalid" | "conflict" | "level" | "track">>();
 
 /**
  * Avbryt → Ta bort utkastet (Karims beslut 2026-12-02: "lägg in avbryt ruta under möten"). Tar bort ett utkast till mötesrapport som
@@ -298,7 +298,7 @@ export const checkinDiscard = command("coach.checkinDiscard", z.object({ caseId:
  */
 // Samma omräkning som coach.intakeSave.
 export const intakeDiscard = command("coach.intakeDiscard", z.object({ caseId: IdSchema, intakeId: IdSchema, expectedVersion: z.number().int().min(1) }), {
-  invalidates: [COACH, CASES, "kommun.deltagare", "kommun.deltagareLista", REPORTS, MGMT, GRUPPER, ...LOG],
+  invalidates: [COACH, CASES, "kommun.deltagare", "kommun.deltagareLista", REPORTS, MGMT, GRUPPER, BONUS, ...LOG],
 }).returns<Result<{ removed: true }, "not_found" | "forbidden" | "approved" | "conflict">>();
 
 /** Registrera en händelse/ett utfall (prototypens event.add). Arbete påbörjat markeras som möjligt bonusunderlag. */
