@@ -57,10 +57,30 @@ describe("(d) inga källhänvisningar i texten – bara rena hänvisningar tas b
     ["(9 nov) Deltagaren har uppdaterat sitt CV.", "Deltagaren har uppdaterat sitt CV."],
     ["Deltagaren har sökt tre jobb (mötesrapport v. 47).", "Deltagaren har sökt tre jobb."],
     ["Deltagaren har sökt jobb (enligt anteckningen).", "Deltagaren har sökt jobb."],
-    ["Inga arbetsgivarkontakter framgår. (Källa: 2 godkända mötesrapporter, 8 jan, 22 jan.)", "Inga arbetsgivarkontakter framgår."],
+    ["Inga arbetsgivarkontakter framgår. (Källa: 2 godkända mötesrapporter, 8 nov, 22 nov.)", "Inga arbetsgivarkontakter framgår."],
     ["Deltagaren kom i tid. Källa: mötesrapport 24 nov och anteckning 9 nov.", "Deltagaren kom i tid."],
     ["Enligt anteckningen den 9 november. Deltagaren kom i tid.", "Deltagaren kom i tid."],
     ["Deltagaren kom i tid. Källor: Mötesrapport 24 nov.", "Deltagaren kom i tid."],
+    // Granskningen 2026-12-03: ingen rest blir kvar efter en förkortning ("v. 47", "9 nov. 2026") – meningen tas bort hel.
+    ["Deltagaren har sökt jobb. Källa: mötesrapport v. 47.", "Deltagaren har sökt jobb."],
+    ["Deltagaren har sökt jobb. Enligt anteckningen den 9 nov. 2026.", "Deltagaren har sökt jobb."],
+    ["Deltagaren har sökt jobb (mötesrapport 24 nov).", "Deltagaren har sökt jobb."],
+    // Datum i månaden före räknas också bakåt.
+    ["Deltagaren har sökt jobb (28 okt).", "Deltagaren har sökt jobb."],
+  ];
+  // Ser ut som en källuppgift men är inte bevisligen en hänvisning bakåt (granskningen 2026-12-03): ett senare datum kan vara planens
+  // nästa möte, kartläggning och avstämning kan vara aktiviteter, och "Källa: …" följt av annat än källans namn. Ingenting tas bort –
+  // utkastet märks needsReview och coachen avgör.
+  const NOT_PROVABLE: string[] = [
+    "Fortsatt CV-arbete. Avstämning den 9 december.",
+    "Fortsatt CV-arbete. Avstämningar 3 och 10 dec.",
+    "Intervjuträning med coachen (avstämning 9 dec).",
+    "Intervjuträning med coachen (9 dec).",
+    "Fortsatt CV-arbete (mötesrapport v. 50).",
+    "Deltagaren har sökt flera tjänster (9 dec: intervju hos Coop).",
+    "Deltagaren har deltagit i en workshop (kartläggning).",
+    "Deltagaren kom i tid. Avstämning.",
+    "Deltagaren kom i tid. Källa: mötesrapport 24 nov. Bra jobbat.",
   ];
   // Hänvisningar som står kvar: texten rörs inte alls – utkastet märks och fylls inte i. Granskningens två exempel först (den förra
   // koden gjorde om dem till "Det är nya CV:t klart." och "Hon hade och deltagaren ett möte.").
@@ -125,18 +145,31 @@ describe("(d) inga källhänvisningar i texten – bara rena hänvisningar tas b
 
   it("de rena hänvisningarna tas bort: parenteser med datum eller en källa, och meningar som bara är en källuppgift – inget annat ändras", () => {
     for (const [from, to] of SAFE) {
-      expect(stripSafeSourceRefs(from), from).toBe(to);
-      expect(stripSafeSourceRefs(to), to).toBe(to);
+      expect(stripSafeSourceRefs(from, nov), from).toBe(to);
+      expect(stripSafeSourceRefs(to, nov), to).toBe(to);
       expect(hasSourceRefs(to, nov), to).toBe(false);
       expect(cleanDraftText(draft(from), nov), from).toEqual(draft(to));
     }
     // Bara en källuppgift: inget kvar.
-    expect(stripSafeSourceRefs("(18 nov: \"Vi har idag sökt …\")")).toBe("");
+    expect(stripSafeSourceRefs("(18 nov: \"Vi har idag sökt …\")", nov)).toBe("");
+  });
+
+  it("bara det som bevisligen pekar bakåt tas bort: ett senare datum, en aktivitet eller annan text efter \"Källa:\" står kvar och märks", () => {
+    for (const t of NOT_PROVABLE) {
+      expect(stripSafeSourceRefs(t, nov), t).toBe(t);
+      expect(hasSourceRefs(t, nov), t).toBe(true);
+      expect(cleanDraftText(draft(t), nov), t).toEqual({ ...draft(t), needsReview: true });
+    }
+    // Utan månad pekar inget datum bevisligen bakåt: parentesen står kvar och märks.
+    expect(stripSafeSourceRefs("Deltagaren har sökt jobb (9 nov).")).toBe("Deltagaren har sökt jobb (9 nov).");
+    expect(cleanDraftText(draft("Deltagaren har sökt jobb (9 nov)."))).toEqual({ ...draft("Deltagaren har sökt jobb (9 nov)."), needsReview: true });
+    // Utan datum behövs ingen månad: en ren källa tas bort.
+    expect(stripSafeSourceRefs("Deltagaren har sökt jobb (enligt anteckningen).")).toBe("Deltagaren har sökt jobb.");
   });
 
   it("granskningens exempel och andra hänvisningar: texten är exakt som den skrevs – utkastet märks needsReview och fylls inte i", () => {
     for (const t of FLAGGED) {
-      expect(stripSafeSourceRefs(t), t).toBe(t);
+      expect(stripSafeSourceRefs(t, nov), t).toBe(t);
       expect(hasSourceRefs(t, nov), t).toBe(true);
       expect(cleanDraftText(draft(t), nov), t).toEqual({ ...draft(t), needsReview: true });
     }
@@ -148,7 +181,7 @@ describe("(d) inga källhänvisningar i texten – bara rena hänvisningar tas b
 
   it("vanliga meningar är inga hänvisningar – också planens kommande möte i månaden efter och ett datum som inte är en källas dag", () => {
     for (const t of PLAIN) {
-      expect(stripSafeSourceRefs(t), t).toBe(t);
+      expect(stripSafeSourceRefs(t, nov), t).toBe(t);
       expect(hasSourceRefs(t, nov), t).toBe(false);
       expect(cleanDraftText(draft(t), nov), t).toEqual(draft(t));
     }

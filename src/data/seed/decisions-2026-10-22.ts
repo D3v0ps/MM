@@ -23,7 +23,7 @@ import { BOTKYRKA_CONFIG } from "@/core/config";
 import { applyAiDraft, autoArea, PREFILL_PLAN_FIELDS, prefillAssessment, previousMonth, type AiAreaDraft } from "@/core/monthly-prefill";
 import { approvedCheckIns, areaChangeNoteIds, draftNotes, hasSourceRefs, stripSafeSourceRefs, verifyLevelSuggestion, type DraftInput } from "@/features/_shared/ai-port";
 import { simulatedDraft } from "@/features/_shared/ai-sim";
-import { monthEnd, monthKey } from "@/core/time";
+import { monthEnd, monthKey, type MonthKey } from "@/core/time";
 import type { CaseAreaChange, CaseNote, Db } from "../schema";
 import { NOW } from "./constants";
 
@@ -44,9 +44,9 @@ const CURRENT_WORDING: readonly [RegExp, string][] = [
  * jan.)" står inte i texten – som den simulerade AI:n och Vertex efter städningen (stripSafeSourceRefs, som bara tar bort parenteser och
  * meningar som är rena källuppgifter). Källorna står kvar i sources.
  */
-const currentWording = (text: string): string => {
+const currentWording = (text: string, month: MonthKey): string => {
   const t = CURRENT_WORDING.reduce((x, [re, to]) => x.replace(re, to), text);
-  return stripSafeSourceRefs(t) || t;
+  return stripSafeSourceRefs(t, { month }) || t;
 };
 
 /** Bytet av yrkesområde i testdatat. */
@@ -81,8 +81,8 @@ export function applyDecisions20261022(db: Db): void {
 
   // ---- AI-utkastens lydelse i alla månadsbedömningar: "mötesrapport", som appen och AI:n (currentWording ovan).
   for (const ma of db.monthly_assessments) {
-    if (ma.aiSummaryDraft) ma.aiSummaryDraft = currentWording(ma.aiSummaryDraft);
-    for (const a of Object.values(ma.areas)) if (a.aiObservationDraft) a.aiObservationDraft = { ...a.aiObservationDraft, text: currentWording(a.aiObservationDraft.text) };
+    if (ma.aiSummaryDraft) ma.aiSummaryDraft = currentWording(ma.aiSummaryDraft, ma.month);
+    for (const a of Object.values(ma.areas)) if (a.aiObservationDraft) a.aiObservationDraft = { ...a.aiObservationDraft, text: currentWording(a.aiObservationDraft.text, ma.month) };
   }
 
   // ---- Automatisk månadsbedömning: januaris utkast

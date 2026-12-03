@@ -28,7 +28,7 @@
 import { z } from "zod";
 import { ApiError, type Ctx } from "@/api/server";
 import { recordingEnabled, type ContractConfig, type RecordingKind } from "@/core/config";
-import { dayOf, fmtDateShort, monthKey, type LocalDate, type LocalDateTime, type MonthKey } from "@/core/time";
+import { addDays, addMonths, dayOf, fmtDateShort, isoWeek, monthEnd, monthKey, type LocalDate, type LocalDateTime, type MonthKey } from "@/core/time";
 import { looksLikePnr, PNR_SCRUBBED, scrubPnr } from "@/core/validation";
 import {
   CASE_NOTE_KINDS, CASE_NOTE_MAX, EMPLOYER_CONTACT_COUNTS, GOAL_STATUSES,
@@ -404,10 +404,15 @@ export const noteSourceLabel = (n: Pick<DraftNote, "date">): string => `Anteckni
 //      källa – "(Källa: anteckning 9 nov)", "(mötesrapport 24 nov)", "(enligt anteckningen)". En parentes med annat innehåll står kvar.
 //   2. en hel mening som bara är en källuppgift – "Källa: mötesrapport 24 nov.", "Enligt anteckningen den 9 november." Andra meningar
 //      tas aldrig bort.
-// Har texten fortfarande en hänvisning ("Enligt anteckningen …", "Vid mötet den 24 november …", "Coachen noterade …") skrivs den inte
-// om: utkastet märks needsReview och fylls aldrig i automatiskt – det står kvar som förslag som coachen ändrar eller tar själv
-// (applyAiDraft i src/core/monthly-prefill.ts). Kontrollen (hasSourceRefs) bara läser texten. Lagrad text – i en månadsbedömning, en
-// godkänd bedömning eller kommunens rapport – ändras aldrig av koden.
+//   Bara när det bevisligen är en hänvisning bakåt (granskningen 2026-12-03): varje datum och veckonummer i parentesen eller meningen
+//   ligger i månaden som bedöms eller månaden före, eller är en källas dag. Ett senare datum kan vara planens nästa möte ("Avstämning
+//   den 9 december.", "Intervjuträning (9 dec)") – det tas aldrig bort, och utan månad tas inget datum bort. En meningsgräns räknas
+//   aldrig efter en förkortning eller före en siffra ("v. 47", "9 nov. 2026"), så att ingen rest blir kvar ("47.", "2026."). En
+//   "Källa: …"-mening tas bara bort när resten bara är källans namn och datum.
+// Har texten fortfarande en hänvisning ("Enligt anteckningen …", "Vid mötet den 24 november …", "Coachen noterade …", eller en parentes
+// eller mening ovan som inte bevisligen är bakåt) skrivs den inte om: utkastet märks needsReview och fylls aldrig i automatiskt – det
+// står kvar som förslag som coachen ändrar eller tar själv (applyAiDraft i src/core/monthly-prefill.ts). Kontrollen (hasSourceRefs) bara
+// läser texten. Lagrad text – i en månadsbedömning, en godkänd bedömning eller kommunens rapport – ändras aldrig av koden.
 // Datumen kan stå i listor och med ordningstal: "3, 10 och 17 november", "9 och 11 nov", "24:e november".
 const MONTH_WORD = "(?:januari|februari|mars|april|maj|juni|juli|augusti|september|oktober|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|okt|nov|dec)\\.?";
 const DAY_NUM = "\\d{1,2}(?::[ae])?";
@@ -465,9 +470,12 @@ function datesIn(text: string): { month: number; day: number }[] {
 }
 
 // ---- 1 och 2: det som bevisligen går att ta bort
-/** En parentes som börjar med datum: "(9 nov)", "(9 nov, 11 nov)", "(18 nov: "Vi har idag sökt …")" – efter ett kolon får vad som helst stå. */
-const PAREN_DATED = new RegExp(`^\\s*(?:den\\s+)?${DATE_ANY}(?:\\s*(?:,|och|&)\\s*(?:den\\s+)?${DATE_ANY})*\\s*(?::[\\s\\S]*)?$`, "iu");
-/** En källuppgift som börjar med "Källa:", "Källor:" eller "Underlag:" – resten är bara källans namn. */
+/**
+ * En parentes som börjar med datum: "(9 nov)", "(9 nov, 11 nov)" och "(18 nov: "Vi har idag sökt …")" – efter ett kolon bara ett citat
+ * (citattecken först). "(9 dec: intervju hos Coop)" är ingen ren hänvisning: den tas inte bort (och märks av kontrollen).
+ */
+const PAREN_DATED = new RegExp(`^\\s*(?:den\\s+)?${DATE_ANY}(?:\\s*(?:,|och|&)\\s*(?:den\\s+)?${DATE_ANY})*\\s*(?::\\s*["”“»„'‘’][\\s\\S]*)?$`, "iu");
+/** En källuppgift som börjar med "Källa:", "Källor:" eller "Underlag:". */
 const SOURCE_LABEL = /^\s*(?:källa|källan|källor|källorna|underlag)\s*:/iu;
 /** Orden i en ren källuppgift ("Enligt anteckningen den 9 november", "mötesrapport v. 47", "2 godkända mötesrapporter"). */
 const SOURCE_ONLY_WORD = new RegExp(
@@ -476,36 +484,121 @@ const SOURCE_ONLY_WORD = new RegExp(
 );
 /** Ett källord (inte bara datum och småord) – en ren källuppgift har minst ett. */
 const SOURCE_WORD = new RegExp(`^${SRC_NOUN}$`, "iu");
-
-/** Är texten (en parentes eller en mening) bara en källuppgift? "Källa: …", eller bara källord, datum och småord. */
-function sourceOnly(text: string): boolean {
-  if (SOURCE_LABEL.test(text)) return true;
-  const w = text.split(/[^\p{L}\p{N}:]+/u).map((x) => x.replace(/:+$/, "")).filter(Boolean);
-  return w.length > 0 && w.every((x) => SOURCE_ONLY_WORD.test(x)) && w.some((x) => SOURCE_WORD.test(x));
-}
-/** Parentesen är en ren hänvisning: datum först (punkt 1) eller bara en källa. */
-const parenIsRef = (inner: string): boolean => PAREN_DATED.test(inner) || sourceOnly(inner);
-/** Parenteser och hakparenteser, med mellanslaget före. */
-const PARENS = /\s*(?:\(([^()]*)\)|\[([^[\]]*)\])/g;
-/** Meningsgränserna: efter punkt, utropstecken, frågetecken eller … och före stor bokstav, siffra, citattecken eller parentes. */
-const SENTENCE_GAP = /(?<=[.!?…])(\s+)(?=[\p{Lu}\d"”“»(])/u;
+const wordsOf = (text: string): string[] => text.split(/[^\p{L}\p{N}:]+/u).map((x) => x.replace(/:+$/, "")).filter(Boolean);
 
 /**
- * Punkt 1 och 2: parenteser som bara är en hänvisning och hela meningar som bara är en källuppgift tas bort – inget annat. En mening
- * skrivs aldrig om och ingen annan text ändras: utan något att ta bort kommer texten tillbaka exakt som den var. Tom sträng när inget
- * är kvar (texten var bara källuppgifter).
+ * Är texten (en parentes eller en mening) bara en källuppgift? Bara källord, datum och småord med minst ett källord – eller "Källa:"
+ * följt av bara sådana ord ("Källa: mötesrapport 24 nov och anteckning 9 nov"). "Källa: mötesrapport 24 nov. Bra jobbat." är det inte.
  */
-export function stripSafeSourceRefs(text: string): string {
-  let out = text.replace(PARENS, (m, a: string | undefined, b: string | undefined) => (parenIsRef(a ?? b ?? "") ? "" : m));
+function sourceOnly(text: string): boolean {
+  const label = SOURCE_LABEL.exec(text);
+  const w = wordsOf(label ? text.slice(label[0].length) : text);
+  if (!w.every((x) => SOURCE_ONLY_WORD.test(x))) return false;
+  return label != null || (w.length > 0 && w.some((x) => SOURCE_WORD.test(x)));
+}
+/** Parentesen ser ut som en ren hänvisning: datum först (punkt 1) eller bara en källa. Om den får tas bort avgör removableRef. */
+const parenIsRef = (inner: string): boolean => PAREN_DATED.test(inner) || sourceOnly(inner);
+/** Ord som bara kan vara en källa – inte en aktivitet som kartläggning eller avstämning. */
+const STRICT_SOURCE_WORD = new RegExp(
+  `^(?:${NOTE_WORD}(?:en|ar|arna)?|mötesrapport(?:en|er|erna)?|dokumentation(?:en)?|journal(?:en|er|erna)?|underlag(?:et)?|närvaroregistrering(?:en|ar|arna)?)$`,
+  "iu",
+);
+/**
+ * Är källuppgiften bevisligen en hänvisning? "Källa:", "enligt"/"se"/"ur"/"från", ett datum eller en vecka, eller ett ord som bara kan
+ * vara en källa (mötesrapport, anteckning, dokumentation …). "(kartläggning)" eller "Avstämning." ensamt kan vara en aktivitet i
+ * planen – det tas inte bort (men märks av kontrollen).
+ */
+function definiteSource(unit: string): boolean {
+  if (SOURCE_LABEL.test(unit) || PAREN_DATED.test(unit) || datesIn(unit).length || weeksIn(unit).length) return true;
+  return wordsOf(unit).some((w) => /^(?:enligt|se|ur|från)$/iu.test(w) || STRICT_SOURCE_WORD.test(w));
+}
+/** Parenteser och hakparenteser, med mellanslaget före. */
+const PARENS = /\s*(?:\(([^()]*)\)|\[([^[\]]*)\])/g;
+
+/** Veckonumren i en text: "v. 47", "vecka 47 och 48", "veckorna 46–47". */
+const WEEK_TOKENS = /(?<![\p{L}])(?:v\.?|vecka|veckorna)\s*(\d{1,2}(?:\s*(?:,|och|&|–|-)\s*\d{1,2})*)(?![\p{L}\p{N}])/giu;
+function weeksIn(text: string): number[] {
+  return [...text.matchAll(WEEK_TOKENS)].flatMap((m) => m[1].split(/\s*(?:,|och|&|–|-)\s*/).filter(Boolean).map(Number));
+}
+/** Veckonumren från månaden före till och med månaden som bedöms (ISO 8601). */
+function pastWeeks(month: MonthKey): Set<number> {
+  const out = new Set<number>();
+  for (let d: LocalDate = `${addMonths(month, -1)}-01`, end = monthEnd(month); d <= end; d = addDays(d, 1)) out.add(isoWeek(d).week);
+  return out;
+}
+
+/**
+ * Pekar varje datum och veckonummer i texten bakåt – månaden som bedöms, månaden före eller en källas dag? Utan datum och veckor: ja.
+ * Utan månad i ctx: bara när texten saknar datum och veckor. Ett senare datum kan vara planens nästa möte och tas aldrig bort.
+ */
+function pastOnly(text: string, ctx: SourceRefContext | undefined): boolean {
+  const dates = datesIn(text);
+  const weeks = weeksIn(text);
+  if (!dates.length && !weeks.length) return true;
+  if (!ctx?.month) return false;
+  const month = Number(ctx.month.slice(5, 7));
+  const prev = ((month + 10) % 12) + 1;
+  const days = sourceDays(ctx);
+  if (!dates.every((d) => d.month === month || d.month === prev || days.has(`${d.month}-${d.day}`))) return false;
+  const pw = pastWeeks(ctx.month);
+  return weeks.every((w) => pw.has(w));
+}
+/** Källornas dagar som "månad-dag" (avstämningarnas och anteckningarnas). */
+function sourceDays(ctx: SourceRefContext): Set<string> {
+  return new Set([...(ctx.checkIns ?? []).map((c) => c.heldAt.slice(5, 10)), ...(ctx.notes ?? []).map((n) => n.date.slice(5, 10))]
+    .map((d) => `${Number(d.slice(0, 2))}-${Number(d.slice(3, 5))}`));
+}
+
+/**
+ * Förkortningar som slutar med punkt utan att meningen slutar: "v. 47", "9 nov. 2026", "t.ex. CV", "kl. 9". Efter dem räknas ingen
+ * meningsgräns – annars kunde en rest bli kvar när en källuppgift tas bort ("47.", "2026.").
+ */
+const ABBREVIATIONS = new Set(["jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "okt", "nov", "dec", "ca", "kl", "enl", "resp", "nr", "st", "tel", "jfr", "osv", "dvs", "mm", "etc"]);
+const endsWithAbbreviation = (s: string): boolean => {
+  const m = /([\p{L}\p{N}.:]+)\.$/u.exec(s.trimEnd());
+  if (!m) return false;
+  const tok = m[1].toLocaleLowerCase("sv");
+  return tok.length === 1 || tok.includes(".") || ABBREVIATIONS.has(tok);
+};
+/** Möjliga meningsgränser: efter punkt, utropstecken, frågetecken eller … och före stor bokstav, citattecken eller parentes (inte en siffra). */
+const SENTENCE_GAP = /(?<=[.!?…])\s+(?=[\p{Lu}"”“»(])/gu;
+/** Texten som meningar och mellanrummen mellan dem: mening, mellanrum, mening, … Ingen gräns efter en förkortning. */
+function sentenceParts(text: string): string[] {
+  const parts: string[] = [];
+  let last = 0;
+  for (const m of text.matchAll(SENTENCE_GAP)) {
+    const before = text.slice(last, m.index);
+    if (endsWithAbbreviation(before)) continue;
+    parts.push(before, m[0]);
+    last = m.index + m[0].length;
+  }
+  parts.push(text.slice(last));
+  return parts;
+}
+const withoutEnd = (s: string): string => s.replace(/[.!?…]+\s*$/u, "");
+
+/**
+ * Punkt 1 och 2: parenteser som bara är en hänvisning och hela meningar som bara är en källuppgift tas bort – inget annat, och bara när
+ * de bevisligen är en hänvisning (definiteSource) och varje datum och veckonummer i dem pekar bakåt (pastOnly med ctx: månaden som
+ * bedöms och källornas dagar). En mening skrivs aldrig om
+ * och ingen annan text ändras: utan något att ta bort kommer texten tillbaka exakt som den var. Tom sträng när inget är kvar (texten
+ * var bara källuppgifter).
+ */
+export function stripSafeSourceRefs(text: string, ctx?: SourceRefContext): string {
+  const removable = (unit: string) => definiteSource(unit) && pastOnly(unit, ctx);
+  let out = text.replace(PARENS, (m, a: string | undefined, b: string | undefined) => {
+    const inner = a ?? b ?? "";
+    return parenIsRef(inner) && removable(inner) ? "" : m;
+  });
   // En parentes först i texten lämnar inget mellanslag före – mellanslaget efter den tas bort i stället.
   if (out !== text) out = out.replace(/^\s+/, "");
-  const parts = out.split(SENTENCE_GAP);
-  // parts: mening, mellanrum, mening, … (split med fångstgrupp). En ren källuppgift tas bort med mellanrummet efter sig.
+  const parts = sentenceParts(out);
+  // En ren källuppgift tas bort med mellanrummet efter sig.
   const kept: string[] = [];
   let removed = false;
   for (let i = 0; i < parts.length; i += 2) {
     const s = parts[i];
-    if (sourceOnly(s.replace(/[.!?…]+\s*$/u, ""))) {
+    if (sourceOnly(withoutEnd(s)) && removable(s)) {
       removed = true;
       continue;
     }
@@ -567,10 +660,14 @@ export function hasSourceRefs(text: string, ctx: SourceRefContext = {}): boolean
   if (!t) return false;
   if (REF_PATTERNS.some((re) => re.test(t))) return true;
   for (const m of t.matchAll(QUOTED)) if ((m[1] ?? m[2]).split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length >= LEVEL_QUOTE_MIN_WORDS) return true;
+  // En parentes eller mening som ser ut som en ren källuppgift men inte togs bort (datumet pekar framåt eller månaden saknas):
+  // "(mötesrapport v. 50)", "Avstämning den 9 december." – märks, så att coachen avgör (stripSafeSourceRefs tar bara bort det bakåt).
+  for (const m of t.matchAll(PARENS)) if (parenIsRef(m[1] ?? m[2] ?? "")) return true;
+  const parts = sentenceParts(t);
+  for (let i = 0; i < parts.length; i += 2) if (sourceOnly(withoutEnd(parts[i]))) return true;
   const month = ctx.month ? Number(ctx.month.slice(5, 7)) : null;
   const prev = month ? ((month + 10) % 12) + 1 : null;
-  const days = new Set([...(ctx.checkIns ?? []).map((c) => c.heldAt.slice(5, 10)), ...(ctx.notes ?? []).map((n) => n.date.slice(5, 10))]
-    .map((d) => `${Number(d.slice(0, 2))}-${Number(d.slice(3, 5))}`));
+  const days = sourceDays(ctx);
   const isSourceDay = (x: { month: number; day: number }) => days.has(`${x.month}-${x.day}`);
   for (const m of t.matchAll(MEETING_DATED)) {
     if (datesIn(m[1]).some((d) => month == null || d.month === month || d.month === prev || isSourceDay(d))) return true;
@@ -594,7 +691,7 @@ export const DRAFT_NOT_FOUND_TEXT = "Framgår inte";
  */
 export function cleanDraftText(d: DraftText, ctx?: SourceRefContext, keepLevel?: (s: DraftLevelSuggestion) => boolean): DraftText {
   if (d.noEvidence) return d;
-  const text = stripSafeSourceRefs(d.text);
+  const text = stripSafeSourceRefs(d.text, ctx);
   if (!text.trim()) {
     if (d.levelSuggestion && keepLevel?.(d.levelSuggestion)) return { ...d, needsReview: true };
     return { text: DRAFT_NOT_FOUND_TEXT, sources: [], sourceIds: [], noEvidence: true };
