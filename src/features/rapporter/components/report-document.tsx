@@ -14,10 +14,10 @@ import { fmtTime, monthName as monthText, weekday, WEEKDAYS } from "@/core/time"
 import { useQuery } from "@/shell/backend";
 import { Empty, ErrorNotice, Kv, Loading, Paper, PaperFixedText, Status, XBox } from "@/ui";
 import { reportDocument, type ReportDocView } from "../api";
-import type { ActivityModel, AttStats, DeviationModel, EventRow, ProgressionRow } from "../model";
+import type { ActivityModel, AttStats, DeviationModel, EventRow, MonthlyProgression } from "../model";
 import {
-  ATTENDANCE_RATE_RULE, BUYER_REFERENCE_LATER, customerSummaryContent, dayMonth, DENIED, dFull, dtFull, isDraftDoc, monthRangeText, NO_PNR, PRINCIPLE, plain, statisticsTables,
-  summarySections, ucfirst, weekRange, weekText, type SummaryTable,
+  ATTENDANCE_RATE_RULE, BUYER_REFERENCE_LATER, customerSummaryContent, dayMonth, DENIED, dFull, dtFull, isDraftDoc, monthRangeText, NO_PNR, NO_PROGRESSION_TEXT, PRINCIPLE, plain,
+  progressionRowsShown, statisticsTables, summarySections, ucfirst, weekRange, weekText, type SummaryTable,
 } from "../report-helpers";
 // Beställarrapportens märke på förslaget i utkastet (egen rad – importen ovan delas med månads- och slutrapporten).
 import { AUTO_SUMMARY_MARK } from "../report-helpers";
@@ -177,7 +177,10 @@ function DeviationsBlock({ dv }: { dv: DeviationModel }) {
   );
 }
 
-function ProgressionTable({ p }: { p: { scale: string; rows: ProgressionRow[] } }) {
+/** Avsnitt 4: bara områdena i shown (Karims beslut 2026-12-02, "Bara nivå 3"), annars en rad (progressionRowsShown). */
+function ProgressionTable({ p }: { p: MonthlyProgression }) {
+  const rows = progressionRowsShown(p);
+  if (rows.length === 0) return <p>{NO_PROGRESSION_TEXT}</p>;
   return (
     <div className="flex flex-col gap-2">
       <Small muted>Skala: {p.scale}.</Small>
@@ -191,7 +194,7 @@ function ProgressionTable({ p }: { p: { scale: string; rows: ProgressionRow[] } 
           </tr>
         </thead>
         <tbody>
-          {p.rows.map((a) => (
+          {rows.map((a) => (
             <tr key={a.key}>
               <td data-label="Område">
                 <Slashes text={a.label} />
@@ -246,9 +249,12 @@ function MonthlyDoc({ doc }: { doc: Extract<ReportDocView, { kind: "monthly" }> 
       <Sec n="3" title="Genomförda aktiviteter">
         <Small muted>Kryss betyder minst en registrerad aktivitet av typen i en godkänd avstämning.</Small>
         <ActivityChecklist a={m.activities} />
-        <p>
-          <b>Dokumentation:</b> {m.docText}
-        </p>
+        {/* Bara kryssen (Karims beslut 2026-12-02). En rapport som frystes före beslutet visar dokumentationen som den levererades. */}
+        {!m.docTextHidden && (
+          <p>
+            <b>Dokumentation:</b> {m.docText}
+          </p>
+        )}
       </Sec>
       <Sec n="4" title="Progression">
         {m.progression ? <ProgressionTable p={m.progression} /> : <Wait>Visas när coachen har godkänt månadsbedömningen.</Wait>}
@@ -289,9 +295,12 @@ function FinalDoc({ doc }: { doc: Extract<ReportDocView, { kind: "final" }> }) {
       </Sec>
       <Sec n="3" title="Genomförda aktiviteter">
         <ActivityChecklist a={m.activities} />
-        <p>
-          <b>Dokumentation:</b> {m.docText}
-        </p>
+        {/* Bara kryssen (Karims beslut 2026-12-02). En rapport som frystes före beslutet visar dokumentationen som den levererades. */}
+        {!m.docTextHidden && (
+          <p>
+            <b>Dokumentation:</b> {m.docText}
+          </p>
+        )}
       </Sec>
       <Sec n="4" title="Progression">
         {!m.progression ? (

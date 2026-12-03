@@ -7,7 +7,7 @@
 // Karims designregel (2026-11-11, 2026-11-27): ingen överrubrik, ingress, hjälptext eller fotnot. Det som förut stod som
 // fotnot eller underrad (eskaleringstrappans varningar, KPI-flaggorna, progressionens räkneregel) står som rader (KV).
 import { useState, type ReactNode } from "react";
-import { ageGroupsOf, aiProviderText, areaChangeFrom, campaignAt, districtGroups, isUnset, progressionRuleText, pulseCampaigns, pulseScale, unsetHint, type ContractConfig } from "@/core/config";
+import { ageGroupsOf, aiProviderText, areaChangeFrom, campaignAt, districtGroups, isUnset, progressionRuleText, pulseCampaigns, pulseScale, reportFromLevel, unsetHint, type ContractConfig } from "@/core/config";
 import { kr, pct, plural } from "@/core/format";
 import { endReasonLabel } from "@/core/labels";
 import { swedishPhoneText } from "@/core/phone";
@@ -454,6 +454,9 @@ const CARDS: Record<string, CardDef> = {
       const p = c.progression!;
       const lab = (k: string) => p.areaLabels[k] ?? k;
       const rule = progressionRuleText({ progression: p });
+      // Avsnitt 4 i månadsrapporten (Karims beslut 2026-12-02, progression.reportFromLevel).
+      const from = reportFromLevel(c);
+      const monthlyReport = from == null ? "Alla områden" : from === 3 ? "Områden på nivå 3" : `Områden på nivå ${from}–3`;
       return (
         <Stack>
           <Stack gap="sm">
@@ -481,6 +484,7 @@ const CARDS: Record<string, CardDef> = {
               ["Tydlig progression", rule.clear],
               ["Någon progression", rule.any],
               ["Räknas på", "Bara de obligatoriska områdena – de valfria räknas aldrig i statistiken till kommunen"],
+              ["Månadsrapporten visar", monthlyReport],
             ]}
           />
         </Stack>

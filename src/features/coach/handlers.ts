@@ -565,8 +565,13 @@ handleCommand(assessmentSave, { roles: ["coach"] }, async (ctx, p) => {
   const nextPlan = p.plan
     ? (() => {
         const base = curPlan ?? (pre ? prefilledPlan(prefillPlanId(c.id, p.month), c.id, p.month, pre) : newPlan({ id: ctx.newId("mp"), caseId: c.id, month: p.month }));
-        const { nextCustomerMeeting, ...rest } = p.plan;
-        return { ...base, ...defined(rest), ...(nextCustomerMeeting !== undefined ? { nextCustomerMeeting: nextCustomerMeeting || null } : {}) };
+        // Planerad arbetsgivarkontakt, anpassning och nästa uppföljning med kommunen (borttagna, Karims beslut 2026-12-02) tas
+        // emot från en flik som öppnades före beslutet men sparas inte – de vilande kolumnerna behåller sitt värde.
+        const { nextCustomerMeeting, plannedEmployerContact, plannedAdaptation, ...rest } = p.plan;
+        void nextCustomerMeeting;
+        void plannedEmployerContact;
+        void plannedAdaptation;
+        return { ...base, ...defined(rest) };
       })()
     : null;
   // "Ifyllt automatiskt – kontrollera": ett fält som coachen ändrat är inte längre förifyllt.

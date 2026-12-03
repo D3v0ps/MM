@@ -8,7 +8,7 @@
 //
 // Modellen innehåller inga namn på deltagare och inga personnummer – bara ärendenummer och id:n. Namnet läggs till per
 // läsare i vy-modellen (behörigheten avgör om det är namnet eller "Skyddade personuppgifter").
-import { levelIsClear, progressionFlags, pulseScale, type OperationalConfig } from "@/core/config";
+import { levelIsClear, progressionFlags, pulseScale, reportFromLevel, type OperationalConfig } from "@/core/config";
 import { activitiesOf, attendanceFor, byId, groupedBy } from "@/core/db-index";
 import { deviationsByKind, invalidAbsenceRule } from "@/core/deviations";
 import { pct, plural } from "@/core/format";
@@ -67,16 +67,31 @@ export type EventRow = { id: string; date: string; label: string; actor: string;
 export type DeviationItem = { id: string; description: string; date: string; status: string; assessment: string; action: string; follow: string };
 export type DeviationModel = { items: DeviationItem[]; repeated: Repeated; decision: string };
 export type ProgressionRow = { key: string; label: string; level: string; observation: string; nextStep: string };
+/**
+ * Avsnitt 4 i månadsrapporten. rows har alla bedömda områden – fakta för resultatfilen och kontrollen av levererade rapporter läses
+ * ur dem. shown = områdena som rapporten visar (Karims beslut 2026-12-02: "Bara nivå 3"): de med progressionsnivå från avtalets
+ * progression.reportFromLevel (Botkyrka 3), i avtalets ordning. Saknas när avtalet saknar nyckeln och i ögonblicksbilder från före
+ * beslutet – då visas alla rader (progressionRowsShown i report-helpers.ts). Gränsen läses aldrig ur avtalet när rapporten visas:
+ * shown i modellen (och ögonblicksbilden) gäller.
+ */
+export type MonthlyProgression = { scale: string; rows: ProgressionRow[]; shown?: string[] };
 export type AssessmentModel = { overallStatus: TrafficLight | null; summary: string; coach: string; date: string };
 export type Kv = [string, string];
 
-export type MonthlyModel = {
+/**
+ * Avsnitt 3 visar bara kryssen – inte dokumentationen (Karims beslut 2026-12-02: "Under genomförda aktiviteter ska vi inte ha med
+ * dokumentation."). docText finns kvar i Miljonbemannings modell: fakta för kommunens resultatfil läses ur den när en äldre
+ * ögonblicksbild saknar fakta (facts.ts), och kontrollen av levererade rapporter jämför den. docTextHidden saknas i ögonblicksbilder
+ * från före beslutet – där visas dokumentationen som rapporten levererades.
+ */
+type DocTextHidden = { docTextHidden?: true };
+export type MonthlyModel = DocTextHidden & {
   kind: "monthly"; caseId: string; caseNumber: string; month: MonthKey; approved: boolean; basics: Kv[];
   weeks: AttRow[]; total: AttStats; reasons: string; repeated: Repeated; activities: ActivityModel; docText: string;
-  progression: { scale: string; rows: ProgressionRow[] } | null; events: EventRow[]; deviations: DeviationModel;
+  progression: MonthlyProgression | null; events: EventRow[]; deviations: DeviationModel;
   nextMonth: string; plan: Kv[] | null; assessment: AssessmentModel | null;
 };
-export type FinalModel = {
+export type FinalModel = DocTextHidden & {
   kind: "final"; caseId: string; caseNumber: string; period: string; basics: Kv[];
   months: AttRow[]; total: AttStats; reasons: string; repeated: Repeated; activities: ActivityModel; docText: string;
   progression: { firstMonth: string; lastMonth: string; rows: { key: string; label: string; first: number | string; last: number | string; observation: string }[] } | null;
@@ -160,10 +175,18 @@ export type ReportModel = MonthlyModel | FinalModel | WeeklyModel | OrderModel |
  */
 type CustomerAttendance = { total: Pick<AttStats, "rate"> };
 type AttendanceDetail = "total" | "reasons" | "repeated" | "deviations";
-/** Månadsrapporten som kommunens roller får den (rapporter.dokument): utan veckorna, antalen, orsakerna och upprepad frånvaro. */
-export type CustomerMonthlyModel = Omit<MonthlyModel, AttendanceDetail | "weeks"> & CustomerAttendance & { deviations: DeviationModel };
-/** Slutrapporten som kommunens roller får den: utan månaderna, antalen, orsakerna och upprepad frånvaro. */
-export type CustomerFinalModel = Omit<FinalModel, AttendanceDetail | "months"> & CustomerAttendance & { deviations: DeviationModel };
+/**
+ * Dokumentationen i avsnitt 3 (Karims beslut 2026-12-02): kommunen får texten bara när rapporten visar den – i en ögonblicksbild
+ * från före beslutet (utan docTextHidden). Annars finns fältet inte i svaret.
+ */
+type CustomerDocText = { docText?: string };
+/**
+ * Månadsrapporten som kommunens roller får den (rapporter.dokument): utan veckorna, antalen, orsakerna och upprepad frånvaro, och
+ * utan det som avsnitt 3 och 4 inte visar (Karims beslut 2026-12-02).
+ */
+export type CustomerMonthlyModel = Omit<MonthlyModel, AttendanceDetail | "weeks" | "docText"> & CustomerAttendance & CustomerDocText & { deviations: DeviationModel };
+/** Slutrapporten som kommunens roller får den: utan månaderna, antalen, orsakerna och upprepad frånvaro, och utan dokumentationen när avsnitt 3 inte visar den. */
+export type CustomerFinalModel = Omit<FinalModel, AttendanceDetail | "months" | "docText"> & CustomerAttendance & CustomerDocText & { deviations: DeviationModel };
 
 /**
  * Avsnitt 6: risken "Upprepad ogiltig frånvaro" står i rapporten när regeln slår till (antal och regel visas då) – annars visas
@@ -180,20 +203,40 @@ const customerDeviations = (d: DeviationModel): DeviationModel => ({
  * Miljonbemanning får hela modellen. Används av rapporter.dokument för kommunens roller.
  */
 export function customerMonthlyModel(m: MonthlyModel): CustomerMonthlyModel {
-  const { weeks, total, reasons, repeated, deviations, ...rest } = m;
+  const { weeks, total, reasons, repeated, deviations, docText, progression, ...rest } = m;
   void weeks;
   void reasons;
   void repeated;
-  return { ...rest, total: { rate: total.rate }, deviations: customerDeviations(deviations) };
+  return {
+    ...rest, ...customerDocText(m.docTextHidden, docText), total: { rate: total.rate }, deviations: customerDeviations(deviations),
+    progression: progression && customerProgression(progression),
+  };
 }
 
-/** Kommunens vy av slutrapporten (Karims beslut 2026-11-25) – som customerMonthlyModel. */
+/** Kommunens vy av slutrapporten (Karims beslut 2026-11-25) – som customerMonthlyModel. Avsnitt 4 (jämförelsen) är oförändrat. */
 export function customerFinalModel(m: FinalModel): CustomerFinalModel {
-  const { months, total, reasons, repeated, deviations, ...rest } = m;
+  const { months, total, reasons, repeated, deviations, docText, ...rest } = m;
   void months;
   void reasons;
   void repeated;
-  return { ...rest, total: { rate: total.rate }, deviations: customerDeviations(deviations) };
+  return { ...rest, ...customerDocText(m.docTextHidden, docText), total: { rate: total.rate }, deviations: customerDeviations(deviations) };
+}
+
+/**
+ * Avsnitt 3 (Karims beslut 2026-12-02): dokumentationen lämnas inte ut när rapporten inte visar den. En ögonblicksbild från före
+ * beslutet (utan docTextHidden) visar den – där får kommunen texten som den levererades.
+ */
+const customerDocText = (hidden: true | undefined, docText: string): CustomerDocText => (hidden ? {} : { docText });
+
+/**
+ * Avsnitt 4 (Karims beslut 2026-12-02): kommunen får bara raderna som rapporten visar – de i shown (modellens egen gräns, aldrig
+ * avtalets gräns i dag). Utan shown (avtal utan progression.reportFromLevel, ögonblicksbilder från före beslutet) visas och lämnas
+ * alla rader ut, som förut. shown följer med så att pappret och PDF:en ritar med samma regel som för Miljonbemanning.
+ */
+function customerProgression(p: MonthlyProgression): MonthlyProgression {
+  if (!p.shown) return p;
+  const shown = new Set(p.shown);
+  return { scale: p.scale, rows: p.rows.filter((r) => shown.has(r.key)), shown: [...p.shown] };
 }
 
 // ================================================================ Kommunens vy av veckorapporten om närvaro
@@ -386,10 +429,11 @@ function deviationModel(src: Src, devs: ReportDb["deviations"], rep: Repeated): 
     decision,
   };
 }
-function progressionModel(cfg: OperationalConfig, ma: MonthlyAssessment): NonNullable<MonthlyModel["progression"]> {
+function progressionModel(cfg: OperationalConfig, ma: MonthlyAssessment): MonthlyProgression {
   const p = cfg.progression;
   const scale = p.scale as Record<string, string>;
   const keys = [...p.areas, ...(p.optionalAreas || []).filter((k) => ma.areas[k] && ma.areas[k].level != null)];
+  const from = reportFromLevel(cfg);
   return {
     scale: Object.entries(scale).map(([k, v]) => `${k} = ${lcfirst(v)}`).join(" · "),
     rows: keys.map((k) => {
@@ -399,16 +443,26 @@ function progressionModel(cfg: OperationalConfig, ma: MonthlyAssessment): NonNul
         observation: a?.observation || "–", nextStep: a?.nextStep || "–",
       };
     }),
+    // Bara det som är uppnått visas (Karims beslut 2026-12-02, "Bara nivå 3"): nivå från avtalets gräns. Utan gräns: alla områden.
+    ...(from == null
+      ? {}
+      : {
+          shown: keys.filter((k) => {
+            const level = ma.areas[k]?.level;
+            return level != null && level >= from;
+          }),
+        }),
   };
 }
+/**
+ * Avsnitt 7 Plan för nästa månad: mål 1, mål 2 och planerade aktiviteter. Planerad arbetsgivarkontakt, anpassning och nästa
+ * uppföljning med kommunen är borttagna (Karims beslut 2026-12-02). En levererad rapport som frystes före beslutet har kvar
+ * raderna i sin ögonblicksbild och visas som den levererades (PLAN_LABELS_BEFORE_2026_12_02).
+ */
 const planModel = (plan: MonthlyPlan | null): Kv[] | null =>
-  plan
-    ? [
-        ["Mål 1", plan.goal1 || "Framgår inte"], ["Mål 2", plan.goal2 || "Framgår inte"], ["Planerade aktiviteter", plan.plannedActivities || "Framgår inte"],
-        ["Planerad arbetsgivarkontakt", plan.plannedEmployerContact || "Inget planerat"], ["Anpassning", plan.plannedAdaptation || "Ingen särskild anpassning"],
-        ["Nästa uppföljning med kommunen", plan.nextCustomerMeeting ? dFull(plan.nextCustomerMeeting) : "Inte bokad"],
-      ]
-    : null;
+  plan ? [["Mål 1", plan.goal1 || "Framgår inte"], ["Mål 2", plan.goal2 || "Framgår inte"], ["Planerade aktiviteter", plan.plannedActivities || "Framgår inte"]] : null;
+/** Planens rader som togs bort ur månadsrapporten (Karims beslut 2026-12-02) – finns bara i ögonblicksbilder från före beslutet. */
+export const PLAN_LABELS_BEFORE_2026_12_02: readonly string[] = ["Planerad arbetsgivarkontakt", "Anpassning", "Nästa uppföljning med kommunen"];
 
 // ================================================================ Månadsrapport individ (mall 02, avsnitt 1–8)
 /**
@@ -463,7 +517,7 @@ function buildMonthly(src: Src, env: ReportEnv, r: Report): MonthlyModel | null 
       ["Beställare", personWithUnit(src.db, c.referrerId)],
     ],
     weeks, total, reasons: reasonsText(total.reasons), repeated: rep,
-    activities: activityModel(env, cis), docText: docText(cis, monthName(mk)),
+    activities: activityModel(env, cis), docText: docText(cis, monthName(mk)), docTextHidden: true,
     progression: ok ? progressionModel(cfg, maRaw) : null,
     events: eventRows(src.events(c.id, from, to)),
     deviations: deviationModel(src, devs, rep),
@@ -533,7 +587,7 @@ function buildFinal(src: Src, env: ReportEnv, r: Report, frozen: boolean): Final
       ["Insatsen avslutades", dFull(end)], ["Avslutsorsak", endReasonLabel(c.endReason)], ["Huvudcoach", profileName(src.db, c.leadCoachId)], ["Beställare", personWithUnit(src.db, c.referrerId)],
     ],
     months, total, reasons: reasonsText(total.reasons), repeated: rep,
-    activities: activityModel(env, cis), docText: docText(cis, "insatsen"),
+    activities: activityModel(env, cis), docText: docText(cis, "insatsen"), docTextHidden: true,
     progression: last
       ? {
           firstMonth: monthName(first.month), lastMonth: monthName(last.month),
@@ -936,6 +990,33 @@ function likeSnapshot(built: ReportModel, frozen: ReportModel): ReportModel {
 }
 
 /**
+ * Månads- och slutrapporten jämförda med den ombyggda modellen efter Karims beslut 2026-12-02 – annars ser varje rapport som
+ * frystes före beslutet ut att ha ändrats ("Underlaget har ändrats efter leveransen"):
+ *   planens borttagna rader  finns bara i en fryst rapport från före beslutet – jämförs inte. Planen ändras inte efter att
+ *                            bedömningen godkänts (coach.assessmentSave nekar), så inget verkligt underlag tappas.
+ *   docTextHidden            visningen, inte underlag – jämförs aldrig. Texten (docText) jämförs som förut.
+ *   progression.shown        visningen – räknas ur raderna och avtalets gräns. Jämförs aldrig: raderna och nivåerna jämförs som
+ *                            förut, och en ändrad eller borttagen gräns i avtalet (progression.reportFromLevel) är ingen ändring
+ *                            av underlaget.
+ */
+function likeFrozenDocument(built: ReportModel, frozen: ReportModel): { built: ReportModel; frozen: ReportModel } {
+  if ((built.kind !== "monthly" && built.kind !== "final") || built.kind !== frozen.kind) return { built, frozen };
+  const display = <M extends MonthlyModel | FinalModel>(m: M): M => {
+    const out = { ...m };
+    delete out.docTextHidden;
+    if (out.kind === "monthly" && out.progression) {
+      const { shown, ...rows } = out.progression;
+      void shown;
+      out.progression = rows;
+    }
+    return out;
+  };
+  const b = display(built as MonthlyModel | FinalModel);
+  const f = display(frozen as MonthlyModel | FinalModel);
+  return { built: b, frozen: f.kind === "monthly" && f.plan ? { ...f, plan: f.plan.filter(([label]) => !PLAN_LABELS_BEFORE_2026_12_02.includes(label)) } : f };
+}
+
+/**
  * Har underlaget för den rapporterade perioden ändrats efter att rapporten frystes? Jämför det frysta innehållet med
  * samma uppgifter plus allt som ändrats efter ögonblicksbilden. Uppgifter som tillkom mellan leveransen och
  * ögonblicksbilden (testdatats historik) räknas inte. Utan ögonblicksbild finns inget att jämföra med.
@@ -945,14 +1026,14 @@ export function driftedSinceDelivery(db: ReportDb, r: Report, env: ReportEnv): b
   const a = reportModel(db, r, env);
   const built = build(makeSrc(db, env, r.deliveredAt, r.snapshot!.takenAt), env, r, true);
   if (!a || !built) return false;
-  const b = likeSnapshot(built, a);
+  const { built: b, frozen } = likeFrozenDocument(likeSnapshot(built, a), a);
   // Statistiken (Karims beslut 2026-11-25) räknas inte: kommundelen och födelseåret har ingen historik, och en rättelse av dem ska
   // inte se ut som ett ändrat underlag.
   // Orderbekräftelsens första möte jämförs inte: efter att deltagaren inte kom flyttas bara mötet och kommunen behåller
   // orderbekräftelsen med det ursprungliga mötet (Karims beslut 2026-11-27) – varje annan flytt av mötet ersätter versionen.
   const meeting = (m: ReportModel) => (m.kind === "order_confirmation" ? { firstMeeting: null, firstMeetingAt: null } : {});
   const norm = (m: ReportModel) => canonicalJson({ ...m, now: null, summary: null, recommendation: null, sla: null, basics: null, statistics: null, ...meeting(m) });
-  return norm(a) !== norm(b);
+  return norm(frozen) !== norm(b);
 }
 
 /**

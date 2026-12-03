@@ -16,10 +16,11 @@ import { withoutPulseCampaign } from "@/data/seed/decisions-2026-11-25-puls";
 import { ACTIVITY_TYPES } from "@/data/seed/constants";
 import { emptyDb, type Db, type Report } from "@/data/schema";
 import {
-  canonicalJson, customerMonthlyModel, customerWeeklyModel, driftedSinceDelivery, frozenModel, reportModel, summaryFromNumbers, type AttStats, type MonthlyModel, type OrderModel,
-  type ReportEnv, type SummaryModel, type WeeklyModel, type WeeklySection,
+  canonicalJson, customerFinalModel, customerMonthlyModel, customerWeeklyModel, driftedSinceDelivery, frozenModel, PLAN_LABELS_BEFORE_2026_12_02, reportModel, summaryFromNumbers, type AttStats,
+  type FinalModel, type MonthlyModel, type OrderModel, type ReportEnv, type SummaryModel, type WeeklyModel, type WeeklySection,
 } from "./model";
 import { parseDocText } from "./facts";
+import { asPrototypeDocument, beforeDecision } from "./parity/decisions-2026-12-02.test-helper";
 import { customerSummaryContent, effStatus, goalSentence, periodText, reportTitle, statusLabel } from "./report-helpers";
 import type { StatTable } from "@/core/statistics";
 
@@ -108,7 +109,10 @@ function summaryAsPrototype(m: SummaryModel): unknown {
 function asPrototype(r: Report, m: unknown): unknown {
   if (r.kind === "customer_summary" && m) return summaryAsPrototype(m as SummaryModel);
   if ((r.kind === "monthly" || r.kind === "final") && m && typeof (m as { docText?: unknown }).docText === "string") {
-    return { ...(m as object), docText: protoDocText((m as { docText: string }).docText) };
+    const doc = { ...(m as object), docText: protoDocText((m as { docText: string }).docText) } as MonthlyModel | FinalModel;
+    // Dokumenterade avvikelser (Karims beslut 2026-12-02): planen har bara mål 1, mål 2 och planerade aktiviteter, avsnitt 3 visar
+    // inte dokumentationen och avsnitt 4 bara områdena på nivå 3.
+    return asPrototypeDocument(doc, db.monthly_plans);
   }
   if (r.kind !== "order_confirmation" || !m) return m;
   // Det första mötets datum och tid (Karims beslut 2026-11-27) finns inte i den gamla prototypen.
@@ -552,5 +556,192 @@ describe("kommunens veckorapport om närvaro: bara närvarograden per deltagare 
       }
     }
     expect(none, "testdatat har deltagare utan registrerade tillfällen under veckan").toBeGreaterThan(0);
+  });
+});
+
+describe("månadsrapporten: Karims beslut 2026-12-02", () => {
+  const dec = rep("rep-16008");
+  const PLAN = ["Mål 1", "Mål 2", "Planerade aktiviteter"];
+  /** Ögonblicksbilden som den såg ut när rapporten frystes före beslutet. */
+  const legacySnapshot = (r: Report = dec): Report => {
+    const old = beforeDecision(frozenModel(db, r, env) as MonthlyModel | FinalModel, db.monthly_plans);
+    return { ...r, snapshot: { reportId: r.id, takenAt: "2027-02-01T09:12", deliveredAt: r.deliveredAt, model: J(old) } };
+  };
+
+  it("avsnitt 7 Plan för nästa månad: bara mål 1, mål 2 och planerade aktiviteter – i varje månadsrapport med plan", () => {
+    const monthly = db.reports.filter((r) => r.kind === "monthly");
+    let withPlan = 0;
+    for (const r of monthly) {
+      const m = reportModel(db, r, env) as MonthlyModel;
+      if (!m.plan) continue;
+      withPlan++;
+      expect([r.id, m.plan.map(([label]) => label)]).toEqual([r.id, PLAN]);
+      // Kommunens vy har samma plan.
+      expect([r.id, customerMonthlyModel(m).plan]).toEqual([r.id, m.plan]);
+    }
+    expect(withPlan).toBeGreaterThan(10);
+  });
+
+  it("de borttagna fälten i planen syns inte, vad de än innehåller", () => {
+    const plans = db.monthly_plans.map((p) =>
+      p.caseId === dec.caseId && p.month === dec.month ? { ...p, plannedEmployerContact: "Studiebesök hos Testföretaget AB", plannedAdaptation: "Bildstöd vid instruktioner", nextCustomerMeeting: "2027-01-20" } : p,
+    );
+    const m = reportModel({ ...db, monthly_plans: plans }, dec, env) as MonthlyModel;
+    expect(m.plan?.map(([label]) => label)).toEqual(PLAN);
+    expect(canonicalJson(m)).not.toMatch(/Testföretaget|Bildstöd vid|2027-01-20|20 januari 2027/);
+  });
+
+  /** Testdatats godkända bedömning för en månadsrapport. */
+  const assessmentOf = (r: Report, d: Db = db) => d.monthly_assessments.find((x) => x.caseId === r.caseId && x.month === r.month)!;
+  const withLevels = (r: Report, levels: (k: string, level: number | null) => number | null): Db => {
+    const ma = assessmentOf(r);
+    const areas = Object.fromEntries(Object.entries(ma.areas).map(([k, a]) => [k, { ...a, level: levels(k, a.level) as typeof a.level }]));
+    return { ...db, monthly_assessments: db.monthly_assessments.map((x) => (x.id === ma.id ? { ...x, areas } : x)) };
+  };
+  const withReportFrom = (level: number | undefined): ReportEnv => {
+    const progression = { ...env.cfg.progression };
+    if (level === undefined) delete progression.reportFromLevel;
+    else progression.reportFromLevel = level;
+    return { ...env, cfg: { ...env.cfg, progression } };
+  };
+
+  it("testdatats avtal har gränsen nivå 3 (\"Bara nivå 3\") – samma som BOTKYRKA_CONFIG", () => {
+    expect(env.cfg.progression.reportFromLevel).toBe(3);
+  });
+
+  it("avsnitt 3 visar bara kryssen: varje månads- och slutrapport har docTextHidden – Miljonbemannings modell har dokumentationen kvar för resultatfilen, kommunens inte", () => {
+    const docs = db.reports.filter((r) => r.kind === "monthly" || r.kind === "final");
+    expect(docs.filter((r) => r.kind === "final").length).toBeGreaterThan(0);
+    for (const r of docs) {
+      const m = reportModel(db, r, env) as MonthlyModel | FinalModel;
+      expect([r.id, m.docTextHidden, parseDocText(m.docText) !== undefined || /^Inga godkända veckoavstämningar/.test(m.docText)]).toEqual([r.id, true, true]);
+      const kom = m.kind === "monthly" ? customerMonthlyModel(m) : customerFinalModel(m);
+      expect([r.id, kom.docTextHidden, "docText" in kom]).toEqual([r.id, true, false]);
+      expect([r.id, canonicalJson(kom).includes(m.docText)]).toEqual([r.id, false]);
+    }
+  });
+
+  it("avsnitt 4 Progression: shown är områdena på nivå 3 i avtalets ordning – Miljonbemannings rows har alla bedömda områden, kommunens bara de i shown", () => {
+    let hidden = 0;
+    let withProgression = 0;
+    let none = 0;
+    for (const r of db.reports.filter((x) => x.kind === "monthly")) {
+      const m = reportModel(db, r, env) as MonthlyModel;
+      if (!m.progression) continue;
+      withProgression++;
+      const ma = assessmentOf(r);
+      const keys = m.progression.rows.map((x) => x.key);
+      expect([r.id, keys.slice(0, env.cfg.progression.areas.length)]).toEqual([r.id, [...env.cfg.progression.areas]]);
+      const want = keys.filter((k) => ma.areas[k]?.level === 3);
+      expect([r.id, m.progression.shown]).toEqual([r.id, want]);
+      hidden += m.progression.rows.length - want.length;
+      if (want.length === 0) none++;
+      // Kommunen: bara raderna i shown – inga områden på nivå 0–2, inga av deras observationer eller nästa steg.
+      const kom = customerMonthlyModel(m).progression!;
+      expect([r.id, kom.rows.map((x) => x.key), kom.shown]).toEqual([r.id, want, want]);
+      expect([r.id, kom.rows]).toEqual([r.id, m.progression.rows.filter((x) => want.includes(x.key))]);
+      expect([r.id, kom.scale]).toEqual([r.id, m.progression.scale]);
+      const json = canonicalJson(kom);
+      for (const row of m.progression.rows.filter((x) => !want.includes(x.key))) expect([r.id, row.key, json.includes(`"${row.key}"`)]).toEqual([r.id, row.key, false]);
+    }
+    expect(withProgression).toBeGreaterThan(10);
+    expect(hidden, "testdatat har områden under nivå 3 i godkända bedömningar").toBeGreaterThan(0);
+    expect(none, "testdatat har godkända bedömningar utan något område på nivå 3").toBeGreaterThan(0);
+  });
+
+  it("avsnitt 4 utan något område på nivå 3: shown är tom, och kommunen får inga rader", () => {
+    // Nadias december (rep-16008) har nivå 0–2.
+    const m = reportModel(db, dec, env) as MonthlyModel;
+    expect(Object.values(assessmentOf(dec).areas).some((a) => a.level === 3)).toBe(false);
+    expect(m.progression?.shown).toEqual([]);
+    expect(m.progression?.rows.length).toBe(env.cfg.progression.areas.length);
+    expect(customerMonthlyModel(m).progression).toEqual({ scale: m.progression!.scale, rows: [], shown: [] });
+    // Ett område på nivå 3 visas – bara det.
+    const one = reportModel(withLevels(dec, (k, l) => (k === "sjalvstandighet" ? 3 : l)), dec, env) as MonthlyModel;
+    expect(one.progression?.shown).toEqual(["sjalvstandighet"]);
+    expect(customerMonthlyModel(one).progression?.rows.map((x) => x.key)).toEqual(["sjalvstandighet"]);
+  });
+
+  it("gränsen kommer från avtalet (progression.reportFromLevel): saknas nyckeln visas alla områden som förut, 2 ger nivå 2–3", () => {
+    const ma = assessmentOf(dec);
+    // Utan nyckeln (ett annat avtal, eller produktionen före den manuella filen): inget shown – alla rader, också för kommunen.
+    const all = reportModel(db, dec, withReportFrom(undefined)) as MonthlyModel;
+    expect(all.progression && "shown" in all.progression).toBe(false);
+    expect(customerMonthlyModel(all).progression).toEqual(all.progression);
+    expect(all.progression?.rows).toEqual((reportModel(db, dec, env) as MonthlyModel).progression?.rows);
+    // Nivå 2 och uppåt.
+    const two = reportModel(db, dec, withReportFrom(2)) as MonthlyModel;
+    const levelTwo = two.progression!.rows.map((x) => x.key).filter((k) => (ma.areas[k]?.level ?? -1) >= 2);
+    expect(levelTwo.length).toBeGreaterThan(0);
+    expect(two.progression?.shown).toEqual(levelTwo);
+    expect(customerMonthlyModel(two).progression?.rows.map((x) => x.key)).toEqual(levelTwo);
+  });
+
+  it("en levererad rapport som frystes före beslutet visas som den levererades och ser inte ut att ha ändrats", () => {
+    const old = legacySnapshot();
+    const m = reportModel(db, old, env) as MonthlyModel;
+    expect(m.plan?.map(([label]) => label)).toEqual([...PLAN, ...PLAN_LABELS_BEFORE_2026_12_02]);
+    expect(m.docTextHidden).toBeUndefined();
+    expect(m.progression?.shown).toBeUndefined();
+    expect(m.progression?.rows.some((x) => x.level.startsWith("0 "))).toBe(true);
+    expect(m).toEqual(old.snapshot!.model);
+    expect(driftedSinceDelivery(db, old, env)).toBe(false);
+    // Kommunen får rapporten som den levererades: dokumentationen och alla områden.
+    const kom = customerMonthlyModel(m);
+    expect(kom.docText).toBe(m.docText);
+    expect(kom.progression).toEqual(m.progression);
+    // Och en ändring av en nivå (raderna jämförs som förut, också de som en ny rapport inte visar).
+    const zeroKey = Object.keys(assessmentOf(dec).areas).find((k) => assessmentOf(dec).areas[k].level === 0)!;
+    expect(driftedSinceDelivery(withLevels(dec, (k, l) => (k === zeroKey ? 1 : l)), old, env)).toBe(true);
+    // Och en ändring av dokumentationen (godkända mötesrapporter) – den visas i den frysta rapporten.
+    const ci = db.check_ins.find((x) => x.caseId === dec.caseId && x.status === "approved" && x.heldAt.startsWith("2026-12"))!;
+    const fewer: Db = { ...db, check_ins: db.check_ins.map((x) => (x.id === ci.id ? { ...x, status: "draft" as const, approvedAt: "2027-02-01T09:13" } : x)) };
+    expect(driftedSinceDelivery(fewer, old, env)).toBe(true);
+    // En verklig ändring av underlaget upptäcks fortfarande.
+    const act = db.activities.find((a) => a.caseId === dec.caseId && a.startsAt.startsWith("2026-12") && db.attendance.some((x) => x.activityId === a.id && x.status === "present"))!;
+    const changed: Db = { ...db, attendance: db.attendance.map((x) => (x.activityId === act.id ? { ...x, status: "absent_invalid", reason: "", registeredAt: "2027-02-01T09:13" } : x)) };
+    expect(driftedSinceDelivery(changed, old, env)).toBe(true);
+    // Och en ändring av planens kvarvarande rader.
+    const goal: Db = { ...db, monthly_plans: db.monthly_plans.map((p) => (p.caseId === dec.caseId && p.month === dec.month ? { ...p, goal1: "Ett nytt mål" } : p)) };
+    expect(driftedSinceDelivery(goal, old, env)).toBe(true);
+  });
+
+  it("en slutrapport som frystes före beslutet visas med dokumentationen och ser inte ut att ha ändrats", () => {
+    const fin = db.reports.find((r) => r.kind === "final" && !!r.deliveredAt)!;
+    const old = legacySnapshot(fin);
+    const m = reportModel(db, old, env) as FinalModel;
+    expect(m.docTextHidden).toBeUndefined();
+    expect(m).toEqual(old.snapshot!.model);
+    expect(customerFinalModel(m).docText).toBe(m.docText);
+    expect(driftedSinceDelivery(db, old, env)).toBe(false);
+  });
+
+  it("en ögonblicksbild från efter beslutet jämförs som förut – en ändrad eller borttagen gräns i avtalet är ingen ändring av underlaget", () => {
+    const snap: Report = { ...dec, snapshot: { reportId: dec.id, takenAt: "2027-02-01T09:12", deliveredAt: dec.deliveredAt, model: J(frozenModel(db, dec, env)) } };
+    const m = reportModel(db, snap, env) as MonthlyModel;
+    expect(m.plan?.map(([label]) => label)).toEqual(PLAN);
+    expect([m.docTextHidden, m.progression?.shown]).toEqual([true, []]);
+    expect(driftedSinceDelivery(db, snap, env)).toBe(false);
+    // Vilka områden som visas är visning: gränsen 2 eller ingen gräns i avtalet ger ingen falsk ändring – och rapporten visas
+    // fortfarande med ögonblicksbildens gräns.
+    for (const level of [2, 1, undefined]) {
+      expect([level, driftedSinceDelivery(db, snap, withReportFrom(level))]).toEqual([level, false]);
+      expect([level, (reportModel(db, snap, withReportFrom(level)) as MonthlyModel).progression?.shown]).toEqual([level, []]);
+    }
+    // En verklig ändring av en nivå upptäcks – också i ett område som rapporten inte visar.
+    const zeroKey = Object.keys(assessmentOf(dec).areas).find((k) => assessmentOf(dec).areas[k].level === 0)!;
+    expect(driftedSinceDelivery(withLevels(dec, (k, l) => (k === zeroKey ? 1 : l)), snap, env)).toBe(true);
+    // Och en rapport från ett avtal utan gränsen (utan shown) jämförs med dagens avtal med gränsen utan falsk ändring.
+    const noKey: Report = { ...dec, snapshot: { reportId: dec.id, takenAt: "2027-02-01T09:12", deliveredAt: dec.deliveredAt, model: J(frozenModel(db, dec, withReportFrom(undefined))) } };
+    expect(driftedSinceDelivery(db, noKey, env)).toBe(false);
+  });
+
+  it("en ögonblicksbild från efter beslutet ändras inte när kommunen läser den – kommunens vy är en projektion", () => {
+    const model = J(frozenModel(db, dec, env)) as MonthlyModel;
+    const before = J(model);
+    customerMonthlyModel(model);
+    expect(model).toEqual(before);
+    expect(model.docText.length).toBeGreaterThan(0);
+    expect(model.progression?.rows.length).toBe(env.cfg.progression.areas.length);
   });
 });

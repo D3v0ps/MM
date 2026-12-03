@@ -20,7 +20,8 @@ import type { AppRepo, Db, Report, TableName, Tables } from "@/data/schema";
 import { ensureFacts } from "./freeze";
 import { parseDocText } from "./facts";
 import { goalSentence } from "./report-helpers";
-import { summaryFromNumbers } from "./model";
+import { summaryFromNumbers, type FinalModel, type MonthlyModel } from "./model";
+import { asPrototypeDocument } from "./parity/decisions-2026-12-02.test-helper";
 import { orderPeriodText } from "@/core/cases";
 import { BOTKYRKA_CONFIG } from "@/core/config";
 import { assessmentSave, attendanceSet } from "@/features/coach/api";
@@ -178,7 +179,9 @@ describe("rapporter.dokument läser rätt underlag", () => {
         expect(JSON.stringify(d.doc)).not.toMatch(/price|kr\b/i);
       } else if ((d.doc.kind === "monthly" || d.doc.kind === "final") && typeof s.model.docText === "string") {
         // Dokumenterad avvikelse (granskningen 2026-10-13): meningen om veckomålet utan delar som är noll (goalSentence).
-        expect(d.doc.m).toEqual({ ...s.model, docText: withGoalSentence(s.model.docText) });
+        // Dokumenterade avvikelser (Karims beslut 2026-12-02): planen har bara mål 1, mål 2 och planerade aktiviteter, avsnitt 3
+        // visar inte dokumentationen och avsnitt 4 bara områdena på nivå 3. Avtalsansvarig får hela modellen (inte kommunens vy).
+        expect(asPrototypeDocument(d.doc.m as MonthlyModel | FinalModel, rows("monthly_plans"))).toEqual({ ...s.model, docText: withGoalSentence(s.model.docText) });
       } else if (d.doc.kind === "customer_summary") {
         // Dokumenterad avvikelse (Karims beslut 2026-11-25): avbrott per resultatrad, deltagare utan progression och avbrott
         // utan resultat är nya, och sammanfattningens förslag har exakta antal i stället för "färre än 5".
