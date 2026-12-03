@@ -114,6 +114,8 @@ describe("jobbsteget", () => {
 
   it("dagen kl. 00.00: exakt coachens godkännande – status, decided_by system, tiden, versionen + 1, rapporten granskad, inget levereras; loggat med id:n", async () => {
     const before = clean();
+    const planBefore = structuredClone(planOf(NADIA)!);
+    expect(planBefore.status).toBe("draft");
     const outbound = rows("outbound_messages").length;
     at(`${DAY3}T00:00`);
     // Den första körningen godkänner inte: den skriver upp versionen som klarade kontrollen (bara id:n och versionen).
@@ -139,10 +141,12 @@ describe("jobbsteget", () => {
     expect(ma.overallStatus).toBe("green");
     const rep = rows("reports").find((x) => x.id === NADIA_JAN)!;
     expect(rep).toMatchObject({ status: "reviewed", deliveredAt: null });
+    // Planen godkänns med bedömningen (som när coachen godkänner på sidan) – texten är densamma.
+    expect(planOf(NADIA)).toEqual({ ...planBefore, status: "approved" });
     expect(rows("outbound_messages")).toHaveLength(outbound);
     const l = log("assessment.auto_approved").filter((x) => x.entityId === ma.id);
     expect(l).toHaveLength(1);
-    expect(l[0]).toMatchObject({ actorId: AUTO_APPROVER, contractId: "c-bot", details: { caseId: NADIA, caseIds: [NADIA], month: JAN, version: ma.version, reportId: NADIA_JAN, workingDay: 3, automatic: true } });
+    expect(l[0]).toMatchObject({ actorId: AUTO_APPROVER, contractId: "c-bot", details: { caseId: NADIA, caseIds: [NADIA], month: JAN, version: ma.version, reportId: NADIA_JAN, planId: planBefore.id, workingDay: 3, automatic: true } });
     // Bara id:n, månaden och antal – aldrig text.
     for (const v of Object.values(l[0].details)) expect(typeof v === "string" ? v.length < 40 : true).toBe(true);
     expect(JSON.stringify(l[0].details)).not.toContain("Deltagaren");
@@ -292,6 +296,34 @@ describe("robusthet", () => {
     expect(r.approved).toContain(maOf(NADIA).id);
   });
 
+  it("planen: en godkänd plan rörs inte, ingen plan skapas, och en plan som blev kvar som utkast efter ett avbrott godkänns nästa körning", async () => {
+    // Ett avbrott efter godkännandet: bedömningen är godkänd automatiskt men planen står kvar som utkast.
+    clean();
+    const id = maOf(NADIA).id;
+    rt.store.updateRow("monthly_assessments", id, { status: "approved", decidedBy: AUTO_APPROVER, decidedAt: `${DAY3}T01:00` });
+    at(`${DAY3}T01:10`);
+    await job();
+    expect(planOf(NADIA)?.status).toBe("approved");
+  });
+
+  it("planen: en plan som redan är godkänd rörs inte, och utan plan skapas ingen", async () => {
+    // En godkänd plan (t.ex. från coachens sparning) står kvar exakt som den är.
+    clean();
+    const plan = planOf(NADIA)!;
+    rt.store.updateRow("monthly_plans", plan.id, { status: "approved" });
+    const approvedPlan = structuredClone(planOf(NADIA)!);
+    expect((await jobTwice()).approved).toContain(maOf(NADIA).id);
+    expect(planOf(NADIA)).toEqual(approvedPlan);
+    expect(log("assessment.auto_approved").find((x) => x.entityId === maOf(NADIA).id)?.details.planId).toBeNull();
+  });
+
+  it("planen: utan plan för månaden godkänns bedömningen och ingen plan skapas", async () => {
+    clean();
+    rt.store.removeRow("monthly_plans", planOf(NADIA)!.id);
+    expect((await jobTwice()).approved).toContain(maOf(NADIA).id);
+    expect(planOf(NADIA)).toBeUndefined();
+  });
+
   it("en rättelse efter leveransen (Rätta) går aldrig till granskad – varken vid godkännandet eller när jobbet gör klart", async () => {
     clean();
     const rep = rows("reports").find((x) => x.id === NADIA_JAN)!;
@@ -364,12 +396,20 @@ describe("robusthet", () => {
     const c = rows("cases").find((k) => k.id === auto.caseId)!;
     const lead = listPersonas(rt.raw()).find((p) => p.actor.userId === c.leadCoachId && p.actor.role === "coach")!.actor;
     const before = maOf(c.id);
-    expect(await run(assessmentSave, { caseId: c.id, month: JAN, approve: true, reviewed: true, expectedVersion: before.version }, lead)).toMatchObject({ ok: true });
+    // Som sidan: planen skickas med status "approved" när coachen godkänner (manadsbedomning.tsx).
+    const p0 = planOf(c.id)!;
+    expect(p0.status).toBe("draft");
+    const plan = { goal1: p0.goal1, goal2: p0.goal2, plannedActivities: p0.plannedActivities, status: "approved" as const };
+    expect(await run(assessmentSave, { caseId: c.id, month: JAN, approve: true, reviewed: true, plan, expectedVersion: before.version }, lead)).toMatchObject({ ok: true });
     const byCoach = maOf(c.id);
     const strip = (m: typeof auto) => ({ ...m, decidedBy: null, decidedAt: null });
     expect(strip(auto)).toEqual(strip(byCoach));
     const repOf = (x: typeof rt) => x.store.rows("reports").filter((y) => y.kind === "monthly" && y.caseId === c.id && y.month === JAN).map((y) => y.status);
     expect(repOf(viaJob)).toEqual(repOf(rt));
+    // Planen: godkänd i båda, med samma text.
+    const planIn = (x: typeof rt) => x.store.rows("monthly_plans").filter((y) => y.caseId === c.id && y.month === JAN);
+    expect(planIn(viaJob)).toEqual(planIn(rt));
+    expect(planIn(viaJob).map((y) => y.status)).toEqual(["approved"]);
   });
 });
 

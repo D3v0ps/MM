@@ -1,7 +1,8 @@
 // Det automatiska godkännandet av månadsbedömningen (Karims beslut 2026-12-03) mot riktiga migrationer och testdatat (PGlite,
 // supabase/seed.sql) – som service role, precis som jobbkörningen i drift: steget i rapportjobbet (ensureAutoApprovals) via
 // appRepo(postgrestClient(tx)), samma SupabaseRepo som produktionen (jsonb, updateIf, timestamptz). Bevisar mot Postgres:
-//   * godkänt med decided_by 'system' (text, ingen främmande nyckel), tiden i Stockholm, versionen + 1 – rapporten granskad
+//   * godkänt med decided_by 'system' (text, ingen främmande nyckel), tiden i Stockholm, versionen + 1 – planen godkänd och rapporten
+//     granskad
 //   * först när samma version stått orörd en timme (granskningen 2026-12-03): den första körningen skriver bara revisionsloggens rad
 //     assessment.auto_approve_seen (id:n och versionen), en senare godkänner – raden läses tillbaka ur audit_log
 //   * versionsvakten i databasen: en samtidig sparning av coachen gör att inget skrivs; en senare körning godkänner
@@ -75,6 +76,8 @@ describe("ensureAutoApprovals mot databasen", () => {
       expect((await tx.query("select 1 from public.audit_log where action = 'assessment.auto_approve_seen' and entity_id = $1", [before.id])).rows).toHaveLength(1);
       const rep = (await tx.query<{ status: string; delivered_at: string | null }>("select status, delivered_at from public.reports where id = $1", [NADIA_JAN])).rows[0];
       expect(rep).toEqual({ status: "reviewed", delivered_at: null });
+      // Planen godkänd med bedömningen (som coachens godkännande på sidan).
+      expect((await tx.query<{ status: string }>("select status from public.monthly_plans where case_id = $1 and month = '2027-01'", [NADIA])).rows).toEqual([{ status: "approved" }]);
       const logs = (await tx.query<{ actor_id: string; details: Record<string, unknown> }>("select actor_id, details from public.audit_log where action = 'assessment.auto_approved' and entity_id = $1", [before.id])).rows;
       expect(logs).toHaveLength(1);
       expect(logs[0]).toMatchObject({ actor_id: "system", details: { caseId: NADIA, month: "2027-01", reportId: NADIA_JAN, automatic: true, version: before.version + 1 } });

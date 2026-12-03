@@ -37,12 +37,14 @@
 //   - annars: exakt följderna av coachens godkännande (assessmentSave) – status approved, decided_by "system" (AUTO_APPROVER),
 //     decided_at nu, versionen + 1, villkorat på versionen och statusen som lästes (updateIf). En samtidig sparning av coachen vinner:
 //     villkoret missar, inget skrivs och nästa körning försöker igen. Planen för månaden går från utkast till godkänd (som när coachen
-//     godkänner på sidan), och ärendets månadsrapport för månaden från utkast till granskad (aldrig en rättelse efter en leverans).
+//     godkänner på sidan – sidan skickar plan.status "approved"; ingen plan skapas), och ärendets månadsrapport för månaden från
+//     utkast till granskad (aldrig en rättelse efter en leverans).
 //     Inget levereras. Revisionsloggen assessment.auto_approved (id:n och antalen per
 //     ursprung – aldrig text), också när rapporten eller uppgiften inte gick att ändra.
 // Aldrig: samlad status, avslutsorsak eller resultat (inget fält i bedömningen ändras utom status, decided_by, decided_at, versionen
 // och de automatiska områdena som saknas – samma som coachens godkännande) och aldrig en godkänd bedömning.
-// Idempotent: en körning till ändrar ingenting. Ett avbrott efter godkännandet görs klart nästa körning (rapporten och uppgiften).
+// Idempotent: en körning till ändrar ingenting. Ett avbrott efter godkännandet görs klart nästa körning (planen, rapporten och
+// uppgiften).
 import type { Ctx } from "@/api/server";
 import { AUTO_APPROVE_SEEN_ACTION, AUTO_APPROVE_STABLE_MINUTES, AUTO_APPROVER, autoApproveStartsAt, firstSeenAt, heldTaskId, heldTaskText, stableSince, type HoldReason } from "@/core/auto-approve";
 import { aiAllowed } from "@/core/cases";
@@ -180,13 +182,17 @@ export async function ensureAutoApprovals(ctx: Ctx, opts: { floor: LocalDateTime
         // Revisionsloggen direkt när godkännandet är skrivet – också när rapporten eller uppgiften kastar (finally); de görs klart nästa
         // körning (finishApproved), men godkännandet loggas bara här.
         let reportId: string | null = null;
+        let planId: string | null = null;
         try {
+          // Planen godkänns med bedömningen, som när coachen godkänner på sidan (plan.status "approved"): progressionsunderlaget tar
+          // målen ur godkända planer, och en ändring av startdatumet tar aldrig bort en godkänd plan.
+          planId = await approvePlan(ctx, c.id, month);
           reportId = await reviewReport(ctx, c.id, month);
           await closeHeldTask(ctx, ma.id, "Godkänd automatiskt.");
         } finally {
           await ctx.audit({
             action: "assessment.auto_approved", entity: "monthly_assessment", entityId: ma.id, contractId: contract.id,
-            details: { caseId: c.id, caseIds: [c.id], month, version, reportId, workingDay: rule.workingDay, automatic: true, ...counts },
+            details: { caseId: c.id, caseIds: [c.id], month, version, reportId, planId, workingDay: rule.workingDay, automatic: true, ...counts },
           });
         }
       } catch (e) {
@@ -211,10 +217,27 @@ async function reviewReport(ctx: Ctx, caseId: string, month: MonthKey): Promise<
   return (await reports.updateIf(rep.id, { status: "draft" }, { status: "reviewed" })) ? rep.id : null;
 }
 
-/** Godkända bedömningar (automatiskt) vars rapport fortfarande är ett utkast eller vars uppgift står öppen – görs klart. */
+/**
+ * Planen för ärendet och månaden: från utkast till godkänd (som coachens godkännande, där sidan skickar plan.status "approved").
+ * Villkorat på utkast – en godkänd plan rörs inte, och ingen plan skapas. Returnerar planens id om den ändrades.
+ */
+async function approvePlan(ctx: Ctx, caseId: string, month: MonthKey): Promise<string | null> {
+  const plans = ctx.system.table("monthly_plans");
+  const plan = await plans.first({ caseId, month, status: "draft" });
+  if (!plan) return null;
+  return (await plans.updateIf(plan.id, { status: "draft" }, { status: "approved" })) ? plan.id : null;
+}
+
+/** Godkända bedömningar (automatiskt) vars plan eller rapport fortfarande är ett utkast eller vars uppgift står öppen – görs klart. */
 async function finishApproved(ctx: Ctx, approved: readonly MonthlyAssessment[], month: MonthKey): Promise<void> {
+  // Planerna som fortfarande är utkast för de automatiskt godkända (en läsning för alla).
+  const auto = approved.filter((ma) => ma.decidedBy === AUTO_APPROVER);
+  const draftPlans = auto.length ? await ctx.system.table("monthly_plans").list({ caseId: { in: auto.map((ma) => ma.caseId) }, month, status: "draft" }) : [];
   for (const ma of approved) {
-    if (ma.decidedBy === AUTO_APPROVER) await reviewReport(ctx, ma.caseId, month);
+    if (ma.decidedBy === AUTO_APPROVER) {
+      if (draftPlans.some((p) => p.caseId === ma.caseId)) await approvePlan(ctx, ma.caseId, month);
+      await reviewReport(ctx, ma.caseId, month);
+    }
     await closeHeldTask(ctx, ma.id, ma.decidedBy === AUTO_APPROVER ? "Godkänd automatiskt." : "Godkänd av coachen.");
   }
 }
