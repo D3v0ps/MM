@@ -554,7 +554,7 @@ Deltagarna får ett mejl med sex korta frågor: hur nöjda de är med insatsen o
 
 ## Avtalsansvarig
 
-Fliken **Avtalet** har **Avropsinkorg**, **Förfaller**, **Avtalsavvikelser**, **Kommunanvändare**, **Kommunens vy**, **Delmål** och **Bygg rapport**. Min vecka börjar med det som är ditt: beställarrapporten att godkänna, åtgärdsplanerna, varningarna och målen. Inkorgen är samordnarens och står som en rad. Flaggorna står under dina egna saker. Avtalsansvarig godkänner sammanfattningen i rapporter till kommunen (**Sammanfattning – avtalsansvarig godkänner**). Fältet är ifyllt med förslaget ur rapportens siffror, och utkastet visar förslaget märkt **Automatiskt förslag** tills du har godkänt sammanfattningen. Avtalsansvarig bjuder också in kommunens handläggare under **Bjud in kommunens handläggare**.
+Fliken **Avtalet** har **Avropsinkorg**, **Förfaller**, **Avtalsavvikelser**, **Kommunanvändare**, **Delmål** och **Bygg rapport**. Min vecka börjar med det som är ditt: beställarrapporten att godkänna, åtgärdsplanerna, varningarna och målen. Inkorgen är samordnarens och står som en rad. Flaggorna står under dina egna saker. Avtalsansvarig godkänner sammanfattningen i rapporter till kommunen (**Sammanfattning – avtalsansvarig godkänner**). Fältet är ifyllt med förslaget ur rapportens siffror, och utkastet visar förslaget märkt **Automatiskt förslag** tills du har godkänt sammanfattningen. Avtalsansvarig bjuder också in kommunens handläggare under **Bjud in kommunens handläggare**.
 
 ### Delmål i avtalet
 
@@ -569,7 +569,7 @@ Med **Ändra**, **Upp** och **Ned** byter du namn, punkter och ordning. Ett delm
 
 ## Systemadministratör
 
-Fliken **Administratör** har **Användare och roller**, **Kommunens vy**, **Underbiträden och integrationer**, **Mallar och utskick** och **Revisionslogg**. **Grupper och nivåer** finns under **Min vardag**. I ärendena kan systemadministratören bara läsa och ändra kontaktvägen.
+Fliken **Administratör** har **Användare och roller**, **Underbiträden och integrationer**, **Mallar och utskick** och **Revisionslogg**. **Grupper och nivåer** finns under **Min vardag**. I ärendena kan systemadministratören bara läsa och ändra kontaktvägen.
 
 ### Lägga till en kollega
 
@@ -577,25 +577,6 @@ Fliken **Administratör** har **Användare och roller**, **Kommunens vy**, **Und
 2. Tryck på **Lägg till kollega**. Fyll i **För- och efternamn**, **E-postadress på jobbet** (måste vara en adress på Miljonbemannings domän) och **Titel (valfritt)**, och svara på **Vilka roller ska kollegan ha?**.
 3. Tryck på **Lägg till kollega** i dialogen. Kollegan får ett mejl med en länk till appen och till den här lathunden. Inga personuppgifter i mejlet.
 4. Ändra roller senare med **Ändra roller** på kollegans rad och tryck på **Spara roller**.
-
-### Kommunens enhetschef
-
-1. Öppna **Användare och roller** och fliken med kommunens namn.
-2. Tryck på **Gör till enhetschef** på personens rad. Personen ska ha ett konto först.
-3. Vill du ta bort rollen: tryck på **Gör till handläggare**.
-
-Bara systemadministratören ger och tar rollen. Enhetschefen ser alla handläggares beställningar men skriver bara i sina egna.
-
-### Kommunens vy
-
-Systemadministratören och avtalsansvarig kan se portalen så som en kommunanvändare ser den.
-
-1. Öppna **Kommunens vy** i menyn.
-2. Tryck på **Öppna** på personens rad.
-3. Överst står **Kommunens vy** och personens namn. Du kan bara läsa – inget sparas och inget skickas.
-4. Tryck på **Avsluta** när du är klar.
-
-Varje gång du öppnar vyn sparas det i revisionsloggen.
 
 ### Välja intagsansvarig
 
