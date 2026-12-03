@@ -63,7 +63,10 @@ beforeAll(async () => {
   await db.waitReady;
   await db.exec(SUPABASE_STUB_SQL);
   for (const f of files.slice(0, at)) await db.exec(readFileSync(f, "utf8"));
-  for (const t of SEED_TABLE_ORDER) if (!SKIP.has(t)) await insertExisting(t, data[t] as unknown as object[]);
+  // Rollen Kommunens enhetschef (0054) finns inte än – testpersonen läses in som handläggare.
+  const rows = (t: TableName): object[] =>
+    t === "memberships" ? data.memberships.map((m) => (m.role === "kommun_enhetschef" ? { ...m, role: "kommun_handlaggare" } : m)) : (data[t] as unknown as object[]);
+  for (const t of SEED_TABLE_ORDER) if (!SKIP.has(t)) await insertExisting(t, rows(t));
 
   // Före beslutet: körningar med standardstatus och fakturor per ärende och månad.
   await db.exec(`

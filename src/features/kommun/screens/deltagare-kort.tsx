@@ -13,7 +13,10 @@
 import { useEffect, useState } from "react";
 import { messageRead, messageSend } from "@/features/arenden/api";
 import { auditView } from "@/features/session/api";
+import { isUnitManager } from "@/api/roles";
 import { useCommand, useQuery } from "@/shell/backend";
+import { useSession } from "@/shell/session";
+import { useReadOnly } from "@/shell/view-as";
 import { useDraft, useUnsavedGuard } from "@/shell/guard";
 import { path, useNav } from "@/shell/nav";
 import {
@@ -34,6 +37,9 @@ export function CaseDetail({ caseId, tab: tab0 }: { caseId: string; tab: string 
   const q = useQuery(kommunCase, { caseId });
   const log = useCommand(auditView);
   const seen = useCommand(kommunCaseSeen);
+  // Kommunens vy (Miljonbemanning, Karims beslut 2026-12-02): bara läsning – visningen loggas (med läsaren), inget kvitteras.
+  const readOnly = useReadOnly();
+  const chef = isUnitManager(useSession().actor.role);
   const d = q.data;
   const ok = d?.kind === "ok" ? d : null;
   // Visningen av deltagarens sida loggas en gång per sidvisning (CLAUDE.md punkt 3).
@@ -41,13 +47,13 @@ export function CaseDetail({ caseId, tab: tab0 }: { caseId: string; tab: string 
   // Händelser i ärendet (avböjd, ny coach) räknas som lästa när handläggaren har öppnat ärendet.
   const unseen = ok?.unseenEvents ?? 0;
   useEffect(() => {
-    if (unseen > 0) void seen.run({ caseId }).catch(() => undefined);
+    if (unseen > 0 && !readOnly) void seen.run({ caseId }).catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [unseen, caseId]);
 
   if (q.error) return <ErrorNotice error={q.error} onRetry={() => void q.refetch()} />;
   if (q.isLoading || !d) return <Loading />;
-  const back = { label: "Alla mina deltagare", to: "/portal/deltagare" };
+  const back = { label: chef ? "Alla deltagare" : "Alla mina deltagare", to: "/portal/deltagare" };
   if (d.kind === "not_found") {
     return (
       <KomPage>
@@ -111,6 +117,9 @@ function Detail({ d, tab, back }: { d: KomCaseDetail; tab: Tab; back: { label: s
 
 function Overview({ d, unreadMsgs, onTab }: { d: KomCaseDetail; unreadMsgs: KomMessage[]; onTab: (t: Tab) => void }) {
   const c = d.case;
+  // Bara den som beställde – och aldrig i kommunens vy – svarar, markerar uppgifter och visar personnumret.
+  const readOnly = useReadOnly();
+  const canWrite = d.canWrite && !readOnly;
   const doneTask = useTaskDone();
   const reveal = useCommand(kommunRevealPnr);
   const msgs = d.messages;
@@ -159,11 +168,13 @@ function Overview({ d, unreadMsgs, onTab }: { d: KomCaseDetail; unreadMsgs: KomM
             <span>{fDT(t.createdAt)}</span>
             <span className="flex flex-wrap items-center gap-3">
               <Button kind="primary" icon="message" onClick={() => onTab("meddelanden")}>
-                Svara i meddelanden
+                {canWrite ? "Svara i meddelanden" : "Läs meddelandena"}
               </Button>
-              <Button kind="ghost" icon="check" onClick={() => void doneTask(t)}>
-                Markera som klar
-              </Button>
+              {!readOnly && (
+                <Button kind="ghost" icon="check" onClick={() => void doneTask(t)}>
+                  Markera som klar
+                </Button>
+              )}
             </span>
           </Stack>
         </Notice>
@@ -177,7 +188,7 @@ function Overview({ d, unreadMsgs, onTab }: { d: KomCaseDetail; unreadMsgs: KomM
             </span>
             <span>
               <Button kind="primary" icon="message" onClick={() => onTab("meddelanden")}>
-                Läs och svara
+                {canWrite ? "Läs och svara" : "Läs"}
               </Button>
             </span>
           </Stack>
@@ -192,7 +203,7 @@ function Overview({ d, unreadMsgs, onTab }: { d: KomCaseDetail; unreadMsgs: KomM
             </div>
             <span>
               <Button kind="primary" icon="reply" onClick={() => onTab("meddelanden")}>
-                Svara
+                {canWrite ? "Svara" : "Läs"}
               </Button>
             </span>
           </Stack>
@@ -232,7 +243,7 @@ function Overview({ d, unreadMsgs, onTab }: { d: KomCaseDetail; unreadMsgs: KomM
                 key="pnr"
                 masked={d.participant.pnrMasked}
                 onReveal={
-                  d.participant.canReveal
+                  d.participant.canReveal && !readOnly
                     ? async () => {
                         const r = await reveal.run({ caseId: c.id });
                         return r.ok ? r.pnr : null;
@@ -264,6 +275,8 @@ function Overview({ d, unreadMsgs, onTab }: { d: KomCaseDetail; unreadMsgs: KomM
 // ---------------------------------------------------------------- Bonus (beslut 2026-11-04)
 /** Bonusanspråk som Miljonbemanning har skickat: steget, läget som text och ikon och länken till underlaget och beslutet. Inga belopp. */
 function BonusList({ d }: { d: KomCaseDetail }) {
+  // Kommunens vy (Karims beslut 2026-12-02): bara läsning – inget att besluta.
+  const readOnly = useReadOnly();
   return (
     <Card flush title="Progression och resultat" icon="award">
       <List>
@@ -271,10 +284,10 @@ function BonusList({ d }: { d: KomCaseDetail }) {
           <ListItem key={b.claimId} title={`Steg ${b.step} · ${b.label}`} sub={b.sentAt ? `Skickat ${fD(b.sentAt)}${b.decidedAt ? ` · beslut ${fD(b.decidedAt)}` : ""}` : undefined}>
             <span className="flex flex-wrap items-center gap-2">
               <Badge tone={b.status === "approved" ? "blue" : b.status === "rejected" ? "red" : "grey"} icon={b.icon}>
-                {b.canDecide ? "Väntar på ditt beslut" : b.statusText}
+                {b.canDecide && !readOnly ? "Väntar på ditt beslut" : b.statusText}
               </Badge>
-              <Button kind={b.canDecide ? "primary" : "ghost"} iconRight="arrow-right" to={`/portal/bonus/${encodeURIComponent(b.claimId)}`}>
-                {b.canDecide ? "Läs och besluta" : "Läs underlaget"} <span className="sr-only">för steg {b.step}</span>
+              <Button kind={b.canDecide && !readOnly ? "primary" : "ghost"} iconRight="arrow-right" to={`/portal/bonus/${encodeURIComponent(b.claimId)}`}>
+                {b.canDecide && !readOnly ? "Läs och besluta" : "Läs underlaget"} <span className="sr-only">för steg {b.step}</span>
               </Button>
             </span>
           </ListItem>
@@ -326,8 +339,10 @@ function Messages({ d, messages }: { d: KomCaseDetail; messages: KomMessage[] })
   // har skickats, innan fältet hunnit tömmas.
   useUnsavedGuard(!!text.trim() && !send.pending, "Meddelandet du har skrivit är inte skickat. Det finns kvar om du kommer tillbaka.");
   const [err, setErr] = useState<string | null>(null);
+  // Kommunens vy (Karims beslut 2026-12-02): bara läsning – inget läskvitto och inget formulär.
+  const readOnly = useReadOnly();
   useEffect(() => {
-    if (d.canWrite && unread.length > 0) void read.run({ caseId: c.id }).catch(() => undefined);
+    if (d.canWrite && !readOnly && unread.length > 0) void read.run({ caseId: c.id }).catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [unread.length]);
   const lastReq = messages.filter((m) => m.meeting).pop();
@@ -387,7 +402,7 @@ function Messages({ d, messages }: { d: KomCaseDetail; messages: KomMessage[] })
               ))}
             </div>
           )}
-          {d.canWrite ? (
+          {d.canWrite && !readOnly ? (
             <Stack>
               {lastReq && !answered && (
                 <Stack gap="sm">

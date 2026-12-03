@@ -17,7 +17,8 @@ describe("navFor – Min vardag för alla och en rollflik (beslut 2026-10-06)", 
       [
         "Avtalet",
         // Delmålen (Karims beslut 2026-11-11): avtalets katalog.
-        ["Avropsinkorg /inkorg #inbox", "Förfaller /forfaller #deadlines", "Avtalsavvikelser /avtalsavvikelser", "Kommunanvändare /admin/anvandare", "Bygg rapport /rapportbyggare", "Delmål /avtal/delmal"],
+        // Kommunens vy (Karims beslut 2026-12-02): portalen som en kommunanvändare ser den, bara läsning.
+        ["Avropsinkorg /inkorg #inbox", "Förfaller /forfaller #deadlines", "Avtalsavvikelser /avtalsavvikelser", "Kommunanvändare /admin/anvandare", "Kommunens vy /kommunens-vy", "Bygg rapport /rapportbyggare", "Delmål /avtal/delmal"],
       ],
     ]);
   });
@@ -39,7 +40,7 @@ describe("navFor – Min vardag för alla och en rollflik (beslut 2026-10-06)", 
   it("systemadministratör: Min vardag (Ärenden i läsläge, Grupper och nivåer) + Administratör – Avtal och konfiguration ligger inte i menyn", () => {
     expect(labels("admin")).toEqual([
       ["Min vardag", ["Min vecka /min-vecka #tasks", "Aktiviteter /aktiviteter", "Ärenden /arenden", "Grupper och nivåer /grupper"]],
-      ["Administratör", ["Användare och roller /admin/anvandare", "Underbiträden och integrationer /admin/integrationer", "Mallar och utskick /admin/mallar", "Revisionslogg /admin/logg"]],
+      ["Administratör", ["Användare och roller /admin/anvandare", "Kommunens vy /kommunens-vy", "Underbiträden och integrationer /admin/integrationer", "Mallar och utskick /admin/mallar", "Revisionslogg /admin/logg"]],
     ]);
     expect(navFor("admin", { now: null }).flatMap((g) => g.items.map((i) => i.to))).not.toContain("/admin/avtal");
   });
@@ -67,9 +68,11 @@ describe("navFor – Min vardag för alla och en rollflik (beslut 2026-10-06)", 
 });
 
 describe("portalens meny (KOM_NAV)", () => {
-  it("bara handläggaren (beslut 2026-10-07) – med Mina uppgifter, utan beställarrapport och resultat", () => {
+  it("handläggaren (beslut 2026-10-07) och enhetschefen (Karims beslut 2026-12-02) – med Mina uppgifter, utan beställarrapport och resultat", () => {
     expect(PORTAL_NAV.kommun_handlaggare.map((i) => i.label)).toEqual(["Start", "Beställ ny insats", "Mina deltagare", "Rapporter och meddelanden", "Mina uppgifter"]);
-    expect(Object.keys(PORTAL_NAV)).toEqual(["kommun_handlaggare"]);
+    // Enhetschefen ser alla handläggares deltagare: menyvalet heter Deltagare.
+    expect(PORTAL_NAV.kommun_enhetschef.map((i) => i.label)).toEqual(["Start", "Beställ ny insats", "Deltagare", "Rapporter och meddelanden", "Mina uppgifter"]);
+    expect(Object.keys(PORTAL_NAV)).toEqual(["kommun_handlaggare", "kommun_enhetschef"]);
     const to = portalNavFor("kommun_handlaggare").map((i) => i.to);
     expect(to).toContain("/portal/mina-uppgifter");
     expect(to.some((x) => x.startsWith("/portal/resultat") || x === "/portal/bestallarrapport")).toBe(false);

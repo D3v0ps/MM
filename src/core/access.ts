@@ -18,7 +18,8 @@
 //               alltid false, så nivån uppstår inte. Spärren ligger kvar här, i policy.ts och i RLS så att skyddet kan slås
 //               på igen utan migration om Botkyrka kräver det. Skärmarna behandlar "restricted" som ingen åtkomst.
 //   billing     ekonom: nummer, perioder, område, referenser och närvaro för debitering – inga namn eller anteckningar
-//   customer    kommunen: sina ärenden (inga coachanteckningar, internt mål eller interna flaggor)
+//   customer    kommunen: sina ärenden (inga coachanteckningar, internt mål eller interna flaggor). Kommunens enhetschef (Karims
+//               beslut 2026-12-02): alla ärenden i avtalet med samma nivå – skrivningar bara i egna beställningar (policy.ts, RLS)
 //   none        ingen åtkomst
 import type { Actor, Role } from "@/api/roles";
 import type { Case, Contract, Db, Person, Profile } from "@/data/schema";
@@ -81,6 +82,12 @@ export function caseAccess(c: CaseAccessCase | null | undefined, actor: Actor, l
       if (scope === "unit" && actor.customerUnit && l.referrerUnit === actor.customerUnit) return "customer";
       return "none";
     }
+    case "kommun_enhetschef":
+      // Kommunens enhetschef (Karims beslut 2026-12-02): alla beställningar i avtalet, med kommunens åtkomst – samma vy-modeller och
+      // spärrar som handläggaren. Egna beställningar alltid (som handläggaren); den vilande spärren för skyddade personuppgifter
+      // gäller andras. Skrivningarna (egna beställningar) avgörs i policyn och RLS, inte av nivån.
+      if (c.referrerId && c.referrerId === actor.userId) return "customer";
+      return prot ? "none" : "customer";
     default:
       return "none";
   }

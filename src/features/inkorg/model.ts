@@ -65,7 +65,7 @@ const VIEW_ROLES: Record<ViewId, readonly Role[]> = {
   "coach.kartlaggning": ["coach"],
   "coach.handelse": ["coach"],
   "rapporter.lista": ["samordnare", "avtalsansvarig", "coach", "chef"],
-  "rapport.visa": ["samordnare", "avtalsansvarig", "coach", "handledare", "chef", "kommun_handlaggare"],
+  "rapport.visa": ["samordnare", "avtalsansvarig", "coach", "handledare", "chef", "kommun_handlaggare", "kommun_enhetschef"],
   "chef.oversikt": ["chef"],
   "chef.avvikelser": ["chef", "avtalsansvarig", "samordnare"],
   // Ekonomi bara för ekonomen (beslut 5, 2026-10-07).

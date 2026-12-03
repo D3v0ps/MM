@@ -131,6 +131,8 @@ export type KomBonusRow = {
   decidedAt: string | null;
   /** Steg 4 eller 5 som väntar på att bonussteg 3 godkänns – kan inte beslutas än och räknas inte i Att göra. */
   waitingForStep3: boolean;
+  /** Väntar på beslut av den som beställde insatsen: skickat och inte väntande. */
+  awaiting: boolean;
   /** Handläggaren kan besluta nu: skickat, inte väntande, och hen beställde insatsen. */
   canDecide: boolean;
 };
@@ -150,7 +152,17 @@ export type KomStart = {
   /** Bonusanspråk att besluta om (skickade, inte beslutade) – räknas i Att göra. Tom för begränsade testare. */
   bonus: KomBonusRow[];
 };
-export const kommunStart = query("kommun.start", z.object({})).returns<KomStart>();
+/**
+ * Kommunens enhetschef (Karims beslut 2026-12-02) ser portalen från en handläggares håll: handlaggare = handläggarens id (bara
+ * ett id, aldrig ett namn) begränsar startsidan, deltagarna och rapporterna till hens beställningar. Utan värde: alla
+ * handläggares. Handläggaren skickar inget värde – det används bara för enhetschefen.
+ */
+const ViewFilter = z.object({ handlaggare: IdSchema.optional() });
+export const kommunStart = query("kommun.start", ViewFilter).returns<KomStart>();
+
+/** Kommunens handläggare och enhetschefer i avtalet – valet "Visa" för enhetschefen. Tom för handläggaren. */
+export type KomCaseworker = { id: string; name: string };
+export const kommunCaseworkers = query("kommun.handlaggare", z.object({})).returns<KomCaseworker[]>();
 
 // ================================================================ Beställning (/portal/bestall)
 // Synpunkt #3–#10 (beslut 2026-10-07): enheten är fritext, ingen beställarreferens, omfattningen 6 eller 12 månader (eller
@@ -210,6 +222,8 @@ export type KomCaseRow = KomCase & {
   unread: number;
   /** Avböjd de senaste 30 dagarna (syns i standardfiltret). */
   recentlyDeclined: boolean;
+  /** Handläggaren som beställde – bara för kommunens enhetschef (null för handläggaren). */
+  referrerName: string | null;
 };
 export type KomCaseList = {
   customerName: string;
@@ -219,7 +233,7 @@ export type KomCaseList = {
   /** Olästa först, sedan status och senast beställda. */
   rows: KomCaseRow[];
 };
-export const kommunCaseList = query("kommun.deltagareLista", z.object({})).returns<KomCaseList>();
+export const kommunCaseList = query("kommun.deltagareLista", ViewFilter).returns<KomCaseList>();
 
 export type KomCaseDetail = {
   kind: "ok";
@@ -233,7 +247,10 @@ export type KomCaseDetail = {
   unseenEvents: number;
   tasks: KomTask[];
   messages: KomMessage[];
-  /** Handläggaren som beställde skriver meddelanden. */
+  /**
+   * Handläggaren som beställde skriver meddelanden. Kommunens enhetschef (Karims beslut 2026-12-02) läser andra handläggares
+   * beställningar men skriver, kvitterar och beslutar bara i sina egna.
+   */
   canWrite: boolean;
   coachChanges: { at: string; fromName: string; toName: string }[];
   /**
@@ -280,7 +297,7 @@ export type KomReports = {
   /** Meddelanden per deltagare (handläggaren). Olästa först. */
   threads: KomThread[];
 };
-export const kommunReports = query("kommun.rapporter", z.object({})).returns<KomReports>();
+export const kommunReports = query("kommun.rapporter", ViewFilter).returns<KomReports>();
 
 // ================================================================ Mina uppgifter (/portal/mina-uppgifter)
 // Handläggarens egna uppgifter: namn, telefon och enhet (fritext). E-postadressen visas men ändras inte (den är inloggningen).

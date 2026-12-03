@@ -40,6 +40,8 @@ const PRAKTIK: NavItem = { to: "/praktik", label: "Arbetsgivare och praktik", ic
 const PULS: NavItem = { to: "/puls-och-kvalitet", label: "Puls & kvalitetsmätning", icon: "smile" };
 const AVVIKELSER: NavItem = { to: "/avtalsavvikelser", label: "Avtalsavvikelser", icon: "flag" };
 const LOGG: NavItem = { to: "/admin/logg", label: "Revisionslogg", icon: "book" };
+/** Kommunens vy (Karims beslut 2026-12-02): portalen som en kommunanvändare ser den – systemadministratören och avtalsansvarig. */
+const KOMMUNENS_VY: NavItem = { to: "/kommunens-vy", label: "Kommunens vy", icon: "eye" };
 /** Massanteckningar (coachmötet 2026-10-09). */
 const ANTECKNINGAR: NavItem = { to: "/anteckningar", label: "Anteckningar", icon: "edit" };
 /**
@@ -86,7 +88,7 @@ export const COMMON_GROUP_LABEL = "Min vardag";
 const ROLE_TAB: Partial<Record<SupplierRole, NavGroupDef>> = {
   samordnare: { label: "Samordning", items: [INKORG, FORFALLER, BYGG] },
   // Delmålen (Karims beslut 2026-11-11): avtalets katalog – avtalsansvarig ändrar listan.
-  avtalsansvarig: { label: "Avtalet", items: [INKORG, FORFALLER, AVVIKELSER, { to: "/admin/anvandare", label: "Kommunanvändare", icon: "users" }, BYGG, { to: "/avtal/delmal", label: "Delmål", icon: "target" }] },
+  avtalsansvarig: { label: "Avtalet", items: [INKORG, FORFALLER, AVVIKELSER, { to: "/admin/anvandare", label: "Kommunanvändare", icon: "users" }, KOMMUNENS_VY, BYGG, { to: "/avtal/delmal", label: "Delmål", icon: "target" }] },
   chef: { label: "Ledning", items: [{ to: "/ledning", label: "Ledningsvy", icon: "chart" }, AVVIKELSER, FORFALLER, BYGG, LOGG] },
   // Ekonomi bara för ekonomen (beslut 5, 2026-10-07: belopp syns bara för rollen ekonom). Prislistan har flyttat hit från avtalssidan.
   // Bonusfakturorna (Karims beslut 2026-11-04) – egna fakturor, skilda från månadens faktura.
@@ -99,6 +101,7 @@ const ROLE_TAB: Partial<Record<SupplierRole, NavGroupDef>> = {
     label: "Administratör",
     items: [
       { to: "/admin/anvandare", label: "Användare och roller", icon: "users" },
+      KOMMUNENS_VY,
       { to: "/admin/integrationer", label: "Underbiträden och integrationer", icon: "database" },
       { to: "/admin/mallar", label: "Mallar och utskick", icon: "mail" },
       LOGG,
@@ -133,14 +136,22 @@ export function navFor(role: Role, ctx: NavContext): NavGroup[] {
 export type PortalNavItem = { to: string; label: string };
 
 /**
- * Kommunportalens meny (inga förkortningar). Kommunen har bara rollen handläggare (beslut 2026-10-07) – beställarrapporten,
- * resultatfilen och rapporterna som Miljonbemanning delade med kommunens chef finns inte längre i portalen.
+ * Kommunportalens meny (inga förkortningar). Beställarrapporten, resultatfilen och rapporterna som Miljonbemanning delade med
+ * kommunens chef finns inte längre i portalen (beslut 2026-10-07). Kommunens enhetschef (Karims beslut 2026-12-02) ser alla
+ * handläggares deltagare – menyvalet heter då Deltagare.
  */
 export const PORTAL_NAV: Record<CustomerRole, PortalNavItem[]> = {
   kommun_handlaggare: [
     { to: "/portal", label: "Start" },
     { to: "/portal/bestall", label: "Beställ ny insats" },
     { to: "/portal/deltagare", label: "Mina deltagare" },
+    { to: "/portal/rapporter", label: "Rapporter och meddelanden" },
+    { to: "/portal/mina-uppgifter", label: "Mina uppgifter" },
+  ],
+  kommun_enhetschef: [
+    { to: "/portal", label: "Start" },
+    { to: "/portal/bestall", label: "Beställ ny insats" },
+    { to: "/portal/deltagare", label: "Deltagare" },
     { to: "/portal/rapporter", label: "Rapporter och meddelanden" },
     { to: "/portal/mina-uppgifter", label: "Mina uppgifter" },
   ],

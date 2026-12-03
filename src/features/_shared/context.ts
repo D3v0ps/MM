@@ -1,6 +1,6 @@
 // Hjälpare för hanterarna i de delade kommandona (utskick, notiser, uppgifter, avtalets konfiguration).
 // Bara för hanterare – importeras aldrig av skärmar. Texterna är exakt den gamla prototypens (prototyp/src/03-domain.js).
-import type { Role } from "@/api/roles";
+import { isCustomerRole, type Role } from "@/api/roles";
 import type { Ctx } from "@/api/server";
 import { DEFAULT_ORG_SETTINGS, requireOperational, type OperationalConfig, type OrgSettings } from "@/core/config";
 import { areaName, teamLabel } from "@/core/labels";
@@ -49,7 +49,7 @@ export async function hasRoleIn(ctx: Ctx, userId: string, contractId: string, ro
 export async function canEditCase(ctx: Ctx, c: Pick<Case, "personId" | "leadCoachId" | "referrerId">): Promise<boolean> {
   const { role, userId } = ctx.actor;
   if (role === "samordnare" || role === "avtalsansvarig" || role === "coach") return (await ctx.repo.table("persons").get(c.personId)) !== null;
-  if (role === "kommun_handlaggare") return c.referrerId === userId;
+  if (isCustomerRole(role)) return c.referrerId === userId; // handläggaren och enhetschefen: bara egna beställningar
   return role === "ekonom";
 }
 

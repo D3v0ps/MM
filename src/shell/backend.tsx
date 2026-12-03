@@ -5,13 +5,27 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
 import { keepPreviousData, QueryClient, QueryClientProvider, useQuery as useTanstackQuery, useQueryClient } from "@tanstack/react-query";
 import type { CommandDef, Invalidates, QueryDef } from "@/api/contract";
 
-/** Val per anrop. keepalive: anropet får slutföras även om sidan stängs (automatisk utkastsparning vid pagehide). */
-export type CommandOpts = { keepalive?: boolean };
+/**
+ * Val per anrop. viewAs: kommunens vy (Karims beslut 2026-12-02) – anropet körs som kommunanvändaren med id:t, bara läsning
+ * (src/api/view-as.ts). Servern prövar varje gång att den inloggade får det. Bara ett id – aldrig ett namn.
+ */
+export type QueryOpts = { viewAs?: string };
+/** keepalive: anropet får slutföras även om sidan stängs (automatisk utkastsparning vid pagehide). */
+export type CommandOpts = QueryOpts & { keepalive?: boolean };
 export type Backend = {
   mode: "demo" | "app";
-  query(key: string, params: unknown): Promise<unknown>;
+  query(key: string, params: unknown, opts?: QueryOpts): Promise<unknown>;
   command(key: string, payload: unknown, opts?: CommandOpts): Promise<unknown>;
 };
+
+/** Backend i kommunens vy: varje anrop bär målets id (src/shell/view-as.tsx). */
+export function viewAsBackend(inner: Backend, userId: string): Backend {
+  return {
+    mode: inner.mode,
+    query: (k, p) => inner.query(k, p, { viewAs: userId }),
+    command: (k, p, o) => inner.command(k, p, { ...o, viewAs: userId }),
+  };
+}
 
 export class BackendError extends Error {
   /** reason: vid 401 varför sessionen gick ut ("idle" = inaktiv, "max" = längsta tid) – från src/proxy.ts, visas på inloggningssidan. */
@@ -23,14 +37,14 @@ export class BackendError extends Error {
 /** Transport för riktiga appen. */
 export const httpBackend: Backend = {
   mode: "app",
-  query: (key, params) => rpc("query", key, params),
+  query: (key, params, opts) => rpc("query", key, params, opts),
   command: (key, payload, opts) => rpc("command", key, payload, opts),
 };
 async function rpc(kind: "query" | "command", key: string, input: unknown, opts?: CommandOpts) {
   const res = await fetch("/api/rpc", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ kind, key, input }),
+    body: JSON.stringify({ kind, key, input, ...(opts?.viewAs ? { viewAs: opts.viewAs } : {}) }),
     credentials: "same-origin",
     ...(opts?.keepalive ? { keepalive: true } : {}),
   });

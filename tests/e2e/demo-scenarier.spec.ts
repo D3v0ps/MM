@@ -15,8 +15,8 @@ async function expectAt(page: Page, path: string, role: string | null, perspecti
   await expect.poll(() => hashOf(page)).toBe(path);
   const persp = page.getByRole("group", { name: "Perspektiv" });
   await expect(persp.getByRole("button", { name: perspective })).toHaveAttribute("aria-pressed", "true");
-  // Kunden har bara rollen handläggare (beslut 2026-10-07) – då har prototypfältet ingen rollväljare, precis som för deltagaren.
-  if (role && perspective !== "Kund") await expect(page.getByLabel("Roll", { exact: true })).toHaveValue(role);
+  // Kunden har två roller sedan Karims beslut 2026-12-02 (handläggaren och enhetschefen) – deltagaren har ingen rollväljare.
+  if (role && perspective !== "Deltagare") await expect(page.getByLabel("Roll", { exact: true })).toHaveValue(role);
   else await expect(page.getByLabel("Roll", { exact: true })).toHaveCount(0);
 }
 

@@ -107,7 +107,7 @@ export async function loadSeedForExistingTables(db: PGlite, sql: string = readFi
   const missing = new Set<string>();
   // Tabeller från en senare migration vars rader testet inte behöver (opts.later): deras insert-satser tas bort.
   for (const t of opts.later ?? []) sql = sql.replace(new RegExp(`^insert into public\\.${t} \\([^)]*\\) values\\n[\\s\\S]*?\\);$`, "m"), "");
-  const out = sql.replace(/^truncate table (.+?) restart identity cascade;$/m, (_m, list: string) => {
+  let out = sql.replace(/^truncate table (.+?) restart identity cascade;$/m, (_m, list: string) => {
     const kept = list.split(", ").filter((t) => {
       const name = t.replace(/^public\./, "");
       if (existing.has(name)) return true;
@@ -119,6 +119,9 @@ export async function loadSeedForExistingTables(db: PGlite, sql: string = readFi
   for (const t of missing) {
     if (new RegExp(`^insert into public\\.${t} \\(`, "m").test(out)) throw new Error(`seed.sql har rader för public.${t}, som inte finns i databasen ännu – läs in dem efter migrationen i testet`);
   }
+  // Kommunens enhetschef (0054) finns inte före migrationen: hennes medlemskap läses in som handläggare i en äldre databas.
+  const chefRole = (await db.query<{ ok: boolean }>("select 'kommun_enhetschef' = any (mm.customer_roles()) as ok")).rows[0]?.ok === true;
+  if (!chefRole) out = out.replace(/'kommun_enhetschef'/g, "'kommun_handlaggare'");
   const cols = await db.query<{ t: string; c: string }>("select table_name as t, column_name as c from information_schema.columns where table_schema = 'public'");
   const have = new Set(cols.rows.map((r) => `${r.t}.${r.c}`));
   const later = new Set<string>();

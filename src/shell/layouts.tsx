@@ -20,13 +20,14 @@ import { Toaster } from "@/ui/toast";
 import { useCommand, useQuery } from "./backend";
 import { ROUTE_STATUS_ID } from "./page-effects";
 import { cancelLeaveDocument, confirmLeaveDocument, Link, useNav } from "./nav";
-import { activePath, navFor, NOTIFICATIONS_ITEM, PORTAL_LOGIN_PATH, PORTAL_START_PATH, portalNavFor, type NavItem } from "./nav-config";
+import { activePath, navFor, NOTIFICATIONS_ITEM, PORTAL_LOGIN_PATH, PORTAL_PROFILE_PATH, PORTAL_START_PATH, portalNavFor, type NavItem } from "./nav-config";
 import { HELP_PATH, PORTAL_HELP_PATH } from "@/features/hjalp/routes";
 import { CONTACT_PHONE } from "@/features/_shared/contact";
 import { toE164 } from "@/core/phone";
 import { startPathFor, type RouteMatch } from "./routes";
 import { useRuntime } from "./runtime";
 import { useSession } from "./session";
+import { ViewAsBar } from "./view-as";
 
 export function LayoutFor({ match, children }: { match: RouteMatch; children: ReactNode }) {
   const area: LayoutArea = match.route.area;
@@ -42,6 +43,8 @@ export function LayoutFor({ match, children }: { match: RouteMatch; children: Re
       <div className="flex flex-1 flex-col">
         <SkipLink />
         <DevBar />
+        {/* Kommunens vy (Karims beslut 2026-12-02): "Kommunens vy: <namn>" och Avsluta överst på varje sida i vyn. */}
+        <ViewAsBar />
         {body}
         {/* Skalet läser upp sidans titel här vid sidbyte (src/shell/page-effects.tsx). */}
         <div id={ROUTE_STATUS_ID} role="status" aria-live="polite" aria-atomic="true" className="sr-only" />
@@ -427,6 +430,9 @@ function PortalFooter({ match }: { match: RouteMatch }) {
   );
 }
 
+/** Portalens sidor som bara skriver – visas inte i menyn i kommunens vy. */
+const READ_ONLY_HIDDEN = ["/portal/bestall", PORTAL_PROFILE_PATH];
+
 function PortalHeader({ match }: { match: RouteMatch }) {
   const nav = useNav();
   const session = useSession();
@@ -448,7 +454,8 @@ function PortalHeader({ match }: { match: RouteMatch }) {
       <span className="sr-only"> – till startsidan</span>
     </Link>
   );
-  const logout = (
+  // Kommunens vy: ingen utloggning härifrån – vyn avslutas med Avsluta i raden överst (den inloggade är Miljonbemanning).
+  const logout = session.viewAs ? null : (
     <button type="button" onClick={signOut} className={cn(buttonVariants({ kind: "ghost" }), "text-body portal:text-body max-[900px]:justify-start max-[480px]:px-3")}>
       <Icon name="logout" />
       Logga ut
@@ -476,7 +483,8 @@ function PortalHeader({ match }: { match: RouteMatch }) {
       </header>
     );
   }
-  const items = portalNavFor(actor.role);
+  // Kommunens vy: bara läsning – inte Beställ ny insats och inte Mina uppgifter (kommunanvändarens egna formulär).
+  const items = portalNavFor(actor.role).filter((it) => !session.viewAs || !READ_ONLY_HIDDEN.includes(it.to));
   const active = activePath(nav.path, items.map((i) => i.to));
   return (
     <header ref={rootRef} className={header} data-print="hide">

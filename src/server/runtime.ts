@@ -56,10 +56,13 @@ export async function currentPersona(): Promise<Persona | null> {
   return { ...persona, actor: { ...persona.actor, testerId } };
 }
 
-/** Kör en fråga eller ett kommando i rätt körläge. Kastar ApiError (status + text till användaren) vid fel. */
-export async function runRpc(kind: "query" | "command", key: string, input: unknown): Promise<unknown> {
-  if (BACKEND === "supabase") return runLive(kind, key, input);
+/**
+ * Kör en fråga eller ett kommando i rätt körläge. Kastar ApiError (status + text till användaren) vid fel. viewAs = kommunens vy
+ * (Karims beslut 2026-12-02): kommunanvändarens id – bara läsning, prövas av src/api/view-as.ts.
+ */
+export async function runRpc(kind: "query" | "command", key: string, input: unknown, viewAs?: string): Promise<unknown> {
+  if (BACKEND === "supabase") return runLive(kind, key, input, viewAs);
   const persona = await currentPersona();
   if (!persona) throw new ApiError(403, "unauthenticated", "Du är inte inloggad.");
-  return memoryRuntime().run(kind, key, input, persona.actor);
+  return memoryRuntime().run(kind, key, input, persona.actor, viewAs);
 }

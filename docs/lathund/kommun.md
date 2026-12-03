@@ -92,6 +92,16 @@ När en orderbekräftelse, månadsrapport eller slutrapport finns i portalen få
 4. Yrkesområdet och kommundelen står under deltagarens uppgifter. Är kommundelen fel? Skriv till coachen under **Säkra meddelanden**.
 5. Vill du skriva till coachen: tryck på **Nytt meddelande** under Säkra meddelanden. Skriv aldrig personnummer i ett meddelande. Ärendenumret räcker.
 
+## För kommunens enhetschef
+
+Har du rollen **Kommunens enhetschef** ser du alla handläggares beställningar. Rollen får du av Miljonbemanning.
+
+1. Välj under **Visa** överst på startsidan, under **Deltagare** och under **Rapporter och meddelanden**. **Alla handläggare** visar allt. Välj ett namn för att se portalen så som den handläggaren ser den.
+2. I en annan handläggares beställning kan du läsa. Du kan inte skriva meddelanden, besluta eller kvittera där.
+3. I dina egna beställningar gör du allt som en handläggare gör.
+
+Mejl och uppgifter får du bara om dina egna beställningar. Under **Att göra** står bara det som du själv ska göra.
+
 ## Avbryta en insats
 
 Vill du avbryta en insats? Mejla **avrop@miljonbemanning.se** och skriv ärendenumret i ämnesraden. Skriv inga personnummer i mejlet. Adressen står också längst ner på deltagarens sida i portalen.

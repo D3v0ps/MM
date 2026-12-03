@@ -105,7 +105,7 @@ insert into public.buyer_references (id, customer_id, reference, unit, active, n
   ('br-hallunda', 'org-botkyrka', '7730045120', 'Arbetsmarknadsenheten Hallunda–Fittja', true, null),
   ('br-tumba-fel', 'org-botkyrka', '55102983', 'Arbetsmarknadsenheten Tumba', false, 'Finns inte hos kommunen. Tilläggsfakturan för december returnerades 2027-01-12.');
 
--- profiles (24)
+-- profiles (25)
 insert into public.profiles (id, organization_id, full_name, email, phone, title, active, last_login_at, customer_unit, buyer_reference_id, team_role, invited_at, invited_by, auth_user_id, is_tester) values
   ('u-sara', 'org-mb', 'Sara Lindqvist', 'sara.lindqvist@miljonbemanning.se', '08-000 00 11', 'Operativ samordnare', true, null, null, null, null, null, null, '5b3f9850-b4b8-5c20-8b45-10ad5c06dcf2', false),
   ('u-johan', 'org-mb', 'Johan Berg', 'johan.berg@miljonbemanning.se', '08-000 00 12', 'Avtalsansvarig (kundansvarig Botkyrka)', true, null, null, null, null, null, null, '92f5886b-7e64-5963-84ed-1f45e139ffb6', false),
@@ -124,6 +124,7 @@ insert into public.profiles (id, organization_id, full_name, email, phone, title
   ('k-ahmed', 'org-botkyrka', 'Ahmed Yusuf', 'ahmed.yusuf@botkyrka.se', '08-530 000 12', 'Handläggare', true, null, 'Arbetsmarknadsenheten Tumba', 'br-tumba', null, null, null, 'c4191ec5-5dd4-504e-bf93-b9148a99d476', false),
   ('k-linda', 'org-botkyrka', 'Linda Karlsson', 'linda.karlsson@botkyrka.se', '08-530 000 13', 'Handläggare', true, null, 'Arbetsmarknadsenheten Hallunda–Fittja', 'br-hallunda', null, null, null, 'e97b30fe-d39d-5eae-96f5-c4e64411e611', false),
   ('k-omar', 'org-botkyrka', 'Omar Farah', 'omar.farah@botkyrka.se', '08-530 000 14', 'Arbetsmarknadscoach', true, null, 'Arbetsmarknadsenheten Alby', 'br-alby', null, null, null, '07f9980b-579e-57d1-ac01-689f7dacfb97', false),
+  ('k-sanna', 'org-botkyrka', 'Sanna Holm', 'sanna.holm@botkyrka.se', '08-530 000 17', 'Enhetschef', true, null, 'Arbetsmarknadsenheten', null, null, null, null, '64414d22-6003-5b01-b465-b516d74ef891', false),
   ('tester-karim', 'org-mb', 'Karim Khalil', 'karim.khalil@miljonbemanning.se', '', 'Systemadministratör', true, null, null, null, null, null, null, null, true),
   ('tester-ali', 'org-mb', 'Ali Khalil', 'ali.khalil@miljonbemanning.se', '', 'Systemadministratör', true, null, null, null, null, null, null, null, true),
   ('tester-sara', 'org-mb', 'Sara Salah', 'sara.salah@miljonbemanning.se', '', 'Systemadministratör', true, null, null, null, null, null, null, null, true),
@@ -132,7 +133,7 @@ insert into public.profiles (id, organization_id, full_name, email, phone, title
   ('tester-moda', 'org-mb', 'Moda Habib', 'moda.habib@miljonbemanning.se', '', 'Systemadministratör', true, null, null, null, null, null, null, null, true),
   ('tester-yacine', 'org-mb', 'Yacine Laghmari', 'yacine.laghmari@miljonbemanning.se', '', 'Systemadministratör', true, null, null, null, null, null, null, null, true);
 
--- memberships (25)
+-- memberships (26)
 insert into public.memberships (id, user_id, contract_id, role, customer_unit) values
   ('u-sara:c-bot', 'u-sara', 'c-bot', 'samordnare', null),
   ('u-johan:c-bot', 'u-johan', 'c-bot', 'avtalsansvarig', null),
@@ -151,6 +152,7 @@ insert into public.memberships (id, user_id, contract_id, role, customer_unit) v
   ('k-ahmed:c-bot', 'k-ahmed', 'c-bot', 'kommun_handlaggare', 'Arbetsmarknadsenheten Tumba'),
   ('k-linda:c-bot', 'k-linda', 'c-bot', 'kommun_handlaggare', 'Arbetsmarknadsenheten Hallunda–Fittja'),
   ('k-omar:c-bot', 'k-omar', 'c-bot', 'kommun_handlaggare', 'Arbetsmarknadsenheten Alby'),
+  ('k-sanna:c-bot', 'k-sanna', 'c-bot', 'kommun_enhetschef', 'Arbetsmarknadsenheten'),
   ('tester-karim:c-bot', 'tester-karim', 'c-bot', 'admin', null),
   ('tester-ali:c-bot', 'tester-ali', 'c-bot', 'admin', null),
   ('tester-sara:c-bot', 'tester-sara', 'c-bot', 'admin', null),
