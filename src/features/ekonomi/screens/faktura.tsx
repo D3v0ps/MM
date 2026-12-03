@@ -280,10 +280,13 @@ function Faktura({ v, crumbs }: { v: InvoicePreviewView & { month: string }; cru
         </PaperFixedText>
       </Paper>
       {p.spec && <SpecificationPaper v={v} markedCaseNumber={marked?.caseNumber ?? null} />}
+      {/* Bara för ekonomen på skärmen – skrivs aldrig ut (Karims beslut 2026-12-03, H2: inte på något som lämnar appen). */}
       {marked && p.notes[marked.lineKey] && (
-        <Card title={`Upparbetat och återstående – ${marked.caseNumber}`} icon="layers">
-          <p>{p.notes[marked.lineKey]}</p>
-        </Card>
+        <div data-print="hide">
+          <Card title={`Upparbetat och återstående – ${marked.caseNumber}`} icon="layers">
+            <p>{p.notes[marked.lineKey]}</p>
+          </Card>
+        </div>
       )}
       <Card title="Fältmappning Fortnox → Peppol" icon="link" flush>
         <Table

@@ -420,6 +420,8 @@ test("7. fakturans förhandsvisning (Peppol): hela månadens faktura med raden m
   expect(t).toContain("Tidigare fakturerat:");
   expect(t).toContain("Upparbetat inklusive denna faktura:");
   expect(t).toContain("Återstår av beställningen:");
+  // Upparbetat och återstående är bara för ekonomen på skärmen – det skrivs aldrig ut (Karims beslut 2026-12-03, H2).
+  await expect(main(page).locator('[data-print="hide"]').filter({ hasText: "Upparbetat och återstående" })).toHaveCount(1);
   expect(t).not.toMatch(/\b1 veckor\b/);
   expect(t).toContain("9 siffror som börjar med 99");
   expect(t).toContain("8–10 siffror");

@@ -17,7 +17,7 @@ import { createSeed, DEMO_START } from "@/data/seed";
 import type { TableName, Tables } from "@/data/schema";
 import { bonusWithdraw } from "@/features/bonus/api";
 import { ensureBonusClaims } from "@/features/bonus/ensure";
-import { billingRegisterExternal, ekoRun } from "./api";
+import { billingRegisterExternal, ekoRun, ekoStart } from "./api";
 
 const SEED: MemoryData<Tables> = createSeed();
 let rt: MemoryRuntime;
@@ -60,6 +60,11 @@ describe("registrera en faktura från Fortnox", () => {
     const inv = (await qry(ekoRun, { month: "2027-01" })).invoices.find((x) => x.id === res.invoiceId)!;
     expect(inv.created).toBe(true);
     expect(inv.checks.map((c) => [c.label, c.severity])).toEqual([["Beställarreferens saknas", "info"]]);
+    // Referensen står med läget Saknas (inte Fel format), och fakturan blir aldrig en uppgift att fylla i referensen – den är skapad.
+    expect(inv.ref).toMatchObject({ ok: false, label: "Saknas" });
+    const start = await qry(ekoStart, {});
+    expect([...start.refInvoices, ...start.returned].map((r) => r.invoiceId), "Att åtgärda").not.toContain(res.invoiceId);
+    expect(start.current?.invoiceRows.find((r) => r.invoiceId === res.invoiceId)?.bucket ?? "ready").toBe("ready");
     // Loggen: bara id:n och antal – aldrig referensen.
     const log = rows("audit_log").filter((l) => l.action === "billing.registered_external");
     expect(log.map((l) => l.details)).toEqual([{ month: "2027-01", invoiceNo: "90001", cases: 2, weeks: res.weeks, steps: 2, buyerReference: false }]);
