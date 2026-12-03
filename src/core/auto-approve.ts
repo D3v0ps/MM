@@ -6,13 +6,43 @@
 // arbetsdagen godkänns bedömningen automatiskt. Fram till dess kan coachen ändra den. Det är en regel i appen, inte ett AI-beslut.
 //
 // Dagen: den workingDay:e arbetsdagen (progression.autoApprove i avtalet, Botkyrka 3) i månaden efter den bedömda månaden –
-// Stockholmstid, svenska helgdagar (de uträknade och tabellen holidays). Från kl. 00.00 den dagen.
+// Stockholmstid, svenska helgdagar (de uträknade och tabellen holidays). Från kl. 00.00 den dagen – och bara en version som stått orörd
+// i AUTO_APPROVE_STABLE_MINUTES sedan en körning såg den klara kontrollen (granskningen 2026-12-03, se nedan).
 // Godkänd automatiskt: status approved och decided_by = AUTO_APPROVER ("system", samma id som systemets andra steg). Ingen ny kolumn.
 // Kommunen ser aldrig hur bedömningen godkändes – månadsrapporten visar huvudcoachen (approverName i src/features/rapporter/model.ts).
-import { addMonths, dayOf, fmtDateFull, monthName, nthWorkingDay, type LocalDate, type LocalDateTime, type MonthKey } from "./time";
+import { addMinutes, addMonths, dayOf, fmtDateFull, monthName, nthWorkingDay, type LocalDate, type LocalDateTime, type MonthKey } from "./time";
 
 /** decided_by för en automatiskt godkänd månadsbedömning – systemets id (SYSTEM_ACTOR.userId i src/api/roles.ts). */
 export const AUTO_APPROVER = "system";
+
+/**
+ * Så länge ska bedömningen ha stått oförändrad innan den godkänns automatiskt (granskningen 2026-12-03, samordnarens standard – öppen
+ * för Karim). En körning som finner att bedömningen klarar kontrollen godkänner den inte direkt: den skriver revisionsloggens rad
+ * assessment.auto_approve_seen med versionen. Först en senare körning, minst så här många minuter efter den första som såg samma
+ * version, godkänner – och bara om versionen fortfarande är densamma. Varje sparning (också coachens autosparning) ger en ny version,
+ * så en text som coachen håller på att skriva godkänns aldrig mitt i – coachen ska ha lämnat den orörd i minst en timme.
+ */
+export const AUTO_APPROVE_STABLE_MINUTES = 60;
+
+/** Revisionsloggens rad när en körning har sett att bedömningen klarar kontrollen (id:n och versionen – aldrig text). */
+export const AUTO_APPROVE_SEEN_ACTION = "assessment.auto_approve_seen";
+
+/**
+ * Första gången en körning såg just den här versionen klara kontrollen (revisionsloggens rader assessment.auto_approve_seen för
+ * bedömningen). null = ingen körning har sett den. Versionen ökar vid varje sparning, så samma version betyder samma innehåll.
+ */
+export function firstSeenAt(rows: readonly { entityId: string | null; occurredAt: LocalDateTime; details: Record<string, unknown> }[], assessmentId: string, version: number): LocalDateTime | null {
+  let first: LocalDateTime | null = null;
+  for (const r of rows) {
+    if (r.entityId !== assessmentId || Number(r.details?.version) !== version) continue;
+    if (first == null || r.occurredAt < first) first = r.occurredAt;
+  }
+  return first;
+}
+
+/** Har bedömningen stått oförändrad länge nog (firstSeenAt minst AUTO_APPROVE_STABLE_MINUTES före now)? */
+export const stableSince = (seenAt: LocalDateTime | null, now: LocalDateTime): boolean =>
+  seenAt != null && addMinutes(seenAt, AUTO_APPROVE_STABLE_MINUTES) <= now;
 
 /** Godkänd automatiskt (av regeln, inte av en människa)? */
 export const isAutoApproved = (ma: { status: string; decidedBy: string | null } | null | undefined): boolean =>

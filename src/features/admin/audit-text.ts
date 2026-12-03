@@ -31,6 +31,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "assessment.ai_redraft": "Gjorde om AI-utkasten för månaden", "assessment.ai_needs_review": "Fyllde inte i AI-utkast som hänvisar till underlaget", "assessment.ai_reverted": "Tog bort AI-utkastets ifyllda uppgifter – samtycket till AI saknas",
   // Månadsbedömningen godkänns automatiskt den 3:e arbetsdagen (Karims beslut 2026-12-03) – en regel i appen, inte AI.
   "assessment.auto_approved": "Godkände månadsbedömningen automatiskt (avtalets arbetsdag)",
+  "assessment.auto_approve_seen": "Månadsbedömningen klarade kontrollen – godkänns automatiskt om den står orörd en timme",
   "assessment.auto_approve_held": "Godkände inte månadsbedömningen automatiskt – uppgift till huvudcoachen", "intake.saved": "Sparade kartläggning", "intake.approved": "Godkände kartläggning",
   "check_in.discarded": "Tog bort utkast till mötesrapport", "intake.discarded": "Tog bort utkast till kartläggning",
   "event.added": "Registrerade händelse", "result.verified": "Verifierade resultat", "message.sent": "Skickade meddelande", "alert.acknowledged": "Kvitterade flagga",

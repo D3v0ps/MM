@@ -16,8 +16,11 @@
 --      och klara – inga draft_monthly- eller redraft_monthly-jobb i kön eller pågående. Filen vägrar annars.
 --   3. Kontrollfilen supabase/manual/2026-12-ai-text-kallhanvisningar-kontroll.sql är körd och det som den listar är läst i appen
 --      (det som inte är godkänt är ändrat där det behövs). Filen kan inte se det – kör den först.
---   4. Den här filen. Den 3 december 2026 är redan den 3:e arbetsdagen i december: inom tio minuter (rapportjobbet) godkänns varje
---      månadsbedömning för november som fortfarande är ett utkast och klarar kontrollen, och huvudcoacherna får en uppgift för resten.
+--   4. Den här filen – UTANFÖR ARBETSTID (efter kl. 18 eller före kl. 07), så att ingen coach har en novemberbedömning öppen och
+--      skriver i den. Den 3 december 2026 är redan den 3:e arbetsdagen i december: inom tio minuter (rapportjobbet) skrivs varje
+--      månadsbedömning för november som fortfarande är ett utkast och klarar kontrollen upp (assessment.auto_approve_seen), och en
+--      timme senare godkänns den om den inte har ändrats (granskningen 2026-12-03: en halvskriven text godkänns aldrig mitt i).
+--      Huvudcoacherna får en uppgift för resten direkt.
 --
 -- Vad filen gör, i en transaktion:
 --   - Sätter progression.autoApprove = { "workingDay": 3 } i avtalskonfigurationen för avtalet med avtalsnummer 332026110 (samma som
@@ -30,7 +33,7 @@
 -- Filen tål att köras igen: har avtalet redan nyckeln med dag 3 ändras ingenting och ingen ny rad skrivs i revisionsloggen.
 --
 -- Följder: filen ändrar inga månadsbedömningar själv. Rapportjobbet (var tionde minut) godkänner från dagen – status approved,
--- decided_by 'system' – det som klarar kontrollen (samlad status finns, inget område saknar observation, ingen AI-text utan samtycke,
+-- decided_by 'system', tidigast en timme efter körningen som först såg samma version – det som klarar kontrollen (samlad status finns, inget område saknar observation, ingen AI-text utan samtycke,
 -- inga källhänvisningar, inget märkt "kontrollera", inga personnummer och inga känsliga ord i det som kommunen ser), och flyttar
 -- månadsrapporten från utkast till granskad. Inget levereras. Resten blir en uppgift till huvudcoachen på Min vecka. Bara månaden att
 -- bedöma nu (november i december) – äldre utkast rörs aldrig.

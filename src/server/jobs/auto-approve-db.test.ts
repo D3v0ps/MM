@@ -2,7 +2,9 @@
 // supabase/seed.sql) – som service role, precis som jobbkörningen i drift: steget i rapportjobbet (ensureAutoApprovals) via
 // appRepo(postgrestClient(tx)), samma SupabaseRepo som produktionen (jsonb, updateIf, timestamptz). Bevisar mot Postgres:
 //   * godkänt med decided_by 'system' (text, ingen främmande nyckel), tiden i Stockholm, versionen + 1 – rapporten granskad
-//   * versionsvakten i databasen: en samtidig sparning av coachen gör att inget skrivs; nästa körning godkänner
+//   * först när samma version stått orörd en timme (granskningen 2026-12-03): den första körningen skriver bara revisionsloggens rad
+//     assessment.auto_approve_seen (id:n och versionen), en senare godkänner – raden läses tillbaka ur audit_log
+//   * versionsvakten i databasen: en samtidig sparning av coachen gör att inget skrivs; en senare körning godkänner
 //   * uppgiften till huvudcoachen (tasks, kind assessment_held) – och RLS: mottagaren ser den, kommunens handläggare inte
 //   * revisionsloggen bara med id:n och koder; idempotent
 // Bara påhittade uppgifter. Kör: npx vitest run src/server/jobs/auto-approve-db.test.ts
@@ -24,6 +26,8 @@ import { REPORT_SCHEDULE_JOB } from "./reports";
 import { jobCtx } from "./system-ctx";
 
 const NOW = "2027-02-03T00:05";
+/** En timme efter NOW: samma version har stått orörd länge nog. */
+const LATER = "2027-02-03T01:05";
 const NADIA = "case-260143";
 const NADIA_JAN = "rep-16011";
 let db: PGlite;
@@ -55,17 +59,27 @@ describe("ensureAutoApprovals mot databasen", () => {
       await clean(tx);
       const before = await rowOf(tx);
       expect(before.status).toBe("draft");
-      const r = await ensureAutoApprovals(ctxOf(tx), { floor: null });
+      // Den första körningen: bara uppskriven, med versionen i revisionsloggen.
+      const first = await ensureAutoApprovals(ctxOf(tx), { floor: null });
+      expect(first).toMatchObject({ approved: [], recheckAt: LATER });
+      expect(first.pending).toContain(before.id);
+      expect(await rowOf(tx)).toEqual(before);
+      const seen = (await tx.query<{ actor_id: string; details: Record<string, unknown> }>("select actor_id, details from public.audit_log where action = 'assessment.auto_approve_seen' and entity_id = $1", [before.id])).rows;
+      expect(seen).toEqual([{ actor_id: "system", details: { caseId: NADIA, caseIds: [NADIA], month: "2027-01", version: before.version, automatic: true } }]);
+      // En minut för tidigt: ingenting, och ingen ny rad.
+      expect((await ensureAutoApprovals(ctxOf(tx, "2027-02-03T01:04"), { floor: null })).approved).toEqual([]);
+      const r = await ensureAutoApprovals(ctxOf(tx, LATER), { floor: null });
       expect(r.approved).toContain(before.id);
       const after = await rowOf(tx);
-      expect(after).toEqual({ ...before, status: "approved", decided_by: "system", decided_at: NOW, version: before.version + 1 });
+      expect(after).toEqual({ ...before, status: "approved", decided_by: "system", decided_at: LATER, version: before.version + 1 });
+      expect((await tx.query("select 1 from public.audit_log where action = 'assessment.auto_approve_seen' and entity_id = $1", [before.id])).rows).toHaveLength(1);
       const rep = (await tx.query<{ status: string; delivered_at: string | null }>("select status, delivered_at from public.reports where id = $1", [NADIA_JAN])).rows[0];
       expect(rep).toEqual({ status: "reviewed", delivered_at: null });
       const logs = (await tx.query<{ actor_id: string; details: Record<string, unknown> }>("select actor_id, details from public.audit_log where action = 'assessment.auto_approved' and entity_id = $1", [before.id])).rows;
       expect(logs).toHaveLength(1);
       expect(logs[0]).toMatchObject({ actor_id: "system", details: { caseId: NADIA, month: "2027-01", reportId: NADIA_JAN, automatic: true, version: before.version + 1 } });
       // En körning till: ingenting nytt.
-      const again = await ensureAutoApprovals(ctxOf(tx, "2027-02-03T00:15"), { floor: null });
+      const again = await ensureAutoApprovals(ctxOf(tx, "2027-02-03T01:15"), { floor: null });
       expect(again.approved).toEqual([]);
       expect(await rowOf(tx)).toEqual(after);
       expect((await tx.query("select 1 from public.audit_log where action = 'assessment.auto_approved' and entity_id = $1", [before.id])).rows).toHaveLength(1);
@@ -79,16 +93,19 @@ describe("ensureAutoApprovals mot databasen", () => {
       // Rapportutkasten är redan gjorda fram till nu (högvattenmärket) – bara stegen efter dem.
       const state = { floor: null, checkedThrough: async () => NOW, markChecked: async () => undefined };
       const job = { id: "job-report_schedule-test", kind: REPORT_SCHEDULE_JOB, payload: {}, status: "running", attempts: 1, runAfter: NOW, lastError: null, createdAt: NOW, createdBy: null, finishedAt: null } as unknown as JobRow;
-      const out = await JOB_HANDLERS[REPORT_SCHEDULE_JOB].run(job, { reportSchedule: async () => ({ ctx: ctxOf(tx), state }) } as unknown as JobDeps);
-      expect(out).toBe("created");
-      expect(await rowOf(tx)).toMatchObject({ status: "approved", decided_by: "system", decided_at: NOW, version: before.version + 1 });
+      const runAt = (now: string) => JOB_HANDLERS[REPORT_SCHEDULE_JOB].run(job, { reportSchedule: async () => ({ ctx: ctxOf(tx, now), state }) } as unknown as JobDeps);
+      await runAt(NOW);
+      expect((await rowOf(tx)).status).toBe("draft");
+      expect(await runAt(LATER)).toBe("created");
+      expect(await rowOf(tx)).toMatchObject({ status: "approved", decided_by: "system", decided_at: LATER, version: before.version + 1 });
     });
   });
 
-  it("versionsvakten: coachen sparar mellan läsningen och skrivningen – inget skrivs; nästa körning godkänner det coachen sparade", async () => {
+  it("versionsvakten: coachen sparar mellan läsningen och skrivningen – inget skrivs; en senare körning godkänner det coachen sparade", async () => {
     await asService(async (tx) => {
       await clean(tx);
-      const base = ctxOf(tx);
+      await ensureAutoApprovals(ctxOf(tx), { floor: null });
+      const base = ctxOf(tx, LATER);
       const racing: Ctx = {
         ...base,
         system: {
@@ -117,7 +134,9 @@ describe("ensureAutoApprovals mot databasen", () => {
       expect(r.conflicts).toBeGreaterThan(0);
       expect(await rowOf(tx)).toMatchObject({ status: "draft", decided_by: null, version: before.version + 1 });
       expect((await tx.query<{ status: string }>("select status from public.reports where id = $1", [NADIA_JAN])).rows[0].status).toBe("draft");
-      expect((await ensureAutoApprovals(ctxOf(tx, "2027-02-03T00:15"), { floor: null })).approved).toContain(before.id);
+      // Coachens version är ny: uppskriven nästa körning, godkänd en timme senare.
+      expect((await ensureAutoApprovals(ctxOf(tx, "2027-02-03T01:15"), { floor: null })).pending).toContain(before.id);
+      expect((await ensureAutoApprovals(ctxOf(tx, "2027-02-03T02:15"), { floor: null })).approved).toContain(before.id);
       expect(await rowOf(tx)).toMatchObject({ status: "approved", decided_by: "system", version: before.version + 2 });
       expect((await tx.query<{ summary: string }>("select summary from public.monthly_assessments where id = $1", [before.id])).rows[0].summary).toBe("Coachens nya text.");
     });

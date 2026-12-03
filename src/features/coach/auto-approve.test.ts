@@ -5,12 +5,15 @@
 //   * varje orsak att inte godkänna (samlad status, område utan observation, AI-text utan samtycke, källhänvisning, "kontrollera",
 //     personnummer, känsliga ord) – uppgiften till huvudcoachen (annars intagsansvarige), revisionsloggen bara med id:n och koder
 //   * coachens godkända rader rörs aldrig; en samtidig sparning av coachen vinner; idempotent; ett pågående AI-utkast väntar
+//   * bara en bedömning som stått oförändrad en timme (granskningen 2026-12-03): den första körningen som ser en version klara
+//     kontrollen skriver bara upp den (assessment.auto_approve_seen), en senare godkänner – en halvskriven text som coachen
+//     autosparat när en stoppad bedömning rättas godkänns aldrig av nästa körning
 //   * kommunen ser aldrig att bedömningen godkändes automatiskt
 import { beforeEach, describe, expect, it } from "vitest";
 import type { CommandDef, ParamsOf, QueryDef, ResultOf } from "@/api/contract";
 import { SYSTEM_ACTOR, type Actor, type Role } from "@/api/roles";
 import type { Ctx } from "@/api/server";
-import { AUTO_APPROVER, autoApproveDay, heldTaskId, HOLD_REASON_TEXT, isAutoApproved } from "@/core/auto-approve";
+import { AUTO_APPROVE_SEEN_ACTION, AUTO_APPROVE_STABLE_MINUTES, AUTO_APPROVER, autoApproveDay, heldTaskId, HOLD_REASON_TEXT, isAutoApproved } from "@/core/auto-approve";
 import { BOTKYRKA_CONFIG } from "@/core/config";
 import { autoArea } from "@/core/monthly-prefill";
 import { listPersonas } from "@/data/actors";
@@ -56,6 +59,15 @@ const log = (action: string) => rows("audit_log").filter((l) => l.action === act
 const taskOf = (assessmentId: string) => rows("tasks").find((t) => t.id === heldTaskId(assessmentId));
 const at = (t: string) => rt.clock.set(t);
 const job = (ctx: Ctx = sys(), floor: string | null = null) => ensureAutoApprovals(ctx, { floor });
+/** En timme efter t – då har en bedömning som en körning såg vid t stått oförändrad länge nog. */
+const later = (t: string) => addMinutes(t, AUTO_APPROVE_STABLE_MINUTES);
+/** Två körningar: den första (vid t) ser bedömningen klara kontrollen, den andra (en timme senare) godkänner. Den andras resultat. */
+const jobTwice = async (t = `${DAY3}T00:05`, ctx: () => Ctx = sys) => {
+  at(t);
+  await job(ctx());
+  at(later(t));
+  return job(ctx());
+};
 const AREAS = BOTKYRKA_CONFIG.progression.areas;
 
 /** Nadias januari som klarar kontrollen: samlad status, inga texter som stoppas, områdena automatiska. */
@@ -104,10 +116,24 @@ describe("jobbsteget", () => {
     const before = clean();
     const outbound = rows("outbound_messages").length;
     at(`${DAY3}T00:00`);
+    // Den första körningen godkänner inte: den skriver upp versionen som klarade kontrollen (bara id:n och versionen).
+    const first = await job();
+    expect(first.approved).toEqual([]);
+    expect(first.pending).toContain(before.id);
+    expect(first.recheckAt).toBe(`${DAY3}T01:00`);
+    expect(maOf(NADIA)).toEqual(before);
+    const seen = log(AUTO_APPROVE_SEEN_ACTION).filter((x) => x.entityId === before.id);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject({ actorId: AUTO_APPROVER, details: { caseId: NADIA, month: JAN, version: before.version, automatic: true } });
+    // Inte förrän versionen stått orörd en timme – och ingen ny rad för samma version.
+    at(`${DAY3}T00:59`);
+    expect((await job()).approved).toEqual([]);
+    expect(log(AUTO_APPROVE_SEEN_ACTION).filter((x) => x.entityId === before.id)).toHaveLength(1);
+    at(`${DAY3}T01:00`);
     const r = await job();
     expect(r.approved).toContain(before.id);
     const ma = maOf(NADIA);
-    expect(ma).toEqual({ ...before, status: "approved", decidedBy: AUTO_APPROVER, decidedAt: `${DAY3}T00:00`, version: before.version + 1 });
+    expect(ma).toEqual({ ...before, status: "approved", decidedBy: AUTO_APPROVER, decidedAt: `${DAY3}T01:00`, version: before.version + 1 });
     expect(isAutoApproved(ma)).toBe(true);
     // Samlad status, områdena, texterna och planen är som förut – regeln sätter ingenting själv.
     expect(ma.overallStatus).toBe("green");
@@ -126,10 +152,9 @@ describe("jobbsteget", () => {
     clean();
     rt.store.insertRow("holidays", { date: "2027-02-03", name: "Extra ledig dag (påhittad)" } as Tables["holidays"]);
     at(`${DAY3}T12:00`);
-    expect((await job()).approved).toEqual([]);
+    expect(await job()).toMatchObject({ approved: [], pending: [] });
     expect(maOf(NADIA).status).toBe("draft");
-    at("2027-02-04T00:00");
-    expect((await job()).approved).toContain(maOf(NADIA).id);
+    expect((await jobTwice("2027-02-04T00:00")).approved).toContain(maOf(NADIA).id);
     expect(maOf(NADIA).status).toBe("approved");
   });
 
@@ -147,9 +172,9 @@ describe("jobbsteget", () => {
   it("golvet (testmiljöns testdata): en dag som började senast vid golvet rörs inte", async () => {
     clean();
     at(`${DAY3}T00:05`);
-    expect((await job(sys(), `${DAY3}T00:00`)).approved).toEqual([]);
+    expect(await job(sys(), `${DAY3}T00:00`)).toMatchObject({ approved: [], pending: [] });
     expect(maOf(NADIA).status).toBe("draft");
-    expect((await job(sys(), "2027-02-02T23:59")).approved).toContain(maOf(NADIA).id);
+    expect((await job(sys(), "2027-02-02T23:59")).pending).toContain(maOf(NADIA).id);
   });
 
   it("utan progression.autoApprove i avtalet är regeln avstängd", async () => {
@@ -165,10 +190,9 @@ describe("jobbsteget", () => {
 
   it("idempotent: en körning till ändrar ingenting och loggar inget nytt – varken godkännanden eller uppgifter", async () => {
     clean();
-    at(`${DAY3}T00:05`);
-    await job();
+    expect((await jobTwice()).approved).toContain(maOf(NADIA).id);
     const snapshot = { ma: structuredClone(rows("monthly_assessments")), tasks: structuredClone(rows("tasks")), log: rows("audit_log").length, reports: structuredClone(rows("reports")) };
-    at(`${DAY3}T00:15`);
+    at(`${DAY3}T01:15`);
     const again = await job();
     expect(again.approved).toEqual([]);
     expect(rows("monthly_assessments")).toEqual(snapshot.ma);
@@ -187,9 +211,11 @@ describe("jobbsteget", () => {
     expect(maOf(NADIA).decidedBy).toBe("u-amira");
   });
 
-  it("en samtidig sparning av coachen vinner: versionen stämmer inte – inget skrivs, och nästa körning godkänner det coachen sparade", async () => {
+  it("en samtidig sparning av coachen vinner: versionen stämmer inte – inget skrivs, och en senare körning godkänner det coachen sparade", async () => {
     clean();
     at(`${DAY3}T00:05`);
+    await job();
+    at(`${DAY3}T01:05`);
     const base = sys();
     // Coachen sparar mellan jobbets läsning och skrivning.
     const racing: Ctx = {
@@ -216,8 +242,10 @@ describe("jobbsteget", () => {
     expect(maOf(NADIA)).toMatchObject({ status: "draft", summary: "Coachens nya sammanfattning utan hänvisningar." });
     expect(log("assessment.auto_approved").filter((x) => x.entityId === maOf(NADIA).id)).toEqual([]);
     expect(rows("reports").find((x) => x.id === NADIA_JAN)?.status).toBe("draft");
-    // Nästa körning.
-    at(`${DAY3}T00:15`);
+    // Coachens version är ny: nästa körning skriver upp den, och en timme senare godkänns den.
+    at(`${DAY3}T01:15`);
+    expect((await job()).pending).toContain(maOf(NADIA).id);
+    at(`${DAY3}T02:15`);
     expect((await job()).approved).toContain(maOf(NADIA).id);
     expect(maOf(NADIA)).toMatchObject({ status: "approved", summary: "Coachens nya sammanfattning utan hänvisningar." });
   });
@@ -235,14 +263,21 @@ describe("jobbsteget", () => {
 });
 
 describe("körs av minnesläget och prototypen", () => {
-  it("när dagen byts till den 3:e arbetsdagen godkänner körningen själv – vid nästa anrop, utan att jobbsteget anropas", async () => {
+  it("när dagen byts till den 3:e arbetsdagen kör körningen steget själv – och igen när en timme har gått, utan att jobbsteget anropas", async () => {
     clean();
     at("2027-02-02T16:00");
     await q(minVecka, {}, amira());
     expect(maOf(NADIA).status).toBe("draft");
     at(`${DAY3}T07:30`);
     await q(minVecka, {}, amira());
-    expect(maOf(NADIA)).toMatchObject({ status: "approved", decidedBy: AUTO_APPROVER, decidedAt: `${DAY3}T07:30` });
+    expect(maOf(NADIA).status).toBe("draft");
+    expect(log(AUTO_APPROVE_SEEN_ACTION).filter((x) => x.entityId === maOf(NADIA).id)).toHaveLength(1);
+    at(`${DAY3}T08:00`);
+    await q(minVecka, {}, amira());
+    expect(maOf(NADIA).status).toBe("draft");
+    at(`${DAY3}T08:30`);
+    await q(minVecka, {}, amira());
+    expect(maOf(NADIA)).toMatchObject({ status: "approved", decidedBy: AUTO_APPROVER, decidedAt: `${DAY3}T08:30` });
     expect(rows("reports").find((x) => x.id === NADIA_JAN)?.status).toBe("reviewed");
   });
 });
@@ -251,9 +286,8 @@ describe("robusthet", () => {
   it("en AI-körning som fastnat (pågående längre än gränsen) väntas inte in – bedömningen godkänns", async () => {
     clean();
     const run0 = rows("ai_runs")[0];
-    at(`${DAY3}T09:00`);
     rt.store.insertRow("ai_runs", { ...structuredClone(run0), id: "ai-fast-test", caseId: NADIA, kind: "monthly_draft", inputRef: JAN, status: "running", output: null, createdAt: addMinutes(`${DAY3}T09:00`, -(IN_FLIGHT_HOURS * 60 + 1)) });
-    const r = await job();
+    const r = await jobTwice(`${DAY3}T09:00`);
     expect(r.waiting).toBe(0);
     expect(r.approved).toContain(maOf(NADIA).id);
   });
@@ -264,11 +298,10 @@ describe("robusthet", () => {
     // Den första versionen är levererad och en rättelse är ett utkast.
     rt.store.updateRow("reports", rep.id, { status: "delivered", deliveredAt: "2027-02-02T10:00" });
     rt.store.insertRow("reports", { ...structuredClone(rep), id: "rep-ratta-test", status: "draft", deliveredAt: null, version: (rep.version ?? 1) + 1 });
-    at(`${DAY3}T00:05`);
-    const r = await job();
+    const r = await jobTwice();
     expect(r.approved).toContain(maOf(NADIA).id);
     expect(rows("reports").find((x) => x.id === "rep-ratta-test")?.status).toBe("draft");
-    at(`${DAY3}T00:15`);
+    at(`${DAY3}T01:15`);
     await job();
     expect(rows("reports").find((x) => x.id === "rep-ratta-test")?.status).toBe("draft");
     expect(log("assessment.auto_approved").find((x) => x.entityId === maOf(NADIA).id)?.details.reportId).toBeNull();
@@ -277,6 +310,8 @@ describe("robusthet", () => {
   it("revisionsloggen skrivs också när rapporten inte går att ändra – och nästa körning gör klart rapporten utan en ny loggrad", async () => {
     clean();
     at(`${DAY3}T00:05`);
+    await job();
+    at(`${DAY3}T01:05`);
     const base = sys();
     let fail = true;
     const broken: Ctx = {
@@ -306,7 +341,7 @@ describe("robusthet", () => {
     expect(log("assessment.auto_approved").filter((x) => x.entityId === id)).toHaveLength(1);
     expect(rows("reports").find((x) => x.id === NADIA_JAN)?.status).toBe("draft");
     fail = false;
-    at(`${DAY3}T00:15`);
+    at(`${DAY3}T01:15`);
     await job();
     expect(rows("reports").find((x) => x.id === NADIA_JAN)?.status).toBe("reviewed");
     expect(log("assessment.auto_approved").filter((x) => x.entityId === id)).toHaveLength(1);
@@ -317,6 +352,8 @@ describe("robusthet", () => {
     // dagen före (annars hinner regeln före).
     at("2027-02-02T12:00");
     const viaJob = createMemoryRuntime({ data: structuredClone(SEED), clock: demoClock(`${DAY3}T00:05`) });
+    await ensureAutoApprovals(viaJob.ctxFor(SYSTEM_ACTOR), { floor: null });
+    viaJob.clock.set(later(`${DAY3}T00:05`));
     const r = await ensureAutoApprovals(viaJob.ctxFor(SYSTEM_ACTOR), { floor: null });
     const id = r.approved.find((x) => {
       const m = viaJob.store.getRow("monthly_assessments", x);
@@ -415,8 +452,7 @@ describe("orsakerna att inte godkänna automatiskt – en uppgift till huvudcoac
   it("ett AI-utkast som inte är ifyllt (bara förslaget i rutan) stoppar inget", async () => {
     clean();
     withArea(NADIA, AREAS[1], { aiObservationDraft: { text: "Enligt anteckningen har deltagaren skrivit ett CV.", sources: ["Anteckning 9 jan"], needsReview: true } });
-    at(`${DAY3}T00:05`);
-    expect((await job()).approved).toContain(maOf(NADIA).id);
+    expect((await jobTwice()).approved).toContain(maOf(NADIA).id);
   });
 
   it("samma orsaker igen: ingen ny loggrad; nya orsaker: uppgiften får den nya texten och en ny loggrad; borta: godkänd och uppgiften klar", async () => {
@@ -432,10 +468,43 @@ describe("orsakerna att inte godkänna automatiskt – en uppgift till huvudcoac
     await job();
     expect(log("assessment.auto_approve_held").filter((x) => x.entityId === id)).toHaveLength(2);
     expect(taskOf(id)?.text).toContain(HOLD_REASON_TEXT.sensitive);
-    rt.store.updateRow("monthly_assessments", id, { overallStatus: "yellow", summary: "Deltagaren har följt planen." });
-    at(`${DAY3}T00:35`);
-    expect((await job()).approved).toContain(id);
+    rt.store.updateRow("monthly_assessments", id, { overallStatus: "yellow", summary: "Deltagaren har följt planen.", version: maOf(NADIA).version + 1 });
+    expect((await jobTwice(`${DAY3}T00:35`)).approved).toContain(id);
     expect(taskOf(id)).toMatchObject({ status: "done", doneBy: AUTO_APPROVER, doneNote: "Godkänd automatiskt." });
+  });
+
+  it("granskningen 2026-12-03: en halvskriven text som coachens autosparning lämnat när orsaken försvann godkänns inte av nästa körning", async () => {
+    // Stoppad för ett känsligt ord. Amira tar bort ordet – autosparningen sparar en halvskriven mening (en ny version).
+    clean(NADIA, { summary: "Deltagaren väntar på svar från läkaren." });
+    at(`${DAY3}T00:05`);
+    await job();
+    const id = maOf(NADIA).id;
+    expect(taskOf(id)?.status).toBe("open");
+    at(`${DAY3}T09:00`);
+    expect(await run(assessmentSave, { caseId: NADIA, month: JAN, autosave: true, summary: "Deltagaren väntar på svar från", expectedVersion: maOf(NADIA).version }, amira())).toMatchObject({ ok: true });
+    // Nästa körning: kontrollen släpper igenom texten, men den har inte stått orörd – inte godkänd, bara uppskriven.
+    at(`${DAY3}T09:10`);
+    const r1 = await job();
+    expect(r1.approved).toEqual([]);
+    expect(r1.pending).toContain(id);
+    expect(maOf(NADIA)).toMatchObject({ status: "draft", summary: "Deltagaren väntar på svar från" });
+    // Amira skriver vidare (en ny version): väntan börjar om.
+    at(`${DAY3}T09:40`);
+    expect(await run(assessmentSave, { caseId: NADIA, month: JAN, autosave: true, summary: "Deltagaren väntar på svar från arbetsgivaren om praktik.", expectedVersion: maOf(NADIA).version }, amira())).toMatchObject({ ok: true });
+    for (const t of ["09:50", "10:10", "10:30"]) {
+      at(`${DAY3}T${t}`);
+      expect((await job()).approved).toEqual([]);
+      expect(maOf(NADIA).status).toBe("draft");
+    }
+    // En timme efter körningen som först såg Amiras sista version: godkänd med hennes färdiga text, och uppgiften är klar.
+    at(`${DAY3}T10:50`);
+    expect((await job()).approved).toContain(id);
+    expect(maOf(NADIA)).toMatchObject({ status: "approved", decidedBy: AUTO_APPROVER, summary: "Deltagaren väntar på svar från arbetsgivaren om praktik." });
+    expect(taskOf(id)).toMatchObject({ status: "done", doneBy: AUTO_APPROVER });
+    // Revisionsloggen: en rad per version som klarade kontrollen – id:n och versionen, aldrig texten.
+    const seen = log(AUTO_APPROVE_SEEN_ACTION).filter((x) => x.entityId === id);
+    expect(seen.map((x) => x.occurredAt)).toEqual([`${DAY3}T09:10`, `${DAY3}T09:50`]);
+    for (const x of seen) expect(JSON.stringify(x.details)).not.toMatch(/Deltagaren|läkaren|arbetsgivaren/);
   });
 
   it("coachen godkänner själv som förut – uppgiften blir klar", async () => {
@@ -500,7 +569,7 @@ describe("det som visas", () => {
   it("sidan Månadsbedömning: autoApproved bara för den automatiskt godkända (testdatats december för BOT-26-0145)", async () => {
     const auto = await q(assessmentPage, { caseId: AUTO_APPROVED_SEED.caseId, month: AUTO_APPROVED_SEED.month }, amira());
     if (auto.kind !== "ok") throw new Error("sidan visas inte");
-    expect(auto.assessment).toMatchObject({ status: "approved", autoApproved: true, decidedAt: "2027-01-07T00:10" });
+    expect(auto.assessment).toMatchObject({ status: "approved", autoApproved: true, decidedAt: "2027-01-07T01:10" });
     const coach = await q(assessmentPage, { caseId: NADIA, month: "2026-12" }, amira());
     if (coach.kind !== "ok") throw new Error("sidan visas inte");
     expect(coach.assessment).toMatchObject({ status: "approved", autoApproved: false });
@@ -508,8 +577,7 @@ describe("det som visas", () => {
 
   it("kommunen ser aldrig att bedömningen godkändes automatiskt: rapporten har huvudcoachen och inget om hur", async () => {
     clean();
-    at(`${DAY3}T00:05`);
-    await job();
+    await jobTwice();
     expect(maOf(NADIA).decidedBy).toBe(AUTO_APPROVER);
     expect(await run(reportApprove, { reportId: NADIA_JAN }, amira())).toMatchObject({ ok: true });
     expect(await run(reportDeliver, { reportId: NADIA_JAN }, amira())).toMatchObject({ ok: true });

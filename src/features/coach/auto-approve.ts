@@ -8,7 +8,8 @@
 // Körs av:
 //   - jobbkörningen i testmiljön och produktionen, i samma jobb som rapportutkasten (src/server/jobs/reports.ts) högst var tionde
 //     minut, efter ensureMonthlyAssessments
-//   - minnesläget och prototypen (src/data/memory-runtime.ts) – samma funktion, en gång per dag och vid vecko- och månadsgränserna
+//   - minnesläget och prototypen (src/data/memory-runtime.ts) – samma funktion, en gång per dag, vid vecko- och månadsgränserna och
+//     när en väntande bedömning har stått orörd länge nog (recheckAt)
 //
 // Avtalen: de med progression.autoApprove (Botkyrka: workingDay 3). Saknas nyckeln är regeln avstängd – inget godkänns automatiskt.
 // Månaden: bara "månaden att bedöma nu" (månaden före dagens, samma som Min vecka och ensureMonthlyAssessments). Äldre utkast rörs
@@ -27,16 +28,23 @@
 //     ordet som kontrollen hittade. Revisionsloggen assessment.auto_approve_held (id:n och orsakernas koder) när uppgiften skapas
 //     eller orsakerna ändras – aldrig vid varje körning. En uppgift som någon markerat klar öppnas bara igen när orsakerna ändras.
 //     När orsaken är borta godkänner nästa körning, eller coachen som förut.
+//   - kontrollen godkänner, men bedömningen har inte stått oförändrad länge nog (granskningen 2026-12-03): den första körningen som ser
+//     en version klara kontrollen godkänner den inte – den skriver revisionsloggens rad assessment.auto_approve_seen (id:n och
+//     versionen). En senare körning godkänner först när samma version har stått orörd minst AUTO_APPROVE_STABLE_MINUTES (en timme)
+//     sedan den första raden. Varje sparning – också coachens autosparning medan hen skriver – ger en ny version och börjar om
+//     väntan, så en halvskriven text godkänns inte medan coachen arbetar med den. Gäller också en bedömning som kontrollen stoppat:
+//     när coachen rättat texten godkänns den tidigast en timme efter coachens sista ändring (eller av coachen själv).
 //   - annars: exakt följderna av coachens godkännande (assessmentSave) – status approved, decided_by "system" (AUTO_APPROVER),
 //     decided_at nu, versionen + 1, villkorat på versionen och statusen som lästes (updateIf). En samtidig sparning av coachen vinner:
-//     villkoret missar, inget skrivs och nästa körning försöker igen. Ärendets månadsrapport för månaden går från utkast till
-//     granskad (aldrig en rättelse efter en leverans). Inget levereras. Revisionsloggen assessment.auto_approved (id:n och antalen per
+//     villkoret missar, inget skrivs och nästa körning försöker igen. Planen för månaden går från utkast till godkänd (som när coachen
+//     godkänner på sidan), och ärendets månadsrapport för månaden från utkast till granskad (aldrig en rättelse efter en leverans).
+//     Inget levereras. Revisionsloggen assessment.auto_approved (id:n och antalen per
 //     ursprung – aldrig text), också när rapporten eller uppgiften inte gick att ändra.
 // Aldrig: samlad status, avslutsorsak eller resultat (inget fält i bedömningen ändras utom status, decided_by, decided_at, versionen
 // och de automatiska områdena som saknas – samma som coachens godkännande) och aldrig en godkänd bedömning.
 // Idempotent: en körning till ändrar ingenting. Ett avbrott efter godkännandet görs klart nästa körning (rapporten och uppgiften).
 import type { Ctx } from "@/api/server";
-import { AUTO_APPROVER, autoApproveStartsAt, heldTaskId, heldTaskText, type HoldReason } from "@/core/auto-approve";
+import { AUTO_APPROVE_SEEN_ACTION, AUTO_APPROVE_STABLE_MINUTES, AUTO_APPROVER, autoApproveStartsAt, firstSeenAt, heldTaskId, heldTaskText, stableSince, type HoldReason } from "@/core/auto-approve";
 import { aiAllowed } from "@/core/cases";
 import { autoApproveOf, isOperational, requireOperational } from "@/core/config";
 import { approvalCounts, withAutoAreas } from "@/core/monthly-prefill";
@@ -65,6 +73,10 @@ export type AutoApproveResult = {
   conflicts: number;
   /** Ett AI-utkast pågår – försöker igen nästa körning. */
   waiting: number;
+  /** Klarar kontrollen men har inte stått oförändrad länge nog (AUTO_APPROVE_STABLE_MINUTES) – godkänns av en senare körning. */
+  pending: string[];
+  /** Tidigast då en väntande bedömning kan godkännas (minnesläget kör steget igen då). null = ingen väntar. */
+  recheckAt: LocalDateTime | null;
 };
 
 /** Utkasten i AI-körningens svar (sammanfattningen och planen) – för märkningen "kontrollera". */
@@ -79,7 +91,10 @@ export async function ensureAutoApprovals(ctx: Ctx, opts: { floor: LocalDateTime
   const s = ctx.system;
   const now = ctx.now();
   const month = assessMonthOf(now);
-  const res: AutoApproveResult = { month, approved: [], held: [], conflicts: 0, waiting: 0 };
+  const res: AutoApproveResult = { month, approved: [], held: [], conflicts: 0, waiting: 0, pending: [], recheckAt: null };
+  const recheck = (at: LocalDateTime) => {
+    if (res.recheckAt == null || at < res.recheckAt) res.recheckAt = at;
+  };
   const contracts = (await s.table("contracts").list({ status: "active" }, { orderBy: "id" })).filter((c) => isOperational(c.config) && !!autoApproveOf(c.config));
   if (!contracts.length) return res;
   const next = addMonths(month, 1);
@@ -107,11 +122,13 @@ export async function ensureAutoApprovals(ctx: Ctx, opts: { floor: LocalDateTime
     }
     if (!drafts.length) continue;
     const draftCaseIds = drafts.map((m) => m.caseId);
-    const [plans, persons, runs, tasks] = await Promise.all([
+    const [plans, persons, runs, tasks, seen] = await Promise.all([
       s.table("monthly_plans").list({ caseId: { in: draftCaseIds }, month }),
       s.table("persons").list({ id: { in: [...new Set(drafts.map((m) => caseById.get(m.caseId)?.personId).filter((x): x is string => !!x))] } }),
       s.table("ai_runs").list({ caseId: { in: draftCaseIds }, kind: "monthly_draft" }),
       s.table("tasks").list({ id: { in: drafts.map((m) => heldTaskId(m.id)) } }),
+      // Körningarna som sett bedömningarna klara kontrollen (revisionsloggen, index på entity och entity_id).
+      s.table("audit_log").list({ entity: "monthly_assessment", entityId: { in: drafts.map((m) => m.id) }, action: AUTO_APPROVE_SEEN_ACTION }),
     ]);
     for (const ma of drafts) {
       const c = caseById.get(ma.caseId);
@@ -133,6 +150,20 @@ export async function ensureAutoApprovals(ctx: Ctx, opts: { floor: LocalDateTime
         if (reasons.length) {
           res.held.push({ id: ma.id, reasons });
           await hold(ctx, { contract, c, ma, month, reasons, task: tasks.find((t) => t.id === heldTaskId(ma.id)) ?? null });
+          continue;
+        }
+        // Oförändrad länge nog? Den första körningen som ser versionen klara kontrollen skriver bara upp det; en senare godkänner när
+        // samma version stått orörd i AUTO_APPROVE_STABLE_MINUTES (en halvskriven text som coachen just autosparat godkänns aldrig).
+        const seenAt = firstSeenAt(seen, ma.id, ma.version);
+        if (!stableSince(seenAt, now)) {
+          res.pending.push(ma.id);
+          if (seenAt == null) {
+            await ctx.audit({
+              action: AUTO_APPROVE_SEEN_ACTION, entity: "monthly_assessment", entityId: ma.id, contractId: contract.id,
+              details: { caseId: c.id, caseIds: [c.id], month, version: ma.version, automatic: true },
+            });
+          }
+          recheck(addMinutes(seenAt ?? now, AUTO_APPROVE_STABLE_MINUTES));
           continue;
         }
         // Exakt följderna av coachens godkännande (assessmentSave): de automatiska områdena som saknas fylls i, status, beslutet och
