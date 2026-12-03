@@ -81,6 +81,9 @@ describe("(d) inga källhänvisningar i texten – bara rena hänvisningar tas b
     "Deltagaren har deltagit i en workshop (kartläggning).",
     "Deltagaren kom i tid. Avstämning.",
     "Deltagaren kom i tid. Källa: mötesrapport 24 nov. Bra jobbat.",
+    // En källuppgift som börjar med en siffra eller kommer efter en förkortning delas inte av städningen – men märks.
+    "Deltagaren kom i tid. 2 godkända mötesrapporter.",
+    "Deltagaren sökte jobb i nov. Se mötesrapporten.",
   ];
   // Hänvisningar som står kvar: texten rörs inte alls – utkastet märks och fylls inte i. Granskningens två exempel först (den förra
   // koden gjorde om dem till "Det är nya CV:t klart." och "Hon hade och deltagaren ett möte.").

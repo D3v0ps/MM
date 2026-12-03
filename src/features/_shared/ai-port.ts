@@ -663,8 +663,9 @@ export function hasSourceRefs(text: string, ctx: SourceRefContext = {}): boolean
   // En parentes eller mening som ser ut som en ren källuppgift men inte togs bort (datumet pekar framåt eller månaden saknas):
   // "(mötesrapport v. 50)", "Avstämning den 9 december." – märks, så att coachen avgör (stripSafeSourceRefs tar bara bort det bakåt).
   for (const m of t.matchAll(PARENS)) if (parenIsRef(m[1] ?? m[2] ?? "")) return true;
-  const parts = sentenceParts(t);
-  for (let i = 0; i < parts.length; i += 2) if (sourceOnly(withoutEnd(parts[i]))) return true;
+  // Här delas texten generöst (också före en siffra och efter en förkortning): kontrollen bara läser, så en delning för mycket kan bara
+  // ge ett märke till – "2 godkända mötesrapporter." och "… i nov. Se mötesrapporten." märks fast städningen inte tar bort dem.
+  for (const s of t.split(/(?<=[.!?…])\s+/u)) if (sourceOnly(withoutEnd(s))) return true;
   const month = ctx.month ? Number(ctx.month.slice(5, 7)) : null;
   const prev = month ? ((month + 10) % 12) + 1 : null;
   const days = sourceDays(ctx);
