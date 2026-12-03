@@ -365,7 +365,10 @@ function reportWrite(r: Report, a: Actor, raw: Raw): boolean {
   return false;
 }
 const deliveredStatus = (s: Report["status"]) => s === "delivered" || s === "opened";
-/** Vilken beställarrapport det är – ändras aldrig av en inloggad användare (triggern reports_customer_summary_guard, 0057). */
+/**
+ * Vilken beställarrapport det är – ändras aldrig av en inloggad användare (triggern reports_customer_summary_guard, 0057). id står
+ * inte här: MemoryRepo byter aldrig en rads id (update i memory.ts), triggern stoppar det i databasen.
+ */
 const CUSTOMER_SUMMARY_FIXED = ["contractId", "caseId", "month", "periodStart", "periodEnd", "version", "previousId"] as const;
 /**
  * Beställarrapporten (granskningen 2026-12-03, triggern reports_customer_summary_guard i 0057): godkänns bara av avtalsansvarig i

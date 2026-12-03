@@ -9,17 +9,19 @@
 -- kunde också byta innehållet bakom avtalsansvarigs godkännande: skriva en egen ögonblicksbild (snapshot) i en godkänd rapport och
 -- sedan lämna den – frysningen (freeze.ts) hoppar över en rapport som redan har en ögonblicksbild, så den påhittade blev det som
 -- lämnades – eller flytta en godkänd rapport till en annan månad eller ett annat avtal före leveransen. I en lämnad rapport kunde
--- samordnaren skriva över eller tömma ögonblicksbilden (det som lämnades), också genom att först flytta tillbaka statusen. I appen
--- fanns samma lucka i rapporter.saveFinal (gjorde en beställarrapport granskad), rapporter.reportDeliver (lämnade en granskad) och
--- rapporter.correctionNote (tömde ögonblicksbilden i en lämnad rapport) – rättade i koden i samma ändring.
+-- samordnaren skriva över eller tömma ögonblicksbilden (det som lämnades), också genom att först flytta tillbaka statusen, eller byta
+-- rapportens id: ögonblicksbilden bär rapportens id (snapshot.reportId), så appen kände inte längre igen den och frysningen byggde om
+-- den och skrev över det som lämnades. Med ett nytt id i en godkänd rapport hörde godkännandet i revisionsloggen inte längre till
+-- den. I appen fanns samma lucka i rapporter.saveFinal (gjorde en beställarrapport granskad), rapporter.reportDeliver (lämnade en
+-- granskad) och rapporter.correctionNote (tömde ögonblicksbilden i en lämnad rapport) – rättade i koden i samma ändring.
 --
 -- Triggern reports_customer_summary_guard (före insert och update, bara inloggade – rollerna authenticated och anon; service role,
 -- alltså systemstegen, påverkas inte):
 --   * En ny beställarrapport (rättelsen, rapporter.reportCorrect) är ett utkast: status draft, utan approved_by, approved_at,
 --     delivered_at och ögonblicksbild.
 --   * Rapportens slag ändras aldrig till eller från beställarrapport.
---   * Vilken rapport det är ändras aldrig: avtal, ärende, månad, period, version och föregående version (contract_id, case_id,
---     month, period_start, period_end, version, previous_id).
+--   * Vilken rapport det är ändras aldrig: id, avtal, ärende, månad, period, version och föregående version (id, contract_id,
+--     case_id, month, period_start, period_end, version, previous_id).
 --   * Ögonblicksbilden skrivs bara av systemsteget (freeze.ts). En inloggad användare får bara tömma den, och aldrig i en lämnad
 --     rapport.
 --   * En lämnad rapport (delivered/opened) förblir lämnad.
@@ -70,11 +72,12 @@ begin
   if new.kind <> 'customer_summary' then
     return new;
   end if;
-  if new.contract_id is distinct from old.contract_id or new.case_id is distinct from old.case_id
+  if new.id is distinct from old.id
+     or new.contract_id is distinct from old.contract_id or new.case_id is distinct from old.case_id
      or new.month is distinct from old.month or new.period_start is distinct from old.period_start
      or new.period_end is distinct from old.period_end or new.version is distinct from old.version
      or new.previous_id is distinct from old.previous_id then
-    raise exception 'Beställarrapportens avtal, period och version ändras inte' using errcode = '42501';
+    raise exception 'Beställarrapportens id, avtal, period och version ändras inte' using errcode = '42501';
   end if;
   if new.snapshot is distinct from old.snapshot
      and (new.snapshot is not null or old.status in ('delivered', 'opened')) then

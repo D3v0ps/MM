@@ -2,7 +2,8 @@
 // på data från före migrationen. Kör migrationerna före 0057, läser in testdatat och kör sedan 0057 och eventuella senare
 // migrationer – samma ordning som i driften. Bevisar att samordnaren före migrationen kunde registrera ett utkast som lämnat och
 // godkänna det själv direkt mot databasen, byta innehållet bakom avtalsansvarigs godkännande (egen ögonblicksbild, annan period,
-// annat avtal) och skriva över eller tömma ögonblicksbilden i en lämnad rapport, att det stoppas efter, att det appen gör
+// annat avtal), skriva över eller tömma ögonblicksbilden i en lämnad rapport och byta id på en godkänd eller lämnad rapport (då
+// kände appen inte igen ögonblicksbilden, hasSnapshot, och frysningen skrev över den), att det stoppas efter, att det appen gör
 // fortfarande går (avtalsansvarig godkänner i eget namn, samordnaren lämnar en godkänd rapport, rättelse, ersatt version,
 // kvalitetsgranskning), att andra rapporter och service role inte påverkas, att inga rader eller policyer ändras, att
 // kontrollfrågan i docs/DRIFT.md hittar en rapport som lämnats genom felet och att en andra körning inte ändrar något.
@@ -54,6 +55,10 @@ const forge = (id: string) => `update public.reports set snapshot = ${FORGED(id)
 const wipe = (id: string) => `update public.reports set snapshot = null where id = '${id}'`;
 const toFebruary = (id: string) => `update public.reports set month = '2027-02', period_start = '2027-02-01', period_end = '2027-02-28' where id = '${id}'`;
 const toStatus = (id: string, status: string) => `update public.reports set status = '${status}' where id = '${id}'`;
+/** Rapportens id byts – ögonblicksbildens reportId pekar då inte längre på rapporten (hasSnapshot i model.ts). */
+const newId = (id: string) => `update public.reports set id = '${id}-x' where id = '${id}'`;
+/** Triggerns fel när vilken rapport det är ändras (42501, med triggerns text – inte en policy). */
+const FIXED_REFUSED = expect.objectContaining({ ok: false, code: "42501", message: expect.stringContaining("Beställarrapportens id, avtal, period och version") });
 /** Godkänd av avtalsansvarig (Johan) med hans sammanfattning. */
 const APPROVED = `update public.reports set status = 'approved', approved_by = 'u-johan', approved_at = '${AT}', summary = 'Godkänd.' where id = '${CS_JAN}'`;
 /** Den lämnade rapporten med sin ögonblicksbild (frysningen är ett systemsteg). */
@@ -76,6 +81,7 @@ let before: Row[] = [];
 let policiesBefore: unknown[] = [];
 let gapBefore: boolean[] = [];
 let contentGapBefore: boolean[][] = [];
+let idGapBefore: boolean[][] = [];
 let driftBefore: string[][] = [];
 
 beforeAll(async () => {
@@ -101,6 +107,8 @@ beforeAll(async () => {
     ok(await after("u-sara", FROZEN, wipe(CS_DEC))),
     ok(await after("u-sara", FROZEN, toStatus(CS_DEC, "reviewed"), wipe(CS_DEC))),
   ];
+  // Ett nytt id på den lämnade respektive den godkända rapporten – en sats per transaktion (efter bytet träffar det gamla id:t inget).
+  idGapBefore = [ok(await after("u-sara", FROZEN, newId(CS_DEC))), ok(await after("u-sara", APPROVED, newId(CS_JAN)))];
   // Kontrollfrågan: tom för testdatat, och hittar en rapport som lämnats genom felet (reportDeliver gjorde samordnaren till
   // godkännare, med godkännandet samtidigt som leveransen).
   driftBefore = [
@@ -174,13 +182,31 @@ describe(`migrationen ${MIGRATION}`, () => {
       `update public.reports set case_id = (select id from public.cases order by id limit 1) where id = '${CS_JAN}'`,
       `update public.reports set version = 2 where id = '${CS_JAN}'`,
       `update public.reports set previous_id = '${CS_DEC}' where id = '${CS_JAN}'`,
+      newId(CS_JAN),
     ]) {
-      expect(await sara(sql)).toEqual([expect.objectContaining({ ok: false, code: "42501" })]);
-      expect(await johan(sql)).toEqual([expect.objectContaining({ ok: false, code: "42501" })]);
+      expect(await sara(sql)).toEqual([FIXED_REFUSED]);
+      expect(await johan(sql)).toEqual([FIXED_REFUSED]);
     }
     // Ögonblicksbilden skrivs bara av systemsteget när rapporten lämnas – inte heller avtalsansvarig skriver den i ett utkast.
     expect(await sara(forge(CS_JAN))).toEqual([expect.objectContaining({ ok: false, code: "42501" })]);
     expect(await johan(forge(CS_JAN))).toEqual([expect.objectContaining({ ok: false, code: "42501" })]);
+  });
+
+  it("efter: en lämnad eller godkänd rapport byter aldrig id – ögonblicksbilden och godkännandet hör alltid till rapporten", async () => {
+    // Före 0057 gick det: samordnaren gav den lämnade och den godkända rapporten ett nytt id.
+    expect(idGapBefore).toEqual([[true], [true]]);
+    for (const who of ["u-sara", "u-johan"]) {
+      expect(await after(who, FROZEN, newId(CS_DEC))).toEqual([FIXED_REFUSED]);
+      expect(await after(who, APPROVED, newId(CS_JAN))).toEqual([FIXED_REFUSED]);
+    }
+    // Rapporten ligger kvar under sitt id med sin ögonblicksbild, och leveransen av den godkända rapporten som den är går.
+    const kept = await asUser(db, authUserIdFor("u-sara"), async (tx: Tx) => {
+      const out = [await attempt(tx, newId(CS_DEC), [], { keep: true }), await attempt(tx, newId(CS_JAN), [], { keep: true }), await attempt(tx, deliver(CS_JAN), [], { keep: true })];
+      const ids = (await tx.query<{ id: string; reportId: string | null }>(`select id, snapshot->>'reportId' as "reportId" from public.reports where id in ('${CS_DEC}', '${CS_JAN}', '${CS_DEC}-x', '${CS_JAN}-x') order by id`)).rows;
+      return { out, ids };
+    }, { before: async (tx: Tx) => void (await tx.exec(`${FROZEN}; ${APPROVED}`)) });
+    expect(ok(kept.out)).toEqual([false, false, true]);
+    expect(kept.ids).toEqual([{ id: CS_DEC, reportId: CS_DEC }, { id: CS_JAN, reportId: null }]);
   });
 
   it("efter: en lämnad rapports ögonblicksbild skrivs aldrig över eller töms, och en lämnad rapport förblir lämnad", async () => {
