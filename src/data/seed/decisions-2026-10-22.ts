@@ -21,7 +21,7 @@
 import { attendanceStats } from "@/core/attendance";
 import { BOTKYRKA_CONFIG } from "@/core/config";
 import { applyAiDraft, autoArea, PREFILL_PLAN_FIELDS, prefillAssessment, previousMonth, type AiAreaDraft } from "@/core/monthly-prefill";
-import { approvedCheckIns, areaChangeNoteIds, draftNotes, stripSourceRefs, verifyLevelSuggestion, type DraftInput } from "@/features/_shared/ai-port";
+import { approvedCheckIns, areaChangeNoteIds, draftNotes, hasSourceRefs, stripSafeSourceRefs, verifyLevelSuggestion, type DraftInput } from "@/features/_shared/ai-port";
 import { simulatedDraft } from "@/features/_shared/ai-sim";
 import { monthEnd, monthKey } from "@/core/time";
 import type { CaseAreaChange, CaseNote, Db } from "../schema";
@@ -40,12 +40,13 @@ const CURRENT_WORDING: readonly [RegExp, string][] = [
   [/framgår av avstämningarna/g, "framgår av mötesrapporterna"],
 ];
 /**
- * Och utan hänvisningar till underlaget (Karims beslut 2026-12-02 d): prototypens "(Källa: 2 godkända avstämningar, 8 jan, 22 jan.)"
- * står inte i texten – som den simulerade AI:n och Vertex efter städningen (stripSourceRefs). Källorna står kvar i sources.
+ * Och utan rena hänvisningar till underlaget (Karims beslut 2026-12-02 d): prototypens "(Källa: 2 godkända avstämningar, 8 jan, 22
+ * jan.)" står inte i texten – som den simulerade AI:n och Vertex efter städningen (stripSafeSourceRefs, som bara tar bort parenteser och
+ * meningar som är rena källuppgifter). Källorna står kvar i sources.
  */
 const currentWording = (text: string): string => {
   const t = CURRENT_WORDING.reduce((x, [re, to]) => x.replace(re, to), text);
-  return stripSourceRefs(t) || t;
+  return stripSafeSourceRefs(t) || t;
 };
 
 /** Bytet av yrkesområde i testdatat. */
@@ -93,7 +94,9 @@ export function applyDecisions20261022(db: Db): void {
     const att = attendanceStats(db, c.id, `${ASSESS_MONTH}-01`, monthEnd(ASSESS_MONTH), { now: NOW });
     const prev = db.monthly_plans.find((p) => p.caseId === c.id && p.month === previousMonth(ASSESS_MONTH)) ?? null;
     const pre = prefillAssessment({
-      month: ASSESS_MONTH, areaKeys: cfg.areas, checkIns, attendance: att, previousPlan: prev, ai: { summary: ma.aiSummaryDraft, plan: null },
+      month: ASSESS_MONTH, areaKeys: cfg.areas, checkIns, attendance: att, previousPlan: prev,
+      // Ett utkast som hänvisar till underlaget fylls inte i (samordnarens beslut 2026-12-03) – som jobbet.
+      ai: { summary: ma.aiSummaryDraft && !hasSourceRefs(ma.aiSummaryDraft, { month: ASSESS_MONTH }) ? ma.aiSummaryDraft : null, plan: null },
     });
     // AI:s nivåförslag med belägg (bara med samtycke – samma underlag som jobbet draft_monthly).
     const person = db.persons.find((p) => p.id === c.personId);
@@ -119,7 +122,9 @@ export function applyDecisions20261022(db: Db): void {
       const raw = input && obs && !obs.noEvidence ? simulatedDraft(input, `monthly_area:${key}`).levelSuggestion : null;
       const v = raw && input ? verifyLevelSuggestion(raw, input) : null;
       areas[key] = { ...autoArea(), nextStep: cur?.nextStep ?? "" };
-      if (obs) drafts[key] = { observation: obs, suggestion: v ? { level: v.level, evidence: v.evidence } : null };
+      // Ett utkast som hänvisar till underlaget märks och fylls inte i (samordnarens beslut 2026-12-03) – som jobbet.
+      const flagged = !!obs && !obs.noEvidence && hasSourceRefs(obs.text, input ?? { month: ASSESS_MONTH });
+      if (obs) drafts[key] = { observation: flagged ? { ...obs, needsReview: true } : obs, suggestion: v ? { level: v.level, evidence: v.evidence } : null };
     }
     ma.areas = areas;
     ma.overallStatus = pre.overallStatus;

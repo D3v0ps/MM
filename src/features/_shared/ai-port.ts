@@ -20,15 +20,16 @@
 // personuppgifter, aldrig coachens inspelning utan samtycke (recordingBlock). Rapporter byggs bara av godkända uppgifter
 // (DraftInput tar bara godkända avstämningar – assertApprovedInput).
 // Karims beslut 2026-12-02: utkastens text går till kommunens månadsrapport och får aldrig visa varifrån den kommer – inga datum
-// för anteckningar eller mötesrapporter, inga "enligt anteckningen", inga citat ur anteckningarna (stripSourceRefs, på servern
-// oavsett leverantör). Källorna står bara i sources/sourceIds – internt. Den godkända kartläggningen är underlag för text och plan
+// för anteckningar eller mötesrapporter, inga "enligt anteckningen", inga citat ur anteckningarna. Instruktionerna förbjuder det;
+// när utkastet skrivs tas bara rena hänvisningar bort (parenteser med datum, meningar som bara är en källuppgift), och ett utkast
+// med en hänvisning kvar fylls aldrig i automatiskt (cleanDraftText – samordnarens beslut 2026-12-03). Ingen mening skrivs om, och
+// lagrad text ändras aldrig av koden. Källorna står bara i sources/sourceIds – internt. Den godkända kartläggningen är underlag för text och plan
 // (DraftInput.intake, bara med samtycke) men aldrig belägg för en nivå (verifyLevelSuggestion).
 import { z } from "zod";
 import { ApiError, type Ctx } from "@/api/server";
 import { recordingEnabled, type ContractConfig, type RecordingKind } from "@/core/config";
 import { dayOf, fmtDateShort, monthKey, type LocalDate, type LocalDateTime, type MonthKey } from "@/core/time";
 import { looksLikePnr, PNR_SCRUBBED, scrubPnr } from "@/core/validation";
-import type { StoredTextCleaners } from "@/core/monthly-prefill";
 import {
   CASE_NOTE_KINDS, CASE_NOTE_MAX, EMPLOYER_CONTACT_COUNTS, GOAL_STATUSES,
   type AiConsentStatus, type AiLevelEvidence, type AiRun, type AiRunKind, type AiRunStatus, type AttendanceStatus, type CaseNote, type CaseNoteKind, type CheckIn,
@@ -220,13 +221,25 @@ export const DraftLevelSuggestionSchema = z.strictObject({
  * Utkastet med källor ("Mötesrapport 15 jan") och källornas id. noEvidence: "Framgår inte" – inget underlag. Märks "AI-utkast"
  * tills det godkänts. levelSuggestion bara för monthly_area och bara med belägg (verifyLevelSuggestion).
  */
-export type DraftText = { text: string; sources: string[]; sourceIds: string[]; noEvidence: boolean; levelSuggestion?: DraftLevelSuggestion | null };
+export type DraftText = {
+  text: string;
+  sources: string[];
+  sourceIds: string[];
+  noEvidence: boolean;
+  levelSuggestion?: DraftLevelSuggestion | null;
+  /**
+   * Texten har en hänvisning till underlaget kvar efter städningen (cleanDraftText – samordnarens beslut 2026-12-03): utkastet fylls
+   * aldrig i automatiskt, står kvar som förslag och märks "kontrollera". Saknas: ingen hänvisning hittades.
+   */
+  needsReview?: boolean;
+};
 export const DraftTextSchema = z.strictObject({
   text: z.string().min(1),
   sources: z.array(z.string()),
   sourceIds: z.array(z.string()),
   noEvidence: z.boolean(),
   levelSuggestion: DraftLevelSuggestionSchema.nullable().optional(),
+  needsReview: z.boolean().optional(),
 }) satisfies z.ZodType<DraftText>;
 /** Valfritt till draft: skalans texter för nivå 1–3 ur avtalskonfigurationen (cfg.progression.scale) till instruktionerna. */
 export type DraftOptions = { levelScale?: Readonly<Partial<Record<"1" | "2" | "3", string>>> };
@@ -382,167 +395,55 @@ export const noteSourceLabel = (n: Pick<DraftNote, "date">): string => `Anteckni
 // "AI utkasten, själva texten som vi skriver in i månadsraporten ska inte framgå av månadsrapporten att det kommer från deltagarens
 // anteckningar utåt i månadsrapporten, men i vår interna anteckningar ska det vara tydligt att källan är anteckningar eller närvaro."
 // Texten (DraftText.text) blir observationen, sammanfattningen och planen i kommunens månadsrapport. Källorna står bara i
-// sources/sourceIds (internt: "Källor" i månadsbedömningen). Modellen instrueras att inte hänvisa till underlaget; kontrollen här
-// görs på servern oavsett leverantör, efter zod-valideringen – bara på texten, aldrig på nivåförslagets citat eller källorna.
-// Två städningar:
-//   Hela (stripSourceRefs) – AI-utkasten i jobbet, Vertex och den simulerade AI:n, och lagrade utkast och AI-text som sidan visar och
-//   coachens sparning sparar (det coachen ser innan hen godkänner):
-//   1. parenteser med datum eller källord tas bort: "(9 nov, 11 nov)", "(18 nov: "Vi har idag sökt …")", "(Källa: …)"
-//   2. en inledande hänvisning tas bort och ordföljden rättas: "Enligt anteckning den 10 november behöver deltagaren …" ->
-//      "Deltagaren behöver …"; "Av anteckningen framgår att deltagaren …" -> "Deltagaren …"; "18 nov: Ringde …" -> "Ringde …".
-//      Efter en hänvisning som slutar med "att" står en bisats: satsadverbet flyttas efter verbet och "har" sätts in före ett
-//      supinum ("Coachen noterade att deltagaren inte kom i tid." -> "Deltagaren kom inte i tid.", "… står att deltagaren sökt jobb." ->
-//      "Deltagaren har sökt jobb."). Ett verb först utan känt subjekt byter plats med ett kort subjekt ("Vid mötet den 24 november
-//      diskuterades CV:t." -> "CV:t diskuterades."). Går ordföljden inte att rätta säkert tas meningen bort – den lämnas aldrig trasig.
-//   3. "enligt <källa> [datum]" mitt i eller sist i en mening tas bort: "…, enligt avstämning den 24 november." -> "…."
-//   4. en mening som ändå hänvisar till underlaget (t.ex. "I mötesrapporten 24 nov framgår …", "Källa: …", "Mötesrapporten nämner …",
-//      "… noterade coachen att …") eller citerar ordagrant (citattecken runt minst tre ord, också ’…’) tas bort. Blir ingen mening kvar
-//      är utkastet "Framgår inte" – utom när utkastet har ett kontrollerat nivåförslag: då står texten kvar med den lätta städningen
-//      (cleanDraftText, servedDraftText – nivåns belägg försvinner aldrig).
-//   5. med dagarna (underlaget i jobbet, Vertex och den simulerade AI:n; för lagrad text dagarna i utkastets egna källor,
-//      "Mötesrapport 24 nov", "Anteckning 9 nov"): ett datum som är en mötesrapports eller en antecknings dag är en källhänvisning.
-//      "Vid mötet den 24 november berättade deltagaren …" -> "Deltagaren berättade …", "Coachen noterade den 9 nov att …" -> "…",
-//      "… CV – 9 nov." -> "… CV.", "Hen var på intervju den 24 november." -> "Hen var på intervju." (datumet tas bort, meningen står
-//      kvar); en mening som ändå har ett sådant datum tas bort. Andra datum (t.ex. planens kommande intervju) rörs inte.
-//   6. också utan dagarna: "Vid mötet den 24 november berättade deltagaren …" -> "Deltagaren berättade …" (bara i dåtid – "Vid mötet
-//      den 9 december ska deltagaren …" är planen och står kvar), "Vid avstämningen berättade …", "Coachen noterade/noterar att …",
-//      "Som coachen noterade …", "Enligt coachen …", "Det framgår av mötesrapporten att …", "I anteckningen från förra veckan står att
-//      …", "Mötesanteckningarna visar att …", "Enligt dokumentationen …". Ett möte med någon annan ("mötet den 3 november hos
-//      Arbetsförmedlingen") är ingen hänvisning.
-//   Den lätta (stripSourceRefsLight – granskningen efter Karims beslut 2026-12-02, fynd 1 och 7) – godkänd text i kommunens
-//   rapport och text under en nivå (coachens val, ett godtaget eller ett ifyllt förslag, som är nivåns belägg): bara parenteser som
-//   är hänvisningar och "enligt <källa>" eller "enligt coachen" (inledande med ordföljden rättad, mitt i eller sist). Den tar aldrig
-//   bort en mening och tömmer aldrig texten – går en mening inte att rätta säkert står den kvar som den var.
+// sources/sourceIds (internt: "Källor" i månadsbedömningen). Instruktionerna till modellen förbjuder hänvisningar till underlaget.
+//
+// Samordnarens beslut 2026-12-03 (efter granskningen – öppet för Karim): koden skriver aldrig om en mening. Texten städas bara när
+// utkastet skrivs, här i adaptern efter zod-valideringen (Vertex, den simulerade AI:n och jobbet anropar cleanDraftText), och bara
+// det som bevisligen går att ta bort utan att svenskan blir fel:
+//   1. en parentes (eller hakparentes) som bara är en hänvisning: datum – "(9 nov)", "(9 nov, 11 nov)", "(18 nov: "…")" – eller en
+//      källa – "(Källa: anteckning 9 nov)", "(mötesrapport 24 nov)", "(enligt anteckningen)". En parentes med annat innehåll står kvar.
+//   2. en hel mening som bara är en källuppgift – "Källa: mötesrapport 24 nov.", "Enligt anteckningen den 9 november." Andra meningar
+//      tas aldrig bort.
+// Har texten fortfarande en hänvisning ("Enligt anteckningen …", "Vid mötet den 24 november …", "Coachen noterade …") skrivs den inte
+// om: utkastet märks needsReview och fylls aldrig i automatiskt – det står kvar som förslag som coachen ändrar eller tar själv
+// (applyAiDraft i src/core/monthly-prefill.ts). Kontrollen (hasSourceRefs) bara läser texten. Lagrad text – i en månadsbedömning, en
+// godkänd bedömning eller kommunens rapport – ändras aldrig av koden.
 // Datumen kan stå i listor och med ordningstal: "3, 10 och 17 november", "9 och 11 nov", "24:e november".
 const MONTH_WORD = "(?:januari|februari|mars|april|maj|juni|juli|augusti|september|oktober|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|okt|nov|dec)\\.?";
 const DAY_NUM = "\\d{1,2}(?::[ae])?";
 const DAY_LIST = `${DAY_NUM}(?:\\s*,\\s*${DAY_NUM})*(?:\\s+(?:och|&)\\s+${DAY_NUM})?`;
 const DAY_MONTH = `${DAY_LIST}\\s+${MONTH_WORD}(?![\\p{L}])`;
 const DATE_ANY = `(?:${DAY_MONTH}|\\d{4}-\\d{2}-\\d{2}|\\d{1,2}/\\d{1,2})`;
-const DATES = `(?:\\s+(?:från\\s+)?(?:den\\s+)?${DATE_ANY}(?:\\s*(?:,|och)\\s*(?:den\\s+)?${DATE_ANY})*)?`;
 /** Sammansättningar med anteckning: "mötesanteckningarna", "samtalsanteckningen", "journalanteckning". */
 const NOTE_WORD = "(?:mötes|samtals|coach|besöks|journal)?anteckning";
 /** Källorden (alla böjningar). Kartläggningen räknas med – "enligt kartläggningen" är också en källhänvisning. */
 const SRC_NOUN = `(?:${NOTE_WORD}(?:en|ar|arna)?|mötesrapport(?:en|er|erna)?|avstämning(?:en|ar|arna)?|kartläggning(?:en|ar|arna)?|närvaroregistrering(?:en|ar|arna)?|underlag(?:et)?|dokumentation(?:en)?|journal(?:en|er|erna)?)(?![\\p{L}])`;
-/** Källorna som är dokument (inte möten): efter en sådan hänvisning är "beskrivs en intervju" inte möjlig att rädda. */
-const DOC_NOUN = new RegExp(`(?<![\\p{L}])(?:${NOTE_WORD}|mötesrapport|underlag|dokumentation|journal)`, "iu");
 const SRC_DET = "(?:(?:den|det|de|en|coachens|coachernas|senaste|månadens|godkända)\\s+)*";
-const PARENS = /\s*(?:\(([^()]*)\)|\[([^[\]]*)\])/g;
-/**
- * En parentes (eller hakparentes) är en hänvisning om den har ett datum, "Källa", "enligt <källa>", bara ett källord eller börjar med
- * "mötesrapport" eller "anteckning" ("(mötesrapport v. 47)") – inte "(kartläggning, CV …)".
- */
-const PARENS_REF = new RegExp(
-  `${DATE_ANY}|\\bkäll|(?:enligt|ur|se)\\s+${SRC_DET}${SRC_NOUN}|^\\s*${SRC_DET}${SRC_NOUN}\\s*$|^\\s*${SRC_DET}(?:mötesrapport|${NOTE_WORD})`,
-  "iu",
-);
-/** Inledande hänvisning i en mening: "Enligt anteckning den 10 november", "Av anteckningarna", "Vid avstämningen 3 dec". */
-const LEAD_SEP = "\\s*(?:,\\s*|[–-]\\s*|:\\s*|\\s+)";
-const LEAD_REF = new RegExp(`^(?:enligt|ur)\\s+${SRC_DET}${SRC_NOUN}${DATES}${LEAD_SEP}`, "iu");
-/**
- * "I/Vid/Under/Av/Från <källa>" är bara en hänvisning med ett datum ("Vid avstämningen den 3 december …") eller följt av "framgår
- * att" ("Av anteckningen framgår att …") – "I kartläggning och individuell planering …" och "Vid kartläggningen framkom …" är
- * vanliga meningar om aktiviteten och rörs inte.
- */
-const DATES_REQUIRED = `\\s+(?:från\\s+)?(?:den\\s+)?${DATE_ANY}(?:\\s*(?:,|och)\\s*(?:den\\s+)?${DATE_ANY})*`;
-const LEAD_REF_DATED = new RegExp(`^(?:av|i|vid|under|från)\\s+${SRC_DET}${SRC_NOUN}${DATES_REQUIRED}${LEAD_SEP}`, "iu");
-const LEAD_REF_FRAMGAR = new RegExp(`^(?:av|i|från)\\s+${SRC_DET}${SRC_NOUN}${DATES}\\s*,?\\s*(?=framgår\\s)`, "iu");
-/** Ett datum först i meningen som etikett: "18 nov: …", "Den 9 november – …". */
-const LEAD_DATE = new RegExp(`^(?:den\\s+)?${DAY_MONTH}\\s*(?::|–|-)\\s*`, "iu");
-/** "<källan> [datum] visar att …": "Mötesrapporten från 24/11 visar att deltagaren …", "Mötesanteckningarna visar att …". */
-const LEAD_REF_SHOWS = new RegExp(`^${SRC_DET}${SRC_NOUN}${DATES}\\s+(?:visar|visade|anger|angav|beskriver|beskrev)\\s+(?:också\\s+)?att\\s+`, "iu");
-/** Med dagarna (punkt 5): "Vid mötet den 24 november …", "Den 24 november …" – bara när datumet är en källas dag. */
-const LEAD_DATED = new RegExp(`^(?:(?:vid|på|under|efter|i)\\s+(?:\\p{L}+\\s+){0,2}?)?(?:den\\s+)?${DATE_ANY}\\s*(?:,|:|–|-)?\\s+`, "iu");
-/** Med dagarna (punkt 5): "Coachen noterade den 9 nov att …" – bara när datumet är en källas dag. */
-const LEAD_NOTED = new RegExp(`^\\p{L}+\\s+(?:noterade|antecknade|skrev|dokumenterade|konstaterade|beskrev)\\s+(?:den\\s+)?${DATE_ANY}\\s+(?:att\\s+)?`, "iu");
 /** Mötet med coachen (avstämningen) – inte ett möte med en arbetsgivare ("mötet med arbetsgivaren" är ingen hänvisning). */
 const MEETING_NOUN = "(?:mötet|mötena|samtalet|samtalen|träffen|avstämningsmötet|uppföljningsmötet|uppföljningen|coachmötet|veckomötet)(?:\\s+med\\s+(?:coachen|deltagaren))?(?![\\p{L}])";
-/** Mötet med coachen utan datum (punkt 6) – bara orden som alltid är mötet med coachen, inte "mötet" ensamt. */
+/** Mötet med coachen utan datum – bara orden som alltid är mötet med coachen, inte "mötet" ensamt. */
 const CHECKIN_NOUN = "(?:avstämning(?:en|arna)|avstämningsmötet|avstämningsmötena|uppföljningsmötet|coachmötet|veckomötet|(?:mötet|samtalet|träffen)\\s+med\\s+coachen)(?![\\p{L}])";
 /**
- * Ett verb i preteritum: "berättade", "ringde", "sökte", "bodde", "var", "sa" … – inte ord som bara slutar likadant: "inte", "ute",
- * "både", modalverben för det som ska hända ("måste", "borde"), substantiv ("möte", "arbete"), presens particip ("kommande",
- * "pågående") eller ordningstal ("femte", "sjunde").
+ * Ett verb i preteritum: "berättade", "ringde", "sökte", "var", "sa" … – inte ord som bara slutar likadant: "inte", "ute", "både",
+ * modalverben för det som ska hända ("måste", "borde"), substantiv ("möte", "arbete"), presens particip ("kommande") eller ordningstal.
  */
 const NOT_PRETERITE = "(?:inte|ute|både|måste|borde|möte|arbete|femte|sjätte|sjunde|elfte|tolfte|\\p{Ll}+(?:ande|ende|onde))(?![\\p{L}])";
 const PRETERITE = `(?:hade|var|fick|kom|sa|sade|gick|tog|deltog|gav|såg|fanns|ville|kunde|blev|uppgav|framkom|framgick|förstod|stod|skrev|satt|låg|fann|(?!${NOT_PRETERITE})\\p{Ll}+(?:ade|dde|de|te))(?![\\p{L}])`;
 /** Passiv i dåtid: "diskuterades", "planerades", "gjordes", "gicks", "togs". */
 const PASSIVE = "(?:\\p{Ll}{2,}(?:ades|ddes|des|tes)|gicks|togs|gavs|sågs|hölls|skrevs|lästes|syntes)(?![\\p{L}])";
-/** Ett verb i dåtid direkt efter hänvisningen (det som hände – inte planen): preteritum, "har" eller passiv. */
+/** Ett verb i dåtid (det som hände – inte planen): preteritum, "har" eller passiv. */
 const PAST_VERB = `(?:har(?![\\p{L}])|${PRETERITE}|${PASSIVE})`;
-/** Punkt 6: "Vid mötet den 24 november berättade …", "Vid mötet den 24:e november diskuterades …" – i dåtid, också utan dagarna. */
-const LEAD_MEETING_DATED = new RegExp(`^(?:vid|på|under|efter|i)\\s+(?:det\\s+)?(?:senaste\\s+)?${MEETING_NOUN}\\s+(?:den\\s+)?${DATE_ANY}\\s*,?\\s+(?=${PAST_VERB})`, "iu");
-/** Punkt 6: "Vid avstämningen berättade deltagaren …" – mötet med coachen utan datum, i dåtid. */
-const LEAD_CHECKIN = new RegExp(`^(?:vid|på|under|efter|i)\\s+(?:den\\s+|det\\s+)?(?:senaste\\s+)?${CHECKIN_NOUN}\\s*,?\\s+(?=${PAST_VERB})`, "iu");
-/** Coachen som källa (punkt 6). */
+/** Coachen som källa. */
 const COACH_NOUN = "(?:coachen|coacherna|huvudcoachen|jobbcoachen)(?![\\p{L}])";
-const NOTE_VERB =
-  "(?:noterade|noterat|noterar|antecknade|antecknat|antecknar|dokumenterade|dokumenterat|dokumenterar|skrev|skrivit|skriver|konstaterade|konstaterat|konstaterar|observerade|observerat|observerar|registrerade|registrerat|registrerar|beskrev|beskrivit|beskriver)(?![\\p{L}])";
-/** Punkt 6: "Coachen noterade att …", "Coachen konstaterar att …", "Coachen har antecknat den 9 nov att …", "Coachen noterade vid mötet att …". */
-const LEAD_COACH_NOTED = new RegExp(
-  `^${COACH_NOUN}\\s+(?:har\\s+|hade\\s+)?${NOTE_VERB}(?:\\s+(?:den\\s+)?${DATE_ANY})?(?:\\s+(?:vid|på|under|i)\\s+(?:det\\s+)?${MEETING_NOUN}(?:\\s+(?:den\\s+)?${DATE_ANY})?)?\\s+att\\s+`,
-  "iu",
-);
-/** Punkt 6: "Enligt coachen …". */
-const LEAD_COACH = new RegExp(`^enligt\\s+${COACH_NOUN}\\s*,?\\s+`, "iu");
-/** Verben som har källan som plats: "I anteckningen … står att …", "… beskrivs en intervju". */
-const SOURCE_VERB = "(?:står|stod|framgår|framgick|noteras|noterades|nämns|nämndes|beskrivs|beskrevs|anges|angavs|antecknas|antecknades|dokumenteras|dokumenterades|skrivs|skrevs|redovisas|redovisades)(?![\\p{L}])";
-/** Punkt 6: "Det framgår av mötesrapporten att …", "Det står i anteckningen att …". */
-const LEAD_DET_SOURCE = new RegExp(`^det\\s+${SOURCE_VERB}\\s+(?:av|i|ur)\\s+${SRC_DET}${SRC_NOUN}${DATES}\\s+att\\s+`, "iu");
-/** Punkt 6: "Som coachen noterade, …", "Som framgår av anteckningen, …". */
-const LEAD_AS = new RegExp(
-  `^som\\s+(?:${COACH_NOUN}\\s+(?:har\\s+|hade\\s+)?${NOTE_VERB}(?:\\s+(?:den\\s+)?${DATE_ANY})?(?:\\s+(?:vid|på|under|i)\\s+(?:det\\s+)?${MEETING_NOUN}(?:\\s+(?:den\\s+)?${DATE_ANY})?)?|(?:det\\s+)?${SOURCE_VERB}\\s+(?:av|i|ur)\\s+${SRC_DET}${SRC_NOUN}${DATES})\\s*,?\\s+`,
-  "iu",
-);
-/** Punkt 6: "I anteckningen från förra veckan står att …" – källan "från" något annat än ett datum. */
-const LEAD_REF_FROM = new RegExp(
-  `^(?:i|av|ur)\\s+${SRC_DET}(?:${NOTE_WORD}(?:en|arna)?|mötesrapport(?:en|erna)?|avstämning(?:en|arna)?)\\s+från\\s+[^,.;:!?]{1,40}?\\s*,?\\s+(?=${SOURCE_VERB})`,
-  "iu",
-);
-/** Resten efter en borttagen hänvisning: "står att …", "noteras att …" – "att" och det före tas bort. */
-const SOURCE_VERB_ATT = new RegExp(`^${SOURCE_VERB}\\s+(?:det\\s+)?att\\s+`, "iu");
-const SOURCE_VERB_FIRST = new RegExp(`^${SOURCE_VERB}`, "iu");
-/**
- * Punkt 6: "vid mötet den 24 november" mitt i en mening i dåtid ("Deltagaren berättade vid mötet den 24 november om …"). Bara när
- * meningen inte handlar om det som ska hända (FUTURE), ett verb i dåtid står före och mötet inte är med någon annan ("mötet den 3
- * november hos Arbetsförmedlingen", "… med arbetsgivaren").
- */
-const MID_MEETING_DATED = new RegExp(
-  `\\s+(?:vid|på|under|i)\\s+(?:det\\s+)?(?:senaste\\s+)?${MEETING_NOUN}\\s+(?:den\\s+)?${DATE_ANY}(?!\\s+(?:med|hos)(?![\\p{L}]))(?=[\\s,.!?;:…]|$)`,
-  "iu",
-);
-const FUTURE = /(?<![\p{L}])(?:ska|skall|kommer att|planeras|planerar|planerat|bokad|bokat|bokas|inbokad|inbokat|blir|nästa|framöver|måste|bör|borde)(?![\p{L}])/iu;
-const HAS_PRETERITE = new RegExp(`(?<![\\p{L}])${PRETERITE}`, "iu");
-/** "enligt coachen" mitt i eller sist i en mening (punkt 6). */
-const MID_COACH_COMMAS = new RegExp(`\\s*,\\s*enligt\\s+${COACH_NOUN}\\s*,\\s*`, "giu");
-const MID_COACH_END = new RegExp(`\\s*,?\\s*(?<![\\p{L}])enligt\\s+${COACH_NOUN}(?=\\s*[.!?;:…]|\\s*$)`, "giu");
-const MID_COACH = new RegExp(`\\s+enligt\\s+${COACH_NOUN}(?=\\s)`, "giu");
-/** Med dagarna (punkt 5): ett datum sist i meningen efter tankstreck eller kommatecken ("… CV – 9 nov.") – bara en källas dag. */
-const TRAIL_DATE = new RegExp(`\\s*(?:[–—-]|,)\\s*(?:den\\s+)?${DATE_ANY}\\s*(?=[.!?…]?\\s*$)`, "iu");
-/** Med dagarna (punkt 5): "den <datum>" var som helst och ett datum sist i meningen – tas bort när det är en källas dag. */
-const DEN_DATE = new RegExp(`\\s+den\\s+${DATE_ANY}`, "giu");
-const END_DATE = new RegExp(`\\s+${DATE_ANY}(?=\\s*[.!?…]?\\s*$)`, "iu");
-/** "enligt <källa> [datum]" mitt i en mening: med kommatecken runt, sist i meningen eller mellan två ord. */
-const MID_REF_COMMAS = new RegExp(`\\s*,\\s*enligt\\s+${SRC_DET}${SRC_NOUN}${DATES}\\s*,\\s*`, "giu");
-const MID_REF_END = new RegExp(`\\s*,?\\s*(?<![\\p{L}])enligt\\s+${SRC_DET}${SRC_NOUN}${DATES}(?=\\s*[.!?;:…]|\\s*$)`, "giu");
-const MID_REF = new RegExp(`\\s+enligt\\s+${SRC_DET}${SRC_NOUN}${DATES}(?=\\s)`, "giu");
-/** Det som är kvar efter städningen och fortfarande hänvisar till underlaget – meningen tas bort. */
-const RESIDUAL_REF: readonly RegExp[] = [
-  new RegExp(`(?<![\\p{L}])enligt\\s+${SRC_DET}${SRC_NOUN}`, "iu"),
-  new RegExp(`(?<![\\p{L}])(?:i|av|ur|från)\\s+${SRC_DET}(?:${NOTE_WORD}(?:en|ar|arna)?|mötesrapport(?:en|er|erna)?)(?![\\p{L}])`, "iu"),
-  new RegExp(`(?<![\\p{L}])(?:${NOTE_WORD}|mötesrapport|avstämning)(?:en|ar|arna|er|erna)?\\s+(?:från\\s+)?(?:den\\s+)?${DAY_MONTH}`, "iu"),
-  /(?<![\p{L}])käll(?:a|an|or|orna)\s*:/iu,
-  new RegExp(`\\(\\s*${DAY_MONTH}`, "iu"),
-  // Källan som subjekt först i meningen: "Mötesrapporten nämner …", "Anteckningen beskriver …" – inte "… skriva en mötesrapport" och
-  // inte "anteckningar" (deltagaren kan föra egna).
-  new RegExp(`^${SRC_DET}(?:mötesrapport(?:en|erna)|${NOTE_WORD}(?:en|arna))(?![\\p{L}])`, "iu"),
-  /(?<![\p{L}])(?:coachens|coachernas)\s+(?:anteckning|mötesrapport|avstämning)\p{L}*/iu,
-  // Punkt 6: coachen som källa mitt i meningen – "Under månaden noterade coachen att …", "Hen och coachen har noterat att …". Bara med
-  // "att": "Tillsammans skrev coachen och deltagaren ett nytt CV." och "… registrerade coachen tre arbetsgivarkontakter." står kvar.
-  new RegExp(`(?<![\\p{L}])${NOTE_VERB}\\s+${COACH_NOUN}\\s+att(?![\\p{L}])`, "iu"),
-  new RegExp(`(?<![\\p{L}])${COACH_NOUN}\\s+(?:har\\s+|hade\\s+)?${NOTE_VERB}(?:\\s+(?:den\\s+)?${DATE_ANY})?\\s+att(?![\\p{L}])`, "iu"),
-  new RegExp(`(?<![\\p{L}])enligt\\s+${COACH_NOUN}`, "iu"),
-];
+/** Verben som alltid är en hänvisning till coachens dokumentation ("Coachen noterade …", "… noterade coachen …"). */
+const NOTED_VERB =
+  "(?:noterade|noterat|noterar|antecknade|antecknat|antecknar|dokumenterade|dokumenterat|dokumenterar|konstaterade|konstaterat|konstaterar|observerade|observerat|observerar)(?![\\p{L}])";
+/** Verben som är en hänvisning bara med "att" ("Coachen beskrev att …") – "Tillsammans skrev coachen och deltagaren ett CV." är det inte. */
+const TOLD_VERB = "(?:skrev|skrivit|skriver|beskrev|beskrivit|beskriver|registrerade|registrerat|registrerar)(?![\\p{L}])";
+/** Verben som har källan som plats: "I anteckningen står …", "… framgår av mötesrapporten". */
+const SOURCE_VERB = "(?:står|stod|framgår|framgick|noteras|noterades|nämns|nämndes|beskrivs|beskrevs|anges|angavs|antecknas|antecknades|dokumenteras|dokumenterades|redovisas|redovisades)(?![\\p{L}])";
+const WB = "(?<![\\p{L}\\p{N}])";
+
 /** Ett ordagrant citat: citattecken runt minst tre ord – också enkla citattecken (’…’, ‘…’, '…'). */
 const QUOTED = /["”“»„]([^"”“»«„]{1,400})["”“«]|(?<![\p{L}\p{N}])['‘’]([^'‘’]{1,400})['’](?![\p{L}\p{N}])/gu;
 const MONTH_NUM: Readonly<Record<string, number>> = {
@@ -551,308 +452,158 @@ const MONTH_NUM: Readonly<Record<string, number>> = {
 };
 /** Datumen i en text som "månad-dag": "3, 10 och 17 november", "9 nov", "24:e november", "24/11", "2026-11-24". */
 const DATE_TOKENS = new RegExp(`(${DAY_LIST})\\s+(${MONTH_WORD})(?![\\p{L}])|(?<![\\d/])(\\d{1,2})/(\\d{1,2})(?![\\d/])|\\d{4}-(\\d{2})-(\\d{2})`, "giu");
-function datesIn(text: string): string[] {
-  const out: string[] = [];
+function datesIn(text: string): { month: number; day: number }[] {
+  const out: { month: number; day: number }[] = [];
   for (const m of text.matchAll(DATE_TOKENS)) {
     if (m[1] && m[2]) {
       const month = MONTH_NUM[m[2].toLocaleLowerCase("sv").replace(/\.$/, "")];
-      if (month) for (const d of m[1].split(/\s*(?:,|och|&)\s*/)) if (d) out.push(`${month}-${parseInt(d, 10)}`);
-    } else if (m[3] && m[4]) out.push(`${Number(m[4])}-${Number(m[3])}`);
-    else if (m[5] && m[6]) out.push(`${Number(m[5])}-${Number(m[6])}`);
+      if (month) for (const d of m[1].split(/\s*(?:,|och|&)\s*/)) if (d) out.push({ month, day: parseInt(d, 10) });
+    } else if (m[3] && m[4]) out.push({ month: Number(m[4]), day: Number(m[3]) });
+    else if (m[5] && m[6]) out.push({ month: Number(m[5]), day: Number(m[6]) });
   }
   return out;
 }
-/**
- * Källornas dagar (punkt 5): mötesrapporternas och anteckningarnas. Bara dagarna används – aldrig texten. Vertex, den simulerade AI:n
- * och jobbet skickar sitt DraftInput. För ett lagrat utkast: utkastets egna källor (labels – "Mötesrapport 24 nov", "Anteckning 9 nov";
- * sourceDatesOf).
- */
-export type SourceDates = { checkIns?: readonly Pick<ApprovedCheckIn, "heldAt">[]; notes?: readonly Pick<DraftNote, "date">[]; labels?: readonly string[] };
-function sourceDayKeys(src: SourceDates | undefined): ReadonlySet<string> | null {
-  if (!src) return null;
-  const days = [...(src.checkIns ?? []).map((c) => c.heldAt.slice(0, 10)), ...(src.notes ?? []).map((n) => n.date.slice(0, 10))];
-  const keys = new Set(days.map((d) => `${Number(d.slice(5, 7))}-${Number(d.slice(8, 10))}`));
-  for (const l of src.labels ?? []) for (const k of datesIn(l)) keys.add(k);
-  return keys.size || src.checkIns || src.notes ? keys : null;
-}
-/** Dagarna i ett lagrat utkasts egna källor ("Mötesrapport 24 nov", "Anteckning 9 nov") – punkt 5 också för lagrad text. */
-export const sourceDatesOf = (labels: readonly string[] | null | undefined): SourceDates | undefined => (labels?.length ? { labels } : undefined);
-const SENTENCES = /(?<=[.!?…])\s+(?=[\p{Lu}\d"”“»(])/u;
-const capFirst = (t: string) => t.replace(/^(\s*)(\p{Ll})/u, (_, sp: string, c: string) => sp + c.toLocaleUpperCase("sv"));
-const lc = (w: string | undefined) => (w ?? "").toLocaleLowerCase("sv").replace(/[.,!?;:…]+$/u, "");
-/** Subjekt efter verbet när en inledande hänvisning tagits bort (svensk ordföljd: "behöver deltagaren" -> "Deltagaren behöver"). */
-const V2_SUBJECT = /^(\p{Ll}+)\s+(deltagaren|hen|han|hon|vi|de|det|man|coachen|personen)(?![\p{L}])/u;
-/** Ett känt subjekt först ("deltagaren har …" efter "Enligt anteckningen, "). */
-const SUBJECT_FIRST = /^(?:deltagaren|hen|han|hon|vi|de|coachen|personen)\s+\p{Ll}/iu;
-/** Ord som aldrig är verbet i en sådan ordföljd (konjunktioner, prepositioner, frågeord). */
-const NOT_VERB = new Set([
-  "att", "som", "och", "men", "eller", "när", "om", "då", "så", "i", "på", "med", "för", "till", "av", "från", "under", "efter", "vid", "hos", "mot",
-  "inför", "utan", "över", "här", "där", "hur", "vad", "vilka", "vilken", "eftersom",
-]);
-/** Ett ord som kan vara ett finit verb: preteritum, presens (-ar, -er, -ir, -ör, -är …), passiv eller ett vanligt kort verb. */
-const VERB_RE = new RegExp(
-  `^(?:${PRETERITE}|${PASSIVE}|\\p{Ll}*(?:ar|er|ir|ör|år|är|yr|ns)|kan|ska|skall|vill|bör|får|går|gör|ser|tar|vet|fick|måste|skulle|borde|bor|tror|trivs|hoppas|lyckas|behövs|tycks|verkar)$`,
-  "u",
+
+// ---- 1 och 2: det som bevisligen går att ta bort
+/** En parentes som börjar med datum: "(9 nov)", "(9 nov, 11 nov)", "(18 nov: "Vi har idag sökt …")" – efter ett kolon får vad som helst stå. */
+const PAREN_DATED = new RegExp(`^\\s*(?:den\\s+)?${DATE_ANY}(?:\\s*(?:,|och|&)\\s*(?:den\\s+)?${DATE_ANY})*\\s*(?::[\\s\\S]*)?$`, "iu");
+/** En källuppgift som börjar med "Källa:", "Källor:" eller "Underlag:" – resten är bara källans namn. */
+const SOURCE_LABEL = /^\s*(?:källa|källan|källor|källorna|underlag)\s*:/iu;
+/** Orden i en ren källuppgift ("Enligt anteckningen den 9 november", "mötesrapport v. 47", "2 godkända mötesrapporter"). */
+const SOURCE_ONLY_WORD = new RegExp(
+  `^(?:${SRC_NOUN.replace("(?![\\p{L}])", "")}|${MONTH_WORD.replace("\\.?", "")}|${COACH_NOUN.replace("(?![\\p{L}])", "")}s?|enligt|ur|se|från|den|det|de|en|ett|coachens|coachernas|senaste|månadens|godkända|godkänd|och|v|vecka|veckorna|\\d{1,4}(?::[ae])?)$`,
+  "iu",
 );
-const verbLike = (w: string): boolean => {
-  const x = lc(w);
-  return !!x && !NOT_VERB.has(x) && VERB_RE.test(x);
-};
-/** Supinum ("sökt", "ringt", "skickat", "varit", "förbättrats") – inte de vanliga orden som bara slutar likadant. */
-const NOT_SUPINE = new Set([
-  "satt", "lät", "åt", "vet", "sköt", "bröt", "flöt", "njöt", "mot", "sent", "tidigt", "allt", "mest", "minst", "först", "bäst", "helt", "direkt", "snabbt", "långt", "gott",
-  "rätt", "ett", "nytt", "lätt", "svårt", "stort", "kort", "trött", "glatt", "fritt", "tätt", "brett", "start", "test", "text", "kontakt", "just",
-]);
-const isSupine = (w: string): boolean => {
-  const x = lc(w);
-  return /^\p{Ll}+(?:at|it|tt|[bcdfghjklmnpqrsvwxz]t)s?$/u.test(x) && !NOT_SUPINE.has(x);
-};
-/** Satsadverb som i en bisats står före verbet ("att deltagaren inte kom") och i en huvudsats efter ("Deltagaren kom inte"). */
-const ADVERBS = new Set(["inte", "aldrig", "ofta", "alltid", "redan", "också", "även", "fortfarande", "fortsatt", "ännu", "bara", "sällan", "gärna", "nog", "ändå", "dock", "snart", "numera", "nu", "tidigare", "ibland", "längre"]);
-/** Bestämningsord före ett substantiv i subjektet eller objektet. */
-const DETERMINERS = new Set(["en", "ett", "den", "det", "de", "inga", "inget", "några", "något", "flera", "alla", "två", "tre", "fyra", "fem", "hennes", "hans", "hens", "deras", "deltagarens", "coachens", "sitt", "sin", "sina", "nästa", "första", "andra"]);
-/** Ord där ett subjekt eller objekt tar slut (prepositioner och verbpartiklar). */
-const NP_END = new Set(["i", "på", "med", "för", "till", "av", "om", "från", "under", "efter", "vid", "hos", "mot", "inför", "utan", "igenom", "upp", "ut", "in", "fram", "bort", "ner", "ned", "över", "tillbaka", "samt"]);
-/** Ord som aldrig börjar ett subjekt eller objekt. */
-const NOT_NP = new Set([...NOT_VERB, ...NP_END, ...ADVERBS]);
-const words = (t: string) => t.split(/\s+/).filter(Boolean);
+/** Ett källord (inte bara datum och småord) – en ren källuppgift har minst ett. */
+const SOURCE_WORD = new RegExp(`^${SRC_NOUN}$`, "iu");
+
+/** Är texten (en parentes eller en mening) bara en källuppgift? "Källa: …", eller bara källord, datum och småord. */
+function sourceOnly(text: string): boolean {
+  if (SOURCE_LABEL.test(text)) return true;
+  const w = text.split(/[^\p{L}\p{N}:]+/u).map((x) => x.replace(/:+$/, "")).filter(Boolean);
+  return w.length > 0 && w.every((x) => SOURCE_ONLY_WORD.test(x)) && w.some((x) => SOURCE_WORD.test(x));
+}
+/** Parentesen är en ren hänvisning: datum först (punkt 1) eller bara en källa. */
+const parenIsRef = (inner: string): boolean => PAREN_DATED.test(inner) || sourceOnly(inner);
+/** Parenteser och hakparenteser, med mellanslaget före. */
+const PARENS = /\s*(?:\(([^()]*)\)|\[([^[\]]*)\])/g;
+/** Meningsgränserna: efter punkt, utropstecken, frågetecken eller … och före stor bokstav, siffra, citattecken eller parentes. */
+const SENTENCE_GAP = /(?<=[.!?…])(\s+)(?=[\p{Lu}\d"”“»(])/u;
 
 /**
- * En bisats efter en borttagen "… att" som huvudsats (punkt 2): "deltagaren inte kom i tid" -> "Deltagaren kom inte i tid",
- * "deltagaren redan har skickat" -> "Deltagaren har redan skickat", "deltagaren sökt jobb" -> "Deltagaren har sökt jobb". null när
- * ordföljden inte går att rätta säkert.
+ * Punkt 1 och 2: parenteser som bara är en hänvisning och hela meningar som bara är en källuppgift tas bort – inget annat. En mening
+ * skrivs aldrig om och ingen annan text ändras: utan något att ta bort kommer texten tillbaka exakt som den var. Tom sträng när inget
+ * är kvar (texten var bara källuppgifter).
  */
-function mainClause(rest: string): string | null {
-  const w = words(rest);
-  if (!w.length || NOT_NP.has(lc(w[0])) || verbLike(w[0])) return null;
-  // Subjektet: ett ord, eller ett bestämningsord och upp till två ord till ("hennes nya CV").
-  let i = 1;
-  if (DETERMINERS.has(lc(w[0]))) while (i < 3 && i < w.length && !NOT_NP.has(lc(w[i])) && !verbLike(w[i]) && !isSupine(w[i])) i++;
-  let j = i;
-  while (j < w.length && ADVERBS.has(lc(w[j]))) j++;
-  const subj = w.slice(0, i);
-  const advs = w.slice(i, j);
-  const v = w[j];
-  if (!v) return null;
-  // "har" bara före ett supinum som inte följs av ett verb ("deltagaren fortsatt behöver" är inget supinum).
-  if (isSupine(v)) return w[j + 1] && verbLike(w[j + 1]) ? null : capFirst([...subj, "har", ...advs, ...w.slice(j)].join(" "));
-  if (!verbLike(v)) {
-    // Subjektet är längre ("mötet med arbetsgivaren …"): bara om inget satsadverb står i början står ordföljden redan rätt.
-    return advs.length || w.slice(0, 6).some((x) => ADVERBS.has(lc(x))) ? null : capFirst(rest);
+export function stripSafeSourceRefs(text: string): string {
+  let out = text.replace(PARENS, (m, a: string | undefined, b: string | undefined) => (parenIsRef(a ?? b ?? "") ? "" : m));
+  // En parentes först i texten lämnar inget mellanslag före – mellanslaget efter den tas bort i stället.
+  if (out !== text) out = out.replace(/^\s+/, "");
+  const parts = out.split(SENTENCE_GAP);
+  // parts: mening, mellanrum, mening, … (split med fångstgrupp). En ren källuppgift tas bort med mellanrummet efter sig.
+  const kept: string[] = [];
+  let removed = false;
+  for (let i = 0; i < parts.length; i += 2) {
+    const s = parts[i];
+    if (sourceOnly(s.replace(/[.!?…]+\s*$/u, ""))) {
+      removed = true;
+      continue;
+    }
+    if (kept.length) kept.push(parts[i - 1] ?? " ");
+    kept.push(s);
   }
-  if (!advs.length) return capFirst(rest);
-  return capFirst([...subj, v, ...advs, ...w.slice(j + 1)].join(" "));
+  return removed ? kept.join("").trim() : out;
 }
 
-/**
- * Ett verb först utan känt subjekt efter en borttagen hänvisning (punkt 2): verbet och ett kort subjekt byter plats – "fanns inga
- * hinder" -> "Inga hinder fanns", "diskuterades CV:t" -> "CV:t diskuterades", "gicks ansökningarna igenom" -> "Ansökningarna gicks
- * igenom", "har hennes CV förbättrats" -> "Hennes CV har förbättrats". null när subjektet inte går att avgränsa säkert.
- */
-function swapVerbFirst(rest: string): string | null {
-  const w = words(rest);
-  if (w.length < 2) return null;
-  const [v, ...tail] = w;
-  if (NOT_NP.has(lc(tail[0])) || verbLike(tail[0])) return null;
-  const endsNp = (k: number) => k >= tail.length || NP_END.has(lc(tail[k])) || verbLike(tail[k]) || isSupine(tail[k]) || /[.!?…]$/.test(tail[k - 1]);
-  let n = 0;
-  if (DETERMINERS.has(lc(tail[0]))) {
-    if (tail.length >= 2 && !NOT_NP.has(lc(tail[1])) && endsNp(2)) n = 2;
-    else if (tail.length >= 3 && !NOT_NP.has(lc(tail[1])) && !NOT_NP.has(lc(tail[2])) && endsNp(3)) n = 3;
-    else return null;
-  } else n = 1;
-  const np = tail.slice(0, n);
-  const last = np[n - 1];
-  const punct = last.match(/[.!?…]+$/)?.[0] ?? "";
-  if (punct) np[n - 1] = last.slice(0, -punct.length);
-  const out = [...np, punct ? `${v}${punct}` : v, ...tail.slice(n)];
-  return capFirst(out.join(" "));
-}
-
-/** En parentes eller hakparentes som är en hänvisning tas bort (PARENS_REF), andra står kvar. */
-const parensOut = (m: string, a: string | undefined, b: string | undefined): string => (PARENS_REF.test(a ?? b ?? "") ? "" : m);
-
-type LeadInfo = { att: boolean; doc: boolean; label: boolean };
-/**
- * Resten av meningen efter en inledande hänvisning: "framgår att" och "står att" bort, ordföljden rättad (bisatsen efter "att",
- * verbet och subjektet), stor bokstav först. null när resten inte går att rädda – meningen tas då bort.
- */
-function afterLead(rest0: string, o: LeadInfo): string | null {
-  let rest = rest0;
-  let att = o.att;
-  const sv = rest.match(SOURCE_VERB_ATT);
-  if (sv) {
-    rest = rest.slice(sv[0].length);
-    att = true;
-  }
-  if (!/[\p{L}\p{N}]/u.test(rest)) return null;
-  // En etikett ("18 nov: Ringde …") eller en mening som börjar med versal efter hänvisningen står som den är.
-  if (att) return mainClause(rest);
-  if (o.label || /^\p{Lu}/u.test(rest)) return capFirst(rest);
-  // "I anteckningen … beskrivs en intervju": källan är platsen – inget att rädda.
-  if (o.doc && SOURCE_VERB_FIRST.test(rest)) return null;
-  // Ett känt subjekt efter första ordet: ordet är verbet (alla verb – "trivs", "måste", "hoppas" – inte bara de som känns igen).
-  const v2 = rest.match(V2_SUBJECT);
-  if (v2 && !NOT_VERB.has(v2[1])) return capFirst(`${v2[2]} ${v2[1]}${rest.slice(v2[0].length)}`);
-  const first = words(rest)[0] ?? "";
-  if (verbLike(first)) return swapVerbFirst(rest);
-  if (isSupine(first)) return null;
-  return capFirst(rest);
-}
-
-/** Inledningarna som är hänvisningar också utan dagarna (punkt 2 och 6), i den ordning de prövas. */
-const LEADS: readonly RegExp[] = [
-  LEAD_REF, LEAD_REF_FRAMGAR, LEAD_REF_FROM, LEAD_REF_DATED, LEAD_REF_SHOWS, LEAD_DET_SOURCE, LEAD_AS, LEAD_MEETING_DATED, LEAD_CHECKIN, LEAD_COACH_NOTED,
-  LEAD_COACH, LEAD_DATE,
+// ---- Kontrollen: hänvisningar som står kvar (bara läsning)
+/** Underlaget för kontrollen: månaden som bedöms (planens kommande möten är inga hänvisningar) och källornas dagar. */
+export type SourceRefContext = { month?: MonthKey; checkIns?: readonly Pick<ApprovedCheckIn, "heldAt">[]; notes?: readonly Pick<DraftNote, "date">[] };
+/** Hänvisningar oavsett datum – varje mönster är en källa eller coachens dokumentation, aldrig en vanlig mening om aktiviteten. */
+const REF_PATTERNS: readonly RegExp[] = [
+  // "enligt anteckningen", "enligt mötesrapporten 24 nov", "enligt coachen"
+  new RegExp(`${WB}enligt\\s+${SRC_DET}(?:${SRC_NOUN}|${COACH_NOUN})`, "iu"),
+  // "av anteckningen", "i mötesrapporten", "ur dokumentationen", "från anteckningarna"
+  new RegExp(`${WB}(?:i|av|ur|från)\\s+${SRC_DET}(?:${NOTE_WORD}(?:en|ar|arna)?|mötesrapport(?:en|er|erna)?|dokumentation(?:en)?|journal(?:en|er|erna)?|underlaget)(?![\\p{L}])`, "iu"),
+  // "framgår av kartläggningen", "står i avstämningen"
+  new RegExp(`${WB}${SOURCE_VERB}\\s+(?:det\\s+)?(?:av|i|ur)\\s+${SRC_DET}${SRC_NOUN}`, "iu"),
+  // "Av kartläggningen framgår", "I avstämningen den 3 november står"
+  new RegExp(`${WB}(?:av|i|ur)\\s+${SRC_DET}${SRC_NOUN}[^.!?…]{0,60}?\\s${SOURCE_VERB}`, "iu"),
+  // Källan först i meningen: "Mötesrapporten nämner …", "Anteckningarna visar …", "Dokumentationen beskriver …"
+  new RegExp(`(?:^|[.!?…]\\s+)${SRC_DET}(?:mötesrapport(?:en|erna)|${NOTE_WORD}(?:en|arna)|dokumentationen|journalen|underlaget)(?![\\p{L}])`, "iu"),
+  // "anteckningen från den 9 november", "mötesrapport 24 nov"
+  new RegExp(`${WB}(?:${NOTE_WORD}|mötesrapport|avstämning)(?:en|ar|arna|er|erna)?\\s+(?:från\\s+)?(?:den\\s+)?${DAY_MONTH}`, "iu"),
+  /(?<![\p{L}])käll(?:a|an|or|orna)\s*:/iu,
+  // En parentes som börjar med ett datum men har mer innehåll: "(9 nov hos …)"
+  new RegExp(`[([]\\s*(?:den\\s+)?${DATE_ANY}`, "iu"),
+  new RegExp(`${WB}(?:coachens|coachernas)\\s+(?:anteckning|mötesrapport|avstämning|dokumentation)\\p{L}*`, "iu"),
+  // Coachen som källa: "Coachen noterade …", "… konstaterar coachen", "Som coachen har antecknat …"
+  new RegExp(`${WB}${COACH_NOUN}\\s+(?:har\\s+|hade\\s+)?${NOTED_VERB}`, "iu"),
+  new RegExp(`${WB}${NOTED_VERB}\\s+${COACH_NOUN}`, "iu"),
+  // "Coachen beskrev att …", "… skrev coachen att …"
+  new RegExp(`${WB}${COACH_NOUN}\\s+(?:har\\s+|hade\\s+)?${TOLD_VERB}[^.!?…]{0,60}?\\satt(?![\\p{L}])`, "iu"),
+  new RegExp(`${WB}${TOLD_VERB}\\s+${COACH_NOUN}\\s+att(?![\\p{L}])`, "iu"),
+  // "Det noterades att …", "… dokumenterades …" – dokumentationen som händelse
+  /(?<![\p{L}])(?:noterades|antecknades|dokumenterades|konstaterades)(?![\p{L}])/iu,
+  // Mötet med coachen i dåtid: "Vid avstämningen berättade …", "Under coachmötet, diskuterades …", "vid den senaste avstämningen"
+  new RegExp(`${WB}(?:vid|på|under|efter|i)\\s+(?:den\\s+|det\\s+)?(?:senaste\\s+)?${CHECKIN_NOUN}\\s*,?\\s+${PAST_VERB}`, "iu"),
+  new RegExp(`${WB}(?:vid|på|under|efter|i)\\s+(?:den\\s+|det\\s+)?senaste\\s+(?:${CHECKIN_NOUN}|${MEETING_NOUN})`, "iu"),
+  // Ett datum som etikett först i meningen: "18 nov: Ringde …", "Den 9 november – …"
+  new RegExp(`(?:^|[.!?…]\\s+)(?:den\\s+)?${DAY_MONTH}\\s*(?::|–|—)\\s*`, "iu"),
 ];
-const leadInfo = (lead: string, re: RegExp | null): LeadInfo => ({ att: /(?<![\p{L}])att\s*$/iu.test(lead), doc: DOC_NOUN.test(lead), label: re === LEAD_DATE });
-const tidy = (t: string) => t.replace(/\s{2,}/g, " ").replace(/\s+([,.!?;:…])/g, "$1").replace(/,(?=[.!?])/g, "").replace(/[,;:]$/, "").trim();
-
-/** En mening utan källhänvisningar, eller null om den inte går att rädda (se ovan). days: källornas dagar (punkt 5). */
-function cleanSentence(sentence: string, days: ReadonlySet<string> | null): string | null {
-  const end = sentence.trim().match(/[.!?…]$/)?.[0] ?? "";
-  const isSourceDay = (x: string) => !!days && datesIn(x).some((d) => days.has(d));
-  let t = sentence.replace(PARENS, parensOut).trim();
-  // "Ur anteckningarna – 12 jan: Ringde …": först källan, sedan datumet. Med dagarna också en inledning med en källas dag (punkt 5).
-  // Tills ingen inledning är kvar (högst tre) – samma resultat med och utan dagarna för det som punkt 2 och 6 tar.
-  for (let i = 0; i < 3; i++) {
-    let lead: RegExpMatchArray | null = null;
-    let re: RegExp | null = null;
-    for (const r of LEADS) if ((lead = t.match(r))) {
-      re = r;
-      break;
-    }
-    if (!lead && days) {
-      const l = t.match(LEAD_NOTED) ?? t.match(LEAD_DATED);
-      if (l && isSourceDay(l[0])) lead = l;
-    }
-    if (!lead) break;
-    const rest = afterLead(t.slice(lead[0].length), leadInfo(lead[0], re));
-    if (rest == null) return null;
-    t = rest;
-  }
-  // Med dagarna: ett slut med en källas dag.
-  if (days) t = t.replace(TRAIL_DATE, (m) => (isSourceDay(m) ? "" : m));
-  t = t.replace(MID_REF_COMMAS, " ").replace(MID_REF_END, "").replace(MID_REF, "");
-  t = t.replace(MID_COACH_COMMAS, " ").replace(MID_COACH_END, "").replace(MID_COACH, "");
-  // Punkt 6: "vid mötet den 24 november" mitt i en mening om det som hände (dåtid före, inget om det som ska hända).
-  const mid = t.match(MID_MEETING_DATED);
-  if (mid && mid.index != null && !FUTURE.test(t) && HAS_PRETERITE.test(t.slice(0, mid.index))) t = t.slice(0, mid.index) + t.slice(mid.index + mid[0].length);
-  // Med dagarna: "den 24 november" och ett datum sist som är en källas dag tas bort – meningen står kvar ("Hen var på intervju.").
-  if (days && isSourceDay(t)) t = t.replace(DEN_DATE, (m) => (isSourceDay(m) ? "" : m)).replace(END_DATE, (m) => (isSourceDay(m) ? "" : m));
-  t = tidy(t);
-  // Meningens slut ligger kvar (en borttagen hänvisning sist i meningen tar inte punkten med sig).
-  if (end && t && !/[.!?…]$/.test(t)) t += end;
-  if (!/[\p{L}\p{N}]/u.test(t)) return null;
-  if (RESIDUAL_REF.some((re) => re.test(t))) return null;
-  for (const m of t.matchAll(QUOTED)) if ((m[1] ?? m[2]).split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length >= LEVEL_QUOTE_MIN_WORDS) return null;
-  // Med dagarna: ett datum som fortfarande är en källas dag – meningen tas bort.
-  if (isSourceDay(t)) return null;
-  return t;
-}
+/** "Vid mötet den 24 november" – en hänvisning när datumet ligger i månaden som bedöms eller månaden före (inte planens kommande möte). */
+const MEETING_DATED = new RegExp(`${WB}(?:vid|på|under|efter|i)\\s+(?:det\\s+)?(?:senaste\\s+)?${MEETING_NOUN}\\s+(?:den\\s+)?(${DATE_ANY})(?!\\s+(?:med|hos)(?![\\p{L}]))`, "giu");
+/** Ett datum sist efter tankstreck eller kommatecken ("… CV – 9 nov.") – en hänvisning när det är en källas dag. */
+const TRAIL_DATE = new RegExp(`(?:[–—-]|,)\\s*(?:den\\s+)?(${DATE_ANY})\\s*[.!?…]?\\s*(?=$|[.!?…]?\\s+[\\p{Lu}\\d])`, "gu");
 
 /**
- * Texten utan hänvisningar till underlaget (Karims beslut 2026-12-02 d) – den hela städningen, se reglerna ovan. Tom sträng när ingen
- * mening är kvar. Deterministisk: samma text och samma dagar ger alltid samma resultat. Bara för utkastens text – aldrig citat eller
- * källor. src: underlaget (DraftInput) eller ett lagrat utkasts källor (sourceDatesOf) – då gäller också punkt 5. Utan src punkt 1–4 och 6.
+ * Har texten en hänvisning till underlaget kvar (Karims beslut 2026-12-02 d)? Bara läsning – texten ändras aldrig. Då fylls utkastet
+ * inte i automatiskt (needsReview) och sidan märker det "kontrollera". Hellre en text för mycket till coachen än en hänvisning i
+ * kommunens rapport: kontrollen tar också ordagranna citat (citattecken runt minst tre ord). ctx: månaden som bedöms och källornas
+ * dagar – "Vid mötet den 24 november …" räknas när datumet är i månaden (eller månaden före) eller en källas dag, aldrig planens
+ * kommande möte ("Vid mötet den 9 december ska …"). Utan månad räknas varje sådant datum.
  */
-export function stripSourceRefs(text: string, src?: SourceDates): string {
-  const days = sourceDayKeys(src);
-  const out: string[] = [];
-  // Parenteserna först i hela texten: en parentes kan ha en punkt inuti ("(mötesrapport v. 47)") som annars delar meningen.
-  for (const s of text.trim().replace(PARENS, parensOut).split(SENTENCES)) {
-    const c = cleanSentence(s, days);
-    if (c) out.push(c);
+export function hasSourceRefs(text: string, ctx: SourceRefContext = {}): boolean {
+  const t = text.trim();
+  if (!t) return false;
+  if (REF_PATTERNS.some((re) => re.test(t))) return true;
+  for (const m of t.matchAll(QUOTED)) if ((m[1] ?? m[2]).split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length >= LEVEL_QUOTE_MIN_WORDS) return true;
+  const month = ctx.month ? Number(ctx.month.slice(5, 7)) : null;
+  const prev = month ? ((month + 10) % 12) + 1 : null;
+  const days = new Set([...(ctx.checkIns ?? []).map((c) => c.heldAt.slice(5, 10)), ...(ctx.notes ?? []).map((n) => n.date.slice(5, 10))]
+    .map((d) => `${Number(d.slice(0, 2))}-${Number(d.slice(3, 5))}`));
+  const isSourceDay = (x: { month: number; day: number }) => days.has(`${x.month}-${x.day}`);
+  for (const m of t.matchAll(MEETING_DATED)) {
+    if (datesIn(m[1]).some((d) => month == null || d.month === month || d.month === prev || isSourceDay(d))) return true;
   }
-  return out.join(" ").trim();
+  if (days.size) for (const m of t.matchAll(TRAIL_DATE)) if (datesIn(m[1]).some(isSourceDay)) return true;
+  return false;
 }
-
-/** En mening med den lätta städningen – null när meningen bara var en hänvisning ("(Källa: anteckning 9 nov)"). */
-function lightSentence(sentence: string): string | null {
-  const orig = sentence.trim();
-  const end = orig.match(/[.!?…]$/)?.[0] ?? "";
-  let t = orig.replace(PARENS, parensOut).trim();
-  // En inledande "Enligt <källa>" tas bort bara när ordföljden säkert blir rätt: verbet och ett känt subjekt byter plats, eller resten
-  // börjar med ett känt subjekt. Annars står inledningen kvar – den lätta städningen skriver aldrig om en mening på chans.
-  const lead = t.match(LEAD_REF) ?? t.match(LEAD_COACH);
-  if (lead) {
-    const rest = t.slice(lead[0].length);
-    const v2 = rest.match(V2_SUBJECT);
-    if (v2 && !NOT_VERB.has(v2[1])) t = capFirst(`${v2[2]} ${v2[1]}${rest.slice(v2[0].length)}`);
-    else if (SUBJECT_FIRST.test(rest)) t = capFirst(rest);
-  }
-  t = t.replace(MID_REF_COMMAS, " ").replace(MID_REF_END, "").replace(MID_REF, "");
-  t = t.replace(MID_COACH_COMMAS, " ").replace(MID_COACH_END, "").replace(MID_COACH, "");
-  t = tidy(t);
-  if (end && t && !/[.!?…]$/.test(t)) t += end;
-  return /[\p{L}\p{N}]/u.test(t) ? t : null;
-}
-
-/**
- * Den lätta städningen (granskningen efter Karims beslut 2026-12-02, fynd 1 och 7): bara parenteser som är hänvisningar och "enligt
- * <källa>" eller "enligt coachen". Tar aldrig bort en mening med innehåll och tömmer aldrig texten (blir inget kvar är svaret texten
- * som den var). Text utan något att städa kommer tillbaka exakt som den var. För godkänd text i kommunens rapport (rapporter/model.ts)
- * och text under en nivå i månadsbedömningen (cleanStoredAiText, applyAiDraft) – där är texten nivåns belägg.
- */
-export function stripSourceRefsLight(text: string): string {
-  const src = text.trim();
-  if (!src) return text;
-  let changed = false;
-  const out: string[] = [];
-  for (const s of src.split(SENTENCES)) {
-    const c = lightSentence(s);
-    if (c !== s.trim()) changed = true;
-    if (c) out.push(c);
-  }
-  if (!changed) return text;
-  return out.join(" ").trim() || text;
-}
-
-/**
- * Ett lagrat AI-utkast som sidan visar (granskningen av Karims beslut 2026-12-02 d): utkast som skrevs före städningen kan ha
- * källhänvisningar kvar. Sidan visar dem städade (stripSourceRefs med dagarna i utkastets egna källor), så att Godta, Använd och
- * kopieringen aldrig tar in "(9 nov)" i kommunens månadsrapport. Samma funktion när servern jämför coachens text med utkastet
- * (observationSourcesFor, applyAiDraft served). keepForLevel: utkastet har ett kontrollerat nivåförslag – blir ingen text kvar står
- * den kvar med den lätta städningen (nivåns belägg försvinner aldrig, fynd 4). null när ingen text är kvar.
- */
-export function servedDraftText(text: string | null | undefined, sources?: readonly string[] | null, keepForLevel = false): string | null {
-  if (!text?.trim()) return null;
-  const full = stripSourceRefs(text, sourceDatesOf(sources));
-  if (full) return full;
-  return keepForLevel ? stripSourceRefsLight(text).trim() || null : null;
-}
-/** servedDraftText som (text) => text för jämförelserna (tom sträng när ingen text är kvar). */
-export const servedDraftCompare = (text: string, sources?: readonly string[] | null, keepForLevel = false): string => servedDraftText(text, sources, keepForLevel) ?? "";
-
-/**
- * Städningen av lagrad text i månadsbedömningen och rapporterna (cleanStoredAiText i src/core/monthly-prefill.ts): den hela med dagarna
- * i utkastets egna källor och den lätta. Samma i sidan, coachens sparning och kommunens rapporter.
- */
-export const STORED_TEXT_CLEANERS: StoredTextCleaners = { full: (text, sources) => servedDraftCompare(text, sources), light: stripSourceRefsLight };
-
-/** Hänvisar texten till underlaget (datum för anteckningar eller mötesrapporter, "enligt anteckningen", citat)? */
-export const hasSourceRefs = (text: string): boolean => stripSourceRefs(text) !== text.trim().replace(/\s{2,}/g, " ");
 
 /** Texten när inget är kvar efter städningen. */
 export const DRAFT_NOT_FOUND_TEXT = "Framgår inte";
 
 /**
- * Utkastet med texten städad från källhänvisningar (stripSourceRefs, med underlaget src när det finns). Källorna (sources, sourceIds)
- * och nivåförslagets citat rörs inte – de är interna. Ett utkast utan belägg (noEvidence) skrivs aldrig in i bedömningen och lämnas
- * som det är. Blir ingen text kvar blir utkastet "Framgår inte" (noEvidence, inget nivåförslag) – utom när nivåförslaget är
- * kontrollerat (keepLevel, verifyLevelSuggestion mot underlaget): då står texten kvar med den lätta städningen och förslaget följer med
- * (granskningen efter Karims beslut 2026-12-02, fynd 4 – nivåns belägg försvinner aldrig tyst).
+ * Utkastet efter städningen och kontrollen (samordnarens beslut 2026-12-03, se ovan) – när utkastet skrivs, efter zod-valideringen:
+ * Vertex (validateDraft), den simulerade AI:n och jobbet. Bara texten: källorna (sources, sourceIds) och nivåförslagets citat rörs
+ * inte – de är interna. Ett utkast utan belägg (noEvidence) lämnas som det är.
+ *   städningen  stripSafeSourceRefs – parenteser som bara är hänvisningar och meningar som bara är källuppgifter, inget annat
+ *   kontrollen  har texten en hänvisning kvar (hasSourceRefs med underlaget ctx) märks utkastet needsReview: det fylls aldrig i
+ *               automatiskt och står kvar som förslag till coachen. En redan märkt text förblir märkt (idempotent).
+ *   tomt        var texten bara källuppgifter blir utkastet "Framgår inte" – utom med ett kontrollerat nivåförslag (keepLevel): då står
+ *               den ursprungliga texten kvar, märkt needsReview, så att nivåns belägg aldrig försvinner tyst.
  */
-export function cleanDraftText(d: DraftText, src?: SourceDates, keepLevel?: (s: DraftLevelSuggestion) => boolean): DraftText {
+export function cleanDraftText(d: DraftText, ctx?: SourceRefContext, keepLevel?: (s: DraftLevelSuggestion) => boolean): DraftText {
   if (d.noEvidence) return d;
-  const text = stripSourceRefs(d.text, src);
-  if (text === d.text) return d;
-  if (text) return { ...d, text };
-  if (d.levelSuggestion && keepLevel?.(d.levelSuggestion)) {
-    const light = stripSourceRefsLight(d.text).trim();
-    return light === d.text ? d : { ...d, text: light };
+  const text = stripSafeSourceRefs(d.text);
+  if (!text.trim()) {
+    if (d.levelSuggestion && keepLevel?.(d.levelSuggestion)) return { ...d, needsReview: true };
+    return { text: DRAFT_NOT_FOUND_TEXT, sources: [], sourceIds: [], noEvidence: true };
   }
-  return { text: DRAFT_NOT_FOUND_TEXT, sources: [], sourceIds: [], noEvidence: true };
+  const review = d.needsReview === true || hasSourceRefs(text, ctx);
+  const out: DraftText = text === d.text ? { ...d } : { ...d, text };
+  if (review) out.needsReview = true;
+  else delete out.needsReview;
+  return out;
 }
 
 /**

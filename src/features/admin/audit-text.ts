@@ -28,7 +28,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "assessment.saved": "Sparade månadsbedömning", "assessment.approved": "Godkände månadsbedömning",
   "assessment.prefilled": "Fyllde i månadsbedömningen automatiskt", "assessment.ai_accepted": "Godtog AI-förslag till progressionsnivå",
   "assessment.ai_applied": "Fyllde i månadsbedömningen från AI-utkastet", "assessment.ai_apply_conflict": "Fyllde inte i AI-utkastet – bedömningen sparades samtidigt",
-  "assessment.ai_redraft": "Gjorde om AI-utkasten för månaden", "assessment.ai_reverted": "Tog bort AI-utkastets ifyllda uppgifter – samtycket till AI saknas", "intake.saved": "Sparade kartläggning", "intake.approved": "Godkände kartläggning",
+  "assessment.ai_redraft": "Gjorde om AI-utkasten för månaden", "assessment.ai_needs_review": "Fyllde inte i AI-utkast som hänvisar till underlaget", "assessment.ai_reverted": "Tog bort AI-utkastets ifyllda uppgifter – samtycket till AI saknas", "intake.saved": "Sparade kartläggning", "intake.approved": "Godkände kartläggning",
   "check_in.discarded": "Tog bort utkast till mötesrapport", "intake.discarded": "Tog bort utkast till kartläggning",
   "event.added": "Registrerade händelse", "result.verified": "Verifierade resultat", "message.sent": "Skickade meddelande", "alert.acknowledged": "Kvitterade flagga",
   "consent.given": "Registrerade samtycke", "consent.declined": "Registrerade nej till samtycke", "consent.revoked": "Återkallade samtycke",

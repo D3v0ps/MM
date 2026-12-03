@@ -32,14 +32,14 @@ import { z } from "zod";
 import type { Ctx } from "@/api/server";
 import { aiAllowed } from "@/core/cases";
 import { aiLanguages, isOperational, progressionAreas, recordingEnabled, requireOperational, type ContractConfig } from "@/core/config";
-import { aiAppliedCount, applyAiDraft, type AiAreaDraft, type AiApplied } from "@/core/monthly-prefill";
+import { aiAppliedCount, aiNeedsReviewCount, applyAiDraft, type AiAreaDraft, type AiApplied, type AiNeedsReview } from "@/core/monthly-prefill";
 import { needsAssessment } from "@/core/report-schedule";
 import { addDays, addMinutes, monthKey, type LocalDateTime, type MonthKey } from "@/core/time";
 import type { AiRun, AiRunKind, AiRunStatus, AudioUpload, Case, CheckIn, CheckInAiDraft, Job, MonthlyAssessment, MonthlyPlan, ParticipantVoiceNote, Person } from "@/data/schema";
 import { UniqueError } from "@/data/repo";
 import {
   AI_OFF_TEXT,
-  aiRunRow, approvedCheckIns, cleanDraftText, draftInputFor, draftIntake, requireMonthSource, draftNotes, internalNoteIds, EXTRACT_SCHEMAS, servedDraftCompare, stripSourceRefs, stripSourceRefsLight, recordingBlock, requireAi, sumRuns, transcriptLines, TranscriptSchema, verifyLevelSuggestion,
+  aiRunRow, approvedCheckIns, cleanDraftText, draftInputFor, draftIntake, requireMonthSource, draftNotes, internalNoteIds, EXTRACT_SCHEMAS, recordingBlock, requireAi, sumRuns, transcriptLines, TranscriptSchema, verifyLevelSuggestion,
   type AiRunMeta, type CheckInSuggestions, type DraftInput, type DraftOptions, type DraftTemplateKey, type DraftText, type RecordingBlock, type Transcript,
 } from "./ai-port";
 import { SIMULATED_PROVIDER } from "./ai-sim";
@@ -628,9 +628,10 @@ async function draftMonthly(ctx: Ctx, p: VoiceJobPayloads["draft_monthly"]): Pro
       // Planen får aldrig kartläggningens anpassningar (draftInputFor – granskningen av Karims beslut 2026-12-02 e och f).
       const r = await ai.draft(draftInputFor(input, key), key, opts);
       spent.push(r.run);
-      // Texten utan hänvisningar till underlaget (Karims beslut 2026-12-02 d) – oavsett leverantör.
-      // Observationen per område bygger på månaden – bara kartläggningen är ingen iakttagelse (requireMonthSource). Ett kontrollerat
-      // nivåförslag behåller sin text (keepLevel – nivåns belägg försvinner aldrig tyst; ett okontrollerat förslag slängs nedan).
+      // Rena hänvisningar till underlaget bort och en hänvisning som står kvar märkt (needsReview – Karims beslut 2026-12-02 d och
+      // samordnarens beslut 2026-12-03) – oavsett leverantör, utan att någon mening skrivs om. Observationen per område bygger på
+      // månaden – bara kartläggningen är ingen iakttagelse (requireMonthSource). Ett kontrollerat nivåförslag behåller sin text
+      // (keepLevel – nivåns belägg försvinner aldrig tyst; ett okontrollerat förslag slängs nedan).
       return requireMonthSource(cleanDraftText(r.value, input, (s) => !!verifyLevelSuggestion(s, input)), key);
     } catch (e) {
       const run = runOf(e);
@@ -663,10 +664,6 @@ async function draftMonthly(ctx: Ctx, p: VoiceJobPayloads["draft_monthly"]): Pro
   });
   const summary = texts[keys.length];
   const plan = texts[keys.length + 1];
-  // Samtycket kan ha återkallats medan AI arbetade: då skrivs ingenting in (körningen misslyckas – blocked_no_consent).
-  const fresh = await caseCtx(ctx, p.caseId);
-  if (!fresh || !aiAllowed(fresh.c, fresh.person)) throw new VoiceJobError("blocked_no_consent", { runs: spent });
-
   // Utkasten in i månadsbedömningen (om den inte redan är godkänd) – Karims beslut 2026-12-02 a: AI:s observation skrivs in där
   // observationen fortfarande är AI:s att skriva (den automatiska texten, tom eller förra AI-utkastets oförändrade text), med källorna
   // och märkningen "Ifyllt automatiskt från AI-utkastet – kontrollera", och det kontrollerade nivåförslaget (1–3 med citat) där nivån
@@ -680,14 +677,21 @@ async function draftMonthly(ctx: Ctx, p: VoiceJobPayloads["draft_monthly"]): Pro
   const table = ctx.system.table("monthly_assessments");
   const plans = ctx.system.table("monthly_plans");
   const drafts: Record<string, AiAreaDraft> = {};
-  for (const [k, d] of Object.entries(areas)) drafts[k] = { observation: { text: d.text, sources: d.sources, noEvidence: d.noEvidence }, suggestion: verified[k] ?? null };
+  for (const [k, d] of Object.entries(areas)) {
+    drafts[k] = { observation: { text: d.text, sources: d.sources, noEvidence: d.noEvidence, ...(d.needsReview ? { needsReview: true } : {}) }, suggestion: verified[k] ?? null };
+  }
   const aiSummaryDraft = summary.noEvidence ? null : summary.text;
   let assessmentId: string | null = null;
   let approved = false;
   let gone = false;
   let applied: AiApplied | null = null;
+  let review: AiNeedsReview | null = null;
   let seenId = prefillAssessmentId(cc.c.id, p.month);
   for (let attempt = 0; attempt < DRAFT_WRITE_ATTEMPTS && !assessmentId && !approved; attempt++) {
+    // Samtycket kan ha återkallats medan AI arbetade eller mellan två försök: då skrivs ingenting in (körningen misslyckas –
+    // blocked_no_consent). Kontrollen görs i varje försök, precis före skrivningen (granskningen efter Karims beslut 2026-12-02).
+    const fresh = await caseCtx(ctx, p.caseId);
+    if (!fresh || !aiAllowed(fresh.c, fresh.person)) throw new VoiceJobError("blocked_no_consent", { runs: spent });
     const cur = await table.first({ caseId: cc.c.id, month: p.month });
     if (cur) seenId = cur.id;
     if (cur?.status === "approved") {
@@ -699,16 +703,20 @@ async function draftMonthly(ctx: Ctx, p: VoiceJobPayloads["draft_monthly"]): Pro
       gone = true;
       break;
     }
-    const pre = cur ? null : await loadPrefill(ctx.system, cc.c, p.month, cfg, ctx.now());
-    const ma: MonthlyAssessment = cur ?? prefilledAssessment(prefillAssessmentId(cc.c.id, p.month), cc.c.id, p.month, pre!);
-    const curPlan = (await plans.first({ caseId: cc.c.id, month: p.month })) ?? (pre ? prefilledPlan(prefillPlanId(cc.c.id, p.month), cc.c.id, p.month, pre) : null);
-    const next = applyAiDraft(ma, curPlan ? planFieldsOf(curPlan) : null, {
+    // Förifyllnaden utan AI: raden när den saknas, och det som står när AI:s ifyllda sammanfattning eller plan inte ersätts (fallback).
+    const pre = await loadPrefill(ctx.system, cc.c, p.month, cfg, ctx.now());
+    const ma: MonthlyAssessment = cur ?? prefilledAssessment(prefillAssessmentId(cc.c.id, p.month), cc.c.id, p.month, pre);
+    const curPlan = (await plans.first({ caseId: cc.c.id, month: p.month })) ?? (!cur ? prefilledPlan(prefillPlanId(cc.c.id, p.month), cc.c.id, p.month, pre) : null);
+    const next = applyAiDraft(ma, curPlan && curPlan.status !== "approved" ? planFieldsOf(curPlan) : null, {
       areas: drafts, summary: summary.noEvidence ? null : summary.text, plan: plan.noEvidence ? null : plan.text,
-    }, { clean: (t) => stripSourceRefs(t, input), light: stripSourceRefsLight, served: servedDraftCompare });
-    // Ändras något som coachen ser i formuläret (sammanfattningen eller planen) får raden en ny version – ett öppet formulär
-    // får då "ändrats i en annan flik" i stället för att skriva över utkastet.
+      summaryNeedsReview: summary.needsReview === true, planNeedsReview: plan.needsReview === true,
+    }, { fallback: pre });
+    // Ändras något i raden – också bara utkasten och förslagen som coachen ser – får den en ny version: ett öppet formulär får då
+    // "ändrats i en annan flik" i stället för att skriva över utkastet, och ett godkännande med den äldre versionen (genomgången gjordes
+    // före det nya AI-innehållet) nekas – en ny genomgång krävs.
     if (cur) {
-      const version = next.visible ? cur.version + 1 : cur.version;
+      const draftChanged = (cur.aiSummaryDraft ?? null) !== aiSummaryDraft;
+      const version = next.changed || draftChanged ? cur.version + 1 : cur.version;
       const done = await table.updateIf(cur.id, { version: cur.version, status: cur.status }, { areas: next.ma.areas, aiSummaryDraft, summary: next.ma.summary, prefill: next.ma.prefill, version });
       if (!done) continue;
     } else {
@@ -719,7 +727,7 @@ async function draftMonthly(ctx: Ctx, p: VoiceJobPayloads["draft_monthly"]): Pro
         throw e;
       }
     }
-    if (curPlan && next.plan) {
+    if (curPlan && next.plan && curPlan.status !== "approved") {
       const row: MonthlyPlan = { ...curPlan, ...next.plan };
       // Bara fälten som utkastet ändrade (planerade aktiviteter) – coachens samtidiga ändringar i andra fält ligger kvar.
       const patch = Object.fromEntries(Object.entries(next.plan).filter(([k, v]) => curPlan[k as keyof MonthlyPlan] !== v)) as Partial<MonthlyPlan>;
@@ -736,6 +744,7 @@ async function draftMonthly(ctx: Ctx, p: VoiceJobPayloads["draft_monthly"]): Pro
     }
     assessmentId = ma.id;
     applied = next.applied;
+    review = next.review;
   }
   const output: MonthlyDraftOutput = { month: p.month, areas, summary, plan, assessmentId };
   await finishRun(ctx, run, spent, { output, evidence: { sourceIds: [...new Set([...Object.values(areas), summary, plan].flatMap((d) => d.sourceIds))] } });
@@ -747,6 +756,17 @@ async function draftMonthly(ctx: Ctx, p: VoiceJobPayloads["draft_monthly"]): Pro
       details: {
         caseId: cc.c.id, month: p.month, aiRunId: run.id, count: aiAppliedCount(applied), observations: applied.observations, levels: applied.levels,
         summary: applied.summary ? 1 : 0, plan: applied.plan ? 1 : 0, automatic: true,
+      },
+    });
+  }
+  // Utkast som inte fylldes i för att texten har en hänvisning till underlaget kvar (samordnarens beslut 2026-12-03): de står kvar som
+  // förslag och märks "kontrollera" i månadsbedömningen. Bara id:n, områdenas nycklar och antal – aldrig text.
+  if (assessmentId && review && aiNeedsReviewCount(review)) {
+    await ctx.audit({
+      action: "assessment.ai_needs_review", entity: "monthly_assessment", entityId: assessmentId, contractId: cc.c.contractId,
+      details: {
+        caseId: cc.c.id, month: p.month, aiRunId: run.id, count: aiNeedsReviewCount(review), areas: review.areas, summary: review.summary ? 1 : 0, plan: review.plan ? 1 : 0,
+        automatic: true,
       },
     });
   }

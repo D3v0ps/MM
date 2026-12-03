@@ -769,11 +769,18 @@ export type AssessmentArea = {
    * coach = coachens val, ai = coachen godtog AI-förslaget. null = ingen nivå.
    */
   levelSource: LevelSource | null;
-  /** AI:s nivåförslag 1–3 – bara med belägg och bara när AI får användas i ärendet. Fylls aldrig i automatiskt. */
+  /**
+   * AI:s nivåförslag 1–3 – bara med belägg och bara när AI får användas i ärendet. AI-utkastet fyller i det där nivån fortfarande är
+   * AI:s (Karims beslut 2026-12-02); annars står det som förslag ("Godta").
+   */
   aiLevelSuggestion: ProgressLevel | null;
   /** Belägget för förslaget: citatet, källan ("Mötesrapport 15 jan", "Anteckning 26 jan") och dagen. */
   aiLevelEvidence: { quote: string; source: string; date: LocalDate } | null;
-  aiObservationDraft: { text: string; sources: string[]; noEvidence: boolean } | null;
+  /**
+   * AI-utkastet till observationen, som det skrevs – texten ändras aldrig av koden. needsReview: texten hänvisar till underlaget
+   * ("Enligt anteckningen …") – den är inte ifylld och märks "kontrollera" (samordnarens beslut 2026-12-03).
+   */
+  aiObservationDraft: { text: string; sources: string[]; noEvidence: boolean; needsReview: boolean } | null;
   /**
    * Källorna för observationen när den är AI-utkastets text ("Mötesrapport 24 nov", "Anteckning 9 nov", "Närvaroregistrering",
    * "Kartläggning") – Karims beslut 2026-12-02 d: bara internt ("Källor" under området), aldrig i månadsrapporten. null = coachens
@@ -814,6 +821,8 @@ export type AssessmentPage = Gated<{
    */
   assessment: {
     status: "draft" | "approved"; decidedAt: LocalDateTime | null; summary: string; aiSummaryDraft: string | null; overallStatus: TrafficLight | null;
+    /** AI-utkastet till sammanfattningen hänvisar till underlaget – inte ifyllt, märkt "kontrollera" (samordnarens beslut 2026-12-03). */
+    aiSummaryDraftNeedsReview: boolean;
     /** Radens version – expectedVersion vid nästa sparning. null = raden finns inte ännu. */
     version: number | null;
     saved: boolean;
@@ -845,8 +854,9 @@ export type AssessmentPage = Gated<{
     status: "running" | "succeeded" | "failed";
     error: string | null;
     createdAt: LocalDateTime;
-    plan: { text: string; sources: string[]; noEvidence: boolean } | null;
-    summary: { text: string; sources: string[]; noEvidence: boolean } | null;
+    /** needsReview: texten hänvisar till underlaget – inte ifylld, märkt "kontrollera" (samordnarens beslut 2026-12-03). */
+    plan: { text: string; sources: string[]; noEvidence: boolean; needsReview: boolean } | null;
+    summary: { text: string; sources: string[]; noEvidence: boolean; needsReview: boolean } | null;
     /** En mötesrapport i månaden godkändes efter att utkastet skapades – den finns inte med i utkastet. */
     newerCheckIn: boolean;
   } | null;

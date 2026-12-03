@@ -15,7 +15,7 @@
 // Inga personuppgifter i loggar eller fel: bara HTTP-status och fältnamn.
 import "server-only";
 import {
-  assertApprovedInput, ATTENDANCE_SOURCE_LABEL, draftInputFor, DraftTextSchema, requireMonthSource, EXTRACT_SCHEMAS, INTAKE_SOURCE_LABEL, noteSourceLabel, stripSourceRefs, stripSourceRefsLight, TranscriptSchema, TranslationSchema, verifyLevelSuggestion,
+  assertApprovedInput, ATTENDANCE_SOURCE_LABEL, cleanDraftText, draftInputFor, DraftTextSchema, requireMonthSource, EXTRACT_SCHEMAS, INTAKE_SOURCE_LABEL, noteSourceLabel, TranscriptSchema, TranslationSchema, verifyLevelSuggestion,
   type AiPort, type AiResult, type AiRunMeta, type AudioInput, type DraftInput, type DraftOptions, type DraftTemplateKey, type DraftText, type ExtractSchemaKey,
   type ExtractSchemas, type Transcript, type Translation,
 } from "@/features/_shared/ai-port";
@@ -420,8 +420,10 @@ const NOT_FOUND: DraftText = { text: "Framgår inte av månadens godkända möte
  * Utkastet: bara id för avstämningar och anteckningar som finns i underlaget (annars ogiltigt – påhittade källor visas
  * aldrig). Källornas namn ("Närvaroregistrering", "Mötesrapport 15 jan", "Anteckning 26 jan", "Kartläggning") sätts här, inte av
  * modellen – aldrig författarens namn. Utan belägg: standardtexten "Framgår inte".
- * Texten städas från hänvisningar till underlaget (stripSourceRefs, Karims beslut 2026-12-02 d) – den går till kommunens
- * månadsrapport; källorna finns kvar i sources. Blir ingen text kvar: "Framgår inte".
+ * Texten går till kommunens månadsrapport (Karims beslut 2026-12-02 d): efter zod-valideringen tas bara rena hänvisningar bort
+ * (parenteser med datum, meningar som bara är en källuppgift), och har texten en hänvisning kvar märks utkastet needsReview – det
+ * fylls aldrig i automatiskt (cleanDraftText, samordnarens beslut 2026-12-03). Ingen mening skrivs om. Källorna finns kvar i sources.
+ * Var texten bara källuppgifter: "Framgår inte".
  * Nivåförslaget (bara monthly_area, Karims beslut 2026-10-22): behålls bara om citatet finns ordagrant i källan i underlaget
  * (verifyLevelSuggestion) – annars slängs förslaget och resten av utkastet gäller. Andra mallar får aldrig ett förslag.
  * Kartläggningen är aldrig belägg för en nivå (verifyLevelSuggestion).
@@ -447,15 +449,11 @@ export function validateDraft(json: unknown, input: DraftInput, templateKey: Dra
   if (!raw0) throw invalid(["text"]);
   const raw = j.levelSuggestion as { level?: unknown; quote?: unknown; sourceId?: unknown } | null | undefined;
   const verified = templateKey.startsWith("monthly_area:") && raw ? verifyLevelSuggestion(raw, input) : null;
-  // Texten utan källhänvisningar. Blir ingen text kvar men nivåförslaget är kontrollerat står texten kvar med den lätta städningen –
-  // nivåns belägg försvinner aldrig tyst (granskningen efter Karims beslut 2026-12-02, fynd 4; samma regel som cleanDraftText).
-  const text = stripSourceRefs(raw0, input) || (verified ? stripSourceRefsLight(raw0).trim() : "");
-  if (!text) return { ...NOT_FOUND };
   // Källorna i tidsordning, som i den simulerade leverantören: närvaron, avstämningarna, anteckningarna.
   const used = input.checkIns.filter((c) => ids.includes(c.id));
   const usedNotes = input.notes.filter((n) => ids.includes(n.id));
   const out = DraftTextSchema.safeParse({
-    text,
+    text: raw0,
     sources: [
       ...(j.usedAttendance ? [ATTENDANCE_SOURCE_LABEL] : []), ...used.map((c) => `Mötesrapport ${fmtDateShort(c.heldAt)}`), ...usedNotes.map(noteSourceLabel),
       ...(usedIntake ? [INTAKE_SOURCE_LABEL] : []),
@@ -466,6 +464,10 @@ export function validateDraft(json: unknown, input: DraftInput, templateKey: Dra
     ...(verified ? { levelSuggestion: { level: verified.level, quote: verified.evidence.quote, sourceId: String(raw?.sourceId) } } : {}),
   });
   if (!out.success) throw invalid(out.error.issues);
+  // Rena hänvisningar bort, en hänvisning som står kvar märkt (needsReview). Var texten bara källuppgifter blir utkastet "Framgår inte"
+  // – utom med ett kontrollerat nivåförslag: då står texten kvar, märkt (nivåns belägg försvinner aldrig tyst).
+  const cleaned = cleanDraftText(out.data, input, () => !!verified);
+  if (cleaned.noEvidence) return { ...NOT_FOUND };
   // En observation per område som bara bygger på kartläggningen är ingen iakttagelse i månaden: "Framgår inte".
-  return requireMonthSource(out.data, templateKey);
+  return requireMonthSource(cleaned, templateKey);
 }

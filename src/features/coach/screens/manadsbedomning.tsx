@@ -127,6 +127,18 @@ function PrefillMark({ text = "Ifyllt automatiskt – kontrollera", ai = false }
   );
 }
 const AI_PREFILL_TEXT = "Ifyllt automatiskt från AI-utkastet – kontrollera";
+/**
+ * Märket på ett AI-utkast som hänvisar till underlaget ("Enligt anteckningen …") och därför inte är ifyllt (samordnarens beslut
+ * 2026-12-03): coachen ändrar texten eller tar den själv.
+ */
+const AI_REVIEW_TEXT = "Inte ifyllt automatiskt – kontrollera";
+function ReviewMark({ show }: { show: boolean }) {
+  return show ? (
+    <div data-testid="ai-kontrollera">
+      <PrefillMark ai text={AI_REVIEW_TEXT} />
+    </div>
+  ) : null;
+}
 
 /**
  * Källorna för AI:s text i observationen ("Mötesrapport 24 nov", "Anteckning 9 nov", "Närvaroregistrering", "Kartläggning") –
@@ -309,12 +321,23 @@ function ManadForm({ v }: { v: Ok }) {
     );
   // Automatisk utkastsparning: samma kommando som "Spara utkast". För lång sammanfattning → "invalid" tills den kortats.
   // Anteckningar som lagts in i sammanfattningen skickas med en gång (servern loggar dem) och töms sedan.
+  // Egna sparningar som pågår (Spara utkast, Godkänn och den automatiska): serverns nya version kommer då från coachen själv – den
+  // sparas först när svaret kommit (rememberVersion). Nekas sparningen för att raden ändrats ("conflict") kryssas genomgången ur där.
+  const ownSaves = useRef(0);
+  const ownSave = async <T,>(fn: () => Promise<T>): Promise<T> => {
+    ownSaves.current++;
+    try {
+      return await fn();
+    } finally {
+      ownSaves.current--;
+    }
+  };
   const autosave = useAutosave({
     enabled: !approved && !approvedNow && !save.pending,
     dirty,
     changeKey,
     initialSavedAt: savedAtDraft.value,
-    save: async ({ keepalive }): Promise<AutosaveResult> => {
+    save: ({ keepalive }): Promise<AutosaveResult> => ownSave(async () => {
       const snapshot = JSON.stringify([areas, overall, summary, plan]);
       if (summary.trim().length > ASSESSMENT_SUMMARY_MAX) return { ok: false, reason: "invalid", text: "Sparas inte automatiskt – sammanfattningen är för lång" };
       const usedNow = used;
@@ -331,7 +354,10 @@ function ManadForm({ v }: { v: Ok }) {
       if (!res.ok) {
         // Godkänd i en annan flik, eller sparad där sedan den här fliken öppnades: inget skrivs över.
         if (res.error === "approved") return { ok: false, reason: "invalid", text: "Bedömningen är redan godkänd – inget sparas. Ladda om sidan." };
-        if (res.error === "conflict") return { ok: false, reason: "invalid", text: "Bedömningen har ändrats i en annan flik eller på en annan enhet – ladda om sidan. Inget skrivs över." };
+        if (res.error === "conflict") {
+          setReviewed(false);
+          return { ok: false, reason: "invalid", text: "Bedömningen har ändrats i en annan flik eller på en annan enhet – ladda om sidan. Inget skrivs över." };
+        }
         // Månaden behöver ingen bedömning längre (startdatumet har ändrats): inget sparas.
         if (res.error === "not_needed") return { ok: false, reason: "invalid", text: res.message };
         return { ok: false, reason: "failed" };
@@ -341,7 +367,7 @@ function ManadForm({ v }: { v: Ok }) {
       setBaseline(snapshot);
       savedAtDraft.set(res.savedAt);
       return { ok: true, savedAt: res.savedAt };
-    },
+    }),
   });
   // Medan det skickas/sparas (kommandot och omhämtningen efteråt) frågar vakten inte: annars varnar sidan för text som just
   // har skickats, innan fältet hunnit tömmas. Utkastet sparas först (trySave) – frågan visas bara om det inte gick.
@@ -359,23 +385,23 @@ function ManadForm({ v }: { v: Ok }) {
     forgetDraft();
     versionRef.current = ma0?.version ?? null;
   };
-  // Raden ändrades på servern medan sidan var öppen (AI-utkastet fylldes i – Skapa nytt AI-utkast eller jobbet – eller förifyllnaden
-  // uppdaterades) och formuläret har inga osparade ändringar: serverns värden och version gäller, så att det ifyllda syns och nästa
-  // sparning inte får "ändrats i en annan flik". Med osparade ändringar står formuläret kvar och sparningen säger till. Det coachen
-  // gått igenom gäller inte längre: "Jag har gått igenom bedömningen" kryssas ur, så att Godkänn kräver en ny genomgång av det som
-  // fylldes i (granskningen efter Karims beslut 2026-12-02, fynd 5). Coachens egen sparning (rememberVersion) ändrar inte krysset.
+  // Raden ändrades på servern medan sidan var öppen – AI-utkastet skrevs in (Skapa nytt AI-utkast eller jobbet), förifyllnaden
+  // uppdaterades eller en annan flik sparade. Det coachen gått igenom gäller inte längre: "Jag har gått igenom bedömningen" kryssas
+  // alltid ur, så att Godkänn kräver en ny genomgång av det nya (granskningen efter Karims beslut 2026-12-02). Utan osparade ändringar
+  // gäller serverns värden och version, så att det nya syns. Med osparade ändringar står formuläret och dess version kvar: sparningen och
+  // Godkänn nekas ("ändrats i en annan flik") tills sidan laddats om – versionsvakten släpps aldrig. Medan coachens egen sparning pågår
+  // jämförs inget (den nya versionen är hennes egen); nekas sparningen för att raden ändrats kryssas genomgången ur där.
   const serverVersion = ma0?.version ?? null;
   useEffect(() => {
-    if (approved || dirty || serverVersion == null) return;
-    if (versionRef.current == null || serverVersion > versionRef.current) {
-      restartDraft();
-      setReviewed(false);
-    }
+    if (approved || serverVersion == null || ownSaves.current > 0) return;
+    if (versionRef.current == null || serverVersion > versionRef.current) setReviewed(false);
+    if (!dirty && (versionRef.current == null || serverVersion > versionRef.current)) restartDraft();
     // Bara när serverns version ändras.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serverVersion]);
 
-  const doSave = async (approve: boolean) => {
+  const doSave = (approve: boolean) => ownSave(() => doSaveNow(approve));
+  const doSaveNow = async (approve: boolean) => {
     // Godkänn kräver att coachen kryssat "Jag har gått igenom bedömningen": felet står vid kryssrutan och den får fokus.
     if (approve && !reviewed) {
       setReviewError(true);
@@ -428,7 +454,10 @@ function ManadForm({ v }: { v: Ok }) {
           }
           first.focus?.();
         }, 40);
-      } else toast(res.message || "Bedömningen kunde inte sparas.", "error");
+      } else {
+        if (res.error === "conflict") setReviewed(false);
+        toast(res.message || "Bedömningen kunde inte sparas.", "error");
+      }
       return;
     }
     setErrors({});
@@ -739,6 +768,7 @@ function ManadForm({ v }: { v: Ok }) {
                               <AiTag>AI-utkast</AiTag>
                               <span className="text-body text-text-muted">Källa: {aiObs.sources.join(", ") || "godkända mötesrapporter"}</span>
                             </Row>
+                            <ReviewMark show={aiObs.needsReview} />
                             <div>{aiObs.text}</div>
                             <div>
                               <Button kind="secondary" icon="copy" onClick={() => setArea(k, { observation: aiObs.text })}>
@@ -828,6 +858,7 @@ function ManadForm({ v }: { v: Ok }) {
                 <Row gap="sm">
                   <AiTag>AI-utkast</AiTag>
                 </Row>
+                <ReviewMark show={!!ma0.aiSummaryDraftNeedsReview} />
                 <div>{ma0.aiSummaryDraft}</div>
                 <div>
                   <Button kind="secondary" icon="copy" onClick={() => setSummary(ma0.aiSummaryDraft ?? "")}>
@@ -849,13 +880,19 @@ function ManadForm({ v }: { v: Ok }) {
               {planMark("goal2")}
             </Field>
             {v.goals.length > 0 && <Chips label="Förslag på mål" items={v.goals} onPick={(g) => setP(plan.goal1 ? "goal2" : "goal1", g)} />}
-            {v.aiDraft?.plan && !v.aiDraft.plan.noEvidence && (
+            {v.aiDraft?.plan && !v.aiDraft.plan.noEvidence && plan.plannedActivities.trim() !== v.aiDraft.plan.text.trim() && (
               <AiBox>
                 <Row gap="sm">
                   <AiTag>AI-utkast</AiTag>
                   <span className="text-body text-text-muted">Källa: {v.aiDraft.plan.sources.join(", ") || "godkända mötesrapporter"}</span>
                 </Row>
+                <ReviewMark show={v.aiDraft.plan.needsReview} />
                 <div>{v.aiDraft.plan.text}</div>
+                <div>
+                  <Button kind="secondary" icon="copy" onClick={() => setP("plannedActivities", v.aiDraft?.plan?.text ?? "")}>
+                    Använd utkastet<span className="sr-only"> i planerade aktiviteter</span>
+                  </Button>
+                </div>
               </AiBox>
             )}
             <Field label="Planerade aktiviteter" id="pl-act">

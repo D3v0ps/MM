@@ -1,6 +1,6 @@
 // Hanterare för området coach (frågor och kommandon). Registreras via src/api/handlers.ts – importeras aldrig av skärmar.
 import { fail, ok } from "@/api/contract";
-import { AI_OFF_TEXT, aiOff, internalNoteIds, servedDraftCompare, STORED_TEXT_CLEANERS } from "@/features/_shared/ai-port";
+import { AI_OFF_TEXT, aiOff, internalNoteIds } from "@/features/_shared/ai-port";
 import type { Role } from "@/api/roles";
 import { handleCommand, type Ctx } from "@/api/server";
 import { aiAllowed } from "@/core/cases";
@@ -17,7 +17,7 @@ import { simulateCheckInSuggestions, simulatedTranscript, type AiSource, type Ch
 import { canEditCase, contractOf, customerDecisionTask, notifyReferrer, upsert } from "../_shared/context";
 import { blankArea, newAssessment, newCheckIn, newIntake, newPlan } from "../_shared/rows";
 import { assessmentNotNeededText, loadPrefill, prefillAssessmentId, prefilledPlan, prefillPlanId, refreshMonthlyPrefill, refreshPrefillAfterAttendance } from "../_shared/monthly-prefill";
-import { approvalCounts, cleanStoredAiText, hasAiFilledAreas, keptPrefill, levelSourceOf, missingAreas, nextLevelSource, observationSourcesFor, withAutoAreas } from "@/core/monthly-prefill";
+import { approvalCounts, hasAiFilled, keptPrefill, levelSourceOf, missingAreas, nextLevelSource, observationSourcesFor, withAutoAreas } from "@/core/monthly-prefill";
 import {
   aiRun, assessmentSave, attendanceSet, attendanceSetAll, checkinDiscard, checkinSave, deviationCallCustomer, deviationSave, eventAdd, intakeDiscard, intakeSave, NOT_REVIEWED_TEXT,
   resultVerify,
@@ -501,7 +501,7 @@ handleCommand(deviationCallCustomer, { roles: CASE_EDITORS }, async (ctx, p) => 
 });
 
 /** Godkännandet stoppas: det finns AI-ifyllda uppgifter kvar men inget samtycke till AI. */
-const AI_FILLED_WITHOUT_CONSENT = "Bedömningen kan inte godkännas: deltagaren har inte samtycke till AI. Ändra nivåerna och observationerna som är ifyllda från AI-utkastet.";
+const AI_FILLED_WITHOUT_CONSENT = "Bedömningen kan inte godkännas: deltagaren har inte samtycke till AI. Ändra det som är ifyllt från AI-utkastet.";
 
 // ---------------------------------------------------------------- assessment.save
 handleCommand(assessmentSave, { roles: ["coach"] }, async (ctx, p) => {
@@ -528,6 +528,9 @@ handleCommand(assessmentSave, { roles: ["coach"] }, async (ctx, p) => {
   // En godkänd bedömning ändras inte (rapporten byggs av den) – inte heller av en autosparning från en annan flik.
   if (existing && existing.status === "approved") return fail("approved", ASSESSMENT_APPROVED);
   if (versionMismatch(existing, p.expectedVersion)) return fail("conflict", CONFLICT);
+  // Godkännandet gäller versionen som coachen gick igenom (granskningen efter Karims beslut 2026-12-02): utan den nekas det, så att något
+  // som AI-utkastet skrivit in efter genomgången aldrig godkänns utan en ny genomgång (jobbet ger raden en ny version).
+  if (p.approve && existing && p.expectedVersion == null) return fail("conflict", CONFLICT);
   if (!existing) {
     // En bedömning skapas bara för en månad som behöver den (samma regel som rapportjobbet, needsAssessment). Deltagarkortet och
     // sidan ber aldrig om en sådan bedömning ("Ingen månadsrapport") – här stoppas en flik som öppnades innan startdatumet
@@ -541,18 +544,13 @@ handleCommand(assessmentSave, { roles: ["coach"] }, async (ctx, p) => {
   // Raden ändras på plats nedan – versionen den hade när den lästes behövs för den villkorade skrivningen.
   const readVersion = existing?.version ?? null;
   const plans = ctx.repo.table("monthly_plans");
-  const storedPlan = await plans.first({ caseId: c.id, month: p.month });
-  // Lagrad AI-text städad från källhänvisningar som sidan visade den (cleanStoredAiText – granskningen efter Karims beslut 2026-12-02,
-  // fynd 6 och 7) innan den jämförs: AI:s text som coachen inte rört ser då inte ut som coachens ändring, och raden sparas städad.
-  const stored = existing ? cleanStoredAiText(existing, storedPlan, STORED_TEXT_CLEANERS) : null;
-  const cur0 = stored?.ma ?? null;
-  const curPlan = stored ? stored.plan : storedPlan;
+  const curPlan = await plans.first({ caseId: c.id, month: p.month });
   // Första sparningen från en sida som visade förifyllnaden: samma förifyllnad som jobbet (märkningen för de fält som sparas
   // oförändrade). Raden får det fasta id:t, så att jobbet och coachen aldrig skapar två.
   const pre = !existing ? await loadPrefill(ctx.repo, c, p.month, cfg, ctx.now()) : null;
-  const ma: MonthlyAssessment = cur0 ? { ...cur0 } : { ...newAssessment({ id: prefillAssessmentId(c.id, p.month), caseId: c.id, month: p.month }), areas: pre?.areas ?? {} };
-  const before = { summary: cur0?.summary ?? pre?.summary ?? "", overallStatus: cur0?.overallStatus ?? pre?.overallStatus ?? null, plan: curPlan ?? pre?.plan ?? null };
-  const marks = cur0 ? (cur0.prefill ?? {}) : (pre?.prefill ?? {});
+  const ma: MonthlyAssessment = existing ?? { ...newAssessment({ id: prefillAssessmentId(c.id, p.month), caseId: c.id, month: p.month }), areas: pre?.areas ?? {} };
+  const before = { summary: existing?.summary ?? pre?.summary ?? "", overallStatus: existing?.overallStatus ?? pre?.overallStatus ?? null, plan: curPlan ?? pre?.plan ?? null };
+  const marks = existing ? (existing.prefill ?? {}) : (pre?.prefill ?? {});
   // Bara avtalets progressionsområden. Coachens sparning kan aldrig hitta på ett AI-förslag: ursprunget (auto/coach/ai) kontrolleras
   // (nextLevelSource). AI-utkastet fyller själv i kontrollerade förslag i jobbet (applyAiDraft, Karims beslut 2026-12-02).
   const known = new Set([...cfg.progression.areas, ...cfg.progression.optionalAreas]);
@@ -567,10 +565,9 @@ handleCommand(assessmentSave, { roles: ["coach"] }, async (ctx, p) => {
     const source = nextLevelSource(cur, level ?? null, claimed);
     if (source === "ai" && levelSourceOf(cur) !== "ai") accepted.push(k);
     const next: AreaAssessment = { ...cur, ...defined(rest), ...(source ? { levelSource: source } : {}) };
-    // Källorna för observationen (Karims beslut 2026-12-02 d, internt): AI-utkastets när texten är utkastets, annars inga. Servern
+    // Källorna för observationen (Karims beslut 2026-12-02 d, internt): AI-utkastets när texten är exakt utkastets, annars inga. Servern
     // sätter dem – skärmen skickar dem aldrig.
-    // Sidan visar utkastet städat (servedDraftText) – coachen kan ha tagit den städade texten.
-    if ((next.observation ?? "").trim() !== (cur.observation ?? "").trim()) next.observationSources = observationSourcesFor(next, servedDraftCompare);
+    if ((next.observation ?? "").trim() !== (cur.observation ?? "").trim()) next.observationSources = observationSourcesFor(next);
     areas[k] = next;
   }
   ma.areas = areas;
@@ -591,9 +588,10 @@ handleCommand(assessmentSave, { roles: ["coach"] }, async (ctx, p) => {
   // "Ifyllt automatiskt – kontrollera": ett fält som coachen ändrat är inte längre förifyllt.
   ma.prefill = keptPrefill(marks, { ...before, areas: beforeAreas }, { summary: ma.summary, overallStatus: ma.overallStatus, plan: nextPlan ?? curPlan ?? pre?.plan ?? null, areas });
   const counts = approvalCounts(areas, cfg.progression.areas, ma.prefill);
-  // Utan samtycke till AI godkänns aldrig något som AI-utkastet fyllt i och som coachen inte rört (granskningen av Karims beslut
-  // 2026-12-02): nivå 1–3 bara med samtycke. coach.consentSet tar bort det när samtycket återkallas – det här stoppar resten.
-  if (p.approve && hasAiFilledAreas(ma.prefill) && !aiAllowed(c, await ctx.repo.table("persons").get(c.personId))) {
+  // Utan samtycke till AI godkänns aldrig något som AI-utkastet fyllt i och som coachen inte rört – nivåer, observationer,
+  // sammanfattningen eller planens planerade aktiviteter (granskningen av Karims beslut 2026-12-02). arenden.consentSet tar bort det när
+  // samtycket återkallas – det här stoppar det som ändå står kvar, tills coachen ändrat det.
+  if (p.approve && hasAiFilled(ma.prefill) && !aiAllowed(c, await ctx.repo.table("persons").get(c.personId))) {
     return fail("ai_without_consent", AI_FILLED_WITHOUT_CONSENT);
   }
   if (p.approve) {
@@ -622,9 +620,7 @@ handleCommand(assessmentSave, { roles: ["coach"] }, async (ctx, p) => {
     const rep = await ctx.repo.table("reports").first({ kind: "monthly", caseId: c.id, month: p.month });
     if (rep && rep.status === "draft") await ctx.repo.table("reports").update(rep.id, { status: "reviewed" });
   }
-  // Planen: coachens ändringar, annars den städade AI-texten (om något städades).
-  const planToSave = nextPlan ?? (curPlan && storedPlan && curPlan !== storedPlan ? curPlan : null);
-  if (planToSave) await upsert(plans, planToSave);
+  if (nextPlan) await upsert(plans, nextPlan);
   // Revisionsloggen: vid godkännandet antalen per ursprung och att coachen gått igenom bedömningen – bara antal.
   const details = p.approve ? { caseId: c.id, month: p.month, reviewed: true, ...counts } : { caseId: c.id, month: p.month };
   await auditSave(ctx, { action: p.approve ? "assessment.approved" : "assessment.saved", entity: "monthly_assessment", entityId: ma.id, contractId: c.contractId, details }, p);

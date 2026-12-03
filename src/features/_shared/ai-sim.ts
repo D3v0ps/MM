@@ -330,8 +330,8 @@ function levelFrom(level: 1 | 2 | 3, used: readonly ApprovedCheckIn[], area: str
  * i den senaste mötesrapporten bland källorna. Närvaron ger aldrig ett nivåförslag (siffror är inget citat).
  */
 export function simulatedDraft(input: DraftInput, templateKey: DraftTemplateKey): DraftText {
-  // Samma städning som den riktiga leverantören (en anteckning kan själv innehålla "enligt avstämningen den 3 dec").
-  // Ett kontrollerat nivåförslag behåller sin text (cleanDraftText keepLevel – nivåns belägg försvinner aldrig tyst).
+  // Samma städning och kontroll som den riktiga leverantören (en anteckning kan själv innehålla "enligt avstämningen den 3 dec" – då
+  // märks utkastet needsReview och fylls inte i). Ett kontrollerat nivåförslag behåller sin text (cleanDraftText keepLevel).
   return requireMonthSource(cleanDraftText(simulatedDraftText(input, templateKey), input, (s) => !!verifyLevelSuggestion(s, input)), templateKey);
 }
 

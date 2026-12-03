@@ -357,120 +357,135 @@ export function hasPrefill(ma: Pick<MonthlyAssessment, "prefill" | "areas">): bo
 
 // ---------------------------------------------------------------- AI-utkastet (jobbet draft_monthly)
 export type AiAreaDraft = { observation: AiObservationDraft; suggestion: { level: ProgressLevel; evidence: AiLevelEvidence } | null };
-export type AiMonthlyDraft = { areas: Record<string, AiAreaDraft>; summary: string | null; plan: string | null };
+/**
+ * Utkastet som jobbet skriver in. summaryNeedsReview / planNeedsReview: texten har en hänvisning till underlaget kvar (cleanDraftText i
+ * AI-porten, samordnarens beslut 2026-12-03) – den fylls inte i automatiskt utan står kvar som förslag. Samma sak för ett område med
+ * observation.needsReview.
+ */
+export type AiMonthlyDraft = {
+  areas: Record<string, AiAreaDraft>;
+  summary: string | null;
+  plan: string | null;
+  summaryNeedsReview?: boolean;
+  planNeedsReview?: boolean;
+};
+/**
+ * Det som står när AI:s ifyllda sammanfattning eller planerade aktiviteter tas bort (ett nytt utkast som inte fylls i, eller samtycket
+ * återkallas): förifyllnaden utan AI (loadPrefill – texten ur godkända uppgifter och förra månadens plan) med dess märkning.
+ */
+export type AiFallback = Pick<Prefill, "summary" | "plan" | "prefill">;
 /** Det som AI-utkastet skrev in (revisionsloggen assessment.ai_applied – bara områdenas nycklar och antal). */
 export type AiApplied = { observations: string[]; levels: string[]; summary: boolean; plan: boolean };
 export const aiAppliedCount = (a: AiApplied): number => a.observations.length + a.levels.length + (a.summary ? 1 : 0) + (a.plan ? 1 : 0);
+/** Utkasten som inte fylldes i för att texten har en hänvisning kvar (revisionsloggen assessment.ai_needs_review – bara nycklar). */
+export type AiNeedsReview = { areas: string[]; summary: boolean; plan: boolean };
+export const aiNeedsReviewCount = (r: AiNeedsReview): number => r.areas.length + (r.summary ? 1 : 0) + (r.plan ? 1 : 0);
 
 /**
- * Är nivån coachens val (eget val eller godtaget AI-förslag – inte en nivå som AI-utkastet fyllt i) på en nivå där observationen
- * behövs som belägg?
+ * Är nivån coachens (granskningen efter Karims beslut 2026-12-02)? Coachens eget val på vilken nivå som helst – också ett uttryckligt
+ * 0 – och ett AI-förslag som coachen godtog själv ("Godta": levelSource "ai" utan märkning). En nivå som AI-utkastet fyllt i (märkt
+ * "ai") och den automatiska nivån 0 är inte coachens. Under coachens nivå skriver, byter och återställer AI aldrig observationen –
+ * oavsett om texten är märkt. Samma regel i applyAiDraft, revertAiFill och supabase/manual/2026-12-ai-ifyllt-aterstall.sql.
  */
-const coachChoseLevel = (a: Pick<AreaAssessment, "level" | "levelSource">, mark: AreaPrefill): boolean => {
+export function coachOwnsLevel(a: Pick<AreaAssessment, "level" | "levelSource"> | null | undefined, mark: AreaPrefill | undefined): boolean {
   const s = levelSourceOf(a);
-  return (s === "coach" || (s === "ai" && mark.level !== "ai")) && (a.level ?? 0) >= 1;
-};
-
-/** Har området ett kontrollerat nivåförslag (förslaget och citatet)? Då försvinner utkastets text aldrig i städningen (servedDraftText). */
-export const hasVerifiedSuggestion = (a: Partial<Pick<AreaAssessment, "aiLevelSuggestion" | "aiLevelEvidence">> | null | undefined): boolean =>
-  a?.aiLevelSuggestion != null && a.aiLevelSuggestion >= 1 && !!a.aiLevelEvidence;
+  return s === "coach" || (s === "ai" && mark?.level !== "ai");
+}
 
 /**
- * Städningen som sidan gör när den visar ett lagrat utkast (servedDraftText i AI-porten): dagarna ur utkastets egna källor, och
- * keepForLevel när området har ett kontrollerat nivåförslag. Samma funktion i sidan, coachens sparning, jobbet och rapporterna, så att
- * AI:s text alltid känns igen.
+ * Sammanfattningen och planens planerade aktiviteter tillbaka till förifyllnaden utan AI (fallback) där de är AI:s (märkta "ai"). which:
+ * vilka av dem som får återställas.
  */
-export type ServedText = (text: string, sources?: readonly string[] | null, keepForLevel?: boolean) => string;
+function revertAiText(
+  summary: string, plan: PlanFields | null, marks: MonthlyPrefill, fallback: AiFallback, which: { summary: boolean; plan: boolean } = { summary: true, plan: true },
+): { summary: string; plan: PlanFields | null; marks: MonthlyPrefill; summaryReverted: boolean; planReverted: boolean } {
+  const out: MonthlyPrefill = { ...marks, ...(marks.plan ? { plan: { ...marks.plan } } : {}) };
+  let s = summary;
+  let summaryReverted = false;
+  if (which.summary && out.summary === "ai") {
+    s = fallback.summary;
+    if (fallback.prefill.summary) out.summary = fallback.prefill.summary;
+    else delete out.summary;
+    summaryReverted = true;
+  }
+  let p = plan;
+  let planReverted = false;
+  if (which.plan && p && out.plan?.plannedActivities === "ai") {
+    p = { ...p, plannedActivities: fallback.plan.plannedActivities };
+    const m = fallback.prefill.plan?.plannedActivities;
+    if (m && fallback.plan.plannedActivities) out.plan.plannedActivities = m;
+    else delete out.plan.plannedActivities;
+    if (!Object.keys(out.plan).length) delete out.plan;
+    planReverted = true;
+  }
+  return { summary: s, plan: p, marks: out, summaryReverted, planReverted };
+}
 
 /**
  * AI-utkastet in i en månadsbedömning som inte är godkänd (Karims beslut 2026-10-22 och 2026-12-02 a). Ren funktion – samma regel i
- * jobbet, testdatat och testerna. Idempotent: samma utkast en gång till ändrar ingenting.
- *   utkasten       aiObservationDraft, aiLevelSuggestion och aiLevelEvidence ersätts alltid med det nya utkastets
- *   observationen  AI:s text skrivs in, med källorna (observationSources) och märkningen MonthlyPrefill.areas[k].observation "ai",
- *                  där observationen fortfarande är AI:s att skriva: tom, den automatiska texten eller exakt förra AI-utkastets
- *                  text (coachen har inte ändrat den). Coachens egen text rörs aldrig. Ett område utan belägg (noEvidence) får
- *                  ingen text; stod förra utkastets ifyllda text kvar oförändrad och märkt blir observationen den automatiska
- *                  igen – utom när coachen själv valt en nivå från 1 (observationen är då coachens belägg och står kvar).
- *                  Under en nivå som coachen valt eller godtagit själv (från 1) står förra utkastets text kvar – den är coachens
- *                  belägg för nivån och får bara den lätta städningen (light: parenteser och "enligt <källa>", aldrig en mening –
- *                  granskningen efter Karims beslut 2026-12-02, fynd 7).
- *   nivån          AI:s kontrollerade förslag (1–3 med citat) skrivs in (levelSource "ai", märkningen
- *                  MonthlyPrefill.areas[k].level "ai") där både nivån och observationen fortfarande är AI:s: nivån automatisk (0,
- *                  "auto") eller ett tidigare ifyllt AI-förslag (märkt), och observationen inte coachens egen text. Har det nya
- *                  utkastet inget förslag blir en sådan nivå automatisk 0 igen. Coachens val och ett förslag som coachen godtog själv
- *                  ("Godta", ingen märkning) rörs aldrig. En AI-nivå som står kvar (godtagen, eller ifylld med coachens text bredvid)
- *                  behåller sitt förslag och citat när det nya utkastet föreslår något annat eller inget: en nivå från AI har alltid
- *                  aiLevelSuggestion = nivån och ett citat. Samlad status, avslutsorsak och resultat finns inte här.
- *   sammanfattningen och planens planerade aktiviteter: bara där de fortfarande är förifyllda eller tomma (märkta "ai"); ett
- *                  äldre AI-utkast som står kvar oförändrat (märkt "ai") städas från källhänvisningar
- * visible = något som coachen ser i formuläret ändrades: raden får en ny version, så att ett öppet formulär inte skriver över
- * utkastet utan att veta om det. applied = det som skrevs in (revisionsloggen).
+ * jobbet, testdatat och testerna. Idempotent: samma utkast en gång till ändrar ingenting. Ingen text skrivs om – AI:s text skrivs in
+ * som den är, eller inte alls (samordnarens beslut 2026-12-03).
+ *   utkasten       aiObservationDraft, aiLevelSuggestion och aiLevelEvidence ersätts alltid med det nya utkastets (förslagen som
+ *                  coachen ser och kan ta själv)
+ *   ifyllbart      ett områdesutkast fylls i bara med belägg (inte noEvidence) och utan hänvisning kvar (inte needsReview) – ett
+ *                  märkt utkast står kvar som förslag, både texten och nivåförslaget
+ *   coachens nivå  under en nivå som coachen valt (också 0) eller godtagit (coachOwnsLevel) skriver, byter och återställer AI aldrig
+ *                  observationen och aldrig nivån – oavsett märkning
+ *   observationen  AI:s text skrivs in, med källorna (observationSources) och märkningen MonthlyPrefill.areas[k].observation "ai", där
+ *                  observationen fortfarande är AI:s att skriva: tom, den automatiska texten eller exakt förra AI-utkastets text.
+ *                  Coachens egen text rörs aldrig. Är det nya utkastet inte ifyllbart och står förra utkastets ifyllda text kvar
+ *                  oförändrad och märkt blir observationen den automatiska igen.
+ *   nivån          AI:s kontrollerade förslag (1–3 med citat) skrivs in (levelSource "ai", märkningen MonthlyPrefill.areas[k].level "ai")
+ *                  där både nivån och observationen fortfarande är AI:s: nivån automatisk (0) eller ett tidigare ifyllt AI-förslag
+ *                  (märkt). Är det nya utkastet inte ifyllbart eller saknar förslag blir en sådan nivå automatisk 0 igen. En AI-nivå som
+ *                  står kvar (godtagen, eller ifylld med coachens text bredvid) behåller sitt förslag och citat: en nivå från AI har
+ *                  alltid aiLevelSuggestion = nivån och ett citat. Samlad status, avslutsorsak och resultat finns inte här.
+ *   sammanfattningen och planens planerade aktiviteter: AI:s text där de fortfarande är förifyllda eller tomma (märkta "ai"), utom
+ *                  när texten har en hänvisning kvar. Står förra utkastets ifyllda text kvar (märkt "ai") och det nya utkastet fylls
+ *                  inte i blir den förifyllnaden utan AI igen (fallback) – annars står den kvar.
+ * changed = något i raden ändrades, också bara utkasten: raden får en ny version, så att ett öppet formulär inte skriver över utkastet
+ * och en genomgång som gjordes före det nya utkastet inte räcker för att godkänna (versionen i godkännandet). applied = det som skrevs
+ * in (revisionsloggen), review = utkasten som inte fylldes i för att de har en hänvisning kvar.
  */
 export function applyAiDraft(
   ma: MonthlyAssessment,
   plan: PlanFields | null,
   d: AiMonthlyDraft,
-  /**
-   * clean: städningen av källhänvisningar (stripSourceRefs i AI-porten, Karims beslut 2026-12-02 d). Används på AI-text som står kvar
-   * oförändrad från ett äldre utkast (observationen som fortfarande är förra utkastets text, sammanfattningen märkt "ai") när det nya
-   * utkastet inte ersätter den – så att en ny körning aldrig lämnar kvar "(9 nov)" eller "enligt anteckningen". Coachens text rörs aldrig.
-   */
-  /**
-   * light: den lätta städningen (stripSourceRefsLight) – för text under en nivå som coachen valt eller godtagit.
-   * served: städningen som sidan gör när den visar ett lagrat utkast (servedDraftText med utkastets källor) – en observation som coachen
-   * tog med Godta eller Använd är då utkastets städade text och räknas fortfarande som förra utkastets text.
-   */
-  opts: { clean?: (text: string) => string; light?: (text: string) => string; served?: ServedText } = {},
-): { ma: MonthlyAssessment; plan: PlanFields | null; visible: boolean; applied: AiApplied } {
-  const kept = (fn: ((text: string) => string) | undefined, t: string): string | null => {
-    if (!fn) return null;
-    const c = fn(t).trim();
-    return c && c !== t.trim() ? c : null;
-  };
-  const cleanKept = (t: string) => kept(opts.clean, t);
+  opts: { fallback?: AiFallback | null } = {},
+): { ma: MonthlyAssessment; plan: PlanFields | null; changed: boolean; applied: AiApplied; review: AiNeedsReview } {
   const areas: Record<string, AreaAssessment> = { ...ma.areas };
-  const marks: MonthlyPrefill = { ...ma.prefill, ...(ma.prefill.plan ? { plan: { ...ma.prefill.plan } } : {}) };
+  let marks: MonthlyPrefill = { ...ma.prefill, ...(ma.prefill.plan ? { plan: { ...ma.prefill.plan } } : {}) };
   const areaMarks: Record<string, AreaPrefill> = Object.fromEntries(Object.entries(ma.prefill.areas ?? {}).map(([k, m]) => [k, { ...m }]));
   const applied: AiApplied = { observations: [], levels: [], summary: false, plan: false };
-  let visible = false;
+  const review: AiNeedsReview = { areas: [], summary: false, plan: false };
   for (const [k, a] of Object.entries(d.areas)) {
     const cur = areas[k] ?? autoArea();
     const prev = cur.aiObservationDraft && !cur.aiObservationDraft.noEvidence ? cur.aiObservationDraft.text.trim() : null;
     const suggestion = a.observation.noEvidence ? null : a.suggestion;
-    const next: AreaAssessment = { ...cur, aiObservationDraft: a.observation, aiLevelSuggestion: suggestion?.level ?? null, aiLevelEvidence: suggestion?.evidence ?? null };
+    const next: AreaAssessment = { ...cur, aiObservationDraft: { ...a.observation }, aiLevelSuggestion: suggestion?.level ?? null, aiLevelEvidence: suggestion?.evidence ?? null };
     const mark: AreaPrefill = { ...(areaMarks[k] ?? {}) };
+    const coachLevel = coachOwnsLevel(cur, mark);
     const obs = (cur.observation ?? "").trim();
     const obsAuto = !obs || isAutoObservation(obs);
-    // Förra AI-utkastets text, som den lagrades eller som sidan visade den (städad – coachen kan ha tagit den med Godta eller Använd).
-    const obsIsPrev = prev != null && (obs === prev || (!!opts.served && obs === opts.served(prev, cur.aiObservationDraft?.sources, hasVerifiedSuggestion(cur)).trim()));
     // Observationen är AI:s att skriva: tom, den automatiska texten, eller exakt förra AI-utkastets text (coachen har inte ändrat den)
-    // – men aldrig texten under en nivå som coachen valt eller godtagit själv (från 1): den är då coachens belägg för nivån.
-    const aiOwnsObservation = obsAuto || (obsIsPrev && !coachChoseLevel(cur, mark));
+    // – och aldrig under en nivå som är coachens (också 0).
+    const aiOwnsObservation = !coachLevel && (obsAuto || (prev != null && obs === prev));
     const text = a.observation.text.trim();
-    const hasText = !a.observation.noEvidence && !!text;
-    if (hasText && aiOwnsObservation) {
+    const needsReview = !a.observation.noEvidence && !!text && a.observation.needsReview === true;
+    if (needsReview) review.areas.push(k);
+    const fillable = !a.observation.noEvidence && !!text && !needsReview;
+    if (fillable && aiOwnsObservation) {
       if (obs !== text) {
         next.observation = text;
         mark.observation = "ai";
         applied.observations.push(k);
-        visible = true;
       }
       next.observationSources = [...a.observation.sources];
-    } else if (!hasText && mark.observation === "ai" && aiOwnsObservation && !obsAuto) {
-      // Förra utkastets ifyllda text står kvar oförändrad men det nya utkastet saknar belägg: den automatiska texten igen.
+    } else if (!fillable && mark.observation === "ai" && aiOwnsObservation && !obsAuto) {
+      // Förra utkastets ifyllda text står kvar oförändrad men det nya utkastet fylls inte i: den automatiska texten igen.
       next.observation = AUTO_OBSERVATION;
       next.observationSources = null;
       delete mark.observation;
-      visible = true;
-    } else if (obsIsPrev) {
-      // Förra utkastets text står kvar (coachen har valt eller godtagit nivån själv, eller det nya utkastet ersätter den inte):
-      // städad från källhänvisningar. Under coachens nivå är texten coachens belägg: bara den lätta städningen – aldrig en mening
-      // (fynd 7), så att det coachen gått igenom inte ändras tyst.
-      const c = coachChoseLevel(cur, mark) ? kept(opts.light, obs) : cleanKept(obs);
-      if (c) {
-        next.observation = c;
-        visible = true;
-      }
     }
     // Nivån (Karims beslut 2026-12-02): AI:s kontrollerade förslag där nivån fortfarande är AI:s – automatisk (0) eller ett tidigare
     // ifyllt förslag (märkt) – och bara så länge observationen också är AI:s: har coachen skrivit egen text i området fyller AI aldrig
@@ -478,20 +493,18 @@ export function applyAiDraft(
     const src = levelSourceOf(cur);
     const aiOwnsLevel = aiOwnsObservation && (src == null || src === "auto" || (src === "ai" && mark.level === "ai"));
     if (aiOwnsLevel) {
-      if (suggestion && suggestion.level >= 1) {
+      if (fillable && suggestion && suggestion.level >= 1) {
         if (cur.level !== suggestion.level || src !== "ai") {
           next.level = suggestion.level;
           next.levelSource = "ai";
           applied.levels.push(k);
-          visible = true;
         }
         mark.level = "ai";
       } else if (mark.level === "ai") {
-        // Det nya utkastet har inget förslag: den automatiska nivån igen.
+        // Det nya utkastet fylls inte i eller har inget förslag: den automatiska nivån igen.
         next.level = 0;
         next.levelSource = "auto";
         delete mark.level;
-        visible = true;
       }
     } else if (src === "ai" && (cur.level ?? 0) >= 1 && suggestion?.level !== cur.level && cur.aiLevelSuggestion === cur.level && cur.aiLevelEvidence) {
       // En AI-nivå som står kvar (ifylld och coachen har ändrat observationen, eller godtagen med Godta): förslaget och citatet bakom
@@ -507,51 +520,58 @@ export function applyAiDraft(
   if (Object.keys(areaMarks).length) marks.areas = areaMarks;
   else delete marks.areas;
   let summary = ma.summary;
-  const aiSummary = d.summary?.trim();
-  if (aiSummary && (marks.summary || !summary.trim()) && summary !== aiSummary) {
-    summary = aiSummary;
+  let nextPlan = plan;
+  const aiSummary = d.summary?.trim() || null;
+  const aiPlan = d.plan?.trim() || null;
+  if (aiSummary && d.summaryNeedsReview) review.summary = true;
+  if (aiPlan && d.planNeedsReview) review.plan = true;
+  const summaryFillable = !!aiSummary && !d.summaryNeedsReview;
+  const planFillable = !!aiPlan && !d.planNeedsReview;
+  if (summaryFillable && (marks.summary || !summary.trim()) && summary !== aiSummary) {
+    summary = aiSummary!;
     marks.summary = "ai";
     applied.summary = true;
-    visible = true;
-  } else if (marks.summary === "ai") {
-    // Ett äldre AI-utkast till sammanfattningen står kvar oförändrat: städat från källhänvisningar.
-    const c = cleanKept(summary);
-    if (c) {
-      summary = c;
-      visible = true;
-    }
   }
-  let nextPlan = plan;
-  const aiPlan = d.plan?.trim();
-  if (plan && aiPlan && (marks.plan?.plannedActivities || !plan.plannedActivities.trim()) && plan.plannedActivities !== aiPlan) {
-    nextPlan = { ...plan, plannedActivities: aiPlan };
+  if (plan && planFillable && (marks.plan?.plannedActivities || !plan.plannedActivities.trim()) && plan.plannedActivities !== aiPlan) {
+    nextPlan = { ...plan, plannedActivities: aiPlan! };
     marks.plan = { ...marks.plan, plannedActivities: "ai" };
     applied.plan = true;
-    visible = true;
-  } else if (plan && marks.plan?.plannedActivities === "ai") {
-    // Ett äldre AI-utkast till planen står kvar oförändrat: städat från källhänvisningar (som sammanfattningen).
-    const c = cleanKept(plan.plannedActivities);
-    if (c) {
-      nextPlan = { ...plan, plannedActivities: c };
-      visible = true;
-    }
   }
-  return { ma: { ...ma, areas, summary, prefill: marks }, plan: nextPlan, visible, applied };
+  // Förra utkastets ifyllda sammanfattning eller plan står kvar (märkt "ai") men det nya utkastet fylls inte i: förifyllnaden utan AI.
+  if (opts.fallback) {
+    const r = revertAiText(summary, nextPlan, marks, opts.fallback, { summary: !summaryFillable, plan: !planFillable });
+    summary = r.summary;
+    nextPlan = r.plan;
+    marks = r.marks;
+  }
+  const out: MonthlyAssessment = { ...ma, areas, summary, prefill: marks };
+  const changed = JSON.stringify([ma.areas, ma.summary, ma.prefill]) !== JSON.stringify([out.areas, out.summary, out.prefill])
+    || JSON.stringify(plan) !== JSON.stringify(nextPlan);
+  return { ma: out, plan: nextPlan, changed, applied, review };
 }
 
 /**
- * Samtycket till AI återkallat eller avböjt (granskningen av Karims beslut 2026-12-02): det som AI-utkastet fyllde i i områdena och
- * som coachen inte rört (märkt "ai") blir automatiskt igen – nivån 0 "auto" och observationen "Ingen förändring noterad denna månad."
- * utan källor. Coachens val, coachens text och en godkänd bedömning rörs aldrig. Ren funktion: samma regel i coach.consentSet och
- * testerna. levels och observations = områdenas nycklar (revisionsloggen assessment.ai_reverted).
+ * Samtycket till AI återkallat eller avböjt (granskningen av Karims beslut 2026-12-02): det som AI-utkastet fyllde i och som coachen inte
+ * rört (märkt "ai") blir automatiskt igen – nivån 0 "auto", observationen "Ingen förändring noterad denna månad." utan källor, och
+ * sammanfattningen och planens planerade aktiviteter förifyllnaden utan AI (fallback – texten ur godkända uppgifter och förra månadens
+ * plan). Under en nivå som är coachens (coachOwnsLevel – coachens val, också 0, eller ett godtaget förslag) skrivs observationen aldrig
+ * om: den står kvar med sin märkning, och godkännandet stoppas utan samtycke (ai_without_consent) tills coachen ändrat den. Coachens val,
+ * coachens text och en godkänd bedömning rörs aldrig. Utan fallback rörs inte sammanfattningen och
+ * planen (godkännandet stoppar dem då, ai_without_consent). Ren funktion: samma regel i arenden.consentSet och testerna. levels och
+ * observations = områdenas nycklar; summaryReverted och planReverted = om de återställdes (revisionsloggen assessment.ai_reverted).
  */
-export function revertAiFill(ma: MonthlyAssessment): { ma: MonthlyAssessment; levels: string[]; observations: string[] } {
+export function revertAiFill(
+  ma: MonthlyAssessment,
+  plan: PlanFields | null = null,
+  fallback: AiFallback | null = null,
+): { ma: MonthlyAssessment; plan: PlanFields | null; changed: boolean; levels: string[]; observations: string[]; summaryReverted: boolean; planReverted: boolean } {
   const levels: string[] = [];
   const observations: string[] = [];
-  if (ma.status === "approved" || !ma.prefill.areas) return { ma, levels, observations };
+  const none = { ma, plan, changed: false, levels, observations, summaryReverted: false, planReverted: false };
+  if (ma.status === "approved") return none;
   const areas: Record<string, AreaAssessment> = { ...ma.areas };
   const marks: Record<string, AreaPrefill> = {};
-  for (const [k, m] of Object.entries(ma.prefill.areas)) {
+  for (const [k, m] of Object.entries(ma.prefill.areas ?? {})) {
     const a = areas[k];
     const kept: AreaPrefill = { ...m };
     if (a && m.level === "ai") {
@@ -561,138 +581,50 @@ export function revertAiFill(ma: MonthlyAssessment): { ma: MonthlyAssessment; le
       }
       delete kept.level;
     }
-    if (a && m.observation === "ai") {
+    if (a && m.observation === "ai" && !coachOwnsLevel(areas[k], kept)) {
+      // Efter steget ovan är nivån coachens bara om coachen valt den eller godtagit förslaget själv. Under coachens nivå skrivs texten
+      // aldrig om: den står kvar märkt, och godkännandet stoppas (ai_without_consent) tills coachen ändrat den.
       areas[k] = { ...areas[k], observation: AUTO_OBSERVATION, observationSources: null };
       observations.push(k);
       delete kept.observation;
     }
     if (Object.keys(kept).length) marks[k] = kept;
   }
-  const prefill: MonthlyPrefill = { ...ma.prefill };
+  let prefill: MonthlyPrefill = { ...ma.prefill };
   if (Object.keys(marks).length) prefill.areas = marks;
   else delete prefill.areas;
-  return { ma: { ...ma, areas, prefill }, levels, observations };
-}
-
-/**
- * Är observationen AI-utkastets text? Märkt "ai" (ifylld av jobbet), med källor (coachen tog utkastet – observationSourcesFor) eller
- * exakt det lagrade utkastets text (den äldre koden: Godta eller Använd tog utkastet utan märkning och utan källor). Den automatiska
- * texten och coachens egen text är det aldrig.
- */
-export function isAiObservation(a: Pick<AreaAssessment, "observation" | "observationSources" | "aiObservationDraft">, mark?: AreaPrefill): boolean {
-  const obs = (a.observation ?? "").trim();
-  if (!obs || isAutoObservation(obs)) return false;
-  if (mark?.observation === "ai" || (a.observationSources?.length ?? 0) > 0) return true;
-  const d = a.aiObservationDraft;
-  return !!d && !d.noEvidence && obs === d.text.trim();
-}
-
-/**
- * Städningen av lagrad text (cleanStoredAiText). full: den hela (stripSourceRefs med dagarna i utkastets egna källor – sources). light:
- * den lätta (stripSourceRefsLight – bara parenteser och "enligt <källa>", tömmer aldrig något).
- */
-export type StoredTextCleaners = { full: (text: string, sources?: readonly string[] | null) => string; light: (text: string) => string };
-
-/** Källorna i alla utkast i bedömningen ("Mötesrapport 24 nov", "Anteckning 9 nov") – dagarna för sammanfattningen och planen. */
-export function draftSourceLabels(ma: Pick<MonthlyAssessment, "areas">): string[] {
-  const out = new Set<string>();
-  for (const a of Object.values(ma.areas)) {
-    for (const s of a?.aiObservationDraft?.sources ?? []) out.add(s);
-    for (const s of a?.observationSources ?? []) out.add(s);
-    if (a?.aiLevelEvidence?.source) out.add(a.aiLevelEvidence.source);
-  }
-  return [...out];
-}
-
-/**
- * Lagrad AI-text städad från källhänvisningar (granskningen efter Karims beslut 2026-12-02, fynd 1, 6 och 7). Utkast som skrevs före
- * städningen – eller före de senaste reglerna – kan ha tagits in i bedömningen med "(9 nov)" eller "Vid mötet den 24 november …" kvar:
- * med Godta eller Använd i den äldre koden, eller ifyllda och märkta. Den här funktionen städar det som är AI:s text:
- *   observationen   AI-utkastets text (isAiObservation)
- *   sammanfattningen märkt "ai" eller exakt det lagrade utkastet (aiSummaryDraft)
- *   planen          planerade aktiviteter märkta "ai" (en plan som togs med Använd i den äldre koden går inte att känna igen i raden)
- * Vilken städning:
- *   den lätta       i kommunens rapport (opts.report), i en godkänd bedömning och för en observation under en nivå (1–3 – coachens val,
- *                   ett godtaget eller ett ifyllt förslag): texten är nivåns belägg och det coachen gått igenom. Bara parenteser och
- *                   "enligt <källa>" – aldrig en mening, aldrig tom (fynd 1 och 7).
- *   den hela        annars (sidan och coachens sparning, en bedömning som inte är godkänd och en observation på nivå 0): det coachen
- *                   ser innan hen godkänner. Blir ingen observation kvar blir den den automatiska texten utan källor.
- * Coachens egen text, nivåerna, märkningen i övrigt och raden i databasen rörs inte – anroparen bestämmer vad som sparas. Samma
- * funktion i månadsbedömningen (sidan och coachens sparning) och i kommunens rapporter (rapporter/model.ts). changed = något städades.
- */
-export function cleanStoredAiText<P extends Pick<MonthlyPlan, "plannedActivities">>(
-  ma: MonthlyAssessment,
-  plan: P | null,
-  cleaners: StoredTextCleaners,
-  opts: { report?: boolean } = {},
-): { ma: MonthlyAssessment; plan: P | null; changed: boolean } {
-  const lightOnly = !!opts.report || ma.status === "approved";
-  const marks = ma.prefill ?? {};
-  let changed = false;
-  const areaMarks: Record<string, AreaPrefill> = Object.fromEntries(Object.entries(marks.areas ?? {}).map(([k, m]) => [k, { ...m }]));
-  const areas: Record<string, AreaAssessment> = { ...ma.areas };
-  for (const [k, a] of Object.entries(ma.areas)) {
-    if (!a || !isAiObservation(a, areaMarks[k])) continue;
-    const obs = (a.observation ?? "").trim();
-    const light = lightOnly || (a.level ?? 0) >= 1;
-    const c = (light ? cleaners.light(obs) : cleaners.full(obs, a.observationSources?.length ? a.observationSources : a.aiObservationDraft?.sources)).trim();
-    if (c === obs) continue;
-    changed = true;
-    if (c) areas[k] = { ...a, observation: c };
-    else {
-      areas[k] = { ...a, observation: AUTO_OBSERVATION, observationSources: null };
-      if (areaMarks[k]) {
-        delete areaMarks[k].observation;
-        if (!Object.keys(areaMarks[k]).length) delete areaMarks[k];
-      }
-    }
-  }
-  const out: MonthlyPrefill = { ...marks, ...(marks.plan ? { plan: { ...marks.plan } } : {}) };
-  if (Object.keys(areaMarks).length) out.areas = areaMarks;
-  else delete out.areas;
-  const labels = lightOnly ? [] : draftSourceLabels(ma);
-  const cleanText = (t: string) => (lightOnly ? cleaners.light(t) : cleaners.full(t, labels)).trim();
-  let summary = ma.summary ?? "";
-  const draft = ma.aiSummaryDraft?.trim();
-  if (summary.trim() && (marks.summary === "ai" || (!!draft && summary.trim() === draft))) {
-    const c = cleanText(summary.trim());
-    if (c !== summary.trim()) {
-      changed = true;
-      summary = c;
-      if (!c) delete out.summary;
-    }
-  }
+  let summary = ma.summary;
   let nextPlan = plan;
-  if (plan && marks.plan?.plannedActivities === "ai" && plan.plannedActivities.trim()) {
-    const c = cleanText(plan.plannedActivities.trim());
-    if (c !== plan.plannedActivities.trim()) {
-      changed = true;
-      nextPlan = { ...plan, plannedActivities: c };
-      if (!c && out.plan) {
-        delete out.plan.plannedActivities;
-        if (!Object.keys(out.plan).length) delete out.plan;
-      }
-    }
+  let summaryReverted = false;
+  let planReverted = false;
+  if (fallback) {
+    const r = revertAiText(summary, plan, prefill, fallback);
+    summary = r.summary;
+    nextPlan = r.plan;
+    prefill = r.marks;
+    summaryReverted = r.summaryReverted;
+    planReverted = r.planReverted;
   }
-  if (!changed) return { ma, plan, changed };
-  return { ma: { ...ma, areas, summary, prefill: out }, plan: nextPlan, changed };
+  const changed = levels.length > 0 || observations.length > 0 || summaryReverted || planReverted || JSON.stringify(prefill) !== JSON.stringify(ma.prefill);
+  if (!changed) return none;
+  return { ma: { ...ma, areas, summary, prefill }, plan: nextPlan, changed, levels, observations, summaryReverted, planReverted };
 }
 
-/** Finns det kvar något i områdena som AI-utkastet fyllt i och som coachen inte rört (märkt "ai")? */
-export const hasAiFilledAreas = (marks: MonthlyPrefill): boolean => Object.values(marks.areas ?? {}).some((m) => m.level === "ai" || m.observation === "ai");
+/**
+ * Finns det kvar något som AI-utkastet fyllt i och som coachen inte rört (märkt "ai") – i områdena, sammanfattningen eller planens
+ * planerade aktiviteter? Godkännandet stoppas då utan samtycke till AI (ai_without_consent).
+ */
+export const hasAiFilled = (marks: MonthlyPrefill): boolean =>
+  marks.summary === "ai" || marks.plan?.plannedActivities === "ai" || Object.values(marks.areas ?? {}).some((m) => m.level === "ai" || m.observation === "ai");
 
 /**
- * Källorna för en observation som coachen sparar (coach.assessmentSave): är texten AI-utkastets (coachen tog utkastet eller lät det
- * ifyllda stå kvar) gäller utkastets källor – annars är texten coachens egen och har inga källor.
+ * Källorna för en observation som coachen sparar (coach.assessmentSave): är texten exakt AI-utkastets (coachen tog utkastet eller lät
+ * det ifyllda stå kvar) gäller utkastets källor – annars är texten coachens egen och har inga källor.
  */
-export function observationSourcesFor(
-  a: Pick<AreaAssessment, "observation" | "aiObservationDraft"> & Partial<Pick<AreaAssessment, "aiLevelSuggestion" | "aiLevelEvidence">>,
-  /** served: städningen som sidan gör när den visar utkastet (med utkastets källor) – coachen tog då den städade texten. */
-  served?: ServedText,
-): string[] | null {
+export function observationSourcesFor(a: Pick<AreaAssessment, "observation" | "aiObservationDraft">): string[] | null {
   const d = a.aiObservationDraft;
   if (!d || d.noEvidence) return null;
   const obs = (a.observation ?? "").trim();
   if (!obs) return null;
-  return obs === d.text.trim() || (!!served && obs === served(d.text, d.sources, hasVerifiedSuggestion(a)).trim()) ? [...d.sources] : null;
+  return obs === d.text.trim() ? [...d.sources] : null;
 }

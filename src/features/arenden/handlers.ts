@@ -26,6 +26,7 @@ import {
 } from "@/core/labels";
 import { monthReportNeed } from "@/core/report-schedule";
 import { revertAiFill } from "@/core/monthly-prefill";
+import { loadPrefill, planFieldsOf } from "../_shared/monthly-prefill";
 import {
   activityPlanKey, defaultWeekPlan, hiddenPlanRows, isOwnPlanRow, isPlanRow, isPracticeDay, normalizePlan, planActivities, planFromActivities,
   type PlanContext, type PlannedActivity, type WeekPlanRow,
@@ -950,17 +951,31 @@ handleCommand(consentSet, { roles: ["samordnare", "avtalsansvarig", "coach"] }, 
   await ctx.repo.table("cases").update(c.id, { aiConsentStatus: p.value });
   await ctx.audit({ action: `consent.${p.value}`, entity: "consent", entityId: c.id, contractId: c.contractId, details: { caseId: c.id } });
   // Utan samtycke till AI (återkallat eller avböjt) står inget kvar som AI-utkastet fyllt i och som coachen inte rört: nivåer och
-  // observationer i månadsbedömningar som inte är godkända blir automatiska igen (revertAiFill – granskningen av Karims beslut
-  // 2026-12-02). Villkorat på version och status: en samtidig sparning vinner, och godkännandet stoppar då det som står kvar.
+  // observationer blir automatiska igen, och sammanfattningen och planens planerade aktiviteter förifyllnaden utan AI (texten ur
+  // godkända uppgifter och förra månadens plan), i månadsbedömningar som inte är godkända (revertAiFill – granskningen av Karims beslut
+  // 2026-12-02). Villkorat på version och status: en samtidig sparning vinner, och godkännandet stoppar då det som står kvar
+  // (ai_without_consent i coach.assessmentSave) tills coachen ändrat det.
   if (p.value !== "given") {
     const table = ctx.repo.table("monthly_assessments");
-    for (const ma of await table.list({ caseId: c.id, status: { neq: "approved" } })) {
-      const r = revertAiFill(ma);
-      if (!r.levels.length && !r.observations.length) continue;
-      if (!(await table.updateIf(ma.id, { version: ma.version, status: ma.status }, { areas: r.ma.areas, prefill: r.ma.prefill, version: ma.version + 1 }))) continue;
+    const plans = ctx.repo.table("monthly_plans");
+    const open = await table.list({ caseId: c.id, status: { neq: "approved" } });
+    const cfg = open.length ? (await contractOf(ctx, c.contractId)).cfg : null;
+    for (const ma of open) {
+      const planRow = await plans.first({ caseId: c.id, month: ma.month });
+      const plan = planRow && planRow.status !== "approved" ? planFieldsOf(planRow) : null;
+      const fallback = cfg ? await loadPrefill(ctx.repo, c, ma.month, cfg, now) : null;
+      const r = revertAiFill(ma, plan, fallback);
+      if (!r.changed) continue;
+      const patch = { areas: r.ma.areas, summary: r.ma.summary, prefill: r.ma.prefill, version: ma.version + 1 };
+      if (!(await table.updateIf(ma.id, { version: ma.version, status: ma.status }, patch))) continue;
+      if (planRow && r.planReverted && r.plan) await plans.update(planRow.id, { plannedActivities: r.plan.plannedActivities });
+      const count = r.levels.length + r.observations.length + (r.summaryReverted ? 1 : 0) + (r.planReverted ? 1 : 0);
       await ctx.audit({
         action: "assessment.ai_reverted", entity: "monthly_assessment", entityId: ma.id, contractId: c.contractId,
-        details: { caseId: c.id, month: ma.month, levels: r.levels, observations: r.observations, count: r.levels.length + r.observations.length, consent: p.value },
+        details: {
+          caseId: c.id, month: ma.month, levels: r.levels, observations: r.observations, summary: r.summaryReverted ? 1 : 0, plan: r.planReverted ? 1 : 0, count,
+          consent: p.value,
+        },
       });
     }
   }
@@ -2020,7 +2035,7 @@ const AUDIT_TEXT: Record<string, string> = {
   "check_in.saved": "Avstämning sparades som utkast", "check_in.approved": "Avstämning godkändes", "assessment.saved": "Månadsbedömning sparades", "assessment.approved": "Månadsbedömning godkändes",
   "assessment.prefilled": "Månadsbedömningen fylldes i automatiskt", "assessment.ai_accepted": "AI-förslag till nivå godtogs",
   "assessment.ai_applied": "AI-utkastet fylldes i i månadsbedömningen", "assessment.ai_apply_conflict": "AI-utkastet fylldes inte i – bedömningen sparades samtidigt",
-  "assessment.ai_redraft": "AI-utkasten gjordes om för månaden", "assessment.ai_reverted": "AI-utkastets ifyllda uppgifter togs bort – samtycket till AI saknas",
+  "assessment.ai_redraft": "AI-utkasten gjordes om för månaden", "assessment.ai_needs_review": "AI-utkast som hänvisar till underlaget fylldes inte i", "assessment.ai_reverted": "AI-utkastets ifyllda uppgifter togs bort – samtycket till AI saknas",
   "intake.saved": "Kartläggning sparades", "intake.approved": "Kartläggning godkändes", "event.added": "Händelse registrerades", "result.verified": "Resultat verifierades",
   "check_in.discarded": "Utkast till mötesrapport togs bort", "intake.discarded": "Utkast till kartläggning togs bort",
   "attendance.registered": "Närvaro registrerades", "attendance.registered_all": "Närvaro registrerades för flera tillfällen samma dag", "report.approved": "Rapport godkändes", "report.delivered": "Rapport levererades", "report.corrected": "Rapport rättades", "report.view": "Rapport öppnades", "report.published": "Rapport publicerades",

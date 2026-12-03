@@ -5,7 +5,9 @@
 // resultat – de fälten finns inte i något schema. Progressionsnivån föreslås bara i utkastet per område (monthly_area, Karims
 // beslut 2026-10-22): nivå 1–3 med ett ordagrant citat ur underlaget, kontrollerat av appen (verifyLevelSuggestion).
 // Karims beslut 2026-12-02: texten går till kommunens månadsrapport och hänvisar aldrig till underlaget (inga datum för
-// anteckningar eller mötesrapporter, inga "enligt anteckningen", inga ordagranna citat – appen städar också, stripSourceRefs).
+// anteckningar eller mötesrapporter, inga "enligt anteckningen", inga ordagranna citat). Appen skriver aldrig om texten: den tar bara
+// bort rena hänvisningar (parenteser med datum, meningar som bara är en källuppgift), och en text med en hänvisning kvar fylls inte i
+// automatiskt (cleanDraftText – samordnarens beslut 2026-12-03). Därför ska modellen skriva rätt från början.
 // Den godkända kartläggningen är bakgrund för text och plan (usedIntake) – aldrig belägg för en nivå.
 import { ACTIVITY_TYPES, OBSTACLES } from "@/data/seed/constants";
 import { EMPLOYER_CONTACT_COUNTS, GOAL_STATUSES } from "@/data/schema";
@@ -173,6 +175,8 @@ export function draftInstructions(templateKey: DraftTemplateKey, opts: DraftOpti
         ]
       : ["Kartläggningen (erfarenhet, utbildning, språk, digital vana, körkort, mål, valt yrkesspår, anpassningar och mål för första veckan) är bakgrund för texten. Anpassningar och hälsa återges bara funktionellt."]),
     "Texten går ordagrant in i kommunens månadsrapport. Skriv saklig svenska utan hänvisningar till underlaget: inga datum för anteckningar eller mötesrapporter, inga parenteser med datum som \"(9 nov)\" eller \"(18 nov: …)\", inga fraser som \"enligt anteckningen\", \"enligt avstämningen den 24 november\" eller \"av kartläggningen framgår\", och citera aldrig coachernas anteckningar ordagrant. Källorna anger du bara i sourceIds, usedAttendance och usedIntake.",
+    "Skriv om det som hänt, inte om dokumentationen: aldrig \"Coachen noterade …\", \"Vid mötet den 24 november …\", \"Vid avstämningen …\", \"Av mötesrapporten framgår …\", \"Mötesrapporten visar …\", \"I anteckningen står …\" eller \"enligt coachen\". Skriv i stället till exempel \"Deltagaren har uppdaterat sitt CV.\" eller \"Deltagaren har sökt tre tjänster inom lager.\".",
+    "Appen skriver aldrig om din text. En text som ändå hänvisar till underlaget fylls inte i automatiskt – coachen måste skriva om den.",
     "Sätt aldrig samlad status, avslutsorsak eller resultat, placera aldrig deltagaren i en nivå och skriv inga omdömen om personen.",
     task,
     ...levelRules,

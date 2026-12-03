@@ -1,7 +1,9 @@
 // Karims beslut 2026-12-02 i AI-adaptern:
 //   (d) texten som går in i månadsrapporten hänvisar aldrig till underlaget – inga datum för anteckningar eller mötesrapporter,
-//       inga "enligt anteckningen", inga citat ur anteckningarna (stripSourceRefs, på servern oavsett leverantör). Källorna står
-//       kvar internt (sources).
+//       inga "enligt anteckningen", inga citat ur anteckningarna. Källorna står kvar internt (sources). Samordnarens beslut 2026-12-03
+//       (efter granskningen): koden skriver aldrig om en mening – när utkastet skrivs tas bara rena hänvisningar bort (parenteser med
+//       datum, meningar som bara är en källuppgift), och en text med en hänvisning kvar märks needsReview och fylls inte i
+//       (cleanDraftText, på servern oavsett leverantör).
 //   (e) den godkända kartläggningen är underlag för text och plan – bara textfälten, bara med samtycke, personnummer tvättade –
 //       men aldrig belägg för en progressionsnivå (verifyLevelSuggestion).
 import { describe, expect, it, vi } from "vitest";
@@ -11,7 +13,7 @@ import { CASE_NOTE_MAX } from "@/data/schema";
 import { DRAFT_RESPONSE_SCHEMA, draftInputForPrompt, draftInstructions } from "@/server/ai/prompts";
 import {
   approvedCheckIns, assertApprovedInput, ATTENDANCE_SOURCE_LABEL, cleanDraftText, DRAFT_INPUT_KEYS, draftInputFor, draftIntake, requireMonthSource, DraftTextSchema, hasSourceRefs, INTAKE_DRAFT_FIELDS, INTAKE_SOURCE_ID,
-  INTAKE_SOURCE_LABEL, servedDraftText, sourceDatesOf, stripSourceRefs, stripSourceRefsLight, verifyLevelSuggestion, type DraftInput, type DraftIntake,
+  INTAKE_SOURCE_LABEL, stripSafeSourceRefs, verifyLevelSuggestion, type DraftInput, type DraftIntake,
 } from "./ai-port";
 import { simulatedDraft } from "./ai-sim";
 
@@ -37,384 +39,179 @@ const input: DraftInput = {
   intake,
 };
 
-describe("(d) inga källhänvisningar i texten till månadsrapporten (stripSourceRefs)", () => {
-  it("exemplen ur produktionen: datum i parentes, 'enligt anteckning', 'enligt avstämning', citat i parentes", () => {
-    expect(stripSourceRefs("Under månaden har deltagaren fått stöd (9 nov, 11 nov).")).toBe("Under månaden har deltagaren fått stöd.");
-    // Den inledande hänvisningen tas bort och ordföljden rättas (inte "behöver deltagaren …").
-    expect(stripSourceRefs("Enligt anteckning den 10 november behöver deltagaren stöd med sitt CV.")).toBe("Deltagaren behöver stöd med sitt CV.");
-    expect(stripSourceRefs("Kontakt har tagits med två arbetsgivare, enligt avstämning den 24 november.")).toBe("Kontakt har tagits med två arbetsgivare.");
-    expect(stripSourceRefs("Deltagaren har sökt flera tjänster (18 nov: \"Vi har idag sökt tre tjänster inom lager\").")).toBe("Deltagaren har sökt flera tjänster.");
-    expect(stripSourceRefs("(18 nov: \"Vi har idag sökt …\")")).toBe("");
-  });
-
-  it("fler former: 'Av anteckningen framgår att', 'enligt anteckningen' mitt i meningen, '(Källa: …)', 'Ur anteckningarna – 12 jan:'", () => {
-    expect(stripSourceRefs("Av anteckningen framgår att deltagaren behöver mer stöd.")).toBe("Deltagaren behöver mer stöd.");
-    expect(stripSourceRefs("Deltagaren har, enligt anteckningen, sökt tre jobb. Hen kom i tid.")).toBe("Deltagaren har sökt tre jobb. Hen kom i tid.");
-    expect(stripSourceRefs("Deltagaren har enligt anteckningen sökt tre jobb.")).toBe("Deltagaren har sökt tre jobb.");
-    expect(stripSourceRefs("Inga arbetsgivarkontakter framgår. (Källa: 2 godkända mötesrapporter, 8 jan, 22 jan.)")).toBe("Inga arbetsgivarkontakter framgår.");
-    expect(stripSourceRefs("Ur anteckningarna – 12 jan: Ringde och sa att det gick bra. 29 jan: Var med på gruppträffen.")).toBe("Ringde och sa att det gick bra. Var med på gruppträffen.");
-    expect(stripSourceRefs("Vid avstämningen den 3 december har deltagaren berättat om en intervju.")).toBe("Deltagaren har berättat om en intervju.");
-    expect(stripSourceRefs("Från anteckningarna framgår att deltagaren vill jobba i lager.")).toBe("Deltagaren vill jobba i lager.");
-    expect(stripSourceRefs("Deltagaren har sökt jobb (enligt anteckningen).")).toBe("Deltagaren har sökt jobb.");
-    expect(stripSourceRefs("Enligt kartläggningen har deltagaren erfarenhet från lager.")).toBe("Deltagaren har erfarenhet från lager.");
-    // En mening som inte går att rädda tas bort – resten står kvar.
-    expect(stripSourceRefs("I mötesrapporten 24 nov framgår att hen vill jobba i lager. Deltagaren kom i tid.")).toBe("Hen vill jobba i lager. Deltagaren kom i tid.");
-    expect(stripSourceRefs("Deltagaren sa \"jag vill jobba i lager nu\" vid mötet. Fortsätter med CV.")).toBe("Fortsätter med CV.");
-  });
-
-  // Granskningen 2026-12-02: varianter som slapp igenom. Underlaget har mötesrapporter 3, 10, 17 och 24 november och anteckningar
-  // 9 och 11 november – datumen som är en källas dag är källhänvisningar (punkt 5 i ai-port.ts).
+describe("(d) inga källhänvisningar i texten – bara rena hänvisningar tas bort, resten märks och skrivs aldrig om (samordnarens beslut 2026-12-03)", () => {
+  // Underlaget i november: mötesrapporter 3, 10, 17 och 24 november och anteckningar 9 och 11 november.
   const nov: DraftInput = {
     ...input, month: "2026-11",
     checkIns: approvedCheckIns(["2026-11-03T10:00", "2026-11-10T10:00", "2026-11-17T10:00", "2026-11-24T10:00"].map((h, i) => ci(`ci-n${i}`, h))),
     notes: [{ id: "note-n1", date: "2026-11-09", kind: "practical", text: "Ringde om CV." }, { id: "note-n2", date: "2026-11-11", kind: "practical", text: "Sökte jobb." }],
   };
-  const CASES: [string, string][] = [
-    ["Enligt avstämningarna 3, 10 och 17 november har deltagaren kommit i tid.", "Deltagaren har kommit i tid."],
-    ["Deltagaren har, enligt anteckningar från 9 och 11 nov, sökt jobb.", "Deltagaren har sökt jobb."],
-    ["Mötesrapporten från 24/11 visar att deltagaren har sökt tre jobb.", "Deltagaren har sökt tre jobb."],
-    ["Deltagaren har sökt tre jobb (mötesrapport v. 47).", "Deltagaren har sökt tre jobb."],
+  const draft = (text: string, p: Partial<Parameters<typeof cleanDraftText>[0]> = {}) => ({ text, sources: ["Anteckning 9 nov"], sourceIds: ["note-n1"], noEvidence: false, ...p });
+
+  // Det som bevisligen går att ta bort: en parentes som bara är datum eller en källa, och en hel mening som bara är en källuppgift.
+  const SAFE: [string, string][] = [
+    ["Under månaden har deltagaren fått stöd (9 nov, 11 nov).", "Under månaden har deltagaren fått stöd."],
+    ["Deltagaren har sökt flera tjänster (18 nov: \"Vi har idag sökt tre tjänster inom lager\").", "Deltagaren har sökt flera tjänster."],
+    ["Deltagaren har uppdaterat sitt CV (9 nov).", "Deltagaren har uppdaterat sitt CV."],
     ["Deltagaren har uppdaterat sitt CV [9 nov].", "Deltagaren har uppdaterat sitt CV."],
-    ["Deltagaren har uppdaterat sitt CV – 9 nov.", "Deltagaren har uppdaterat sitt CV."],
-    ["Vid mötet den 24 november berättade deltagaren om en intervju.", "Deltagaren berättade om en intervju."],
-    ["Coachen noterade den 9 nov att deltagaren har sökt två jobb.", "Deltagaren har sökt två jobb."],
-    ["Deltagaren sa ’jag vill jobba på lager nu’ vid mötet. Fortsätter med CV.", "Fortsätter med CV."],
-    ["Mötesrapporten nämner en intervju. Deltagaren kom i tid.", "Deltagaren kom i tid."],
-    ["Anteckningen beskriver ett samtal om CV. Deltagaren kom i tid.", "Deltagaren kom i tid."],
-    ["Coachens anteckningar visar framsteg. Deltagaren kom i tid.", "Deltagaren kom i tid."],
-    // Ett datum som är en källas dag: "den <datum>" tas bort och meningen står kvar (granskningen efter Karims beslut 2026-12-02, fynd 4
-    // – förut togs hela meningen bort, också det deltagaren gjort den dagen).
-    ["Praktiken startade den 24 november. Deltagaren kom i tid.", "Praktiken startade. Deltagaren kom i tid."],
-    ["Hen var på intervju den 24 november.", "Hen var på intervju."],
-    // Ett sådant datum som inte går att ta bort utan att meningen blir trasig: meningen tas bort.
-    ["Mellan 9 och 24 november sökte hen fem jobb. Deltagaren kom i tid.", "Deltagaren kom i tid."],
+    ["(9 nov) Deltagaren har uppdaterat sitt CV.", "Deltagaren har uppdaterat sitt CV."],
+    ["Deltagaren har sökt tre jobb (mötesrapport v. 47).", "Deltagaren har sökt tre jobb."],
+    ["Deltagaren har sökt jobb (enligt anteckningen).", "Deltagaren har sökt jobb."],
+    ["Inga arbetsgivarkontakter framgår. (Källa: 2 godkända mötesrapporter, 8 jan, 22 jan.)", "Inga arbetsgivarkontakter framgår."],
+    ["Deltagaren kom i tid. Källa: mötesrapport 24 nov och anteckning 9 nov.", "Deltagaren kom i tid."],
+    ["Enligt anteckningen den 9 november. Deltagaren kom i tid.", "Deltagaren kom i tid."],
+    ["Deltagaren kom i tid. Källor: Mötesrapport 24 nov.", "Deltagaren kom i tid."],
   ];
-
-  it("granskningen: datumlistor, \"visar att\", hakparenteser, tankstreck, mötet den …, enkla citattecken och bara källordet – med underlaget", () => {
-    for (const [from, to] of CASES) {
-      expect(stripSourceRefs(from, nov), from).toBe(to);
-      // Idempotent: städad text städas inte om.
-      expect(stripSourceRefs(to, nov), to).toBe(to);
-      expect(stripSourceRefs(stripSourceRefs(from, nov), nov), from).toBe(to);
-    }
-    // Validering (Vertex) och cleanDraftText (jobbet och den simulerade AI:n) använder underlaget.
-    expect(cleanDraftText({ text: CASES[6][0], sources: ["Mötesrapport 24 nov"], sourceIds: ["ci-n3"], noEvidence: false }, nov).text).toBe(CASES[6][1]);
-    const d = validateDraft({ text: CASES[7][0], sourceIds: ["note-n1"], usedAttendance: false, noEvidence: false, levelSuggestion: null }, nov, "monthly_summary");
-    expect(d).toMatchObject({ text: CASES[7][1], sources: ["Anteckning 9 nov"] });
-  });
-
-  it("granskningen: utan underlag eller med ett annat datum rörs vanliga meningar med datum inte (planens kommande intervju)", () => {
-    for (const t of [
-      "Intervju är bokad den 9 december.",
-      "Praktiken startar 15 dec – 9 jan.",
-      "Deltagaren har sökt 3, 4 och 5 jobb per vecka.",
-      "Närvarande vid 3 av 4 registrerade tillfällen.",
-    ]) {
-      expect(stripSourceRefs(t, nov), t).toBe(t);
-      expect(stripSourceRefs(t), t).toBe(t);
-    }
-    // Utan underlag (sidan som visar ett lagrat utkast) gäller bara de allmänna reglerna: datumet står kvar, hänvisningarna försvinner.
-    expect(stripSourceRefs("Praktiken startade den 24 november.")).toBe("Praktiken startade den 24 november.");
-    expect(stripSourceRefs("Deltagaren har sökt tre jobb (mötesrapport v. 47).")).toBe("Deltagaren har sökt tre jobb.");
-    expect(stripSourceRefs("Enligt avstämningarna 3, 10 och 17 november har deltagaren kommit i tid.")).toBe("Deltagaren har kommit i tid.");
-  });
-
-  // Granskningen efter Karims beslut 2026-12-02 (fynd 6 och 7): hänvisningar som städas också utan underlaget – sidan, coachens
-  // sparning och rapporten städar lagrad AI-text utan mötesrapporternas och anteckningarnas dagar (servedDraftText). Punkt 6 i ai-port.ts.
-  const REWRITE: [string, string][] = [
-    ["Vid mötet den 24 november berättade deltagaren om en intervju.", "Deltagaren berättade om en intervju."],
-    ["Vid mötet den 24 november var deltagaren positiv till praktiken.", "Deltagaren var positiv till praktiken."],
-    ["Under samtalet den 3 dec har deltagaren berättat om en intervju.", "Deltagaren har berättat om en intervju."],
-    ["Coachen noterade att deltagaren har sökt två jobb.", "Deltagaren har sökt två jobb."],
-    ["Coachen har antecknat att hen behöver stöd med CV:t.", "Hen behöver stöd med CV:t."],
-    ["Coachen noterade vid mötet den 24 november att deltagaren kom i tid.", "Deltagaren kom i tid."],
-    ["Enligt anteckningen behöver deltagaren stöd med sitt CV.", "Deltagaren behöver stöd med sitt CV."],
-    ["Av mötesrapporten framgår att deltagaren har sökt tre jobb.", "Deltagaren har sökt tre jobb."],
-    ["I anteckningen från förra veckan står att deltagaren har sökt jobb.", "Deltagaren har sökt jobb."],
-    ["I mötesrapporten från mötet med coachen framgår att hen vill jobba i lager.", "Hen vill jobba i lager."],
-    ["Enligt coachen har deltagaren sökt tre jobb.", "Deltagaren har sökt tre jobb."],
-    ["Deltagaren har, enligt coachen, sökt tre jobb.", "Deltagaren har sökt tre jobb."],
-    ["Deltagaren berättade vid mötet den 24 november om en intervju.", "Deltagaren berättade om en intervju."],
-    ["Vid mötet den 24 november deltog hen i en gruppövning.", "Hen deltog i en gruppövning."],
-    ["Hen skrev vid mötet den 24 november ett personligt brev.", "Hen skrev ett personligt brev."],
-    ["Vid mötet den 24 november berättade deltagaren om en intervju. Deltagaren kom i tid.", "Deltagaren berättade om en intervju. Deltagaren kom i tid."],
-    // Passiv efter mötet (fynd 3): verbet och subjektet byter plats i stället för att meningen tas bort.
-    ["Vid avstämningen den 3 december diskuterades CV:t.", "CV:t diskuterades."],
-  ];
-  // Hänvisningar där resten inte går att rädda: meningen tas bort i stället för att lämnas trasig ("Beskrivs en intervju.").
-  const DROP: string[] = [
-    "I anteckningen från 24 november beskrivs en intervju.",
-    "I anteckningen från mötet beskrivs en intervju.",
+  // Hänvisningar som står kvar: texten rörs inte alls – utkastet märks och fylls inte i. Granskningens två exempel först (den förra
+  // koden gjorde om dem till "Det är nya CV:t klart." och "Hon hade och deltagaren ett möte.").
+  const FLAGGED: string[] = [
+    "Enligt anteckningen är det nya CV:t klart.",
+    "Enligt anteckningen hade hon och deltagaren ett möte.",
+    "Enligt anteckning den 10 november behöver deltagaren stöd med sitt CV.",
+    "Kontakt har tagits med två arbetsgivare, enligt avstämning den 24 november.",
+    "Av anteckningen framgår att deltagaren behöver mer stöd.",
+    "Deltagaren har, enligt anteckningen, sökt tre jobb. Hen kom i tid.",
+    "Enligt kartläggningen har deltagaren erfarenhet från lager.",
+    "I mötesrapporten 24 nov framgår att hen vill jobba i lager. Deltagaren kom i tid.",
+    "Deltagaren sa \"jag vill jobba i lager nu\" vid mötet. Fortsätter med CV.",
+    "Deltagaren sa ’jag vill jobba på lager nu’ vid mötet. Fortsätter med CV.",
+    "Enligt avstämningarna 3, 10 och 17 november har deltagaren kommit i tid.",
+    "Mötesrapporten från 24/11 visar att deltagaren har sökt tre jobb.",
+    "Vid mötet den 24 november berättade deltagaren om en intervju.",
+    "Coachen noterade den 9 nov att deltagaren har sökt två jobb.",
+    "Coachen noterade att deltagaren kom i tid.",
+    "Coachen har antecknat att hen behöver stöd med CV:t.",
     "Under månaden noterade coachen att deltagaren kom i tid.",
-    "Hen och coachen har noterat att CV:t är klart.",
+    "Mötesrapporten nämner en intervju. Deltagaren kom i tid.",
+    "Anteckningen beskriver ett samtal om CV. Deltagaren kom i tid.",
+    "Coachens anteckningar visar framsteg. Deltagaren kom i tid.",
+    "I anteckningen från förra veckan står att deltagaren har sökt jobb.",
+    "Det framgår av mötesrapporten att deltagaren har ringt tre arbetsgivare.",
+    "Vid avstämningen berättade deltagaren om en intervju.",
+    "Vid avstämningen den 3 december diskuterades CV:t.",
+    "Enligt coachen har deltagaren sökt tre jobb.",
+    "18 nov: Ringde arbetsgivaren om praktik.",
+    "Deltagaren har uppdaterat sitt CV – 9 nov.",
+    "Deltagaren har en intervju (9 nov hos Coop).",
   ];
-  // Vanliga meningar – också planens kommande möten och det deltagaren själv noterade – rörs inte.
-  const STAY: string[] = [
+  // Vanliga meningar – också planens kommande möten och det deltagaren själv gjort – är inga hänvisningar: de fylls i som de är.
+  const PLAIN: string[] = [
+    "Intervju är bokad den 9 december.",
+    "Praktiken startar 15 dec – 9 jan.",
+    "Deltagaren har sökt 3, 4 och 5 jobb per vecka.",
+    "Närvarande vid 9 av 9 registrerade tillfällen. Ingen ogiltig frånvaro.",
+    "Arbetsgivarkontakt registrerad två veckor (intervju, studiebesök).",
+    "Deltagaren har deltagit i kartläggning och individuell planering.",
+    "Deltagaren har deltagit i alla avstämningar under november.",
+    "Mål: Söka två jobb i lager. Fortsatta aktiviteter: cv och ansökningar.",
+    "I kartläggning och individuell planering har deltagaren deltagit aktivt.",
+    "Vid kartläggningen framkom behov av skriftliga instruktioner.",
+    "Deltagaren har arbetat med flera delar (kartläggning, CV och ansökningar).",
+    "Deltagaren har deltagit i avstämningar (varje vecka).",
     "Vid mötet med arbetsgivaren den 9 december ska deltagaren visa sitt CV.",
     "Vid mötet den 9 december ska deltagaren visa sitt CV.",
     "Deltagaren ska visa sitt CV vid mötet den 9 december.",
-    // Ord som slutar som ett verb i preteritum men handlar om det som ska hända (granskningen).
-    "Vid mötet den 9 december måste deltagaren visa sitt CV.",
-    "Deltagaren måste visa sitt CV vid mötet den 9 december.",
-    "Vid mötet den 9 december borde deltagaren ta med sitt CV.",
-    "Vid mötet den 9 december kommande vecka går vi igenom ansökningarna.",
-    "Ett arbete diskuteras vid mötet den 9 december.",
-    "Deltagaren har ett möte vid mötet den 9 december.",
-    "Deltagaren är inte med vid mötet den 9 december.",
+    "Vid mötet den 3 november hos Arbetsförmedlingen fick deltagaren information om praktik.",
     "Under mötet berättade deltagaren om sin praktik.",
     "Coachen och deltagaren har gått igenom CV:t.",
-    "Coachen skrev ett CV tillsammans med deltagaren.",
-    "Deltagaren noterade att hen behöver körkort.",
-    "Vid kartläggningen framkom behov av skriftliga instruktioner.",
-    "Intervju är bokad den 9 december.",
-    "Deltagaren har arbetat med flera delar (kartläggning, CV och ansökningar).",
-  ];
-
-  it("granskningen (fynd 6 och 7): hänvisningar utan dagarna – mötet den …, Coachen noterade att, Enligt anteckningen, framgår att, I anteckningen från – städas också utan underlaget", () => {
-    for (const [from, to] of REWRITE) {
-      expect(stripSourceRefs(from), from).toBe(to);
-      expect(stripSourceRefs(from, nov), from).toBe(to);
-      expect(stripSourceRefs(to), to).toBe(to);
-      expect(hasSourceRefs(from), from).toBe(true);
-    }
-    for (const t of DROP) {
-      expect(stripSourceRefs(t), t).toBe("");
-      expect(stripSourceRefs(t, nov), t).toBe("");
-      expect(stripSourceRefs(`${t} Deltagaren kom i tid.`), t).toBe("Deltagaren kom i tid.");
-    }
-    for (const t of STAY) {
-      expect(stripSourceRefs(t), t).toBe(t);
-      expect(hasSourceRefs(t), t).toBe(false);
-    }
-    // cleanDraftText utan underlag (lagrade utkast): texten städas, källorna står kvar; inget kvar = Framgår inte.
-    const d = { text: REWRITE[0][0], sources: ["Mötesrapport 24 nov"], sourceIds: ["ci-n3"], noEvidence: false };
-    expect(cleanDraftText(d)).toEqual({ ...d, text: REWRITE[0][1] });
-    expect(cleanDraftText({ ...d, text: DROP[0] })).toEqual({ text: "Framgår inte", sources: [], sourceIds: [], noEvidence: true });
-  });
-
-  // Granskningen efter Karims beslut 2026-12-02, fynd 2: efter en borttagen hänvisning som slutar med "att" står en bisats – den blir
-  // en huvudsats med rätt ordföljd (satsadverbet efter verbet, "har" före ett supinum). Samma med och utan dagarna.
-  const SUBORDINATE: [string, string][] = [
-    ["Coachen noterade att deltagaren inte kom i tid.", "Deltagaren kom inte i tid."],
-    ["Av mötesrapporten framgår att deltagaren ofta kommer sent.", "Deltagaren kommer ofta sent."],
-    ["Coachen har noterat att deltagaren redan har skickat sitt CV.", "Deltagaren har redan skickat sitt CV."],
-    ["I anteckningen från förra veckan står att deltagaren sökt jobb.", "Deltagaren har sökt jobb."],
-    ["Coachen noterade att deltagaren inte sökt jobb.", "Deltagaren har inte sökt jobb."],
-    ["Coachen noterade att deltagaren fortfarande behöver stöd med CV:t.", "Deltagaren behöver fortfarande stöd med CV:t."],
-    ["Coachen noterade att deltagaren fortsatt behöver stöd.", "Deltagaren behöver fortsatt stöd."],
-    ["Coachen noterade att deltagaren inte trivs på praktiken.", "Deltagaren trivs inte på praktiken."],
-    ["Coachen noterade att deltagaren inte måste ta körkort.", "Deltagaren måste inte ta körkort."],
-    ["Coachen noterade att CV:t inte var klart.", "CV:t var inte klart."],
-    ["Coachen noterade att hennes nya CV är klart.", "Hennes nya CV är klart."],
-    ["Det framgår av mötesrapporten att deltagaren har ringt tre arbetsgivare och fått en intervju.", "Deltagaren har ringt tre arbetsgivare och fått en intervju."],
-  ];
-  // Ordföljden går inte att rätta säkert: meningen tas bort i stället för att lämnas trasig.
-  const SUBORDINATE_DROP: string[] = ["Coachen noterade att mötet med arbetsgivaren inte blev av."];
-  // "Enligt <källa>" före verbet och ett känt subjekt: alla verb byter plats med subjektet – också de som inte känns igen som verb
-  // ("trivs", "måste", "hoppas", "skulle"). Samma i den hela och den lätta städningen.
-  const V2: [string, string][] = [
-    ["Enligt avstämningen trivs deltagaren på praktiken.", "Deltagaren trivs på praktiken."],
-    ["Enligt anteckningen måste deltagaren visa sitt CV.", "Deltagaren måste visa sitt CV."],
-    ["Enligt mötesrapporten hoppas deltagaren på en anställning.", "Deltagaren hoppas på en anställning."],
-    ["Enligt anteckningen skulle deltagaren söka fem jobb.", "Deltagaren skulle söka fem jobb."],
-    ["Enligt anteckningen bor deltagaren nära lagret.", "Deltagaren bor nära lagret."],
-    ["Enligt anteckningen, deltagaren har sökt tre jobb.", "Deltagaren har sökt tre jobb."],
-  ];
-  // Fynd 3: hänvisningar som slapp igenom – presens, sammansättningar, "dokumentationen", "Som coachen noterade", ordningstal, mötet
-  // med coachen utan datum och passiv efter mötet (verbet och subjektet byter plats).
-  const MORE: [string, string][] = [
-    ["Coachen noterar att deltagaren har sökt tre jobb.", "Deltagaren har sökt tre jobb."],
-    ["Coachen konstaterar att hen behöver stöd med CV:t.", "Hen behöver stöd med CV:t."],
-    ["Enligt mötesanteckningarna har deltagaren sökt tre jobb.", "Deltagaren har sökt tre jobb."],
-    ["Mötesanteckningarna visar att deltagaren har sökt tre jobb.", "Deltagaren har sökt tre jobb."],
-    ["Enligt dokumentationen har deltagaren sökt tre jobb.", "Deltagaren har sökt tre jobb."],
-    ["Som coachen noterade har deltagaren sökt tre jobb.", "Deltagaren har sökt tre jobb."],
-    ["Vid mötet den 24:e november berättade deltagaren om en intervju.", "Deltagaren berättade om en intervju."],
-    ["Vid avstämningen berättade deltagaren om en intervju.", "Deltagaren berättade om en intervju."],
-    ["Vid mötet den 24 november diskuterades CV:t.", "CV:t diskuterades."],
-    ["Vid mötet den 24 november fanns inga hinder.", "Inga hinder fanns."],
-    ["Under avstämningen gicks ansökningarna igenom.", "Ansökningarna gicks igenom."],
-    ["Enligt anteckningen är CV:t klart.", "CV:t är klart."],
-  ];
-  // Fynd 4: vanliga meningar som städningen tog bort eller gjorde trasiga – står kvar.
-  const KEEP: string[] = [
     "Tillsammans skrev coachen och deltagaren ett nytt CV.",
     "Under månaden registrerade coachen tre arbetsgivarkontakter.",
-    "Deltagaren lärde sig att skriva en mötesrapport.",
-    "Deltagaren gick på mötet den 3 november hos Arbetsförmedlingen.",
-    "Deltagaren deltog i mötet den 24 november med arbetsgivaren på Coop.",
+    "Coachen skrev ett CV tillsammans med deltagaren.",
+    "Deltagaren noterade att hen behöver körkort.",
+    "Deltagaren ska skriva en mötesrapport.",
     "Hen var på intervju den 24 november.",
+    "Deltagaren har en intervju (intervju hos Coop 3 dec).",
   ];
-  // Utkastets egna källor (ett lagrat utkast) – samma dagar som underlaget nov.
-  const novLabels = ["Mötesrapport 3 nov", "Mötesrapport 10 nov", "Mötesrapport 17 nov", "Mötesrapport 24 nov", "Anteckning 9 nov", "Anteckning 11 nov"];
 
-  it("granskningen efter beslutet (fynd 2): bisatsen efter en borttagen \"… att\" får huvudsatsens ordföljd – aldrig trasig svenska", () => {
-    for (const [from, to] of SUBORDINATE) {
-      expect(stripSourceRefs(from), from).toBe(to);
-      expect(stripSourceRefs(from, nov), from).toBe(to);
-      expect(stripSourceRefs(to), to).toBe(to);
+  it("de rena hänvisningarna tas bort: parenteser med datum eller en källa, och meningar som bara är en källuppgift – inget annat ändras", () => {
+    for (const [from, to] of SAFE) {
+      expect(stripSafeSourceRefs(from), from).toBe(to);
+      expect(stripSafeSourceRefs(to), to).toBe(to);
+      expect(hasSourceRefs(to, nov), to).toBe(false);
+      expect(cleanDraftText(draft(from), nov), from).toEqual(draft(to));
     }
-    for (const t of SUBORDINATE_DROP) {
-      expect(stripSourceRefs(t), t).toBe("");
-      expect(stripSourceRefs(`${t} Deltagaren kom i tid.`), t).toBe("Deltagaren kom i tid.");
-    }
-    for (const [from, to] of V2) {
-      expect(stripSourceRefs(from), from).toBe(to);
-      expect(stripSourceRefsLight(from), from).toBe(to);
-      expect(stripSourceRefsLight(to), to).toBe(to);
-    }
-    // Den lätta städningen tar bort "Enligt <källa>" bara när ordföljden säkert blir rätt – annars står meningen kvar som den var.
-    expect(stripSourceRefsLight("Enligt anteckningen är CV:t klart.")).toBe("Enligt anteckningen är CV:t klart.");
-    expect(stripSourceRefsLight("Enligt anteckningen fanns inga hinder.")).toBe("Enligt anteckningen fanns inga hinder.");
+    // Bara en källuppgift: inget kvar.
+    expect(stripSafeSourceRefs("(18 nov: \"Vi har idag sökt …\")")).toBe("");
   });
 
-  it("granskningen efter beslutet (fynd 3): fler hänvisningar städas, också i lagrade utkast med dagarna ur utkastets egna källor", () => {
-    for (const [from, to] of MORE) {
-      expect(stripSourceRefs(from), from).toBe(to);
-      expect(stripSourceRefs(from, nov), from).toBe(to);
-      expect(stripSourceRefs(to), to).toBe(to);
-      expect(hasSourceRefs(from), from).toBe(true);
+  it("granskningens exempel och andra hänvisningar: texten är exakt som den skrevs – utkastet märks needsReview och fylls inte i", () => {
+    for (const t of FLAGGED) {
+      expect(stripSafeSourceRefs(t), t).toBe(t);
+      expect(hasSourceRefs(t, nov), t).toBe(true);
+      expect(cleanDraftText(draft(t), nov), t).toEqual({ ...draft(t), needsReview: true });
     }
-    // Lagrad text (servedDraftText): punkt 5 med dagarna i utkastets egna källor – utan källor står datumet kvar.
-    expect(servedDraftText("Hen var på intervju den 24 november.", ["Mötesrapport 24 nov"])).toBe("Hen var på intervju.");
-    expect(servedDraftText("Hen var på intervju den 24 november.", ["Anteckning 9 nov"])).toBe("Hen var på intervju den 24 november.");
-    expect(servedDraftText("Hen var på intervju den 24 november.")).toBe("Hen var på intervju den 24 november.");
-    expect(servedDraftText("Deltagaren har uppdaterat sitt CV – 9 nov.", ["Anteckning 9 nov", "Närvaroregistrering"])).toBe("Deltagaren har uppdaterat sitt CV.");
-    expect(servedDraftText("Coachen noterade den 9 nov att deltagaren har sökt två jobb.", ["Anteckning 9 nov"])).toBe("Deltagaren har sökt två jobb.");
-    expect(stripSourceRefs("Hen var på intervju den 24 november.", sourceDatesOf(["Närvaroregistrering", "Kartläggning"]))).toBe("Hen var på intervju den 24 november.");
+    // Aldrig trasig svenska: ingen del av texten skrivs om.
+    for (const t of FLAGGED) expect(cleanDraftText(draft(t), nov).text).not.toMatch(/^Det är nya CV|^Hon hade och/);
+    // En parentes med datum tas bort, men resten hänvisar fortfarande: bara parentesen bort, och märkt.
+    expect(cleanDraftText(draft("Enligt anteckningen har deltagaren sökt jobb (9 nov)."), nov)).toEqual({ ...draft("Enligt anteckningen har deltagaren sökt jobb."), needsReview: true });
   });
 
-  it("granskningen efter beslutet (fynd 4): vanliga meningar står kvar; ett datum som är en källas dag tas bort ur meningen i stället för hela meningen", () => {
-    for (const t of KEEP) {
-      expect(stripSourceRefs(t), t).toBe(t);
-      expect(hasSourceRefs(t), t).toBe(false);
+  it("vanliga meningar är inga hänvisningar – också planens kommande möte i månaden efter och ett datum som inte är en källas dag", () => {
+    for (const t of PLAIN) {
+      expect(stripSafeSourceRefs(t), t).toBe(t);
+      expect(hasSourceRefs(t, nov), t).toBe(false);
+      expect(cleanDraftText(draft(t), nov), t).toEqual(draft(t));
     }
-    expect(stripSourceRefs("Hen var på intervju den 24 november.", nov)).toBe("Hen var på intervju.");
-    expect(stripSourceRefs("Deltagaren gick på mötet den 3 november hos Arbetsförmedlingen.", nov)).toBe("Deltagaren gick på mötet hos Arbetsförmedlingen.");
-    expect(stripSourceRefs("Deltagaren deltog i mötet den 24 november med arbetsgivaren på Coop.", nov)).toBe("Deltagaren deltog i mötet med arbetsgivaren på Coop.");
+    // Ett möte i månaden som bedöms (eller månaden före) är mötet med coachen; utan månad räknas varje datum.
+    expect(hasSourceRefs("Vid mötet den 9 december ska deltagaren visa sitt CV.")).toBe(true);
+    expect(hasSourceRefs("Vid mötet den 24 oktober berättade deltagaren om en intervju.", nov)).toBe(true);
+    // Ett datum sist efter tankstreck är en hänvisning bara när det är en källas dag.
+    expect(hasSourceRefs("Praktiken startar 15 dec – 9 jan.", nov)).toBe(false);
   });
 
-  it("granskningen efter beslutet (fynd 4): ett kontrollerat nivåförslag försvinner aldrig tyst – texten står kvar med den lätta städningen", () => {
-    const quote = "Har fått egna skyddsskor och arbetskläder till yrkesmomenten.";
-    const d = {
-      text: "Deltagaren sa 'jag har fått egna skyddsskor' (26 jan).", sources: ["Anteckning 26 jan"], sourceIds: ["note-1"], noEvidence: false,
-      levelSuggestion: { level: 1 as const, quote, sourceId: "note-1" },
-    };
-    // Den hela städningen tar bort meningen (ett ordagrant citat).
-    expect(stripSourceRefs(d.text, input)).toBe("");
-    // Kontrollerat förslag: texten står kvar utan parentesen, förslaget följer med.
-    const verify = (s: { level: 1 | 2 | 3; quote: string; sourceId: string }) => !!verifyLevelSuggestion(s, input);
-    expect(cleanDraftText(d, input, verify)).toEqual({ ...d, text: "Deltagaren sa 'jag har fått egna skyddsskor'." });
-    // Förslaget går inte att kontrollera (eller ingen kontroll): Framgår inte, som förut.
-    expect(cleanDraftText({ ...d, levelSuggestion: { ...d.levelSuggestion, quote: "Ett citat som inte finns i underlaget alls." } }, input, verify)).toEqual({
-      text: "Framgår inte", sources: [], sourceIds: [], noEvidence: true,
-    });
-    expect(cleanDraftText(d, input)).toEqual({ text: "Framgår inte", sources: [], sourceIds: [], noEvidence: true });
-    // Sidan visar samma text för utkastet med ett kontrollerat förslag (servedDraftText keepForLevel) – inte "Framgår inte".
-    expect(servedDraftText(d.text, d.sources, true)).toBe("Deltagaren sa 'jag har fått egna skyddsskor'.");
-    expect(servedDraftText(d.text, d.sources)).toBe(null);
-    // Vertex: samma regel – texten står kvar när nivåförslaget är kontrollerat.
-    const v = validateDraft({ text: d.text, sourceIds: ["note-1"], usedAttendance: false, noEvidence: false, levelSuggestion: { level: 1, quote, sourceId: "note-1" } }, input, "monthly_area:A");
-    expect(v).toMatchObject({ text: "Deltagaren sa 'jag har fått egna skyddsskor'.", levelSuggestion: { level: 1, quote, sourceId: "note-1" } });
-  });
-
-  it("den lätta städningen (fynd 1 och 7): bara parenteser och \"enligt <källa>\" – aldrig en hel mening, aldrig tom, annars exakt som den var", () => {
-    const LIGHT: [string, string][] = [
-      ["Deltagaren har sökt tre jobb (9 nov). Hen var på intervju den 24 november.", "Deltagaren har sökt tre jobb. Hen var på intervju den 24 november."],
-      ["Deltagaren har, enligt anteckningar från 9 och 11 nov, sökt jobb.", "Deltagaren har sökt jobb."],
-      ["Enligt anteckningen behöver deltagaren stöd med sitt CV.", "Deltagaren behöver stöd med sitt CV."],
-      ["Deltagaren har sökt tre jobb, enligt coachen.", "Deltagaren har sökt tre jobb."],
-      ["Deltagaren har sökt tre jobb. (Källa: anteckning 9 nov)", "Deltagaren har sökt tre jobb."],
-    ];
-    for (const [from, to] of LIGHT) {
-      expect(stripSourceRefsLight(from), from).toBe(to);
-      expect(stripSourceRefsLight(to), to).toBe(to);
-    }
-    // Det som den hela städningen tar bort eller skriver om står kvar exakt – också med radbrytningar.
-    for (const t of [
-      ...SUBORDINATE.map(([from]) => from), ...SUBORDINATE_DROP, ...REWRITE.map(([from]) => from).filter((x) => !/enligt/i.test(x)), ...DROP, ...STAY, ...KEEP,
-      "Rad ett.\nRad två.",
-    ]) {
-      expect(stripSourceRefsLight(t), t).toBe(t);
-    }
-    // Aldrig tom: en text som bara är en hänvisning står kvar som den var.
-    expect(stripSourceRefsLight("(9 nov, 11 nov)")).toBe("(9 nov, 11 nov)");
-    expect(stripSourceRefsLight("")).toBe("");
-  });
-
-  it("granskningen: städningen utan underlaget ändrar aldrig det som städats med underlaget (jobbets text känns igen på sidan och i sparningen)", () => {
-    const texts = [
-      ...CASES.map(([from]) => from), ...REWRITE.map(([from]) => from), ...DROP, ...STAY, ...SUBORDINATE.map(([from]) => from), ...SUBORDINATE_DROP,
-      ...MORE.map(([from]) => from), ...KEEP, ...V2.map(([from]) => from), "Intervju är bokad den 9 december. Praktiken startade den 24 november.",
-    ];
-    const labels = sourceDatesOf(novLabels);
-    for (const t of texts) {
-      const withSrc = stripSourceRefs(t, nov);
-      expect(stripSourceRefs(withSrc), t).toBe(withSrc);
-      expect(stripSourceRefs(withSrc, nov), t).toBe(withSrc);
-      // Sidan och sparningen städar ett lagrat utkast med dagarna i utkastets egna källor – jobbets text ändras inte.
-      expect(stripSourceRefs(withSrc, labels), t).toBe(withSrc);
-      const without = stripSourceRefs(t);
-      expect(stripSourceRefs(without), t).toBe(without);
-      const withLabels = stripSourceRefs(t, labels);
-      expect(stripSourceRefs(withLabels, labels), t).toBe(withLabels);
-      // Den lätta städningen ändrar aldrig det som den hela har städat.
-      expect(stripSourceRefsLight(withSrc), t).toBe(withSrc);
-      expect(stripSourceRefsLight(without), t).toBe(without);
-    }
-  });
-
-  it("vanlig text rörs inte: siffror, parenteser utan datum, aktiviteten Kartläggning, avstämningar som möten", () => {
-    for (const t of [
-      "Närvarande vid 9 av 9 registrerade tillfällen. Ingen ogiltig frånvaro.",
-      "Arbetsgivarkontakt registrerad två veckor (intervju, studiebesök).",
-      "Deltagaren har deltagit i kartläggning och individuell planering.",
-      "Deltagaren har deltagit i alla avstämningar under november.",
-      "Mål: Söka två jobb i lager. Fortsatta aktiviteter: cv och ansökningar.",
-      // Kartläggning och avstämning är också aktiviteter och möten – utan datum eller "framgår att" är det ingen hänvisning.
-      "I kartläggning och individuell planering har deltagaren deltagit aktivt.",
-      "Vid kartläggningen framkom behov av skriftliga instruktioner.",
-      "Deltagaren har arbetat med flera delar (kartläggning, CV och ansökningar).",
-      "Deltagaren har deltagit i avstämningar (varje vecka).",
-    ]) {
-      expect(stripSourceRefs(t), t).toBe(t);
-      expect(hasSourceRefs(t), t).toBe(false);
-    }
-    expect(hasSourceRefs("Deltagaren har fått stöd (9 nov).")).toBe(true);
-  });
-
-  it("cleanDraftText: bara texten städas – källorna, id:na och nivåförslagets citat står kvar; ingen text kvar = Framgår inte", () => {
-    const d = { text: "Enligt anteckning den 26 januari har deltagaren fått egna skyddsskor.", sources: ["Anteckning 26 jan"], sourceIds: ["note-1"], noEvidence: false,
-      levelSuggestion: { level: 1 as const, quote: "Har fått egna skyddsskor och arbetskläder till yrkesmomenten.", sourceId: "note-1" } };
-    const c = cleanDraftText(d);
-    expect(c).toEqual({ ...d, text: "Deltagaren har fått egna skyddsskor." });
-    expect(DraftTextSchema.parse(c)).toEqual(c);
-    expect(cleanDraftText({ text: "(9 nov, 11 nov)", sources: ["Mötesrapport 9 nov"], sourceIds: ["ci-1"], noEvidence: false })).toEqual({
-      text: "Framgår inte", sources: [], sourceIds: [], noEvidence: true,
-    });
+  it("idempotent: en märkt text förblir märkt, en städad text städas inte om, och ett utkast utan belägg lämnas som det är", () => {
+    const flagged = cleanDraftText(draft(FLAGGED[0]), nov);
+    expect(cleanDraftText(flagged, nov)).toEqual(flagged);
+    expect(cleanDraftText({ ...draft("Deltagaren kom i tid."), needsReview: true }, nov)).toMatchObject({ needsReview: true });
+    const clean = cleanDraftText(draft(SAFE[0][0]), nov);
+    expect(cleanDraftText(clean, nov)).toEqual(clean);
     const none = { text: "Framgår inte av månadens godkända mötesrapporter.", sources: [], sourceIds: [], noEvidence: true };
     expect(cleanDraftText(none)).toBe(none);
   });
 
-  it("Vertex: texten städas efter zod-valideringen och källorna sätts av appen", () => {
+  it("cleanDraftText: bara texten – källorna, id:na och nivåförslagets citat står kvar; bara källuppgifter = Framgår inte, utom med ett kontrollerat nivåförslag", () => {
+    const d = { ...draft("Deltagaren har fått egna skyddsskor (26 jan)."), sources: ["Anteckning 26 jan"], sourceIds: ["note-1"],
+      levelSuggestion: { level: 1 as const, quote: "Har fått egna skyddsskor och arbetskläder till yrkesmomenten.", sourceId: "note-1" } };
+    const c = cleanDraftText(d, input);
+    expect(c).toEqual({ ...d, text: "Deltagaren har fått egna skyddsskor." });
+    expect(DraftTextSchema.parse(c)).toEqual(c);
+    expect(cleanDraftText(draft("(9 nov, 11 nov)"), nov)).toEqual({ text: "Framgår inte", sources: [], sourceIds: [], noEvidence: true });
+    // Nivåns belägg försvinner aldrig tyst: texten står kvar som den var, märkt (fylls inte i).
+    const onlyRef = { ...d, text: "Källa: anteckning 26 jan." };
+    expect(cleanDraftText(onlyRef, input, (s) => !!verifyLevelSuggestion(s, input))).toEqual({ ...onlyRef, needsReview: true });
+    expect(DraftTextSchema.parse({ ...onlyRef, needsReview: true })).toMatchObject({ needsReview: true });
+  });
+
+  it("Vertex: efter zod-valideringen bara de rena hänvisningarna bort, en hänvisning kvar märks – källorna sätts av appen", () => {
     const d = validateDraft({
-      text: "Deltagaren har tagit egna initiativ (8 jan), enligt avstämningen den 15 januari.", sourceIds: ["ci-1", "ci-2"], usedAttendance: false, usedIntake: false, noEvidence: false,
-      levelSuggestion: null,
+      text: "Deltagaren har tagit egna initiativ (8 jan, 15 jan).", sourceIds: ["ci-1", "ci-2"], usedAttendance: false, usedIntake: false, noEvidence: false, levelSuggestion: null,
     }, input, "monthly_area:sjalvstandighet");
-    expect(d.text).toBe("Deltagaren har tagit egna initiativ.");
-    expect(d.sources).toEqual(["Mötesrapport 8 jan", "Mötesrapport 15 jan"]);
+    expect(d).toEqual({ text: "Deltagaren har tagit egna initiativ.", sources: ["Mötesrapport 8 jan", "Mötesrapport 15 jan"], sourceIds: ["ci-1", "ci-2"], noEvidence: false });
+    const f = validateDraft({
+      text: "Enligt avstämningen den 15 januari har deltagaren tagit egna initiativ.", sourceIds: ["ci-2"], usedAttendance: false, noEvidence: false, levelSuggestion: null,
+    }, input, "monthly_summary");
+    expect(f).toMatchObject({ text: "Enligt avstämningen den 15 januari har deltagaren tagit egna initiativ.", needsReview: true });
     // Bara hänvisningar: "Framgår inte".
     expect(validateDraft({ text: "(8 jan, 15 jan)", sourceIds: ["ci-1"], usedAttendance: false, noEvidence: false, levelSuggestion: null }, input, "monthly_summary"))
       .toMatchObject({ noEvidence: true });
   });
 
-  it("instruktionerna i varje månadsmall (område, sammanfattning, plan): ingen hänvisning till underlaget, Framgår inte, inga diagnoser", () => {
+  it("den simulerade AI:n: samma städning och märkning – en anteckning som själv hänvisar märker sammanfattningen", () => {
+    const withRef: DraftInput = { ...input, notes: [{ id: "note-r", date: "2027-01-26", kind: "practical", text: "Enligt avstämningen den 15 januari har hen sökt jobb." }] };
+    expect(simulatedDraft(withRef, "monthly_summary")).toMatchObject({ needsReview: true });
+    expect(simulatedDraft(withRef, "monthly_summary").text).toContain("Enligt avstämningen den 15 januari har hen sökt jobb.");
+    expect(simulatedDraft(input, "monthly_summary").needsReview).toBeUndefined();
+  });
+
+  it("instruktionerna i varje månadsmall (område, sammanfattning, plan): ingen hänvisning till underlaget, appen skriver aldrig om, Framgår inte, inga diagnoser", () => {
     for (const key of ["monthly_area:yrkesfardigheter", "monthly_summary", "monthly_plan"] as const) {
       const text = draftInstructions(key);
       expect(text, key).toContain("Texten går ordagrant in i kommunens månadsrapport");
       expect(text, key).toContain("inga datum för anteckningar eller mötesrapporter");
       expect(text, key).toContain("\"enligt anteckningen\"");
       expect(text, key).toContain("citera aldrig coachernas anteckningar ordagrant");
+      expect(text, key).toContain("aldrig \"Coachen noterade …\", \"Vid mötet den 24 november …\"");
+      expect(text, key).toContain("Appen skriver aldrig om din text");
       expect(text, key).toContain("Framgår inte");
       expect(text, key).toContain("Inga diagnoser");
     }

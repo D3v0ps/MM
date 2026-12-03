@@ -1031,8 +1031,11 @@ export type CheckIn = {
   version: number;
 };
 
-/** AI-utkast till en observation, med källor ("Mötesrapport 15 jan"). noEvidence = "Framgår inte". */
-export type AiObservationDraft = { text: string; sources: string[]; noEvidence?: boolean };
+/**
+ * AI-utkast till en observation, med källor ("Mötesrapport 15 jan"). noEvidence = "Framgår inte". needsReview = texten hänvisar till
+ * underlaget ("Enligt anteckningen …"): utkastet fylls aldrig i automatiskt och märks "kontrollera" (samordnarens beslut 2026-12-03).
+ */
+export type AiObservationDraft = { text: string; sources: string[]; noEvidence?: boolean; needsReview?: boolean };
 /**
  * Varifrån nivån kommer (Karims beslut 2026-10-22 och 2026-12-02, automatisk månadsbedömning):
  *   auto   förifylld progressionsnivå 0 – inget belägg ("Automatiskt – inget belägg"), tills coachen väljer något annat

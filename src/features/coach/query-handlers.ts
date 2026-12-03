@@ -16,7 +16,7 @@ import { canRegisterNoShow, currentNoShow, firstMeetingPassed, noShowOpen, noSho
 import {
   ABSENCE_REASONS, areaName, caseNoteKindLabel, END_REASONS, END_REASON_LABEL, EVENT_KINDS, EVENT_LABEL, eventLabel, personName, phaseLabel, phaseName, reportStatusLabel,
 } from "@/core/labels";
-import { cleanStoredAiText, draftSourceLabels, hasPrefill, hasVerifiedSuggestion, levelSourceOf, withAutoAreas } from "@/core/monthly-prefill";
+import { hasPrefill, levelSourceOf, withAutoAreas } from "@/core/monthly-prefill";
 import { notificationsFor, progressionWatch } from "@/core/progression";
 import { monthReportNeed } from "@/core/report-schedule";
 import { scopeToContract } from "@/core/scope";
@@ -31,7 +31,7 @@ import type { Case, CheckIn, Contract, MonthlyPrefill, Person, Report } from "@/
 import { ACTIVITY_TYPES, GOALS, OBSTACLES, TRACKS } from "@/data/seed/constants";
 import { orgSettingsFor } from "../_shared/context";
 import { ordersToReceive } from "../_shared/intake";
-import { aiOff, DRAFT_NOT_FOUND_TEXT, internalNoteIds, RECORDING_BLOCK_TEXT, recordingBlock, servedDraftText, STORED_TEXT_CLEANERS } from "../_shared/ai-port";
+import { aiOff, hasSourceRefs, internalNoteIds, RECORDING_BLOCK_TEXT, recordingBlock } from "../_shared/ai-port";
 import { recordingOffered } from "../_shared/ai-types";
 import { aiRunError, type MonthlyDraftOutput } from "../_shared/voice-jobs";
 import { loadPrefill } from "../_shared/monthly-prefill";
@@ -664,16 +664,12 @@ handleQuery(assessmentPage, { roles: ["coach"] }, async (ctx, p) => {
   const db = await loadDb(ctx.repo, ["monthly_assessments", "monthly_plans", "check_ins", "activities", "attendance", "outcome_events", "reports"], {
     monthly_assessments: byCase, monthly_plans: byCase, check_ins: byCase, activities: byCase, attendance: byCase, outcome_events: byCase, reports: { caseId: c.id, kind: "monthly", month },
   });
-  // Lagrad AI-text visas städad från källhänvisningar (cleanStoredAiText – granskningen efter Karims beslut 2026-12-02, fynd 1, 6 och
-  // 7): den hela städningen i en bedömning som inte är godkänd (det coachen går igenom), den lätta under en nivå och i en godkänd
-  // bedömning (som kommunens rapport visar den). Coachens sparning städar raden på samma sätt innan den jämförs.
-  const stored = (() => {
-    const m = assessmentFor(db, c.id, month);
-    const pl = planOf(db, c.id, month);
-    return m ? cleanStoredAiText(m, pl, STORED_TEXT_CLEANERS) : { ma: null, plan: pl };
-  })();
-  const ma = stored.ma;
-  const plan = stored.plan;
+  // Lagrad text visas som den är – koden skriver aldrig om den (samordnarens beslut 2026-12-03).
+  const ma = assessmentFor(db, c.id, month);
+  const plan = planOf(db, c.id, month);
+  // Ett AI-utkast som hänvisar till underlaget märks "kontrollera": märkt när det skrevs (needsReview) eller – för utkast från före
+  // märkningen – samma kontroll nu (hasSourceRefs, bara läsning).
+  const review = (text: string, flagged?: boolean) => flagged === true || hasSourceRefs(text, { month });
   // En månad som inte behöver någon månadsbedömning (för få inskrivna dagar – samma regel som rapportjobbet, coachens sparning
   // och AI-utkastet, needsAssessment) och inte har någon: sidan visar talen i stället för formuläret och AI-knappen.
   const need = monthReportNeed(c, month, env.cfg.reportSchedule?.monthly?.minEnrolledDays);
@@ -711,15 +707,10 @@ handleQuery(assessmentPage, { roles: ["coach"] }, async (ctx, p) => {
     progressionRule: { clearFromLevel: prog.clearFromLevel, anyFromLevel: prog.anyFromLevel, ...progressionRuleText(env.cfg) },
     areas: prog.areas.map((key) => {
       const a = areaRows[key];
-      // Utkastets text städad från källhänvisningar (servedDraftText med dagarna i utkastets egna källor – utkast från före städningen);
-      // blir ingen text kvar är utkastet "Framgår inte" – utom med ett kontrollerat nivåförslag (nivåns belägg försvinner aldrig).
-      const obsText = a?.aiObservationDraft
-        ? (a.aiObservationDraft.noEvidence ? a.aiObservationDraft.text : servedDraftText(a.aiObservationDraft.text, a.aiObservationDraft.sources, hasVerifiedSuggestion(a)))
-        : null;
-      const obs = aiOk && a?.aiObservationDraft
-        ? obsText
-          ? { text: obsText, sources: [...(a.aiObservationDraft.sources ?? [])], noEvidence: !!a.aiObservationDraft.noEvidence }
-          : { text: DRAFT_NOT_FOUND_TEXT, sources: [], noEvidence: true }
+      // Utkastet som det skrevs – texten ändras aldrig. needsReview: texten hänvisar till underlaget (inte ifylld, "kontrollera").
+      const d = a?.aiObservationDraft;
+      const obs = aiOk && d
+        ? { text: d.text, sources: [...(d.sources ?? [])], noEvidence: !!d.noEvidence, needsReview: !d.noEvidence && review(d.text, d.needsReview) }
         : null;
       // AI:s nivåförslag visas bara med belägg (citat, källa, dag) – ett förslag utan belägg (äldre utkast) visas inte. En nivå som
       // kommer från AI (ifylld eller godtagen) visar sitt citat också när det senaste utkastet till observationen saknar belägg.
@@ -738,12 +729,13 @@ handleQuery(assessmentPage, { roles: ["coach"] }, async (ctx, p) => {
     }),
     assessment: ma
       ? {
-          status: ma.status, decidedAt: ma.decidedAt, summary: ma.summary ?? "", aiSummaryDraft: aiOk ? servedDraftText(ma.aiSummaryDraft, draftSourceLabels(ma)) : null, overallStatus: ma.overallStatus, version: ma.version,
+          status: ma.status, decidedAt: ma.decidedAt, summary: ma.summary ?? "", aiSummaryDraft: aiOk ? ma.aiSummaryDraft : null, overallStatus: ma.overallStatus, version: ma.version,
+          aiSummaryDraftNeedsReview: aiOk && !!ma.aiSummaryDraft?.trim() && review(ma.aiSummaryDraft),
           saved: true, prefill: marks, overallFrom: marks.overallStatus?.heldAt ?? null,
         }
       : pre
         ? {
-            status: "draft" as const, decidedAt: null, summary: pre.summary, aiSummaryDraft: null, overallStatus: pre.overallStatus, version: null, saved: false,
+            status: "draft" as const, decidedAt: null, summary: pre.summary, aiSummaryDraft: null, aiSummaryDraftNeedsReview: false, overallStatus: pre.overallStatus, version: null, saved: false,
             prefill: marks, overallFrom: marks.overallStatus?.heldAt ?? null,
           }
         : null,
@@ -796,12 +788,9 @@ async function latestMonthlyDraft(ctx: Ctx, caseId: string, month: MonthKey, las
   const run = runs.sort(by("createdAt")).pop();
   if (!run) return null;
   const out = run.status === "succeeded" ? (run.output as MonthlyDraftOutput | null) : null;
-  // Texten städad som utkasten i bedömningen (servedDraftText) – Använd kopierar den till planen.
-  const draft = (d: MonthlyDraftOutput["plan"] | undefined) => {
-    if (!d) return null;
-    const text = d.noEvidence ? d.text : servedDraftText(d.text, d.sources);
-    return text ? { text, sources: [...d.sources], noEvidence: d.noEvidence } : { text: DRAFT_NOT_FOUND_TEXT, sources: [], noEvidence: true };
-  };
+  // Utkastet som det skrevs – texten ändras aldrig. needsReview: märkt när det skrevs, eller samma kontroll nu för ett äldre utkast.
+  const draft = (d: MonthlyDraftOutput["plan"] | undefined) =>
+    d ? { text: d.text, sources: [...d.sources], noEvidence: d.noEvidence, needsReview: !d.noEvidence && (d.needsReview === true || hasSourceRefs(d.text, { month })) } : null;
   return {
     aiRunId: run.id, status: run.status, error: aiRunError(run)?.text ?? null, createdAt: run.createdAt, plan: draft(out?.plan), summary: draft(out?.summary),
     newerCheckIn: run.status === "succeeded" && !!lastApprovedAt && lastApprovedAt > run.createdAt,
