@@ -19,16 +19,19 @@
 // sina godkända bedömningar. null i produktionen.
 //
 // Per månadsbedömning för månaden som fortfarande är ett utkast (status draft) och behövs (needsAssessment):
-//   - ett AI-utkast för ärendet och månaden pågår (ai_runs running): vänta till nästa körning – inget görs, inget loggas
+//   - ett AI-utkast för ärendet och månaden pågår (ai_runs running, högst IN_FLIGHT_HOURS gammalt): vänta till nästa körning – inget
+//     görs, inget loggas
 //   - kontrollen (autoApproveHolds i src/features/_shared/auto-approve-holds.ts) stoppar: bedömningen godkänns inte. Huvudcoachen
 //     (annars avtalets intagsansvarige, annars samordnaren) får EN uppgift på Min vecka (tasks, fast id task-ma-held-<bedömning>,
 //     kind assessment_held): "Månadsbedömningen för november väntar på dig" med orsakerna i klarspråk – aldrig personuppgifter eller
 //     ordet som kontrollen hittade. Revisionsloggen assessment.auto_approve_held (id:n och orsakernas koder) när uppgiften skapas
-//     eller orsakerna ändras – aldrig vid varje körning. När orsaken är borta godkänner nästa körning, eller coachen som förut.
+//     eller orsakerna ändras – aldrig vid varje körning. En uppgift som någon markerat klar öppnas bara igen när orsakerna ändras.
+//     När orsaken är borta godkänner nästa körning, eller coachen som förut.
 //   - annars: exakt följderna av coachens godkännande (assessmentSave) – status approved, decided_by "system" (AUTO_APPROVER),
 //     decided_at nu, versionen + 1, villkorat på versionen och statusen som lästes (updateIf). En samtidig sparning av coachen vinner:
 //     villkoret missar, inget skrivs och nästa körning försöker igen. Ärendets månadsrapport för månaden går från utkast till
-//     granskad. Inget levereras. Revisionsloggen assessment.auto_approved (id:n och antalen per ursprung – aldrig text).
+//     granskad (aldrig en rättelse efter en leverans). Inget levereras. Revisionsloggen assessment.auto_approved (id:n och antalen per
+//     ursprung – aldrig text), också när rapporten eller uppgiften inte gick att ändra.
 // Aldrig: samlad status, avslutsorsak eller resultat (inget fält i bedömningen ändras utom status, decided_by, decided_at, versionen
 // och de automatiska områdena som saknas – samma som coachens godkännande) och aldrig en godkänd bedömning.
 // Idempotent: en körning till ändrar ingenting. Ett avbrott efter godkännandet görs klart nästa körning (rapporten och uppgiften).
@@ -38,13 +41,16 @@ import { aiAllowed } from "@/core/cases";
 import { autoApproveOf, isOperational, requireOperational } from "@/core/config";
 import { approvalCounts, withAutoAreas } from "@/core/monthly-prefill";
 import { needsAssessment } from "@/core/report-schedule";
-import { addMonths, monthEnd, type LocalDateTime, type MonthKey } from "@/core/time";
+import { addMinutes, addMonths, monthEnd, type LocalDateTime, type MonthKey } from "@/core/time";
 import { UniqueError } from "@/data/repo";
 import type { AiRun, Case, Contract, MonthlyAssessment, Task } from "@/data/schema";
 import { autoApproveHolds, type DraftMark } from "../_shared/auto-approve-holds";
 import { planFieldsOf } from "../_shared/monthly-prefill";
 import type { MonthlyDraftOutput } from "../_shared/voice-jobs";
 import { assessMonthOf } from "./ensure-assessments";
+
+/** En AI-körning som stått som pågående längre än så här har fastnat och väntas inte in (se ensureAutoApprovals). */
+export const IN_FLIGHT_HOURS = 6;
 
 /** Uppgiftens sort i tabellen tasks (kolumnen är text utan check – ingen migration). */
 export const HELD_TASK_KIND = "assessment_held" as const;
@@ -78,6 +84,8 @@ export async function ensureAutoApprovals(ctx: Ctx, opts: { floor: LocalDateTime
   if (!contracts.length) return res;
   const next = addMonths(month, 1);
   const offDays = new Set((await s.table("holidays").list({ date: { gte: `${next}-01`, lte: monthEnd(next) } })).map((h) => h.date));
+  // Ett fel i en bedömning stoppar inte de andra – det första kastas sist, så att jobbet sparar felorsaken och försöker igen.
+  const errors: unknown[] = [];
   for (const contract of contracts) {
     const cfg = requireOperational(contract.config);
     const rule = autoApproveOf(cfg);
@@ -92,7 +100,11 @@ export async function ensureAutoApprovals(ctx: Ctx, opts: { floor: LocalDateTime
     const monthRows = await s.table("monthly_assessments").list({ caseId: { in: ids }, month }, { orderBy: "id" });
     const drafts = monthRows.filter((m) => m.status === "draft");
     // Ett avbrott efter ett godkännande görs klart: rapporten och uppgiften för det som redan är godkänt.
-    await finishApproved(ctx, monthRows.filter((m) => m.status === "approved"), month);
+    try {
+      await finishApproved(ctx, monthRows.filter((m) => m.status === "approved"), month);
+    } catch (e) {
+      errors.push(e);
+    }
     if (!drafts.length) continue;
     const draftCaseIds = drafts.map((m) => m.caseId);
     const [plans, persons, runs, tasks] = await Promise.all([
@@ -104,49 +116,67 @@ export async function ensureAutoApprovals(ctx: Ctx, opts: { floor: LocalDateTime
     for (const ma of drafts) {
       const c = caseById.get(ma.caseId);
       if (!c) continue;
-      const caseRuns = runs.filter((r) => r.caseId === c.id && r.inputRef === month);
-      // Ett AI-utkast pågår: det kan fylla i mer – vänta till nästa körning.
-      if (caseRuns.some((r) => r.status === "running")) {
-        res.waiting++;
-        continue;
+      try {
+        const caseRuns = runs.filter((r) => r.caseId === c.id && r.inputRef === month);
+        // Ett AI-utkast pågår: det kan fylla i mer – vänta till nästa körning. En körning som stått som pågående längre än
+        // IN_FLIGHT_HOURS har fastnat (jobbet gav upp utan att markera den) och räknas inte – annars blev bedömningen varken godkänd
+        // eller en uppgift.
+        if (caseRuns.some((r) => r.status === "running" && r.createdAt > addMinutes(now, -IN_FLIGHT_HOURS * 60))) {
+          res.waiting++;
+          continue;
+        }
+        const planRow = plans.find((p) => p.caseId === c.id) ?? null;
+        const reasons = autoApproveHolds({
+          ma, plan: planRow ? planFieldsOf(planRow) : null, progression: cfg.progression,
+          aiAllowed: aiAllowed(c, persons.find((p) => p.id === c.personId) ?? null), draft: draftMarks(caseRuns),
+        });
+        if (reasons.length) {
+          res.held.push({ id: ma.id, reasons });
+          await hold(ctx, { contract, c, ma, month, reasons, task: tasks.find((t) => t.id === heldTaskId(ma.id)) ?? null });
+          continue;
+        }
+        // Exakt följderna av coachens godkännande (assessmentSave): de automatiska områdena som saknas fylls i, status, beslutet och
+        // versionen – villkorat på versionen och statusen som lästes. Coachen sparade samtidigt: nästa körning.
+        const areas = withAutoAreas(ma.areas, cfg.progression.areas);
+        const counts = approvalCounts(areas, cfg.progression.areas, ma.prefill ?? {});
+        const version = ma.version + 1;
+        const done = await s.table("monthly_assessments").updateIf(ma.id, { version: ma.version, status: "draft" }, { areas, status: "approved", decidedBy: AUTO_APPROVER, decidedAt: now, version });
+        if (!done) {
+          res.conflicts++;
+          continue;
+        }
+        res.approved.push(ma.id);
+        // Revisionsloggen direkt när godkännandet är skrivet – också när rapporten eller uppgiften kastar (finally); de görs klart nästa
+        // körning (finishApproved), men godkännandet loggas bara här.
+        let reportId: string | null = null;
+        try {
+          reportId = await reviewReport(ctx, c.id, month);
+          await closeHeldTask(ctx, ma.id, "Godkänd automatiskt.");
+        } finally {
+          await ctx.audit({
+            action: "assessment.auto_approved", entity: "monthly_assessment", entityId: ma.id, contractId: contract.id,
+            details: { caseId: c.id, caseIds: [c.id], month, version, reportId, workingDay: rule.workingDay, automatic: true, ...counts },
+          });
+        }
+      } catch (e) {
+        errors.push(e);
       }
-      const planRow = plans.find((p) => p.caseId === c.id) ?? null;
-      const reasons = autoApproveHolds({
-        ma, plan: planRow ? planFieldsOf(planRow) : null, progression: cfg.progression,
-        aiAllowed: aiAllowed(c, persons.find((p) => p.id === c.personId) ?? null), draft: draftMarks(caseRuns),
-      });
-      if (reasons.length) {
-        res.held.push({ id: ma.id, reasons });
-        await hold(ctx, { contract, c, ma, month, reasons, task: tasks.find((t) => t.id === heldTaskId(ma.id)) ?? null });
-        continue;
-      }
-      // Exakt följderna av coachens godkännande (assessmentSave): de automatiska områdena som saknas fylls i, status, beslutet och
-      // versionen – villkorat på versionen och statusen som lästes. Coachen sparade samtidigt: nästa körning.
-      const areas = withAutoAreas(ma.areas, cfg.progression.areas);
-      const counts = approvalCounts(areas, cfg.progression.areas, ma.prefill ?? {});
-      const version = ma.version + 1;
-      const done = await s.table("monthly_assessments").updateIf(ma.id, { version: ma.version, status: "draft" }, { areas, status: "approved", decidedBy: AUTO_APPROVER, decidedAt: now, version });
-      if (!done) {
-        res.conflicts++;
-        continue;
-      }
-      res.approved.push(ma.id);
-      const reportId = await reviewReport(ctx, c.id, month);
-      await closeHeldTask(ctx, ma.id, "Godkänd automatiskt.");
-      await ctx.audit({
-        action: "assessment.auto_approved", entity: "monthly_assessment", entityId: ma.id, contractId: contract.id,
-        details: { caseId: c.id, caseIds: [c.id], month, version, reportId, workingDay: rule.workingDay, automatic: true, ...counts },
-      });
     }
   }
+  if (errors.length) throw errors[0];
   return res;
 }
 
-/** Månadsrapporten för ärendet och månaden: från utkast till granskad (som coachens godkännande). Returnerar rapportens id om den ändrades. */
+/**
+ * Månadsrapporten för ärendet och månaden: från utkast till granskad (som coachens godkännande). Returnerar rapportens id om den
+ * ändrades. Finns en levererad version är ett utkast en rättelse (Rätta) – den rörs aldrig.
+ */
 async function reviewReport(ctx: Ctx, caseId: string, month: MonthKey): Promise<string | null> {
   const reports = ctx.system.table("reports");
-  const rep = await reports.first({ kind: "monthly", caseId, month });
-  if (!rep || rep.status !== "draft") return null;
+  const rows = await reports.list({ kind: "monthly", caseId, month });
+  if (rows.some((r) => !!r.deliveredAt || r.status === "delivered" || r.status === "opened")) return null;
+  const rep = rows.find((r) => r.status === "draft" && !r.superseded);
+  if (!rep) return null;
   return (await reports.updateIf(rep.id, { status: "draft" }, { status: "reviewed" })) ? rep.id : null;
 }
 
@@ -191,10 +221,12 @@ async function hold(ctx: Ctx, o: { contract: Contract; c: Case; ma: MonthlyAsses
       // En samtidig körning hann skapa uppgiften (samma fasta id) – den loggade också.
       if (!(e instanceof UniqueError)) throw e;
     }
-  } else if (o.task.text !== text || o.task.status !== "open") {
+  } else if (o.task.text !== text) {
+    // Nya orsaker: uppgiften får den nya texten och står öppen igen. Samma orsaker i en uppgift som någon markerat klar (t.ex.
+    // samordnaren i sin lista) öppnas aldrig igen.
     await tasks.update(id, { text, status: "open", toRole, toId, doneAt: null, doneBy: null, doneNote: null });
     changed = true;
-  } else if (o.task.toId !== toId || o.task.toRole !== toRole) {
+  } else if (o.task.status === "open" && (o.task.toId !== toId || o.task.toRole !== toRole)) {
     // Ny huvudcoach: uppgiften följer med. Orsakerna är desamma – ingen ny loggrad.
     await tasks.update(id, { toRole, toId });
   }

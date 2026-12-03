@@ -107,7 +107,7 @@ Vem: huvudcoachen.
 2. Underlaget är godkända mötesrapporter, närvaro och händelser. Har deltagaren registrerat samtycke till AI bygger utkastet också på månadens anteckningar och den godkända kartläggningen, utan personnummer. Källorna står under området och aldrig i månadsrapporten. Nivå, taggar och gruppmål skickas aldrig till AI.
 3. Gå igenom varje område och ändra det som inte stämmer. Ett AI-förslag som inte är ifyllt godtar du med **Godta**. Ett AI-utkast märkt **Inte ifyllt automatiskt – kontrollera** hänvisar till underlaget – skriv om det innan det står i rapporten. Skriv en konkret observation där den saknas.
 4. Har något annat hänt som är en avvikelse, till exempel att deltagaren inte vill ta del av insatsen? Kryssa i **Övrig avvikelse**, skriv vad som har hänt och tryck på **Spara avvikelsen**. Den kommer med i månadsrapporten. Gör det innan du godkänner bedömningen.
-5. Kryssa i **Jag har gått igenom bedömningen** och tryck på **Godkänn bedömningen**. Gör du inte det godkänns bedömningen automatiskt den 3:e arbetsdagen efter månadsskiftet. Kan den inte godkännas automatiskt får du uppgiften **Månadsbedömningen för … väntar på dig** på Min vecka.
+5. Kryssa i **Jag har gått igenom bedömningen** och tryck på **Godkänn bedömningen**.
 6. Tryck på **Öppna rapportutkastet**. Tryck på **Godkänn** och sedan på **Leverera till kommunen**.
 
 I månadsrapporten står bara de områden som har progressionsnivå 3, Uppnått delmål. Har inget område det står det **Inget uppnått delmål denna månad.** Under **Genomförda aktiviteter** står bara kryssen.

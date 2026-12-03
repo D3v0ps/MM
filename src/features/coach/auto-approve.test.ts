@@ -20,9 +20,13 @@ import type { AppRepo, AreaAssessment, TableName, Tables } from "@/data/schema";
 import { createSeed, DEMO_START } from "@/data/seed";
 import { AUTO_APPROVED_SEED } from "@/data/seed/decisions-2026-12-03";
 import { personName } from "@/core/labels";
+import { ApiError } from "@/api/server";
+import { addMinutes } from "@/core/time";
+import { caseMonthBasis, caseTimeline } from "@/features/arenden/api";
+import { kommunCase, kommunCaseList, kommunReports, kommunStart } from "@/features/kommun/api";
 import { reportApprove, reportDeliver, reportDocument } from "@/features/rapporter/api";
 import { assessmentPage, assessmentSave, minVecka } from "./api";
-import { closeHeldTask, ensureAutoApprovals, HELD_TASK_KIND } from "./auto-approve";
+import { closeHeldTask, ensureAutoApprovals, HELD_TASK_KIND, IN_FLIGHT_HOURS } from "./auto-approve";
 
 const SEED: MemoryData<Tables> = createSeed();
 let rt: MemoryRuntime;
@@ -221,12 +225,133 @@ describe("jobbsteget", () => {
   it("ett AI-utkast som pågår: vänta till nästa körning – inget godkänns, ingen uppgift", async () => {
     clean();
     const run0 = rows("ai_runs")[0];
-    rt.store.insertRow("ai_runs", { ...structuredClone(run0), id: "ai-pagar-test", caseId: NADIA, kind: "monthly_draft", inputRef: JAN, status: "running", output: null });
+    rt.store.insertRow("ai_runs", { ...structuredClone(run0), id: "ai-pagar-test", caseId: NADIA, kind: "monthly_draft", inputRef: JAN, status: "running", output: null, createdAt: `${DAY3}T00:01` });
     at(`${DAY3}T00:05`);
     const r = await job();
     expect(r.waiting).toBeGreaterThan(0);
     expect(maOf(NADIA).status).toBe("draft");
     expect(taskOf(maOf(NADIA).id)).toBeUndefined();
+  });
+});
+
+describe("robusthet", () => {
+  it("en AI-körning som fastnat (pågående längre än gränsen) väntas inte in – bedömningen godkänns", async () => {
+    clean();
+    const run0 = rows("ai_runs")[0];
+    at(`${DAY3}T09:00`);
+    rt.store.insertRow("ai_runs", { ...structuredClone(run0), id: "ai-fast-test", caseId: NADIA, kind: "monthly_draft", inputRef: JAN, status: "running", output: null, createdAt: addMinutes(`${DAY3}T09:00`, -(IN_FLIGHT_HOURS * 60 + 1)) });
+    const r = await job();
+    expect(r.waiting).toBe(0);
+    expect(r.approved).toContain(maOf(NADIA).id);
+  });
+
+  it("en rättelse efter leveransen (Rätta) går aldrig till granskad – varken vid godkännandet eller när jobbet gör klart", async () => {
+    clean();
+    const rep = rows("reports").find((x) => x.id === NADIA_JAN)!;
+    // Den första versionen är levererad och en rättelse är ett utkast.
+    rt.store.updateRow("reports", rep.id, { status: "delivered", deliveredAt: "2027-02-02T10:00" });
+    rt.store.insertRow("reports", { ...structuredClone(rep), id: "rep-ratta-test", status: "draft", deliveredAt: null, version: (rep.version ?? 1) + 1 });
+    at(`${DAY3}T00:05`);
+    const r = await job();
+    expect(r.approved).toContain(maOf(NADIA).id);
+    expect(rows("reports").find((x) => x.id === "rep-ratta-test")?.status).toBe("draft");
+    at(`${DAY3}T00:15`);
+    await job();
+    expect(rows("reports").find((x) => x.id === "rep-ratta-test")?.status).toBe("draft");
+    expect(log("assessment.auto_approved").find((x) => x.entityId === maOf(NADIA).id)?.details.reportId).toBeNull();
+  });
+
+  it("revisionsloggen skrivs också när rapporten inte går att ändra – och nästa körning gör klart rapporten utan en ny loggrad", async () => {
+    clean();
+    at(`${DAY3}T00:05`);
+    const base = sys();
+    let fail = true;
+    const broken: Ctx = {
+      ...base,
+      system: {
+        table: ((name: TableName) => {
+          const t = base.system.table(name);
+          if (name !== "reports") return t;
+          return new Proxy(t, {
+            get: (target, prop) => {
+              if (prop === "updateIf" && fail) {
+                return async (id: string, ...rest: unknown[]) => {
+                  if (id === NADIA_JAN) throw new Error("rapporten gick inte att skriva (test)");
+                  return (target.updateIf as (...x: unknown[]) => unknown)(id, ...rest);
+                };
+              }
+              const v = (target as unknown as Record<PropertyKey, unknown>)[prop];
+              return typeof v === "function" ? (v as (...x: unknown[]) => unknown).bind(target) : v;
+            },
+          });
+        }) as AppRepo["table"],
+      } as AppRepo,
+    };
+    await expect(job(broken)).rejects.toThrow(/rapporten gick inte att skriva/);
+    const id = maOf(NADIA).id;
+    expect(maOf(NADIA)).toMatchObject({ status: "approved", decidedBy: AUTO_APPROVER });
+    expect(log("assessment.auto_approved").filter((x) => x.entityId === id)).toHaveLength(1);
+    expect(rows("reports").find((x) => x.id === NADIA_JAN)?.status).toBe("draft");
+    fail = false;
+    at(`${DAY3}T00:15`);
+    await job();
+    expect(rows("reports").find((x) => x.id === NADIA_JAN)?.status).toBe("reviewed");
+    expect(log("assessment.auto_approved").filter((x) => x.entityId === id)).toHaveLength(1);
+  });
+
+  it("samma följder som coachens godkännande: ett orört AI-ifyllt utkast ur testdatat godkänns lika av regeln och av coachen", async () => {
+    // Ett utkast i testdatat som klarar kontrollen som det står (AI-ifyllt, märkt, inget ändrat). Coachen godkänner i en egen körning
+    // dagen före (annars hinner regeln före).
+    at("2027-02-02T12:00");
+    const viaJob = createMemoryRuntime({ data: structuredClone(SEED), clock: demoClock(`${DAY3}T00:05`) });
+    const r = await ensureAutoApprovals(viaJob.ctxFor(SYSTEM_ACTOR), { floor: null });
+    const id = r.approved.find((x) => {
+      const m = viaJob.store.getRow("monthly_assessments", x);
+      return !!m && Object.keys(m.prefill.areas ?? {}).length > 0;
+    }) ?? r.approved[0];
+    expect(id).toBeTruthy();
+    const auto = viaJob.store.getRow("monthly_assessments", id)!;
+    const c = rows("cases").find((k) => k.id === auto.caseId)!;
+    const lead = listPersonas(rt.raw()).find((p) => p.actor.userId === c.leadCoachId && p.actor.role === "coach")!.actor;
+    const before = maOf(c.id);
+    expect(await run(assessmentSave, { caseId: c.id, month: JAN, approve: true, reviewed: true, expectedVersion: before.version }, lead)).toMatchObject({ ok: true });
+    const byCoach = maOf(c.id);
+    const strip = (m: typeof auto) => ({ ...m, decidedBy: null, decidedAt: null });
+    expect(strip(auto)).toEqual(strip(byCoach));
+    const repOf = (x: typeof rt) => x.store.rows("reports").filter((y) => y.kind === "monthly" && y.caseId === c.id && y.month === JAN).map((y) => y.status);
+    expect(repOf(viaJob)).toEqual(repOf(rt));
+  });
+});
+
+describe("kommunen – handläggaren och Kommunens enhetschef", () => {
+  const sanna = () => as("k-sanna", "kommun_enhetschef");
+  it("får aldrig kortets månadsunderlag eller tidslinje (där Godkänd automatiskt står)", async () => {
+    for (const who of [maria(), sanna()]) {
+      for (const p of [
+        q(caseMonthBasis, { caseId: AUTO_APPROVED_SEED.caseId, manad: AUTO_APPROVED_SEED.month }, who),
+        q(caseTimeline, { caseId: AUTO_APPROVED_SEED.caseId }, who),
+        q(assessmentPage, { caseId: AUTO_APPROVED_SEED.caseId, month: AUTO_APPROVED_SEED.month }, who),
+      ]) {
+        await expect(p).rejects.toBeInstanceOf(ApiError);
+      }
+    }
+  });
+
+  it("portalen och den levererade rapporten för den automatiskt godkända bedömningen säger ingenting om hur den godkändes", async () => {
+    const rep = rows("reports").find((r) => r.kind === "monthly" && r.caseId === AUTO_APPROVED_SEED.caseId && r.month === AUTO_APPROVED_SEED.month)!;
+    expect(rep.deliveredAt).toBeTruthy();
+    const c = rows("cases").find((k) => k.id === AUTO_APPROVED_SEED.caseId)!;
+    const referrer = listPersonas(rt.raw()).find((p) => p.actor.userId === c.referrerId)?.actor;
+    for (const who of [sanna(), ...(referrer ? [referrer] : [])]) {
+      const texts = [
+        await q(kommunStart, {}, who), await q(kommunCaseList, {}, who), await q(kommunReports, {}, who), await q(kommunCase, { caseId: c.id }, who),
+        await q(reportDocument, { reportId: rep.id }, who),
+      ].map((x) => JSON.stringify(x));
+      for (const t of texts) expect(t).not.toMatch(/automatisk|Automatisk|"system"|Systemet/);
+      const d = await q(reportDocument, { reportId: rep.id }, who);
+      if (!d.ok) throw new Error(`Rapporten visas inte: ${d.reason}`);
+      expect(JSON.stringify(d)).toContain(personName(rows("profiles"), c.leadCoachId));
+    }
   });
 });
 
@@ -322,6 +447,28 @@ describe("orsakerna att inte godkänna automatiskt – en uppgift till huvudcoac
     at(`${DAY3}T00:05`);
     await job();
     expect(taskOf(maOf(NADIA).id)).toMatchObject({ toRole: "coach", toId: intake });
+  });
+
+  it("utan huvudcoach och intagsansvarig går uppgiften till samordnarna – markerad klar öppnas den bara igen med nya orsaker", async () => {
+    clean(NADIA, { overallStatus: null });
+    rt.store.updateRow("cases", NADIA, { leadCoachId: null });
+    rt.store.updateRow("contracts", "c-bot", { intakeCoachId: null });
+    at(`${DAY3}T00:05`);
+    await job();
+    const id = maOf(NADIA).id;
+    expect(taskOf(id)).toMatchObject({ toRole: "samordnare", toId: null, status: "open" });
+    // Samordnaren markerar den klar i sin lista.
+    rt.store.updateRow("tasks", heldTaskId(id), { status: "done", doneBy: "u-sara", doneAt: `${DAY3}T08:00` });
+    at(`${DAY3}T08:15`);
+    await job();
+    expect(taskOf(id)?.status).toBe("done");
+    expect(log("assessment.auto_approve_held").filter((x) => x.entityId === id)).toHaveLength(1);
+    // Nya orsaker: öppen igen, med en ny loggrad.
+    rt.store.updateRow("monthly_assessments", id, { summary: "Har en tid hos läkaren." });
+    at(`${DAY3}T08:25`);
+    await job();
+    expect(taskOf(id)).toMatchObject({ status: "open", doneBy: null });
+    expect(log("assessment.auto_approve_held").filter((x) => x.entityId === id)).toHaveLength(2);
   });
 
   it("Min vecka: huvudcoachen ser uppgiften med orsakerna – inte en annan coach", async () => {
