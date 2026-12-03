@@ -718,6 +718,27 @@ test("Månadsbedömning januari: planen för februari har bara Mål 1, Mål 2 oc
   expect(errors).toEqual([]);
 });
 
+// ================================================================ Månadsbedömningen godkänns automatiskt (Karims beslut 2026-12-03)
+// Testdatat: decembers bedömning för BOT-26-0145 (huvudcoach Amira) godkändes automatiskt den 3:e arbetsdagen i januari (7 januari 2027).
+test("Månadsbedömning december: Godkänd automatiskt med datumet – på sidan, i deltagarkortets månadsunderlag och i tidslinjen (BOT-26-0145)", async ({ page }, info) => {
+  const auto = "case-260145";
+  const errors = await open(page, info, `/manadsbedomning/${auto}?manad=2026-12`, COACH);
+  await expect(page.getByRole("heading", { level: 1, name: "Månadsbedömning december 2026" })).toBeVisible();
+  await expect(main(page).getByText("Godkänd automatiskt 7 januari 2027", { exact: true })).toBeVisible();
+  // En bedömning som coachen själv godkände visar coachens godkännande, inte "automatiskt".
+  await go(page, info, `/manadsbedomning/${SC.nadia}?manad=2026-12`);
+  await expect(page.getByRole("heading", { level: 1, name: "Månadsbedömning december 2026" })).toBeVisible();
+  await expect(main(page)).not.toContainText("Godkänd automatiskt");
+  // Deltagarkortets månadsunderlag (levererad månad): text och ikon.
+  await go(page, info, `/arenden/${auto}?flik=manad&manad=2026-12`);
+  await expect(main(page).getByText("Månadsbedömningen är godkänd automatiskt 7 januari 2027.", { exact: true })).toBeVisible();
+  await noBadText(page);
+  // Tidslinjen (januari 2027, då den godkändes).
+  await go(page, info, `/arenden/${auto}?flik=tidslinje`);
+  await expect(main(page).getByText(/Månadsbedömning december( 2026)? godkänd automatiskt/).first()).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 // ================================================================ Månadsbedömning: anteckningar från månaden (rapporter steg 2)
 test("Månadsbedömning januari: 'Lägg till i sammanfattningen' lägger in anteckningen, och den finns kvar efter sparning (Nadia)", async ({ page }, info) => {
   const errors = await open(page, info, `/manadsbedomning/${SC.nadia}?manad=2027-01`, COACH);
