@@ -512,6 +512,11 @@ handleCommand(reportSaveSummary, { roles: ["avtalsansvarig"] }, async (ctx, p) =
 handleCommand(reportCorrectionNote, { roles: ["coach", "samordnare", "avtalsansvarig"] }, async (ctx, p) => {
   const r = await ctx.repo.table("reports").get(p.reportId);
   if (!r) return fail("not_found", NOT_FOUND);
+  // Bara den nya versionen (rättelsen) innan den lämnas. Kommandot tömmer ögonblicksbilden och nollställer kvalitetsgranskningen:
+  // i en lämnad rapport försvann det som lämnades och byggdes om vid nästa öppning (granskningen 2026-12-03).
+  if (!r.previousId || isDelivered(r) || r.superseded || (r.status !== "draft" && r.status !== "reviewed")) {
+    return fail("wrong_status", "Orsaken skrivs på den nya versionen innan den lämnas.");
+  }
   const reason = p.reason.trim();
   if (!reason) return fail("reason", "Skriv varför rapporten rättas. Orsaken sparas i revisionsloggen.");
   await ctx.repo.table("reports").update(r.id, {

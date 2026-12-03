@@ -309,11 +309,15 @@ export const reportSaveSummary = command("rapporter.saveSummary", z.object({
   aiUsed: z.boolean(),
 }), { invalidates: [REPORTS, CASES, PORTAL, INBOX, COACH, MGMT, NAV, ...LOG] }).returns<Result<object, "not_found" | "delivered" | "summary" | "internal_target">>();
 
-/** Orsak till rättelsen på den nya versionen (prototypens rap.correctionNote). Nollställer kvalitetsgranskningen. */
+/**
+ * Orsak till rättelsen på den nya versionen (prototypens rap.correctionNote). Nollställer kvalitetsgranskningen. Bara på en
+ * rättelse som ännu inte är lämnad (ny version, utkast eller granskad) – en lämnad rapport och dess ögonblicksbild rörs aldrig
+ * (wrong_status, granskningen 2026-12-03).
+ */
 export const reportCorrectionNote = command("rapporter.correctionNote", z.object({
   reportId: IdSchema,
   reason: z.string().max(300),
-}), { invalidates: [REPORTS, CASES, PORTAL, INBOX, COACH, MGMT, NAV, ...LOG] }).returns<Result<object, "not_found" | "reason">>();
+}), { invalidates: [REPORTS, CASES, PORTAL, INBOX, COACH, MGMT, NAV, ...LOG] }).returns<Result<object, "not_found" | "wrong_status" | "reason">>();
 
 // ================================================================ Rapportbyggaren (rapporter steg 4, SPEC §7.11 k)
 // Miljonbemanning (samordnare, avtalsansvarig och chef) bygger rapporter av de levererade rapporternas frysta fakta – samma
