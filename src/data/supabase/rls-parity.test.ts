@@ -4415,15 +4415,41 @@ describe("bonusanspråk och kommunens beslut (0039): läsning, övergångar och 
     expect({ pg: await pgDecide(blank, "u-sara"), mem: memDecide(blank, "u-sara") }).toEqual({ pg: false, mem: false });
   });
 
-  it("fakturaraden: en bonusrad bara på en bonusfaktura och för ett godkänt anspråk – också för servern", async () => {
-    const periodic = data.invoice_drafts.find((d) => d.kind === "periodic" && d.status === "paid")!;
+  it("fakturaraden (0056, Karims beslut 2026-12-03): en bonusrad på månadens faktura eller en bonusfaktura för ett skickat eller godkänt anspråk – aldrig ett förslag, antal 0 eller en rad utan anspråk på en bonusfaktura – också för servern", async () => {
+    // Januaris öppna faktura (underlag) – ekonomen skriver rader på den; decembers bonusfaktura är skapad (bara servern skriver där).
+    const open = data.invoice_drafts.find((d) => d.id === "inv-c-bot-2027-01-avtal")!;
     const bonusDraft = data.invoice_drafts.find((d) => d.kind === "bonus")!;
     const base = data.invoice_lines.find((l) => l.invoiceDraftId === bonusDraft.id)!;
-    const line = (id: string, patch: Partial<Tables["invoice_lines"]>) => insertSql("invoice_lines", { ...base, id, ...patch } as unknown as Record<string, unknown>);
-    const service = (sql: string) => asUser(db, null, (tx) => attempt(tx, sql), { role: "service_role" });
-    expect(await service(line("il-t-1", { invoiceDraftId: periodic.id }))).toMatchObject({ ok: false, code: "23514" });
-    expect(await service(line("il-t-2", { bonusClaimId: "bc-6", caseId: claim("bc-6").caseId }))).toMatchObject({ ok: false, code: "23514" });
-    expect(await service(line("il-t-3", { bonusClaimId: null }))).toMatchObject({ ok: false, code: "23514" });
+    const row = (id: string, patch: Partial<Tables["invoice_lines"]>): Tables["invoice_lines"] => ({ ...base, id, ...patch });
+    const onOpen: Record<string, Tables["invoice_lines"]> = {
+      // Det godkända anspråket på månadens (periodiska) faktura – före 0056 bara på en bonusfaktura.
+      approved: row("il-t-1", { invoiceDraftId: open.id }),
+      // Ett skickat anspråk – före 0056 bara godkända.
+      submitted: row("il-t-2", { invoiceDraftId: open.id, bonusClaimId: "bc-6", caseId: claim("bc-6").caseId }),
+      suggested: row("il-t-3", { invoiceDraftId: open.id, bonusClaimId: "bc-1", caseId: claim("bc-1").caseId }),
+      zero: row("il-t-4", { invoiceDraftId: open.id, quantity: 0 }),
+    };
+    const wantOpen = { approved: true, submitted: true, suggested: false, zero: false };
+    // policy.ts och RLS + triggern för ekonomen: samma svar.
+    const lars = actorOf(findPersona("u-lars"));
+    expect(Object.fromEntries(Object.entries(onOpen).map(([k, r]) => [k, canWriteRow("invoice_lines", r, lars, raw)]))).toEqual(wantOpen);
+    const asLars: Record<string, boolean> = {};
+    for (const [k, r] of Object.entries(onOpen)) asLars[k] = allowed(await asPersona(findPersona("u-lars"), (tx) => attempt(tx, insertSql("invoice_lines", r as unknown as Record<string, unknown>))));
+    expect(asLars).toEqual(wantOpen);
+    // Triggern gäller också servern (service role), på båda fakturorna.
+    const service = async (r: Tables["invoice_lines"]) => asUser(db, null, (tx) => attempt(tx, insertSql("invoice_lines", r as unknown as Record<string, unknown>)), { role: "service_role" });
+    const all: Record<string, Tables["invoice_lines"]> = {
+      ...onOpen,
+      submittedOnBonus: row("il-t-5", { bonusClaimId: "bc-6", caseId: claim("bc-6").caseId }),
+      noClaimOnBonus: row("il-t-6", { bonusClaimId: null }),
+    };
+    const got: Record<string, boolean> = {};
+    for (const [k, r] of Object.entries(all)) {
+      const res = await service(r);
+      if (!res.ok) expect(res, k).toMatchObject({ code: "23514" });
+      got[k] = res.ok;
+    }
+    expect(got).toEqual({ ...wantOpen, submittedOnBonus: true, noClaimOnBonus: false });
   });
 
   // ---- Granskningsrunda 2: genvägen för testdata, flaggan, rättigheterna, underlaget och minnets vy och spärrar.

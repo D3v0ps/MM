@@ -17,12 +17,27 @@ import type { Db } from "../schema";
 
 /** Ärendet med förslaget till steg 1 i testdatat. */
 const STEP1_CASE = "case-260002";
+/** Aktivitetstypen som beslutssteget kryssar i. */
+const BRANSCH = "Branschkännedom";
 
 export function applyDecisions20261203(db: Db): void {
   for (const ci of db.check_ins) {
     if (ci.caseId !== STEP1_CASE || ci.status !== "approved") continue;
-    if (ci.activitiesDone.includes("Yrkesförberedande träning") && !ci.activitiesDone.includes("Branschkännedom")) ci.activitiesDone = [...ci.activitiesDone, "Branschkännedom"];
+    if (ci.activitiesDone.includes("Yrkesförberedande träning") && !ci.activitiesDone.includes(BRANSCH)) ci.activitiesDone = [...ci.activitiesDone, BRANSCH];
   }
+}
+
+/**
+ * Testdatat utan beslutsstegets ikryssade Branschkännedom i BOT-26-0002:s mötesrapporter – för jämförelserna med den gamla prototypen
+ * (rapporternas facit), som inte hade aktivitetstypen. Bara de mötesrapporter som beslutssteget ändrar.
+ */
+export function withoutActivityTicks20261203<T extends Pick<Db, "check_ins">>(db: T): T {
+  return {
+    ...db,
+    check_ins: db.check_ins.map((ci) =>
+      ci.caseId === STEP1_CASE && ci.status === "approved" && ci.activitiesDone.includes(BRANSCH) ? { ...ci, activitiesDone: ci.activitiesDone.filter((a) => a !== BRANSCH) } : ci,
+    ),
+  };
 }
 
 /**

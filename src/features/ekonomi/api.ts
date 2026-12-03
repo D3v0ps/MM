@@ -480,7 +480,8 @@ export type BillingStartView = {
      * Körningens fakturor (Min vecka, paket 2: en rad per faktura med alla anmärkningar): fakturans läge (blocked = stoppad,
      * review = att godkänna, ready = godkänd eller skapad), antal rader och veckor och beloppet.
      */
-    invoiceRows: { invoiceId: string; title: string; bucket: "blocked" | "review" | "ready"; lines: number; weeks: number; amountOre: number }[];
+    /** bonusSteps: bonusstegen på fakturan (debiteringar minus krediteringar, Karims beslut 2026-12-03). */
+    invoiceRows: { invoiceId: string; title: string; bucket: "blocked" | "review" | "ready"; lines: number; weeks: number; bonusSteps: number; amountOre: number }[];
   } | null;
   /** Bonusfakturor som inte är skapade än (beslut 2026-11-04): månaden, fakturan, antal bonussteg och beloppet. */
   bonus: { month: MonthKey; invoiceId: string; title: string; bucket: "blocked" | "review" | "ready"; lines: number; amountOre: number }[];

@@ -998,12 +998,16 @@ function likeSnapshot(built: ReportModel, frozen: ReportModel): ReportModel {
  *   progression.shown        visningen – räknas ur raderna och avtalets gräns. Jämförs aldrig: raderna och nivåerna jämförs som
  *                            förut, och en ändrad eller borttagen gräns i avtalet (progression.reportFromLevel) är ingen ändring
  *                            av underlaget.
+ *   activities.types         visningen – mötesrapportens aktivitetstyper som rapporten listar. Jämförs aldrig: en rapport som frystes
+ *                            före Branschkännedom och Teknisk kompetensutveckling (Karims beslut 2026-12-02, aktiviteterna speglar
+ *                            progressionen) har nio typer. De ikryssade (activities.done) jämförs som förut.
  */
 function likeFrozenDocument(built: ReportModel, frozen: ReportModel): { built: ReportModel; frozen: ReportModel } {
   if ((built.kind !== "monthly" && built.kind !== "final") || built.kind !== frozen.kind) return { built, frozen };
   const display = <M extends MonthlyModel | FinalModel>(m: M): M => {
     const out = { ...m };
     delete out.docTextHidden;
+    out.activities = { ...out.activities, types: [] };
     if (out.kind === "monthly" && out.progression) {
       const { shown, ...rows } = out.progression;
       void shown;

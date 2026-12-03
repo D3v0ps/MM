@@ -983,7 +983,9 @@ handleQuery(ekoStart, { roles: BILLING, commercial: true }, async (ctx) => {
     current = {
       month: cur.month, status: cur.status, totalOre: bm.totalOre, invoices: bm.invoices.length, count: bm.count, weeks: bm.weeks, blocked: bm.blocked, due,
       dueRelative: cap(relative(due, ctx.now())), fortnoxDays: days, stepNow, perContract: b.perContract,
-      invoiceRows: bm.invoices.map((inv, i) => ({ invoiceId: inv.id, title: titleOf(inv), bucket: buckets[i], lines: inv.lines.length, weeks: inv.quantity, amountOre: inv.amountOre })),
+      invoiceRows: bm.invoices.map((inv, i) => ({
+        invoiceId: inv.id, title: titleOf(inv), bucket: buckets[i], lines: inv.lines.length, weeks: inv.quantity, bonusSteps: inv.bonusSteps, amountOre: inv.amountOre,
+      })),
       counts: {
         blocked: buckets.filter((x) => x === "blocked").length,
         priceBlocked: bm.invoices.filter((x) => x.blocked && x.checks.some((ch) => ch.kind === "price")).length,
