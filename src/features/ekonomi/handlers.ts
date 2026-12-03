@@ -505,7 +505,7 @@ handleCommand(billingMarkManual, { roles: BILLING, commercial: true }, async (ct
  */
 handleCommand(billingRegisterExternal, { roles: BILLING, commercial: true }, async (ctx, p) => {
   if (!monthEnded(p.month, ctx.now())) return fail("month_open", monthOpenText(p.month));
-  if (!p.cases.length && !p.claimIds.length) return fail("empty", "Välj minst ett ärende eller ett steg som står på fakturan.");
+  if (!p.cases.length && !p.claimIds.length) return fail("empty", "Välj minst en vecka eller ett steg som står på fakturan.");
   const reference = p.reference.trim();
   if (looksLikePnr(reference)) return fail("reference", "Er referens får inte innehålla personnummer.");
   const b = await base(ctx);

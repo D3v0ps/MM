@@ -94,6 +94,26 @@ describe("registrera en faktura från Fortnox", () => {
     expect(claimAgain).toMatchObject({ ok: false, error: "claim" });
   });
 
+  it("bara några av ett ärendes veckor (granskningen 2026-12-03): resten står kvar på månadens öppna faktura och kan registreras senare", async () => {
+    const run = await qry(ekoRun, { month: "2027-01" });
+    const l = run.invoices.filter((x) => !x.created).flatMap((x) => x.lines).find((x) => x.bonusStep == null && x.weeks.length > 1)!;
+    const [first, ...rest] = l.weeks.map((w) => w.key);
+    const res = await cmd(billingRegisterExternal, { month: "2027-01", invoiceNo: "90001", reference: REF, cases: [{ caseId: l.caseId, weeks: [first] }], claimIds: [] });
+    if (!res.ok) throw new Error(res.message);
+    expect(res).toMatchObject({ weeks: 1, steps: 0 });
+    expect(rows("invoice_lines").filter((x) => x.invoiceDraftId === res.invoiceId).map((x) => [x.caseId, x.isoWeeks, x.quantity])).toEqual([[l.caseId, [first], 1]]);
+    // Resten av ärendets veckor står kvar på månadens öppna faktura – den registrerade veckan inte.
+    const open = (await qry(ekoRun, { month: "2027-01" })).invoices.filter((x) => !x.created).flatMap((x) => x.lines).filter((x) => x.caseId === l.caseId && x.bonusStep == null);
+    expect(open.flatMap((x) => x.weeks.map((w) => w.key))).toEqual(rest);
+    // Den registrerade veckan nekas en gång till; resten går att registrera med en annan faktura.
+    expect(await cmd(billingRegisterExternal, { month: "2027-01", invoiceNo: "90002", reference: REF, cases: [{ caseId: l.caseId, weeks: [first] }], claimIds: [] }))
+      .toMatchObject({ ok: false, error: "week" });
+    const later = await cmd(billingRegisterExternal, { month: "2027-01", invoiceNo: "90002", reference: REF, cases: [{ caseId: l.caseId, weeks: rest }], claimIds: [] });
+    expect(later).toMatchObject({ ok: true, weeks: rest.length });
+    const after = (await qry(ekoRun, { month: "2027-01" })).invoices.filter((x) => !x.created).flatMap((x) => x.lines);
+    expect(after.some((x) => x.caseId === l.caseId && x.bonusStep == null)).toBe(false);
+  });
+
   it("ett registrerat anspråk som återtas krediteras på nästa faktura – en gång", async () => {
     const { res } = await registerJanuary();
     if (!res.ok) throw new Error(res.message);

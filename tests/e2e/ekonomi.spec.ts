@@ -597,12 +597,19 @@ test("12. registrera en faktura från Fortnox (Karims beslut 2026-12-03, I): vec
   await d.getByRole("button", { name: "Registrera", exact: true }).click();
   await expect(d).toContainText("Skriv fakturanumret i Fortnox med siffror, utan mellanslag.");
   await expect(d).toContainText("Skriv Er referens som den står på fakturan.");
-  // Alla ärendens veckor i månaden är förvalda; steget väljs (inga steg är förvalda).
+  // Inga veckor och inga steg är förvalda (granskningen 2026-12-03). Ett ärende med bara en av sina veckor och ett steg väljs.
+  await expect(d.getByRole("checkbox", { checked: true })).toHaveCount(0);
+  const group = d.getByRole("group", { name: /^BOT-26-\d{4}$/ }).first();
+  const caseNo = (await group.locator("span").first().innerText()).trim();
+  const boxes = group.getByRole("checkbox");
+  expect(await boxes.count()).toBeGreaterThan(1);
+  await expect(boxes.first()).toHaveAccessibleName(new RegExp(`^${caseNo} · v\\. \\d+$`));
+  await boxes.first().check();
   await d.getByLabel(/^BOT-26-0008 · Steg 3$/).check();
   await d.locator("#eko-register-no").fill("90001");
   await d.locator("#eko-register-ref").fill("Testa Kontaktsson");
   await d.getByRole("button", { name: "Registrera", exact: true }).click();
-  await expect(toasts(page)).toContainText("Faktura 90001 är registrerad:");
+  await expect(toasts(page)).toContainText("Faktura 90001 är registrerad: 1 vecka och 1 steg.");
   await expect(toasts(page)).toContainText("De faktureras inte igen.");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   // Fakturan i körningen: manuellt fakturerad med numret, och Er referens som den står – beställarreferensen saknas (texten är ingen

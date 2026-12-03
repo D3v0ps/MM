@@ -541,7 +541,7 @@ Har en faktura skapats i Fortnox utan Miljonmatch registrerar du den här. Då f
 
 1. Öppna månadens fakturakörning och tryck på **Registrera faktura från Fortnox**.
 2. Skriv fakturanumret från Fortnox och Er referens som den står på fakturan.
-3. Under **Vilka ärenden står på fakturan?** är alla ärenden med veckor i månaden ikryssade. Ta bort krysset för ärenden som inte står på fakturan.
+3. Under **Vilka veckor står på fakturan?** står varje ärende med sina veckor i månaden. Inget är ikryssat. Kryssa i veckorna som står på fakturan – för ett ärende kan det vara bara några av veckorna. Veckorna du inte kryssar i står kvar på månadens faktura.
 4. Under **Vilka steg står på fakturan?** kryssar du i stegen som står på fakturan.
 5. Tryck på **Registrera**.
 

@@ -1051,38 +1051,40 @@ function ManualModal({ month, invoices, presetId, onClose }: { month: string; in
 
 /**
  * Registrera en faktura som skapats för hand i Fortnox (Karims beslut 2026-12-03, I): fakturanumret, Er referens och det som stod på
- * fakturan – ärendenas veckor i månaden (förvalda: alla som inte står på en skapad faktura) och stegen (inga förvalda). Det som
- * registreras faktureras aldrig igen. Er referens får vara en text (samordnarens standard H3) – då står "Beställarreferens saknas" på
- * fakturan för ekonomen.
+ * fakturan – veckorna per ärende i månaden (de som inte står på en skapad faktura; inga förvalda, och ett ärende kan registreras med
+ * bara några av sina veckor – resten står kvar på månadens faktura) och stegen (inga förvalda). Det som registreras faktureras aldrig
+ * igen. Er referens får vara en text (samordnarens standard H3) – då står "Beställarreferens saknas" på fakturan för ekonomen.
  */
 function RegisterModal({ v, onClose }: { v: RunView & { month: string }; onClose: () => void }) {
   const register = useCommand(billingRegisterExternal);
   const weekRows = v.invoices
     .filter((x) => !x.created)
     .flatMap((x) => x.lines.filter((l) => l.bonusStep == null && !l.frozen))
-    .map((l) => ({ caseId: l.caseId, caseNumber: l.caseNumber, weeks: l.weeks.map((w) => w.key), label: `${l.caseNumber} · ${weekText(l.weeks)}` }))
+    .map((l) => ({ caseId: l.caseId, caseNumber: l.caseNumber, weeks: l.weeks }))
     .sort((a, b) => (a.caseNumber < b.caseNumber ? -1 : 1));
   const [no, setNo] = useState("");
   const [ref, setRef] = useState("");
-  const [cases, setCases] = useState<Set<string>>(() => new Set(weekRows.map((r) => r.caseId)));
+  /** Valda veckor: "<ärende>|<vecka>". */
+  const [weeks, setWeeks] = useState<Set<string>>(() => new Set());
   const [claims, setClaims] = useState<Set<string>>(() => new Set());
   const [tried, setTried] = useState(false);
   const errNo = !/^\d{1,10}$/.test(no.trim()) ? "Skriv fakturanumret i Fortnox med siffror, utan mellanslag." : null;
   const errRef = !ref.trim() ? "Skriv Er referens som den står på fakturan." : null;
-  const errRows = !cases.size && !claims.size ? "Välj minst ett ärende eller ett steg." : null;
+  const errRows = !weeks.size && !claims.size ? "Välj minst en vecka eller ett steg." : null;
   const toggle = (set: Set<string>, id: string, on: boolean) => {
     const next = new Set(set);
     if (on) next.add(id);
     else next.delete(id);
     return next;
   };
+  const weekId = (caseId: string, key: string) => `${caseId}|${key}`;
   const save = async () => {
     setTried(true);
     if (errNo || errRef || errRows) return;
-    const r = await register.run({
-      month: v.month, invoiceNo: no.trim(), reference: ref.trim(), cases: weekRows.filter((x) => cases.has(x.caseId)).map((x) => ({ caseId: x.caseId, weeks: x.weeks })),
-      claimIds: [...claims],
-    });
+    const cases = weekRows
+      .map((x) => ({ caseId: x.caseId, weeks: x.weeks.filter((w) => weeks.has(weekId(x.caseId, w.key))).map((w) => w.key) }))
+      .filter((x) => x.weeks.length > 0);
+    const r = await register.run({ month: v.month, invoiceNo: no.trim(), reference: ref.trim(), cases, claimIds: [...claims] });
     if (!r.ok) {
       toast(r.message ?? "Fakturan kunde inte registreras.", "error");
       return;
@@ -1112,12 +1114,23 @@ function RegisterModal({ v, onClose }: { v: RunView & { month: string }; onClose
       </Field>
       {tried && errRows && <p className="m-0 font-bold text-rod" role="alert">{errRows}</p>}
       <fieldset className="m-0 flex flex-col gap-1 border-0 p-0">
-        <legend className="mb-1 font-bold">Vilka ärenden står på fakturan?</legend>
+        <legend className="mb-1 font-bold">Vilka veckor står på fakturan?</legend>
         {weekRows.length === 0 && <span>Inga veckor att registrera i månaden.</span>}
         {weekRows.map((r) => (
-          <Check key={r.caseId} id={`eko-register-case-${r.caseId}`} checked={cases.has(r.caseId)} onCheckedChange={(on) => setCases(toggle(cases, r.caseId, on))}>
-            {r.label}
-          </Check>
+          <div key={r.caseId} role="group" aria-labelledby={`eko-register-case-${r.caseId}`} className="flex flex-wrap items-center gap-x-4">
+            <span id={`eko-register-case-${r.caseId}`} className="min-w-32 font-bold">{r.caseNumber}</span>
+            {r.weeks.map((w) => (
+              <Check
+                key={w.key}
+                id={`eko-register-week-${r.caseId}-${w.key}`}
+                checked={weeks.has(weekId(r.caseId, w.key))}
+                onCheckedChange={(on) => setWeeks(toggle(weeks, weekId(r.caseId, w.key), on))}
+              >
+                <span className="sr-only">{`${r.caseNumber} · `}</span>
+                {`v. ${w.week}`}
+              </Check>
+            ))}
+          </div>
         ))}
       </fieldset>
       {v.registerClaims.length > 0 && (
