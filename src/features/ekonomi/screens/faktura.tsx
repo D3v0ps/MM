@@ -1,19 +1,21 @@
 "use client";
-// Förhandsvisning av en faktura (prototypens eko.faktura): Peppol-fält, så tar kommunen emot fakturan, fakturan som papper med
-// en rad per ärende, radernas anmärkning (upparbetat och återstående) och fältmappningen Fortnox → Peppol. Fakturan innehåller
-// inga namn eller personnummer. Beslut 2026-10-07 (synpunkt #13): en faktura per avtal och månad med en rad per ärende.
+// Förhandsvisning av en faktura (prototypens eko.faktura): Peppol-fält, fakturan som papper med en rad per artikel och
+// specifikationen per ärendenummer som bilaga (Karims beslut 2026-12-03, H och H2 – samma innehåll som PDF:en och bladet Specifikation),
+// och fältmappningen Fortnox → Peppol. Upparbetat och återstående står bara i ekonomens interna kort för ett markerat ärende – aldrig på
+// fakturan eller specifikationen. Fakturan innehåller inga namn eller personnummer. Beslut 2026-10-07 (synpunkt #13): en faktura per
+// avtal och månad.
 // Adressen: /ekonomi/:month/faktura (månadens faktura), ?faktura=<id> (en viss faktura, t.ex. en tilläggsfaktura) eller
 // /ekonomi/:month/faktura/:caseId (fakturan som har ärendets rad – raden markeras).
 // Karims designregel (2026-11-11, 2026-11-27): ingen överrubrik, ingress eller förklarande kort ("Så tar kommunen emot
 // fakturan"). Kontrollen före skarp drift (testfaktura till kommunens e-handel) står under Admin → Underbiträden och integrationer.
 import { useState } from "react";
-import { useQuery } from "@/shell/backend";
+import { useCommand, useQuery } from "@/shell/backend";
 import { useNav } from "@/shell/nav";
 import type { ScreenProps } from "@/shell/routes";
 import { fmtDate, monthName } from "@/core/time";
 import { krExact } from "@/core/format";
-import { Badge, Button, Card, cn, Empty, ErrorNotice, Icon, Kv, Loading, Page, Paper, PaperFixedText, Stepper, Table } from "@/ui";
-import { ekoPreview, type InvoicePreviewView } from "../api";
+import { Badge, Button, Card, Empty, ErrorNotice, Icon, Kv, Loading, Page, Paper, PaperFixedText, Stepper, Table, useDownload, useToast } from "@/ui";
+import { ekoPreview, ekoSpecification, type InvoicePreviewView } from "../api";
 import { IN_FORTNOX, monthLabel, plural } from "../model";
 import { CHECK, InvStatus, WRAP } from "./parts";
 
@@ -59,21 +61,23 @@ function Faktura({ v, crumbs }: { v: InvoicePreviewView & { month: string }; cru
   const p = v.preview!;
   const { inv } = p;
   const mk = v.month;
-  const [allNotes, setAllNotes] = useState(false);
   const stepIdx = STEPS.indexOf(inv.status);
   const [pStart, pEnd] = p.period;
   const marked = v.caseId ? inv.lines.find((l) => l.caseId === v.caseId && l.bonusStep == null) ?? null : null;
   const first = marked ?? inv.lines[0];
   const remarks = inv.lines.filter((l) => !l.frozen && l.checks.some((c) => c.severity === "needs_approval" || c.severity === "warning")).length;
   const checks = inv.checks.filter((c) => c.kind !== "buyer_ref");
+  const firstRow = p.spec?.rows[0] ?? null;
   const mapping = [
     { id: "m1", f: "Er referens", p: "BuyerReference (BT-10)", v: inv.buyerReference || "–", note: `Kommunens beställarreferens, ${p.refLen} siffror, en per faktura. Krävs – utan den kan fakturan inte skapas.` },
     { id: "m2", f: "Ert ordernummer", p: "OrderReference (BT-13)", v: inv.purchaseOrderNumber || "Tomt", note: `Bara kommunens inköpsordernummer (${p.poText}). Aldrig ärendenumret eller andra egna nummer.` },
-    { id: "m3", f: "Artikel och benämning", p: "Item (BT-153, BT-155)", v: first ? `${first.articleNo} · ${first.areaTitle}` : "–", note: "En artikel per avtalsområde, pris per deltagarvecka." },
-    { id: "m4", f: "Radtext", p: "InvoiceLine Name (BT-153)", v: first?.lineText ?? "–", note: "Ärendenummer och veckor på varje rad. Inga namn." },
-    { id: "m5", f: "Radens anmärkning", p: "InvoiceLine Note (BT-127)", v: "Upparbetat och återstående", note: "Per rad: beställningen i veckor, denna rad, tidigare fakturerat, faktureras om, upparbetat och återstående." },
-    { id: "m6", f: "Fakturatext", p: "Note (BT-22)", v: p.invoiceText, note: "Avtalet, månaden och antal ärenden och veckor." },
-    { id: "m7", f: "Faktureringsobjekt", p: "InvoiceLine ObjectIdentifier (BT-128)", v: first?.caseNumber ?? "–", note: "Ärendenumret på varje rad." },
+    {
+      id: "m3", f: "Artikel och benämning", p: "Item (BT-153, BT-155)", v: firstRow ? `${firstRow.articleNo} · ${firstRow.text}` : first ? `${first.articleNo} · ${first.lineText}` : "–",
+      note: "En rad per artikel: deltagarveckorna per avtalsområde och progressionen per steg (Karims beslut 2026-12-03).",
+    },
+    { id: "m5", f: "Bilaga", p: "AdditionalDocumentReference (BG-24)", v: p.spec ? "Specifikation per ärendenummer (PDF)" : "–", note: "Ärendenummer, avtalsområde, veckor, antal veckor, à-pris och belopp per ärende, och progressionen per ärende och steg." },
+    { id: "m6", f: "Fakturatext", p: "Note (BT-22)", v: p.invoiceText, note: "Avtalet, månaden, antal ärenden och deltagarveckor, progressionen och bilagan." },
+    { id: "m7", f: "Faktureringsobjekt", p: "Specifikationen", v: first?.caseNumber ?? "–", note: "Ärendenumret på varje rad i specifikationen." },
     { id: "m8", f: "Betalningsvillkor", p: "PaymentTerms (BT-20)", v: `${p.paymentTermsDays} dagar`, note: "Enligt avtalet." },
     { id: "m9", f: "Bankgiro", p: "PaymentMeans (BG-16)", v: "Hämtas från Fortnox", note: "Anges inte i Miljonmatch." },
   ];
@@ -91,6 +95,7 @@ function Faktura({ v, crumbs }: { v: InvoicePreviewView & { month: string }; cru
               Öppna ärendet
             </Button>
           )}
+          {p.spec && <SpecPdfButton month={mk} invoiceId={inv.id} />}
         </>
       }
     >
@@ -176,7 +181,7 @@ function Faktura({ v, crumbs }: { v: InvoicePreviewView & { month: string }; cru
                   "Tomt"
                 ),
               ],
-              ["Faktureringsobjekt", "Ärendenumret på varje rad"],
+              ["Faktureringsobjekt", "Ärendenumret i specifikationen"],
               ["Moms per momssats", inv.vat.map((x) => `${x.rate} %`).join(", ") || "–"],
               ["Format", "Peppol BIS Billing 3 via Fortnox e-faktura"],
             ]}
@@ -216,10 +221,7 @@ function Faktura({ v, crumbs }: { v: InvoicePreviewView & { month: string }; cru
           items={[
             ["Avtal", `${p.contractNumber}${p.dnr ? ` (dnr ${p.dnr})` : ""}`],
             ["Period", `${fmtDate(pStart)} – ${fmtDate(pEnd)}`],
-            [
-              "Rader",
-              `${plural(inv.lines.filter((l) => l.bonusStep == null).length, "ärende", "ärenden")}, ${plural(inv.quantity, "deltagarvecka", "deltagarveckor")}${inv.bonusSteps ? `, ${plural(inv.bonusSteps, "bonussteg", "bonussteg")}` : ""}`,
-            ],
+            ["Rader", p.spec ? plural(p.spec.rows.length, "rad", "rader") : plural(inv.lines.length, "rad", "rader")],
           ]}
         />
         <h2>Fakturarader</h2>
@@ -228,7 +230,7 @@ function Faktura({ v, crumbs }: { v: InvoicePreviewView & { month: string }; cru
             <thead>
               <tr>
                 <th>Artikel</th>
-                <th>Beskrivning</th>
+                <th>Benämning</th>
                 <th className="text-right">Antal</th>
                 <th className="text-right">À-pris</th>
                 <th className="text-right">Moms</th>
@@ -236,32 +238,29 @@ function Faktura({ v, crumbs }: { v: InvoicePreviewView & { month: string }; cru
               </tr>
             </thead>
             <tbody>
-              {inv.lines.map((l) => {
-                const isMarked = marked?.caseId === l.caseId && l.bonusStep == null;
-                return (
-                  <tr key={l.lineKey} className={cn(isMarked && "bg-bla-ton")} aria-current={isMarked ? "true" : undefined}>
-                    <td>
-                      <b className="whitespace-nowrap">{l.articleNo}</b>
-                      <div className="text-small">{l.bonusStep != null ? `Bonussteg ${l.bonusStep}` : `${l.areaTitle}, deltagarvecka`}</div>
-                    </td>
-                    <td>
-                      {l.lineText}
-                      {(allNotes || isMarked) && p.notes[l.lineKey] && <div className="mt-1 text-small text-text-muted">{p.notes[l.lineKey]}</div>}
-                    </td>
-                    <td className="text-right whitespace-nowrap tabular-nums">{l.bonusStep != null ? `${l.quantity} st` : plural(l.quantity, "vecka", "veckor")}</td>
+              {p.spec
+                ? p.spec.rows.map((r, i) => (
+                  <tr key={`${r.articleNo}-${r.unitPriceOre}-${i}`}>
+                    <td><b className="whitespace-nowrap">{r.articleNo}</b></td>
+                    <td>{r.text}</td>
+                    <td className="text-right whitespace-nowrap tabular-nums">{`${r.quantity} ${r.unit === "vecka" ? (Math.abs(r.quantity) === 1 ? "vecka" : "veckor") : "st"}`}</td>
+                    <td className="text-right whitespace-nowrap tabular-nums">{krExact(r.unitPriceOre)}</td>
+                    <td className="text-right whitespace-nowrap tabular-nums">{r.vatRate} %</td>
+                    <td className="text-right whitespace-nowrap tabular-nums">{krExact(r.amountOre)}</td>
+                  </tr>
+                ))
+                : inv.lines.map((l) => (
+                  <tr key={l.lineKey}>
+                    <td><b className="whitespace-nowrap">{l.articleNo}</b></td>
+                    <td>{l.lineText}</td>
+                    <td className="text-right whitespace-nowrap tabular-nums">{`${l.quantity} st`}</td>
                     <td className="text-right whitespace-nowrap tabular-nums">{krExact(l.unitPriceOre)}</td>
                     <td className="text-right whitespace-nowrap tabular-nums">{l.vatRate} %</td>
                     <td className="text-right whitespace-nowrap tabular-nums">{krExact(l.amountOre)}</td>
                   </tr>
-                );
-              })}
+                ))}
             </tbody>
           </table>
-        </div>
-        <div className="flex flex-wrap items-center gap-1.5" data-print="hide">
-          <Button kind="ghost" icon={allNotes ? "chevron-up" : "chevron-down"} ariaPressed={allNotes} onClick={() => setAllNotes(!allNotes)}>
-            {allNotes ? "Dölj radernas anmärkning" : "Visa radernas anmärkning"}
-          </Button>
         </div>
         <div className="ml-auto flex w-[min(100%,340px)] flex-col">
           <SumRow label="Summa exkl. moms" value={krExact(inv.amountOre)} />
@@ -276,10 +275,11 @@ function Faktura({ v, crumbs }: { v: InvoicePreviewView & { month: string }; cru
         <h2>Betalning</h2>
         <p>Betalningsvillkor {p.paymentTermsDays} dagar efter godkänd leverans och korrekt faktura. Bankgiro hämtas från Fortnox. Ange fakturanumret vid betalning.</p>
         <PaperFixedText>
-          Periodisk fakturering, månadsvis i efterskott, en faktura för avtalet och månaden med en rad per ärende. Ärendenumret på varje rad är faktureringsobjekt. Fakturan
+          Periodisk fakturering, månadsvis i efterskott, en faktura för avtalet och månaden med en rad per artikel och specifikationen per ärendenummer som bilaga. Fakturan
           skickas som Peppol BIS Billing 3 – inte som e-post eller papper.
         </PaperFixedText>
       </Paper>
+      {p.spec && <SpecificationPaper v={v} markedCaseNumber={marked?.caseNumber ?? null} />}
       {marked && p.notes[marked.lineKey] && (
         <Card title={`Upparbetat och återstående – ${marked.caseNumber}`} icon="layers">
           <p>{p.notes[marked.lineKey]}</p>
@@ -307,5 +307,157 @@ function SumRow({ label, value, total }: { label: string; value: string; total?:
       <span>{label}</span>
       <span>{value}</span>
     </div>
+  );
+}
+
+/**
+ * Specifikationen per ärendenummer – bilagan (Karims beslut 2026-12-03, H2): deltagarveckorna, progressionen och fakturans rader med
+ * summorna. Samma innehåll som PDF:en och bladet Specifikation. Ärendet som sidan öppnades från är markerat.
+ */
+function SpecificationPaper({ v, markedCaseNumber }: { v: InvoicePreviewView; markedCaseNumber: string | null }) {
+  const spec = v.preview!.spec!;
+  const mark = (caseNumber: string) => (caseNumber === markedCaseNumber ? { className: "bg-bla-ton", "aria-current": "true" as const } : {});
+  return (
+    <Paper title="Specifikation" info={[["Faktura", v.preview!.inv.title], ["Avtal", v.preview!.contractNumber]]}>
+      {spec.weeks.length > 0 && (
+        <>
+          <h2>Deltagarveckor</h2>
+          <div className="max-w-full overflow-x-auto">
+            <table>
+              <thead>
+                <tr>
+                  <th>Ärendenummer</th>
+                  <th>Avtalsområde</th>
+                  <th>Veckor</th>
+                  <th className="text-right">Antal veckor</th>
+                  <th className="text-right">À-pris</th>
+                  <th className="text-right">Belopp</th>
+                </tr>
+              </thead>
+              <tbody>
+                {spec.weeks.map((w) => (
+                  <tr key={`${w.caseNumber}-${w.weeks}`} {...mark(w.caseNumber)}>
+                    <td className="whitespace-nowrap tabular-nums">{w.caseNumber}</td>
+                    <td>{w.areaCode ?? "–"}</td>
+                    <td className="whitespace-nowrap">{w.weeks}</td>
+                    <td className="text-right tabular-nums">{w.quantity}</td>
+                    <td className="text-right whitespace-nowrap tabular-nums">{krExact(w.unitPriceOre)}</td>
+                    <td className="text-right whitespace-nowrap tabular-nums">{krExact(w.amountOre)}</td>
+                  </tr>
+                ))}
+                <tr className="font-bold">
+                  <td>Summa</td>
+                  <td />
+                  <td />
+                  <td className="text-right tabular-nums">{spec.weeksTotal.quantity}</td>
+                  <td />
+                  <td className="text-right whitespace-nowrap tabular-nums">{krExact(spec.weeksTotal.amountOre)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+      {spec.progression.length > 0 && (
+        <>
+          <h2>Progression</h2>
+          <div className="max-w-full overflow-x-auto">
+            <table>
+              <thead>
+                <tr>
+                  <th>Ärendenummer</th>
+                  <th>Steg</th>
+                  <th className="text-right">Antal</th>
+                  <th className="text-right">Belopp</th>
+                </tr>
+              </thead>
+              <tbody>
+                {spec.progression.map((x, i) => (
+                  <tr key={`${x.caseNumber}-${x.step}-${i}`} {...mark(x.caseNumber)}>
+                    <td className="whitespace-nowrap tabular-nums">{x.caseNumber}</td>
+                    <td>{x.step}</td>
+                    <td className="text-right tabular-nums">{x.quantity}</td>
+                    <td className="text-right whitespace-nowrap tabular-nums">{krExact(x.amountOre)}</td>
+                  </tr>
+                ))}
+                <tr className="font-bold">
+                  <td>Summa</td>
+                  <td />
+                  <td className="text-right tabular-nums">{spec.progressionTotal.quantity}</td>
+                  <td className="text-right whitespace-nowrap tabular-nums">{krExact(spec.progressionTotal.amountOre)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+      <h2>Fakturans rader</h2>
+      <div className="max-w-full overflow-x-auto">
+        <table>
+          <thead>
+            <tr>
+              <th>Benämning</th>
+              <th className="text-right">Antal</th>
+              <th>Enhet</th>
+              <th className="text-right">À-pris</th>
+              <th className="text-right">Belopp</th>
+            </tr>
+          </thead>
+          <tbody>
+            {spec.rows.map((r, i) => (
+              <tr key={`${r.articleNo}-${i}`}>
+                <td>{r.text}</td>
+                <td className="text-right tabular-nums">{r.quantity}</td>
+                <td>{r.unit}</td>
+                <td className="text-right whitespace-nowrap tabular-nums">{krExact(r.unitPriceOre)}</td>
+                <td className="text-right whitespace-nowrap tabular-nums">{krExact(r.amountOre)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="ml-auto flex w-[min(100%,340px)] flex-col">
+        <SumRow label="Summa exkl. moms" value={krExact(spec.totalExVatOre)} />
+        {spec.vat.map((x) => (
+          <SumRow key={x.rate} label={`Moms ${x.rate} %`} value={krExact(x.vatOre)} />
+        ))}
+        <SumRow total label="Summa inkl. moms" value={krExact(spec.totalIncVatOre)} />
+      </div>
+    </Paper>
+  );
+}
+
+/** "Specifikation (PDF)": loggar exporten (export.billing) och sparar bilagan. Bara ekonomen. */
+function SpecPdfButton({ month, invoiceId }: { month: string; invoiceId: string }) {
+  const cmd = useCommand(ekoSpecification);
+  const download = useDownload();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const onClick = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const res = await cmd.run({ month, invoiceId });
+      if (!res.ok) {
+        toast(res.message || "Specifikationen kunde inte skapas.", "error");
+        return;
+      }
+      const { renderSpecificationPdf } = await import("../pdf");
+      await download(res.filename, await renderSpecificationPdf(res), "application/pdf");
+    } catch {
+      toast("PDF-filen kunde inte skapas. Försök igen.", "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <Button kind="secondary" icon="download" aria-disabled={busy || undefined} aria-busy={busy || undefined} onClick={() => void onClick()}>
+        {busy ? "Skapar PDF …" : "Specifikation (PDF)"}
+      </Button>
+      <span role="status" className="sr-only">
+        {busy ? "Skapar PDF-filen. Det kan ta några sekunder." : ""}
+      </span>
+    </>
   );
 }

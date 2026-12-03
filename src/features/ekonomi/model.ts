@@ -333,21 +333,21 @@ export type CsvLine = Pick<BillingLine, "caseNumber" | "articleNo" | "weeks" | "
   purchaseOrderNumber: string;
   areaName: string;
   checkLabels: string[];
-  note: string;
 };
 
 /**
  * Fakturaunderlaget som CSV (semikolon, svenska decimaler): en rad per fakturarad med fakturans huvud först (faktura, status,
- * beställarreferens, inköpsordernummer). Ärendenumret är faktureringsobjekt – inga namn eller personnummer.
+ * beställarreferens, inköpsordernummer). Ärendenumret är faktureringsobjekt – inga namn eller personnummer. Inget upparbetat eller
+ * återstående (Karims beslut 2026-12-03, H2 – står inte på något som lämnar appen).
  */
 export function toCsv(lines: readonly CsvLine[]): string {
   const head = [
     "Faktura", "Fakturans status", "Beställarreferens", "Inköpsordernummer", "Ärendenummer (faktureringsobjekt)", "Avtalsområde", "Artikel", "Veckor", "Antal veckor",
-    "À-pris exkl. moms (kr)", "Belopp exkl. moms (kr)", "Moms (%)", "Radtext", "Anmärkning", "Kontroller",
+    "À-pris exkl. moms (kr)", "Belopp exkl. moms (kr)", "Moms (%)", "Radtext", "Kontroller",
   ];
   const rows = lines.map((x) => [
     x.invoiceTitle, x.invoiceStatus, x.buyerReference || "", x.purchaseOrderNumber || "", x.caseNumber, x.areaName, x.articleNo, x.weeks.map((w) => w.week).join(" "), x.quantity,
-    krCsv(x.unitPriceOre), krCsv(x.amountOre), x.vatRate, x.lineText, x.note, x.checkLabels.join(", "),
+    krCsv(x.unitPriceOre), krCsv(x.amountOre), x.vatRate, x.lineText, x.checkLabels.join(", "),
   ]);
   return [head, ...rows].map((r) => r.map(csvCell).join(";")).join("\r\n");
 }

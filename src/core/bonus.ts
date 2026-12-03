@@ -407,14 +407,19 @@ export type CappedAmount = {
   blocked: boolean;
 };
 /**
- * Beloppet per fakturerbart anspråk med taket per ärende: i den ordning de blev fakturerbara (at, sedan id) får varje anspråk
+ * Beloppet per fakturerbart anspråk med taket per ärende: de frysta först, sedan i den ordning de blev fakturerbara (at, sedan id) får varje anspråk
  * min(pris, max(0, tak − summan av de tidigare)). Inget avräknas (offset "never") – stegen läggs ihop upp till taket.
  * Ett fryst anspråk räknas med det fakturerade beloppet. Ett anspråk utan riktigt pris får 0 kr (dess egen prisrad stoppar
  * fakturan) och alla senare anspråk i ärendet blir blocked – de räknas aldrig som om det första vore 0 kr.
  */
 export function capAmounts(claims: readonly CapClaim[], capOre: number): Map<string, CappedAmount> {
   const out = new Map<string, CappedAmount>();
-  const sorted = [...claims].sort((a, b) => (a.caseId < b.caseId ? -1 : a.caseId > b.caseId ? 1 : a.at < b.at ? -1 : a.at > b.at ? 1 : a.id < b.id ? -1 : 1));
+  // Ett fryst anspråk står redan på en skapad faktura – det räknas först, så att taket aldrig överskrids av ett anspråk som blev
+  // fakturerbart tidigare men faktureras senare (t.ex. ett steg som fakturerades på en faktura som registrerats från Fortnox innan det
+  // skickades, Karims beslut 2026-12-03).
+  const frozenFirst = (k: CapClaim) => (k.frozenOre != null ? 0 : 1);
+  const sorted = [...claims].sort((a, b) =>
+    a.caseId < b.caseId ? -1 : a.caseId > b.caseId ? 1 : frozenFirst(a) - frozenFirst(b) || (a.at < b.at ? -1 : a.at > b.at ? 1 : a.id < b.id ? -1 : 1));
   const used = new Map<string, number>();
   const stopped = new Set<string>();
   for (const k of sorted) {

@@ -249,7 +249,8 @@ describe("ekonomi.run, ekonomi.line, ekonomi.preview och ekonomi.case", () => {
     expect(v).toMatchObject({ invoiceId: JAN, caseId: "case-260132", caseNumber: "BOT-26-0132", invoices: [{ id: JAN, title: "Faktura januari 2027", status: "blocked" }] });
     expect(v.preview).toMatchObject({
       invoiceDate: "2027-02-01", dueDate: "2027-03-03", roundingOre: 0, grossRoundedOre: 51293200 + 12823300, poText: "9 siffror som börjar med 99", refLen: "8–10",
-      invoiceText: "Fakturaunderlag januari 2027, avtal 332026110: 125 ärenden, 357 deltagarveckor. En rad per ärende – ärendenumret är faktureringsobjekt.",
+      // Karims beslut 2026-12-03 (H): avtalet, deltagarveckorna och bilagan.
+      invoiceText: "Avtal 332026110 (AVN/2026:00048). Deltagarveckor januari 2027 (v. 1–4): 125 ärenden, 357 deltagarveckor. Specifikation per ärendenummer i bilagan.",
       supplier: { name: "Miljonbemanning AB", orgNr: "556959-9318", vatNo: "SE556959931801" },
       customer: { name: "Botkyrka kommun", orgNr: "212000-2882", eInvoiceContact: "Botkyrkas e-handel (e-handel@botkyrka.se)" },
     });
@@ -259,6 +260,11 @@ describe("ekonomi.run, ekonomi.line, ekonomi.preview och ekonomi.case", () => {
         "Upparbetat inklusive denna faktura: 7 veckor, 9 786 kr. Återstår av beställningen: 3 veckor, 4 194 kr.",
     );
     expect(Object.keys(v.preview?.notes ?? {})).toHaveLength(125);
+    // Det som lämnar appen (H, H2): raderna per artikel och specifikationen – utan upparbetat och återstående.
+    expect(v.preview?.spec?.weeks).toHaveLength(125);
+    expect(v.preview?.spec?.weeks.find((w) => w.caseNumber === "BOT-26-0132")).toMatchObject({ weeks: "v. 1, 3–4 2027", quantity: 3, amountOre: 419400 });
+    expect(v.preview?.spec?.rows.reduce((n, r) => n + r.amountOre, 0)).toBe(v.preview?.inv.amountOre);
+    expect(JSON.stringify(v.preview?.spec)).not.toMatch(/Upparbetat|Återstår|Tidigare fakturerat|bonus/i);
     expect(JSON.stringify(v)).not.toContain("Sjukhusvistelse"); // pausorsaken är en hälsouppgift
     expectNoPersonalData(v);
     // Med fakturans id: decembers tilläggsfaktura.

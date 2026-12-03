@@ -72,7 +72,9 @@ describe("bonusstegen på månadens faktura – fakturerade när anspråket skic
     const step3 = inv.lines.find((l) => l.lineKey === SENT3)!;
     expect([step3.lineText, step3.articleNo, step3.bonusLabel]).toEqual(["BOT-26-0027 · Bonussteg 3 · Arbete eller studier", "BOT-BONUS-3", "Arbete eller studier"]);
     const p = (await q(ekoPreview, { month: "2027-01", invoiceId: JAN })).preview!;
-    expect(p.invoiceText).toContain("Progression och resultat enligt incitamentsmodellen: 4 bonussteg, en rad per bonussteg.");
+    // Karims beslut 2026-12-03 (H): fakturatexten räknar ärendena med progression och hänvisar till bilagan.
+    expect(p.invoiceText).toContain("Progression: 2 ärenden. Specifikation per ärendenummer i bilagan.");
+    expect(p.spec?.rows.filter((r) => r.kind === "progression").map((r) => [r.articleNo, r.text, r.quantity])).toEqual([["BOT-BONUS-3", "Progression", 2], ["BOT-BONUS-5", "Progression", 2]]);
     expect(p.notes[SENT3]).toMatch(/^Bonussteg 3 \(Arbete eller studier\) enligt incitamentsmodellen, skickat till kommunen 28 jan 2027\.$/);
     expect((await q(ekoBonus, {})).invoices.filter((x) => x.month === "2027-01")).toEqual([]);
   });
@@ -164,9 +166,7 @@ describe("bonusstegen på månadens faktura – fakturerade när anspråket skic
     // Förhandsvisningen av en faktura med bara bonussteg: perioden är månaden och texten räknar inga veckor.
     const p = (await q(ekoPreview, { month: "2027-01", invoiceId: extra.id })).preview!;
     expect(p.period).toEqual(["2027-01-01", "2027-01-31"]);
-    expect(p.invoiceText).toBe(
-      "Tilläggsfaktura 2 för januari 2027, avtal 332026110: progression och resultat enligt incitamentsmodellen, 4 bonussteg. En rad per bonussteg – ärendenumret är faktureringsobjekt.",
-    );
+    expect(p.invoiceText).toBe("Avtal 332026110 (AVN/2026:00048). Progression: 2 ärenden. Specifikation per ärendenummer i bilagan.");
     // Och den registreras som en vanlig faktura: referensen och Markera som manuellt fakturerad.
     expect(await cmd(invoiceSetBuyerRef, { month: "2027-01", invoiceId: extra.id, reference: "55102938" })).toMatchObject({ ok: true });
     expect(await cmd(billingMarkManual, { month: "2027-01", invoiceId: extra.id, invoiceNo: "20270132" })).toEqual({ ok: true });

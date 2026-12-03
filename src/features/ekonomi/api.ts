@@ -14,6 +14,7 @@ import type { BillingRunStatus, CaseStatus, InvoiceDisplayStatus, InvoiceStatus 
 import { IdSchema, MonthKeySchema, WeekKeySchema } from "../_shared/schemas";
 export { FORTNOX_OFF_TEXT } from "../_shared/fortnox-port";
 import type { Bucket, CaseMonthStatus, InvoiceSummary, MonthRules, RefInfo, RefRules } from "./model";
+import type { InvoiceSpecification } from "./specification";
 
 /** Fakturans id (inv-<avtal>-<månad>-<grupp>). */
 const InvoiceIdSchema = z.string().trim().min(1).max(200).regex(/^inv-[A-Za-z0-9_.:-]+$/);
@@ -66,12 +67,37 @@ export const billingExport = command("ekonomi.billingExport", z.object({
 
 /**
  * Fakturaunderlaget som Excel-fil (reservvägen, SPEC §7.15) med fälten som i Fortnox: bladen Faktura (ett block per faktura),
- * Fakturarader (en rad per ärende) och Om underlaget. Bara ekonomen. Loggas som export.billing (format xlsx) innan filen
+ * Fakturarader (en rad per artikel – Karims beslut 2026-12-03), Specifikation (bilagan per ärendenummer) och Om underlaget. Bara ekonomen. Loggas som export.billing (format xlsx) innan filen
  * lämnas ut. content = filen som base64 (RPC svarar med JSON). Inga namn eller personnummer.
  */
 export const billingExportXlsx = command("ekonomi.billingExportXlsx", z.object({
   month: MonthKeySchema,
 }), { invalidates: [...LOG] }).returns<Result<{ filename: string; mime: string; content: string; invoices: number; rows: number }>>();
+
+/**
+ * Specifikationen per ärendenummer för en faktura – bilagan till fakturan i Fortnox (Karims beslut 2026-12-03, H och H2): deltagarveckorna
+ * per ärende (avtalsområde, veckor, antal veckor, à-pris, belopp), progressionen per ärende och steg (antal, belopp) och fakturans rader
+ * per artikel med summa exkl. moms, moms och summa inkl. moms. Skärmen bygger PDF:en (@react-pdf/renderer, ./pdf.tsx). Bara ekonomen.
+ * Loggas som export.billing (format pdf, bara id:n) innan underlaget lämnas ut. Inga namn eller personnummer.
+ */
+export type SpecificationView = {
+  filename: string;
+  /** "Faktura november 2026", "Tilläggsfaktura 2 · november 2026". */
+  title: string;
+  month: MonthKey;
+  contractNumber: string;
+  dnr: string | null;
+  customerName: string;
+  /** Fakturanumret i Fortnox (eller det manuella), null = inte skapad än. */
+  invoiceNo: string | null;
+  buyerReference: string | null;
+  invoiceText: string;
+  spec: InvoiceSpecification;
+};
+export const ekoSpecification = command("ekonomi.specification", z.object({
+  month: MonthKeySchema,
+  invoiceId: InvoiceIdSchema,
+}), { invalidates: [...LOG] }).returns<Result<SpecificationView, "not_found" | "empty">>();
 
 /**
  * Fakturans beställarreferens (beslut 3: Miljonbemanning fyller i den, en per faktura). Formatet (8–10 siffror) och kommunens
@@ -300,10 +326,18 @@ export type InvoicePreviewView = {
   invoices: { id: string; title: string; status: InvoiceDisplayStatus }[];
   preview: {
     inv: InvoiceView;
-    /** Radernas anmärkning (Peppol BT-127): upparbetat och återstående, per ärende. */
+    /**
+     * Upparbetat och återstående per ärende – bara i ekonomens interna vy (Karims beslut 2026-12-03, H2: står inte på fakturan eller
+     * specifikationen).
+     */
     notes: Record<string, string>;
     /** Fakturatexten (Peppol BT-22). */
     invoiceText: string;
+    /**
+     * Det som lämnar appen (Karims beslut 2026-12-03, H): fakturans rader per artikel och specifikationen per ärendenummer (bilagan).
+     * null för en äldre bonusfaktura (en rad per bonussteg som förut).
+     */
+    spec: InvoiceSpecification | null;
     invoiceDate: LocalDate;
     dueDate: LocalDate;
     paymentTermsDays: number;

@@ -660,7 +660,7 @@ export function notBillableCheck(stale: readonly WeekKey[]): BillingCheck {
 }
 
 /** En sparad (fryst) rad som vy: de sparade siffrorna, veckorna och kontrollerna ur underlaget för samma veckor. */
-function frozenLine(r: InvoiceLine, live: BillingLine | undefined, month: MonthKey, contractId: string, caseNumber: string): InvoiceLineView {
+function frozenLine(r: InvoiceLine, live: BillingLine | undefined, month: MonthKey, contractId: string, caseNumber: string, item: PriceItem | undefined): InvoiceLineView {
   const keys = new Set(r.isoWeeks);
   const liveWeeks = new Map((live?.weeks ?? []).map((w) => [w.key, w]));
   const weeks = r.isoWeeks.map((k) => liveWeeks.get(k) ?? weekFromKey(k));
@@ -670,8 +670,10 @@ function frozenLine(r: InvoiceLine, live: BillingLine | undefined, month: MonthK
   const checks = keepNotStarted((live?.checks ?? []).filter((c) => (!c.weekKey || keys.has(c.weekKey)) && !(stale.length && c.kind === "paused") && c.kind !== "price"), weeks);
   if (stale.length) checks.unshift(notBillableCheck(stale));
   return {
-    month, contractId, caseId: r.caseId, caseNumber, areaCode: live?.areaCode ?? null, weeks, quantity: r.quantity, unitPriceOre: r.unitPriceOre,
-    amountOre: Math.round(r.quantity * r.unitPriceOre), vatRate: r.vatRate, articleNo: live?.articleNo ?? "", priceItemId: r.priceItemId, priceProblem: null,
+    // Avtalsområdet och artikeln ur den frysta radens prisrad när ärendet inte har veckorna i dagens underlag (raderna per artikel och
+    // specifikationen, Karims beslut 2026-12-03 – också för en faktura som registrerats från Fortnox).
+    month, contractId, caseId: r.caseId, caseNumber, areaCode: live?.areaCode ?? item?.areaCode ?? null, weeks, quantity: r.quantity, unitPriceOre: r.unitPriceOre,
+    amountOre: Math.round(r.quantity * r.unitPriceOre), vatRate: r.vatRate, articleNo: live?.articleNo || item?.fortnoxArticleNo || item?.code || "", priceItemId: r.priceItemId, priceProblem: null,
     caseBuyerReference: live?.caseBuyerReference ?? null, casePurchaseOrderNumber: live?.casePurchaseOrderNumber ?? "", orderWeeks: live?.orderWeeks ?? 0,
     accruedWeeks: live?.accruedWeeks ?? 0, remainingWeeks: live?.remainingWeeks ?? 0, checks, needsApproval: false, lineText: r.description, frozen: true, lineId: r.id,
     note: r.note,
@@ -734,6 +736,7 @@ export function monthInvoices(db: BillingDb & Partial<Pick<Db, "bonus_claims">>,
     ...[...bonusOpen].filter(([, x]) => x.lines.length || x.capped.length).map(([id]) => id),
   ])].sort();
   const linesOf = groupedBy(db.invoice_lines, "invoiceDraftId", (l) => l.invoiceDraftId);
+  const priceOf = new Map(db.price_items.map((p) => [p.id, p]));
 
   const invoices: MonthInvoice[] = [];
   for (const contractId of contracts) {
@@ -758,7 +761,7 @@ export function monthInvoices(db: BillingDb & Partial<Pick<Db, "bonus_claims">>,
         }
         const l = lineOf.get(r.caseId);
         if (r.isoWeeks.length) {
-          out.push(frozenLine(r, l, month, contractId, caseNumberOf.get(r.caseId) ?? r.description.split(" · ")[0]));
+          out.push(frozenLine(r, l, month, contractId, caseNumberOf.get(r.caseId) ?? r.description.split(" · ")[0], priceOf.get(r.priceItemId)));
           cover(r.caseId, r.isoWeeks);
         } else {
           if (l) out.push(live(l));

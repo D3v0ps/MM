@@ -116,9 +116,17 @@ const billableClaims = (db: Pick<Db, "bonus_claims">, contractId: string, m: Bon
 export function bonusAmounts(
   db: Pick<Db, "bonus_claims" | "price_items" | "invoice_drafts" | "invoice_lines">, contractId: string, m: BonusBillingModel,
 ): Map<string, CappedAmount & { item: PriceItem | null }> {
-  const claims = billableClaims(db, contractId, m);
-  const items = new Map(claims.map((k) => [k.id, bonusPriceItem(db.price_items, m, k.step as number, dayOf(k.billableAt), contractId)]));
   const invoiced = bonusInvoiced(db, contractId);
+  const billable = billableClaims(db, contractId, m);
+  const seen = new Set(billable.map((k) => k.id));
+  // Ett anspråk som står på en skapad faktura men ännu inte är skickat (en faktura som registrerats från Fortnox, Karims beslut
+  // 2026-12-03, I) räknas mot taket med det fakturerade beloppet – från fakturans månad.
+  const registered = db.bonus_claims.flatMap((k) => {
+    const inv = k.contractId === contractId && !seen.has(k.id) && k.step != null && k.status === "suggested" ? invoiced.get(k.id) : undefined;
+    return inv?.charge && !inv.credited ? [{ ...k, billableAt: `${inv.charge.draft.month}-01T00:00` as LocalDateTime }] : [];
+  });
+  const claims = [...billable, ...registered];
+  const items = new Map(claims.map((k) => [k.id, bonusPriceItem(db.price_items, m, k.step as number, dayOf(k.billableAt), contractId)]));
   const capped = capAmounts(
     claims.map((k) => {
       const item = items.get(k.id) ?? null;

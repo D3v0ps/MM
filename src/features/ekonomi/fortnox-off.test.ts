@@ -70,7 +70,7 @@ describe("Fortnox av (ctx.fortnox saknas): ingenting skapas, ändras eller logga
     expect(fortnoxOff(offCtx())).toBe(true);
     const base = offCtx();
     const on = liveCtx({ actor: base.actor, now: rt.clock.now(), repo: base.repo, system: base.system, enqueue: async () => undefined, fortnox: createSimulatedFortnox() });
-    expect(on.fortnox).toEqual({ provider: "simulated" });
+    expect(on.fortnox?.provider).toBe("simulated");
     expect(fortnoxOff(on)).toBe(false);
   });
 
