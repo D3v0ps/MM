@@ -27,7 +27,7 @@ import { XLSX_MIME } from "@/core/export/xlsx";
 import { bonusBillingModel, bonusModel, bonusStepLabel, DEFAULT_ORG_SETTINGS, isOperational, requireOperational, type OperationalConfig } from "@/core/config";
 import { areaName, invoiceStatusLabel, personName } from "@/core/labels";
 import { slaStatus, type SlaStatus } from "@/core/sla";
-import { addDays, addMonths, dayOf, diffDays, monday, monthKey, monthName, relative, weeksOfMonth, type LocalDateTime, type MonthKey } from "@/core/time";
+import { addDays, addMonths, dayOf, diffDays, monday, monthEnd, monthKey, monthName, relative, weeksOfMonth, type LocalDateTime, type MonthKey } from "@/core/time";
 import { by, groupBy, sum } from "@/core/util";
 import { buyerRefError, poNumberError, poNumberValid } from "@/core/validation";
 import { PolicyError, UniqueError } from "@/data/repo";
@@ -43,7 +43,7 @@ import {
 } from "./api";
 import { billingXlsx, billingXlsxFilename } from "./billing-xlsx";
 import {
-  bucketOf, cap, caseLedger, checkText, fortnoxDue, invoiceSummary, invoiceText, invoiceTitle, monthRules, noteText, periodOf, poText, prescText, prescriptionDate, priceSpan,
+  bonusLinesOf, bucketOf, cap, caseLedger, checkText, fortnoxDue, invoiceSummary, invoiceText, invoiceTitle, monthRules, noteText, periodOf, poText, prescText, prescriptionDate, priceSpan,
   invoiceTotals, refFromTask, refInfo, refLenText, remarksOf, tally, toCsv, weekText, type RefRules,
 } from "./model";
 
@@ -740,10 +740,11 @@ handleQuery(ekoPreview, { roles: BILLING, commercial: true }, async (ctx, p) => 
       inv: invoiceView(b, db, inv, tasks, credits), notes: Object.fromEntries(inv.lines.map((l) => [lineKeyOf(l), lineNote(db, inv, l, b.env)])),
       invoiceText: invoiceText({
         contractNumber: b.contract.contractNumber, month, lines: inv.lines.filter((l) => !l.bonusClaimId).length, weeks: inv.quantity, number: inv.number, perContract: b.perContract,
-        bonusSteps: inv.bonusSteps,
+        bonusLines: bonusLinesOf(inv.lines),
       }),
       invoiceDate, dueDate: addDays(invoiceDate, b.cfg.billing.paymentTermsDays), paymentTermsDays: b.cfg.billing.paymentTermsDays, roundingOre,
-      grossRoundedOre, period: periodOf(allWeeks), refLen: refLenText(b.cfg.billing), poText: poText(b.cfg.billing),
+      // En faktura med bara bonussteg har inga veckor: perioden är månaden.
+      grossRoundedOre, period: allWeeks.length ? periodOf(allWeeks) : ([`${month}-01`, monthEnd(month)] as [string, string]), refLen: refLenText(b.cfg.billing), poText: poText(b.cfg.billing),
       supplier: { name: b.supplier?.name ?? "", orgNr: b.supplier?.orgNr ?? "", vatNo: `SE${String(b.supplier?.orgNr ?? "").replace(/\D/g, "")}01` },
       customer: { name: customerName, orgNr: b.customer?.orgNr ?? "", possessive: `${short}s`, eInvoiceContact: domain ? `${short}s e-handel (e-handel@${domain})` : `${short}s e-handel` },
       contractNumber: b.contract.contractNumber, dnr: b.contract.dnr,

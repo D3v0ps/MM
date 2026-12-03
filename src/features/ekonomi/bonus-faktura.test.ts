@@ -138,6 +138,37 @@ describe("bonusstegen på månadens faktura – fakturerade när anspråket skic
     expect((await q(ekoCase, { caseId: "case-260043" }))!.bonus).toEqual([]);
   });
 
+  it("en månad som registrerades med bara veckorna före avtalsändringen (DRIFT): stegen hamnar på en tilläggsfaktura för månaden", async () => {
+    // Före den manuella filen: egen bonusfaktura när kommunen godkänt (beslutet 2026-11-04).
+    const k = rt.raw().get("contracts", "c-bot")!;
+    const now = structuredClone(k.config);
+    const before = structuredClone(k.config);
+    before.bonus = { ...before.bonus!, separateInvoice: true, invoiceOn: "approved" };
+    rt.store.updateRow("contracts", k.id, { config: before });
+    // Karims faktura för januari hade bara veckorna: ekonomen registrerar den.
+    expect(await markManual("2027-01", JAN, "20270131")).toEqual({ ok: true });
+    expect(rows("invoice_lines").filter((l) => l.invoiceDraftId === JAN && l.bonusClaimId)).toEqual([]);
+    // Den manuella filen körs: de skickade stegen står på Tilläggsfaktura 2 för januari – de har aldrig fakturerats.
+    rt.store.updateRow("contracts", k.id, { config: now });
+    const run = await q(ekoRun, { month: "2027-01" });
+    expect(run.invoices.map((x) => [x.groupingKey, x.created])).toEqual([["avtal", true], ["avtal-tillagg-2", false]]);
+    const extra = run.invoices[1];
+    expect(bonusOf(extra.lines).map((r) => r.slice(0, 2))).toEqual([["BOT-26-0008", 3], ["BOT-26-0008", 5], ["BOT-26-0027", 3], ["BOT-26-0027", 5]]);
+    expect(extra.lines.every((l) => l.bonusStep != null)).toBe(true);
+    // Fakturering: tilläggsfakturan saknar beställarreferens och står under Att åtgärda.
+    expect((await q(ekoStart, {})).refInvoices.map((x) => x.invoiceId)).toContain(extra.id);
+    // Förhandsvisningen av en faktura med bara bonussteg: perioden är månaden och texten räknar inga veckor.
+    const p = (await q(ekoPreview, { month: "2027-01", invoiceId: extra.id })).preview!;
+    expect(p.period).toEqual(["2027-01-01", "2027-01-31"]);
+    expect(p.invoiceText).toBe(
+      "Tilläggsfaktura 2 för januari 2027, avtal 332026110: progression och resultat enligt incitamentsmodellen, 4 bonussteg. En rad per bonussteg – ärendenumret är faktureringsobjekt.",
+    );
+    // Och den registreras som en vanlig faktura: referensen och Markera som manuellt fakturerad.
+    expect(await cmd(invoiceSetBuyerRef, { month: "2027-01", invoiceId: extra.id, reference: "55102938" })).toMatchObject({ ok: true });
+    expect(await cmd(billingMarkManual, { month: "2027-01", invoiceId: extra.id, invoiceNo: "20270132" })).toEqual({ ok: true });
+    expect((await q(ekoRun, { month: "2027-01" })).invoices.map((x) => [x.groupingKey, x.created])).toEqual([["avtal", true], ["avtal-tillagg-2", true]]);
+  });
+
   it("ett steg som återtas innan fakturan skapas: ingen rad och ingen kreditering", async () => {
     expect(await cmd(bonusWithdraw, { claimId: SENT5 }, erik())).toMatchObject({ ok: true });
     expect(bonusOf((await q(ekoRun, { month: "2027-01" })).invoices.flatMap((x) => x.lines)).map((r) => r.slice(0, 2))).not.toContainEqual(["BOT-26-0027", 5]);

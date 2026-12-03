@@ -120,6 +120,17 @@ describe("model", () => {
     expect(invoiceText({ contractNumber: "332026110", month: "2027-01", lines: 124, weeks: 356, number: 1, perContract: true })).toBe(
       "Fakturaunderlag januari 2027, avtal 332026110: 124 ärenden, 356 deltagarveckor. En rad per ärende – ärendenumret är faktureringsobjekt.",
     );
+    // Bonusstegen på månadens faktura (Karims beslut 2026-12-03): med veckorna, bara steg (tilläggsfaktura) och bara en kreditering.
+    expect(invoiceText({ contractNumber: "332026110", month: "2027-01", lines: 124, weeks: 356, number: 1, perContract: true, bonusLines: { charges: 4, credits: 1 } })).toBe(
+      "Fakturaunderlag januari 2027, avtal 332026110: 124 ärenden, 356 deltagarveckor. En rad per ärende – ärendenumret är faktureringsobjekt. " +
+        "Progression och resultat enligt incitamentsmodellen: 4 bonussteg och 1 kreditering av bonussteg, en rad per bonussteg.",
+    );
+    expect(invoiceText({ contractNumber: "332026110", month: "2027-01", lines: 0, weeks: 0, number: 2, perContract: true, bonusLines: { charges: 4, credits: 0 } })).toBe(
+      "Tilläggsfaktura 2 för januari 2027, avtal 332026110: progression och resultat enligt incitamentsmodellen, 4 bonussteg. En rad per bonussteg – ärendenumret är faktureringsobjekt.",
+    );
+    expect(invoiceText({ contractNumber: "332026110", month: "2027-03", lines: 0, weeks: 0, number: 1, perContract: true, bonusLines: { charges: 0, credits: 2 } })).toBe(
+      "Fakturaunderlag mars 2027, avtal 332026110: progression och resultat enligt incitamentsmodellen, 2 krediteringar av bonussteg. En rad per bonussteg – ärendenumret är faktureringsobjekt.",
+    );
   });
 
   it("radens anmärkning: returnerade veckor faktureras om och räknas inte som fakturerade – inget ordervärde i kronor", () => {

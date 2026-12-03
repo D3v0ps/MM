@@ -308,11 +308,16 @@ export function bonusMonthInvoices(db: BonusBillingDb, contractId: string, month
       g.lines.push(l);
       open.set(base, g);
     }
+    // Steg som taket sänkt till 0 kr öppnar aldrig en egen bonusfaktura (en faktura utan rader kan inte skapas): på gruppens öppna
+    // faktura, annars på den senaste skapade (nedan).
     for (const x of rest.capped) {
       const base = bonusBaseOf(env.cfg, x.caseId);
-      const g = open.get(base) ?? { lines: [], capped: [] };
-      g.capped.push(x);
-      open.set(base, g);
+      const g = open.get(base);
+      if (g) g.capped.push(x);
+      else {
+        const last = invoices.filter((i) => parseGroupingKey(i.groupingKey).base === base).sort((a, b) => compareGroup(a.groupingKey, b.groupingKey)).pop();
+        if (last) last.capped = [...last.capped, x];
+      }
     }
   }
   for (const [base, g] of open) {

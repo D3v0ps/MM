@@ -127,6 +127,27 @@ describe("taket 12 000 kr per deltagare – i den ordning anspråken skickades",
     expect(inv.lines.find((l) => l.bonusClaimId === "k2")?.checks.map((c) => c.kind)).toEqual(["bonus_cap"]);
     expect(inv.capped).toEqual([{ claimId: "k4", caseId: "case-1", caseNumber: "BOT-26-0001", step: 4, priceOre: 400000 }]);
   });
+  it("ett steg som taket sänkt till 0 kr öppnar aldrig en egen faktura – efter att månadens faktura skapats står det på den, utan rad", () => {
+    const claims = [sent("k3", 3, "2027-01-05T09:00"), sent("k5", 5, "2027-01-05T09:01"), sent("k1", 1, "2027-01-10T09:00"), sent("k2", 2, "2027-01-20T09:00")];
+    const id = "inv-c-bot-2027-01-avtal";
+    const jan = created("2027-01", [
+      chargeRow(id, claims[0], 600000), chargeRow(id, claims[1], 200000), chargeRow(id, claims[2], 150000), chargeRow(id, claims[3], 250000),
+      // Ärendets veckor står också på den skapade fakturan.
+      ...(() => {
+        const wk = monthInvoices(db(claims), "2027-01", env()).invoices[0].lines.find((l) => !l.bonusClaimId)!;
+        return [{ id: `${id}:${C.id}`, caseId: C.id, priceItemId: wk.priceItemId, quantity: wk.quantity, unitPriceOre: wk.unitPriceOre, vatRate: 25, description: wk.lineText,
+          isoWeeks: wk.weeks.map((w) => w.key), zeroAttendanceWeeks: [], note: "", bonusClaimId: null }];
+      })(),
+    ]);
+    // Steg 4 skickas i januari efter att fakturan skapats – taket är nått.
+    const all = [...claims, sent("k4", 4, "2027-01-28T09:00")];
+    const bm = monthInvoices(db(all, { invoice_drafts: [jan.draft], invoice_lines: jan.lines }), "2027-01", env());
+    expect(bm.invoices.map((x) => [x.groupingKey, x.created, x.lines.length])).toEqual([["avtal", true, 5]]);
+    expect(bm.invoices[0].capped.map((x) => [x.claimId, x.step])).toEqual([["k4", 4]]);
+    // En månad med bara ett steg som taket stoppar: ingen faktura.
+    const feb = monthInvoices(db([...claims.map((k) => ({ ...k })), sent("k4", 4, "2027-02-03T09:00")], { invoice_drafts: [jan.draft], invoice_lines: jan.lines, cases: [{ ...C, status: "closed", endDate: "2027-01-29" }] }), "2027-02", env());
+    expect(feb.invoices).toEqual([]);
+  });
   it("ett fakturerat anspråk räknas med det fakturerade beloppet; ett krediterat (avslaget) frigör taket för senare anspråk", () => {
     const k3 = sent("k3", 3, "2026-12-05T09:00");
     const k5 = sent("k5", 5, "2026-12-05T09:01");

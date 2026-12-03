@@ -52,6 +52,11 @@ export function weekText(weeks: readonly WeekLike[] | null | undefined, noYear =
 /** Första och sista dagen för veckorna (måndag–söndag). */
 export const periodOf = (weeks: readonly Pick<BillableWeek, "monday">[]): [LocalDate | null, LocalDate | null] =>
   weeks.length ? [weeks[0].monday, addDays(weeks[weeks.length - 1].monday, 6)] : [null, null];
+/** Bonusstegens rader på en faktura: debiteringar och krediteringar (Karims beslut 2026-12-03). */
+export const bonusLinesOf = (lines: readonly { bonusClaimId?: string; bonusCredit?: boolean }[]): { charges: number; credits: number } => ({
+  charges: lines.filter((l) => l.bonusClaimId && !l.bonusCredit).length,
+  credits: lines.filter((l) => l.bonusClaimId && l.bonusCredit).length,
+});
 
 /** Datumet n månader senare – flyttad till src/core/time.ts (beställningens omfattning använder den också). */
 export { addMonthsDate };
@@ -270,17 +275,25 @@ export function invoiceTotals(inv: { amountOre: number; vatOre: number }): { gro
  * beslut 2026-12-03, bonusSteps). Inga namn eller personnummer.
  */
 export function invoiceText(o: {
-  contractNumber: string; month: MonthKey; lines: number; weeks: number; number: number; perContract: boolean; bonus?: { cases: number }; bonusSteps?: number;
+  contractNumber: string; month: MonthKey; lines: number; weeks: number; number: number; perContract: boolean; bonus?: { cases: number };
+  /** Bonusstegen på månadens faktura (Karims beslut 2026-12-03): debiteringar och krediteringar, rader. */
+  bonusLines?: { charges: number; credits: number };
 }): string {
   if (o.bonus) {
     const what = o.number > 1 ? `Tilläggsfaktura ${o.number} för bonus ${monthName(o.month)}` : `Bonus enligt incitamentsmodellen ${monthName(o.month)}`;
     return `${what}, avtal ${o.contractNumber}: ${plural(o.lines, "bonussteg", "bonussteg")} i ${plural(o.bonus.cases, "ärende", "ärenden")}, godkända av kommunen. En rad per bonussteg – ärendenumret är faktureringsobjekt.`;
   }
   const what = o.number > 1 ? `Tilläggsfaktura ${o.number} för ${monthName(o.month)}` : `Fakturaunderlag ${monthName(o.month)}`;
+  const charges = o.bonusLines?.charges ?? 0;
+  const credits = o.bonusLines?.credits ?? 0;
+  const stepParts = [
+    charges ? plural(charges, "bonussteg", "bonussteg") : "",
+    credits ? plural(credits, "kreditering av bonussteg", "krediteringar av bonussteg") : "",
+  ].filter(Boolean).join(" och ");
+  // En faktura med bara bonussteg (en tilläggsfaktura eller en månad med bara en kreditering): inga deltagarveckor att räkna.
+  if (!o.lines && stepParts) return `${what}, avtal ${o.contractNumber}: progression och resultat enligt incitamentsmodellen, ${stepParts}. En rad per bonussteg – ärendenumret är faktureringsobjekt.`;
   const rows = o.perContract ? " En rad per ärende – ärendenumret är faktureringsobjekt." : " Ärendenumret är faktureringsobjekt.";
-  const steps = o.bonusSteps
-    ? ` Progression och resultat enligt incitamentsmodellen: ${plural(o.bonusSteps, "bonussteg", "bonussteg")}, en rad per bonussteg.`
-    : "";
+  const steps = stepParts ? ` Progression och resultat enligt incitamentsmodellen: ${stepParts}, en rad per bonussteg.` : "";
   return `${what}, avtal ${o.contractNumber}: ${plural(o.lines, "ärende", "ärenden")}, ${plural(o.weeks, "deltagarvecka", "deltagarveckor")}.${rows}${steps}`;
 }
 

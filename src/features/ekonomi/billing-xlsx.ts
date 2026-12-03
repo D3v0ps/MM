@@ -17,7 +17,7 @@ import { buildXlsx, type XlsxCell, type XlsxSheet } from "@/core/export/xlsx";
 import { areaName, invoiceStatusLabel } from "@/core/labels";
 import { addMonths, dayOf, fmtDate, fmtDateFull, weekMonday, weeksOfMonth, type LocalDateTime, type MonthKey } from "@/core/time";
 import type { ContractArea } from "@/data/schema";
-import { invoiceText, invoiceTotals, monthLabel, monthRules, periodOf, plural, weekText } from "./model";
+import { bonusLinesOf, invoiceText, invoiceTotals, monthLabel, monthRules, periodOf, plural, weekText } from "./model";
 
 export const BILLING_XLSX_SHEETS = ["Faktura", "Fakturarader", "Om underlaget"] as const;
 
@@ -161,7 +161,7 @@ function invoiceSheet(input: BillingXlsxInput): XlsxSheet {
       "Fakturatext",
       invoiceText({
         contractNumber: input.contract.contractNumber, month: inv.month, lines: inv.lines.filter((l) => !l.bonusClaimId).length, weeks: inv.quantity, number: inv.number,
-        perContract: input.perContract, bonusSteps: inv.bonusSteps,
+        perContract: input.perContract, bonusLines: bonusLinesOf(inv.lines),
         ...(inv.kind === "bonus" ? { bonus: { cases: new Set(inv.lines.map((l) => l.caseId)).size } } : {}),
       }),
     ]);

@@ -786,7 +786,8 @@ export function monthInvoices(db: BillingDb & Partial<Pick<Db, "bonus_claims">>,
       open.set(base, list);
     }
     // Bonusstegen som väntar på en faktura (debiteringar och krediteringar) – i ärendets grupp, som veckorna. Anspråk som taket
-    // sänkt till 0 kr står utan rad på fakturan i sin grupp ("Taket är nått").
+    // sänkt till 0 kr står utan rad på fakturan i sin grupp ("Taket är nått") – de öppnar aldrig en egen faktura (en faktura utan
+    // rader kan varken godkännas eller skapas, och körningen kan då inte stängas).
     const bonus = bonusOpen.get(contractId);
     const cappedOf = new Map<string, MonthInvoice["capped"]>();
     for (const l of bonus?.lines ?? []) {
@@ -796,8 +797,8 @@ export function monthInvoices(db: BillingDb & Partial<Pick<Db, "bonus_claims">>,
     for (const x of bonus?.capped ?? []) {
       const base = baseGroupOf(env.cfg, x.caseId);
       cappedOf.set(base, [...(cappedOf.get(base) ?? []), x]);
-      if (!open.has(base)) open.set(base, []);
     }
+    const first = invoices.length;
 
     const build = (draft: InvoiceDraft | null, groupingKey: string, lines: InvoiceLineView[]): MonthInvoice =>
       buildMonthInvoice(db, env, { contractId, month, kind: "periodic" }, draft, groupingKey, lines);
@@ -808,6 +809,12 @@ export function monthInvoices(db: BillingDb & Partial<Pick<Db, "bonus_claims">>,
       const waiting = drafts.find((d) => isOpen(d.status)) ?? null;
       const n = waiting ? parseGroupingKey(waiting.groupingKey).n : Math.max(0, ...drafts.map((d) => parseGroupingKey(d.groupingKey).n)) + 1;
       invoices.push({ ...build(waiting, waiting?.groupingKey ?? groupingKeyOf(base, n), lines), capped: cappedOf.get(base) ?? [] });
+    }
+    // Utan öppen faktura i gruppen står stegen som taket sänkt till 0 kr på gruppens senaste skapade faktura (bara att se).
+    for (const [base, list] of cappedOf) {
+      if (open.has(base)) continue;
+      const last = invoices.slice(first).filter((x) => parseGroupingKey(x.groupingKey).base === base).sort((a, b) => compareGroup(a.groupingKey, b.groupingKey)).pop();
+      if (last) last.capped = [...last.capped, ...list];
     }
   }
   invoices.sort((a, b) => (a.contractId < b.contractId ? -1 : a.contractId > b.contractId ? 1 : 0) || compareGroup(a.groupingKey, b.groupingKey));

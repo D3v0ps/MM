@@ -883,7 +883,7 @@ const DATA = {
      "where": "/portal/deltagare/:caseId – Deltagare (kortet Bonusanspråk)",
      "trigger": "Deltagaren har påbörjat arbete i anslutning till insatsen och Miljonbemanning skickar ett anspråk.",
      "deadline": "",
-     "result": "Ett godkänt anspråk blir en egen bonusfaktura, skild från månadsfakturorna.",
+     "result": "Steget faktureras på månadens faktura när Miljonbemanning skickar anspråket. Ett avslag krediteras på nästa faktura (Karims beslut 2026-12-03).",
      "handoffTo": [
       "ekonom"
      ],
@@ -1987,7 +1987,7 @@ const DATA = {
       "När coachen registrerar att arbete påbörjats markeras det som möjligt bonusunderlag.",
       "Underlaget samlas in från dag 1, men funktionen är avstängd tills incitamentsmodellen är fastställd (öppen fråga 13).",
       "När funktionen slås på skickas bonusanspråket till kommunen i portalen, med redovisningsunderlag.",
-      "Kommunen godkänner eller avslår. Ett godkänt anspråk blir en separat bonusfaktura."
+      "Kommunen godkänner eller avslår. Steget faktureras på månadens faktura när anspråket skickas, och ett avslag krediteras (Karims beslut 2026-12-03)."
      ],
      "where": "/arenden/:caseId – Deltagarkort (fliken Händelser och utfall)",
      "trigger": "Verifierat arbete i anslutning till insatsen",
@@ -5242,17 +5242,17 @@ const DATA = {
     },
     {
      "phase": "uppfoljning",
-     "title": "Skapa separat bonusfaktura",
-     "why": "En bonus som kommunen godkänt ska faktureras för sig, åtskild från periodfakturorna.",
+     "title": "Fakturera bonusstegen på månadens faktura",
+     "why": "Progressionen och resultaten faktureras som incitamentsmodellen säger, på samma faktura som deltagarveckorna (Karims beslut 2026-12-03).",
      "how": [
-      "Kommunen godkänner bonusanspråket i portalen.",
-      "Ett bonusunderlag skapas för ärendet.",
-      "Skapa bonusfakturan separat från månadens periodfakturor."
+      "Coachen skickar anspråket till kommunen.",
+      "Steget står som en rad på månadens faktura, med artikeln för bonussteget.",
+      "Avslår kommunen eller återtar Miljonbemanning ett fakturerat steg står en kreditering på nästa faktura."
      ],
      "where": "/ekonomi – Fakturering (kommer senare)",
-     "trigger": "Kommunen har godkänt ett bonusanspråk.",
+     "trigger": "Coachen har skickat ett anspråk till kommunen.",
      "deadline": "",
-     "result": "En egen bonusfaktura till kommunen.",
+     "result": "Bonusstegen på månadens faktura till kommunen.",
      "handoffTo": [
       "system"
      ],
