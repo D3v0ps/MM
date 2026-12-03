@@ -20,7 +20,7 @@
 //                     och hänvisar inte till underlaget i texten (Karims beslut 2026-12-02 d).
 import { attendanceStats } from "@/core/attendance";
 import { BOTKYRKA_CONFIG } from "@/core/config";
-import { applyAiDraft, autoArea, prefillAssessment, previousMonth, type AiAreaDraft } from "@/core/monthly-prefill";
+import { applyAiDraft, autoArea, PREFILL_PLAN_FIELDS, prefillAssessment, previousMonth, type AiAreaDraft } from "@/core/monthly-prefill";
 import { approvedCheckIns, areaChangeNoteIds, draftNotes, stripSourceRefs, verifyLevelSuggestion, type DraftInput } from "@/features/_shared/ai-port";
 import { simulatedDraft } from "@/features/_shared/ai-sim";
 import { monthEnd, monthKey } from "@/core/time";
@@ -132,7 +132,7 @@ export function applyDecisions20261022(db: Db): void {
     // Planen för februari: de förifyllda fälten (märkta), övriga som i testdatat.
     const plan = db.monthly_plans.find((p) => p.caseId === c.id && p.month === ASSESS_MONTH);
     if (plan && plan.status === "draft") {
-      for (const k of Object.keys(pre.prefill.plan ?? {}) as (keyof NonNullable<typeof pre.prefill.plan>)[]) plan[k] = pre.plan[k];
+      for (const k of PREFILL_PLAN_FIELDS) if (pre.prefill.plan?.[k]) plan[k] = pre.plan[k];
     }
   }
 }

@@ -1109,6 +1109,7 @@ export type MonthlyAssessment = {
 export type MonthlyPrefill = {
   overallStatus?: { checkInId: string; heldAt: LocalDateTime };
   summary?: "ai" | "rules";
+  /** plannedEmployerContact och plannedAdaptation bara i rader från före Karims beslut 2026-12-02 – läses inte längre. */
   plan?: Partial<Record<"goal1" | "goal2" | "plannedActivities" | "plannedEmployerContact" | "plannedAdaptation", "ai" | "check_in" | "previous">>;
   /**
    * Områden där AI-utkastet fyllts i automatiskt och coachen ännu inte ändrat det (Karims beslut 2026-12-02 a): observationen och
@@ -1127,6 +1128,10 @@ export type MonthlyPlan = {
   goal1: string;
   goal2: string;
   plannedActivities: string;
+  /**
+   * Planerad arbetsgivarkontakt, planerad anpassning och nästa uppföljning med kommunen: borttagna ur formuläret, förifyllnaden och
+   * månadsrapporten (Karims beslut 2026-12-02). Kolumnerna ligger kvar vilande – äldre rader och levererade rapporter har dem.
+   */
   plannedEmployerContact: string;
   plannedAdaptation: string;
   nextCustomerMeeting: LocalDate | null;

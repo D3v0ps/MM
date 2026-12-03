@@ -225,7 +225,9 @@ export const NOT_REVIEWED_TEXT = "Kryssa i att du har gått igenom bedömningen 
  * annars incomplete med missing (områdesnycklarna). Godkännandet kräver också reviewed: true ("Jag har gått igenom
  * bedömningen", Karims beslut 2026-10-22) – annars not_reviewed. Revisionsloggen vid godkännandet får antalet automatiska
  * områden, coachens val och godtagna AI-förslag. Vid godkännande blir månadsrapporten "Granskad av coach". plan = planen för
- * nästa månad. Förifyllda fält som coachen ändrar är inte längre märkta "Ifyllt automatiskt".
+ * nästa månad (mål 1, mål 2 och planerade aktiviteter). Förifyllda fält som coachen ändrar är inte längre märkta "Ifyllt
+ * automatiskt". Planerad arbetsgivarkontakt, planerad anpassning och nästa uppföljning med kommunen är borttagna (Karims beslut
+ * 2026-12-02): fälten tas fortfarande emot från en flik som öppnades före beslutet, men sparas inte.
  * usedNoteIds = fria anteckningar som coachen lagt in i sammanfattningen (rapporter steg 2): kontrolleras och loggas
  * (case_note.used_in_summary, bara id:n och månad). Inget annat sparas – texten finns bara i sammanfattningen.
  */
@@ -240,6 +242,7 @@ export const assessmentSave = command("coach.assessmentSave", z.object({
     goal1: z.string().max(500).optional(),
     goal2: z.string().max(500).optional(),
     plannedActivities: z.string().max(2000).optional(),
+    // Borttagna ur planen (Karims beslut 2026-12-02): tas emot från en öppen flik från före beslutet, men sparas inte.
     plannedEmployerContact: z.string().max(2000).optional(),
     plannedAdaptation: z.string().max(2000).optional(),
     nextCustomerMeeting: z.union([LocalDateSchema, z.literal("")]).nullable().optional(),
@@ -817,7 +820,8 @@ export type AssessmentPage = Gated<{
     prefill: MonthlyPrefill;
     overallFrom: LocalDateTime | null;
   } | null;
-  plan: { goal1: string; goal2: string; plannedActivities: string; plannedEmployerContact: string; plannedAdaptation: string; nextCustomerMeeting: LocalDate | null } | null;
+  /** Planen för nästa månad: mål 1, mål 2 och planerade aktiviteter (Karims beslut 2026-12-02). */
+  plan: { goal1: string; goal2: string; plannedActivities: string } | null;
   basis: {
     checkIns: LocalDateTime[];
     attendance: { rate: number | null; present: number; late: number; planned: number; unregistered: number };

@@ -539,3 +539,14 @@ describe("CLAUDE.md punkt 5: AI fyller i – människan godkänner (Karims beslu
     expect(JSON.stringify(ma)).not.toMatch(/endReason|resultClass/);
   });
 });
+
+describe("planen för nästa månad (Karims beslut 2026-12-02)", () => {
+  const PLAN_KEYS = ["goal1", "goal2", "plannedActivities"];
+  it("sidan lämnar bara ut mål 1, mål 2 och planerade aktiviteter – för en sparad rad och för förifyllnaden", async () => {
+    for (const month of [JAN, "2027-02"]) {
+      const v = await page(NADIA, month);
+      expect([month, Object.keys(v.plan ?? {}).sort()]).toEqual([month, PLAN_KEYS]);
+      expect([month, Object.keys(v.assessment?.prefill.plan ?? {}).filter((k) => !PLAN_KEYS.includes(k))]).toEqual([month, []]);
+    }
+  });
+});

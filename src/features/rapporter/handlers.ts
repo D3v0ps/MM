@@ -99,9 +99,7 @@ handleCommand(reportDeliver, { roles: REPORT_ROLES }, async (ctx, p) => {
   // (tillfälligt fel) fryses rapporten i stället när den öppnas första gången eller vid kommunens export – med samma
   // underlag (det som fanns vid leveransen).
   try {
-    // atDelivery: AI-texten städas som i utkastet som godkändes (den lätta städningen – fynd 1). En äldre leverans som fryses när den
-    // öppnas byggs i stället exakt som den levererades.
-    await freezeReport(ctx, r.id, { atDelivery: true });
+    await freezeReport(ctx, r.id);
   } catch (e) {
     console.error("rapport: frysningen vid leveransen misslyckades", r.id, e instanceof Error ? e.name : typeof e);
   }
