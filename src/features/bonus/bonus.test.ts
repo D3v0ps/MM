@@ -6,6 +6,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ParamsOf, QueryDef, ResultOf } from "@/api/contract";
 import "@/api/handlers";
+import { coachSubmits } from "./coach-submits.test-helper";
 import type { Actor, Role } from "@/api/roles";
 import { ApiError } from "@/api/server";
 import { bonusModel, customerSafeConfig } from "@/core/config";
@@ -36,6 +37,8 @@ const SEED: MemoryData<Tables> = createSeed();
 let rt: MemoryRuntime;
 beforeEach(() => {
   rt = createMemoryRuntime({ data: structuredClone(SEED), clock: demoClock(DEMO_START) });
+  // Coachen skickar (avtalet utan bonus.autoSubmit) – det automatiska skickandet prövas i src/features/bonus/auto-skicka.test.ts.
+  coachSubmits(rt);
 });
 const as = (userId: string, role: Role): Actor => {
   const p = listPersonas(rt.raw()).find((x) => x.actor.userId === userId && x.actor.role === role);
@@ -339,6 +342,7 @@ describe("förslagen från regeln (jobbet)", () => {
   it("inget när testdatat lästes in; efter nästa veckogräns skapas förslagen en gång – en andra körning skapar inget", async () => {
     const clock = demoClock(DEMO_START);
     const r = createMemoryRuntime({ data: structuredClone(SEED), clock, reportFloor: DEMO_START });
+    coachSubmits(r);
     const auto = () => r.store.rows("bonus_claims").filter((k) => k.source === "auto" && k.createdAt > DEMO_START);
     await r.run("query", "session.ping", {}, as("u-amira", "coach"));
     expect(auto()).toEqual([]);

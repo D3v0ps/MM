@@ -11,9 +11,8 @@
 // anteckningar, avstämningarnas text, personnummer och deltagarens namn (namnet visas för kommunen när underlaget öppnas, se
 // bonus.underlag). Coachens äldre checklista (steg 1) finns bara i underlag som frystes före 2026-11-11.
 import {
-  approvedAssessments, bonusAttendance, caseStepItems, FOLLOWS_STEP3, progressStepLabel, resultWindowEnd, speedDeadline, stepItemsUntil, sustainDate,
+  approvedAssessments, bonusAttendance, caseStepItems, FOLLOWS_STEP3, progressStepLabel, resultWindowEnd, speedDeadline, sustainDate,
 } from "@/core/bonus";
-import type { ActivityCheckIn } from "@/core/step-activities";
 import { progressionAreas, step1EvidenceOf, type BonusModel, type OperationalConfig } from "@/core/config";
 import { areaName, eventLabel, personName, TRAFFIC_LIGHT_LABEL } from "@/core/labels";
 import { STEP_ITEM_LABEL, stepItemsOf } from "@/core/progress-goals";
@@ -26,8 +25,6 @@ export type UnderlagDb = Pick<
   "activities" | "attendance" | "monthly_assessments" | "monthly_plans" | "outcome_events" | "employers" | "placements" | "bonus_claims" | "contract_areas" | "profiles"
   | "progress_goals" | "case_progress_goals"
 > & {
-  /** Mötesrapporternas ikryssade aktiviteter – punkterna räknas bara med en av sina aktiviteter (Karims beslut 2026-12-02). */
-  check_ins: readonly ActivityCheckIn[];
   /** Kartläggningarna – bara att en är godkänd och när (steg 1:s bedömning före, Karims beslut 2026-12-03). Aldrig nivån eller texten. */
   intake_assessments: readonly Pick<IntakeAssessment, "caseId" | "status" | "approvedAt">[];
 };
@@ -121,9 +118,8 @@ export function buildUnderlag(x: UnderlagInput): BonusUnderlag {
   const ev = eventId ? db.outcome_events.find((e) => e.id === eventId && e.caseId === c.id) ?? null : null;
   // Steg 4 och 5: resultatdatum är steg 3:s (det levande – aldrig en gammal kopia på anspråket).
   const resultDay = step3 ? step3.reachedOn : k.reachedOn;
-  // Steg 1: alla fyra punkterna (uppfyllda eller inte); steg 2: de punkter som är uppfyllda. Bara punkterna – aldrig delmålen eller
-  // aktiviteterna. Aktiviteterna prövas till anspråkets datum, som när anspråket skickas (stepItemsUntil).
-  const stepItems = step === 1 || step === 2 ? caseStepItems(db, c, step, m, today, stepItemsUntil(k, today)) : [];
+  // Steg 1: alla fyra punkterna (uppfyllda eller inte); steg 2: de punkter som är uppfyllda. Bara punkterna – aldrig delmålen.
+  const stepItems = step === 1 || step === 2 ? caseStepItems(db, c, step, m, today) : [];
   const items = (step === 1 ? stepItems : stepItems.filter((x) => x.fulfilled)).map((x) => ({ label: x.label, fulfilled: x.fulfilled }));
   return {
     v: 1,

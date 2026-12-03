@@ -5,6 +5,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ParamsOf, QueryDef, ResultOf } from "@/api/contract";
 import "@/api/handlers";
+import { coachSubmits } from "@/features/bonus/coach-submits.test-helper";
 import type { Actor, Role } from "@/api/roles";
 import { ApiError } from "@/api/server";
 import { listPersonas } from "@/data/actors";
@@ -21,6 +22,9 @@ let clock: DemoClock;
 beforeEach(() => {
   clock = demoClock(DEMO_START);
   rt = createMemoryRuntime({ data: structuredClone(SEED), clock });
+  // Coachen skickar (bonus.autoSubmit av) – faktureringen är densamma vem som skickar; det automatiska skickandet prövas i
+  // src/features/bonus/auto-skicka.test.ts.
+  coachSubmits(rt);
 });
 const as = (userId: string, role: Role): Actor => listPersonas(rt.raw()).find((x) => x.actor.userId === userId && x.actor.role === role)!.actor;
 const lars = () => as("u-lars", "ekonom");

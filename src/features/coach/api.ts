@@ -134,8 +134,7 @@ export const DeviationInputSchema = z.object({
  * Annat hinder (Karims beslut 2026-12-02): otherObstacle sparas bara när Annat är valt; personnummer stoppas (obstacle_pnr).
  * checkInId för ett utkast som har tagits bort (Avbryt → Ta bort utkastet, coach.checkinDiscard) ger gone – ett borttaget utkast
  * skapas aldrig på nytt av en annan flik eller ett utkastminne.
- * Godkänns mötesrapporten prövas ärendet direkt för Progression och resultat (ensureBonusClaims – de ikryssade aktiviteterna kan
- * uppfylla en punkt i steg 1–2, Karims beslut 2026-12-02). Bara ett internt förslag – inget går till kommunen.
+ * Progression och resultat prövas inte här: inget steg beror på mötesrapportens aktiviteter (Karims beslut 2026-12-03, G2).
  */
 // Omräkning brett med flit: en avstämning kan ändra fas, skapa avvikelse och uppgift till kommunen och påverkar rapporter, flaggor
 // och KPI:er. Inte coach.checkInAttendance, coach.aiRunInfo, rost.* eller ekonomi.* – de rör inte avstämningens innehåll.

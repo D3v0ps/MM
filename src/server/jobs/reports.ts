@@ -139,7 +139,11 @@ export function reportScheduleHandler<D extends ReportDeps>(): JobHandler<D> {
       await step(async () => (await ensureBillingRuns(ctx, { floor: state.floor })).created.length > 0);
       await step(async () => (await finishStartChanges(ctx, { floor: state.floor })) > 0);
       await step(async () => (await ensureStartGoals(ctx)) > 0);
-      await step(async () => (await ensureBonusClaims(ctx, { floor: state.floor })).created.length > 0);
+      await step(async () => {
+        // Förslagen och – med bonus.autoSubmit (Karims beslut 2026-12-03) – de som skickas till kommunen.
+        const bonus = await ensureBonusClaims(ctx, { floor: state.floor });
+        return bonus.created.length > 0 || bonus.submitted.length > 0;
+      });
       if (errors.length > 0) throw errors[0];
       return changed ? "created" : "none";
     },

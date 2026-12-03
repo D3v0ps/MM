@@ -5,12 +5,11 @@ import { describe, expect, it } from "vitest";
 import type { BonusClaim, CaseProgressGoal, MonthlyAssessment } from "@/data/schema";
 import { caseGoalId, defaultProgressGoals, defaultGoalId, stepItemStatuses } from "./progress-goals";
 import {
-  BONUS_STATUS_TEXT, bonusAttendance, bonusSuggestions, capAmounts, caseStepItems, claimEventActivity, duringInsats, inResultWindow, manualCreateProblem, manualCreateSteps,
+  autoVerification, BONUS_STATUS_TEXT, bonusAttendance, bonusSuggestions, capAmounts, caseStepItems, duringInsats, GOAL_VERIFICATION, inResultWindow, manualCreateProblem, manualCreateSteps,
   resultWindowEnd, speedDeadline, step1EvidenceLines, stepKind,
   submitProblems, sustainDate, type BonusRuleDb, type SubmitContext,
 } from "./bonus";
 import { BOTKYRKA_CONFIG, bonusBillingModel, type BonusModel } from "./config";
-import { gateStepItems, type ActivityCheckIn } from "./step-activities";
 import { mkActivity, mkAttendance, mkCase, mkEvent, testDb } from "./test-data";
 
 const M = bonusBillingModel(BOTKYRKA_CONFIG)!;
@@ -25,13 +24,9 @@ const mkAssessment = (caseId: string, month: string, status: MonthlyAssessment["
   id: `ma-${caseId}-${month}`, caseId, month, areas: {}, status, decidedBy: "u-amira", decidedAt: `${month}-28T10:00`, summary: "", aiSummaryDraft: null, overallStatus: null,
   version: 1, prefill: {},
 });
-/**
- * Testets databas. Aktiviteterna före progressionsersättning (Karims beslut 2026-12-02) prövas i ett eget block: utan check_ins i
- * p får varje ärende en godkänd mötesrapport 1 september 2026 med alla avtalets aktiviteter ikryssade – före alla delmål, så att
- * delmålens dagar avgör som förut.
- */
+/** Testets databas. Ingen aktivitet krävs (Karims beslut 2026-12-03, G2: "Nej, delmålet räcker") – testerna har inga mötesrapporter. */
 const db = (p: Partial<BonusRuleDb>): BonusRuleDb => ({
-  ...testDb(), ...p, check_ins: p.check_ins ?? (p.cases ?? []).map((c) => allTicked(c.id, "2026-09-01")),
+  ...testDb(), ...p,
   // Steg 1:s bedömning före (Karims beslut 2026-12-03): varje ärende har en godkänd kartläggning om testet inte säger annat.
   intake_assessments: p.intake_assessments ?? (p.cases ?? []).map((c) => ({ caseId: c.id, status: "approved" as const })),
 });
@@ -42,9 +37,6 @@ const achieved = (caseId: string, n: number, on: string): CaseProgressGoal => ({
   id: caseGoalId(caseId, defaultGoalId("c-bot", n)), caseId, contractId: "c-bot", goalId: defaultGoalId("c-bot", n), status: "achieved", source: "manual", achievedOn: on,
   evidenceKind: null, evidenceId: null, setBy: "u-amira", setAt: `${on}T15:00`,
 });
-/** En godkänd mötesrapport med alla aktivitetstyper i avtalets koppling ikryssade (Karims beslut 2026-12-02). */
-const ALL_ACTIVITIES = [...new Set(Object.values(M.stepItemActivities ?? {}).flat())];
-const allTicked = (caseId: string, day: string): ActivityCheckIn => ({ caseId, status: "approved", heldAt: `${day}T10:00`, activitiesDone: ALL_ACTIVITIES });
 /** De fyra punkterna i steg 1: individuell plan (3), ansökningshandlingar två gånger (13, 20), branschintroduktion (4), arbetsgivarnära (17). */
 const step1Goals = (caseId: string) => [3, 13, 20, 4, 17].map((n) => achieved(caseId, n, "2026-12-01"));
 
@@ -203,30 +195,15 @@ describe("förslagen från regeln", () => {
     }), M, env("2027-01-10"));
     expect(withEvent.map((x) => [x.step, x.outcomeEventId])).toEqual([[2, "e1"]]);
   });
-  it("steg 2 från en händelse kräver händelsens aktivitet (samordnarens standard för SPEC §13 fråga 43) – annars delmålen", () => {
+  it("steg 2 från en händelse – ingen aktivitet krävs (Karims beslut 2026-12-03, G2: \"Nej, delmålet räcker\")", () => {
     const c = mkCase({ id: "case-ev", startDate: "2026-11-02" });
     const ev = (id: string, kind: "praktik_startad" | "validering_uppnadd" | "yrkesbevis" | "intervju_arbetsgivarkontakt") => mkEvent({ id, caseId: c.id, kind, occurredOn: "2026-12-01" });
-    const ticked = (types: string[], day = "2026-11-20"): ActivityCheckIn => ({ caseId: c.id, status: "approved", heldAt: `${day}T10:00`, activitiesDone: types });
-    const run = (events: ReturnType<typeof ev>[], checkIns: ActivityCheckIn[], rows: CaseProgressGoal[] = []) =>
-      bonusSuggestions(db({ cases: [c], outcome_events: events, check_ins: checkIns, progress_goals: GOALS, case_progress_goals: rows }), M, env("2027-01-10"))
+    const run = (events: ReturnType<typeof ev>[], rows: CaseProgressGoal[] = []) =>
+      bonusSuggestions(db({ cases: [c], outcome_events: events, progress_goals: GOALS, case_progress_goals: rows }), M, env("2027-01-10"))
         .filter((x) => x.step === 2).map((x) => [x.step, x.outcomeEventId]);
-    // Praktik → Praktik/APL; validering → Vägledning om studier och validering; yrkesbevis → Yrkesspecifika moment; intervju → Intervjuträning eller Matchning.
-    expect(run([ev("p", "praktik_startad")], [ticked(["Praktik/APL"])])).toEqual([[2, "p"]]);
-    expect(run([ev("p", "praktik_startad")], [ticked(["Yrkesspecifika moment"])])).toEqual([]);
-    expect(run([ev("v", "validering_uppnadd")], [ticked(["Vägledning om studier och validering"])])).toEqual([[2, "v"]]);
-    expect(run([ev("y", "yrkesbevis")], [ticked(["Yrkesspecifika moment"])])).toEqual([[2, "y"]]);
-    expect(run([ev("i", "intervju_arbetsgivarkontakt")], [ticked(["Matchning mot arbetsgivare"])])).toEqual([[2, "i"]]);
-    expect(run([ev("i", "intervju_arbetsgivarkontakt")], [ticked(["Intervjuträning"])])).toEqual([[2, "i"]]);
-    // Bara godkända mötesrapporter räknas; en mötesrapport efter händelsen räknas (prövas till i dag).
-    expect(run([ev("p", "praktik_startad")], [{ ...ticked(["Praktik/APL"]), status: "draft" }])).toEqual([]);
-    expect(run([ev("p", "praktik_startad")], [ticked(["Praktik/APL"], "2027-01-05")])).toEqual([[2, "p"]]);
-    // Den första händelsen utan aktivitet hoppas över – nästa med aktivitet blir förslaget.
-    expect(run([ev("p", "praktik_startad"), ev("y", "yrkesbevis")], [ticked(["Yrkesspecifika moment"])])).toEqual([[2, "y"]]);
-    // Utan aktiviteten: delmålen kan ge förslaget (utan händelse).
-    expect(run([ev("p", "praktik_startad")], [ticked(["Intervjuträning"])], [achieved(c.id, 19, "2026-12-03")])).toEqual([[2, null]]);
-    // Utan händelsernas koppling i avtalet: som före beslutet – händelsen ger förslaget direkt.
-    const OLD = { ...M, eventActivities: undefined } as BonusModel & { capOre: number };
-    expect(bonusSuggestions(db({ cases: [c], outcome_events: [ev("p", "praktik_startad")], check_ins: [] }), OLD, env("2027-01-10")).map((x) => [x.step, x.outcomeEventId])).toEqual([[2, "p"]]);
+    for (const kind of ["praktik_startad", "validering_uppnadd", "yrkesbevis", "intervju_arbetsgivarkontakt"] as const) expect(run([ev("e", kind)])).toEqual([[2, "e"]]);
+    // Utan händelse: delmålet räcker.
+    expect(run([], [achieved(c.id, 19, "2026-12-03")])).toEqual([[2, null]]);
   });
   it("steg 2 från teknisk kompetens (Karims beslut 2026-12-01): delmålet som räknas mot punkten ger förslaget – aldrig steg 1", () => {
     const c = mkCase({ id: "case-t", startDate: "2026-11-02" });
@@ -324,7 +301,7 @@ describe("Skapa underlag på stegets rad (Karims beslut 2026-11-25)", () => {
 describe("innan anspråket skickas till kommunen", () => {
   const ctx = (p: Partial<SubmitContext["claim"]> & { step: number }, extra: Partial<SubmitContext> = {}): SubmitContext => ({
     claim: { status: "suggested", reachedOn: "2027-01-20", verificationKind: "anställningsavtal", verificationOn: "2027-01-18", basis: "", outcomeEventId: null, ...p },
-    case: { startDate: "2027-01-04", endDate: null }, step3: null, attendance: { meets: true, percent: 90 }, approvedAssessments: 2, approvedIntake: true, eventActivity: null, stepItems: [],
+    case: { startDate: "2027-01-04", endDate: null }, step3: null, attendance: { meets: true, percent: 90 }, approvedAssessments: 2, approvedIntake: true, stepItems: [],
     today: "2027-02-01", ...extra,
   });
   it("steg 3 med verifiering och resultatdatum under insatsen är klart", () => {
@@ -344,8 +321,8 @@ describe("innan anspråket skickas till kommunen", () => {
     expect(submitProblems(ctx({ step: 3, reachedOn: "2027-02-01" }, { case: closed }), M)).toEqual(["Resultatdatum ska ligga under insatsen eller högst 3 månader efter slutdatum."]);
   });
   it("steg 1: närvaron, kartläggningen och månadsbedömningen (Karims beslut 2026-12-03) och de fyra punkterna ur de uppnådda delmålen", () => {
-    // Med alla aktiviteter ikryssade (Karims beslut 2026-12-02 – aktiviteterna prövas i blocket "aktiviteter före progressionsersättning").
-    const items = (rows: CaseProgressGoal[]) => gateStepItems(stepItemStatuses(1, GOALS, rows, M), M, [allTicked("c1", "2026-12-01")], "c1", "2027-02-01");
+    // Bara delmålen – ingen aktivitet krävs (Karims beslut 2026-12-03, G2).
+    const items = (rows: CaseProgressGoal[]) => stepItemStatuses(1, GOALS, rows, M);
     expect(submitProblems(ctx({ step: 1, verificationKind: null, verificationOn: null }, { stepItems: items(step1Goals("c1")) }), M)).toEqual([]);
     // Bara ett av två delmål för ansökningshandlingarna, och ingen individuell plan.
     const some = step1Goals("c1").filter((g) => g.goalId !== defaultGoalId("c-bot", 20) && g.goalId !== defaultGoalId("c-bot", 3));
@@ -357,19 +334,9 @@ describe("innan anspråket skickas till kommunen", () => {
     // En kartläggning och en månadsbedömning räcker.
     expect(submitProblems(ctx({ step: 1, verificationKind: null, verificationOn: null }, { approvedAssessments: 1, stepItems: items(step1Goals("c1")) }), M)).toEqual([]);
   });
-  it("steg 2 från en händelse: händelsens aktivitet ska vara ikryssad i en godkänd mötesrapport (SPEC §13 fråga 43)", () => {
-    const events = [mkEvent({ id: "e7", caseId: "c1", kind: "intervju_arbetsgivarkontakt", occurredOn: "2027-01-20" })];
-    const gate = (types: string[]) => claimEventActivity(
-      { check_ins: [{ caseId: "c1", status: "approved", heldAt: "2027-01-25T10:00", activitiesDone: types }], outcome_events: events }, { caseId: "c1", step: 2, outcomeEventId: "e7" }, M, "2027-02-01",
-    );
-    const claim = { step: 2, outcomeEventId: "e7", verificationKind: "kallelse", verificationOn: "2027-01-18" };
-    expect(submitProblems(ctx(claim, { eventActivity: gate(["Intervjuträning"]) }), M)).toEqual([]);
-    expect(submitProblems(ctx(claim, { eventActivity: gate(["Praktik/APL"]) }), M)).toEqual([
-      "Aktiviteten Intervjuträning eller Matchning mot arbetsgivare är inte ikryssad i någon godkänd mötesrapport.",
-    ]);
-    // Ett anspråk utan händelse och steg 3–5 har ingen händelseaktivitet.
-    expect(claimEventActivity({ check_ins: [], outcome_events: events }, { caseId: "c1", step: 2, outcomeEventId: null }, M, "2027-02-01")).toBeNull();
-    expect(claimEventActivity({ check_ins: [], outcome_events: events }, { caseId: "c1", step: 3, outcomeEventId: "e7" }, M, "2027-02-01")).toBeNull();
+  it("steg 2 – från en händelse, från delmålen eller skapat för hand – kräver ingen aktivitet (Karims beslut 2026-12-03, G2)", () => {
+    expect(submitProblems(ctx({ step: 2, outcomeEventId: "e7", verificationKind: "kallelse", verificationOn: "2027-01-18" }), M)).toEqual([]);
+    expect(submitProblems(ctx({ step: 2, verificationKind: GOAL_VERIFICATION, verificationOn: "2027-01-20" }), M)).toEqual([]);
   });
   it("steg 5: steg 3 skickat och nått inom tio veckor; steg 4: tidigast efter tre månader med en ny verifiering", () => {
     expect(submitProblems(ctx({ step: 5 }, { step3: { status: "suggested", reachedOn: "2027-01-20" } }), M)).toEqual(["Skicka steg 3 till kommunen först."]);
@@ -382,6 +349,30 @@ describe("innan anspråket skickas till kommunen", () => {
   });
   it("ett anspråk som redan är skickat kan inte skickas igen", () => {
     expect(submitProblems(ctx({ step: 3, status: "submitted" }), M)).toEqual(["Anspråket är redan skickat, beslutat eller återtaget."]);
+  });
+});
+
+describe("verifieringen när progressionen skickas automatiskt (Karims beslut 2026-12-03, G)", () => {
+  const blank = { verificationKind: null, verificationOn: null, reachedOn: null, outcomeEventId: null };
+  const events = [mkEvent({ id: "e1", caseId: "c1", kind: "arbete_paborjat", occurredOn: "2027-01-20", verificationKind: "anställningsavtal" }), mkEvent({ id: "e2", caseId: "c1", kind: "praktik_startad", occurredOn: "2027-01-10" })];
+  it("steg 2 från delmålen: \"Delmål registrerat av coachen\" och dagen då steget nåddes", () => {
+    expect(autoVerification({ ...blank, step: 2, reachedOn: "2027-01-15" }, { events, step3: null, step2Reached: "2027-01-15" })).toEqual({ verificationKind: GOAL_VERIFICATION, verificationOn: "2027-01-15" });
+    // Ett anspråk som coachen skapade utan datum får dagen då delmålen uppfyllde punkten.
+    expect(autoVerification({ ...blank, step: 2 }, { events, step3: null, step2Reached: "2027-01-12" })).toEqual({ verificationKind: GOAL_VERIFICATION, verificationOn: "2027-01-12", reachedOn: "2027-01-12" });
+    // Utan uppfylld punkt: ingenting fylls i.
+    expect(autoVerification({ ...blank, step: 2 }, { events, step3: null, step2Reached: null })).toEqual({});
+  });
+  it("steg 2–3 från en händelse: händelsens verifiering och dag – en händelse utan verifiering fyller inget i", () => {
+    expect(autoVerification({ ...blank, step: 3, outcomeEventId: "e1", verificationKind: "anställningsavtal" }, { events, step3: null, step2Reached: null })).toEqual({ verificationOn: "2027-01-20" });
+    expect(autoVerification({ ...blank, step: 2, outcomeEventId: "e2" }, { events, step3: null, step2Reached: "2027-01-12" })).toEqual({});
+  });
+  it("steg 5: steg 3:s verifiering; steg 4: ingenting – hållbart resultat kräver en ny verifiering", () => {
+    const step3 = { verificationKind: "anställningsavtal", verificationOn: "2027-01-20", reachedOn: "2027-01-20" };
+    expect(autoVerification({ ...blank, step: 5 }, { events, step3, step2Reached: null })).toEqual({ verificationKind: "anställningsavtal", verificationOn: "2027-01-20" });
+    expect(autoVerification({ ...blank, step: 4 }, { events, step3, step2Reached: null })).toEqual({});
+  });
+  it("det coachen har skrivit skrivs aldrig över", () => {
+    expect(autoVerification({ ...blank, step: 2, verificationKind: "Praktikintyg", verificationOn: "2027-01-14", reachedOn: "2027-01-14" }, { events, step3: null, step2Reached: "2027-01-12" })).toEqual({});
   });
 });
 

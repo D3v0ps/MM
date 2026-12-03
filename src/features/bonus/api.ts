@@ -90,11 +90,7 @@ export type StepItemGoalView = {
  * key och options bara på kortet, när punkten räknas fram ur dagens delmål (inte det som frystes i ett skickat anspråk): avtalets
  * aktiva delmål som räknas mot punkten (och inaktiverade som ärendet har ett läge för), i katalogens ordning.
  */
-/**
- * En punkt i steg 1–2. missingActivity (Karims beslut 2026-12-02): felet när ingen av punktens aktiviteter är ikryssad i en godkänd
- * mötesrapport ("Aktiviteten CV och ansökningar är inte ikryssad i någon godkänd mötesrapport."), annars null. Saknas i frysta anspråk.
- */
-export type StepItemView = { label: string; fulfilled: boolean; need: number; goals: string[]; key?: StepItem; options?: StepItemGoalView[]; missingActivity?: string | null };
+export type StepItemView = { label: string; fulfilled: boolean; need: number; goals: string[]; key?: StepItem; options?: StepItemGoalView[] };
 
 // ---------------------------------------------------------------- Deltagarkortet: kortet Bonus
 export type BonusStepRow = {
@@ -123,8 +119,7 @@ export type BonusStepRow = {
   items: StepItemView[];
   /**
    * Felrader för steget som inte står under en punkt: steg 1 utan bedömningen före och efter (bonus.step1Evidence, Karims beslut
-   * 2026-12-03) och ett förslag till steg 2 från en händelse utan händelsens aktivitet (bonus.eventActivities, SPEC §13 fråga 43).
-   * Tom när inget saknas och för skickade och beslutade anspråk.
+   * 2026-12-03). Tom när inget saknas och för skickade och beslutade anspråk.
    */
   missing: string[];
 };
@@ -152,6 +147,8 @@ export type BonusCardView =
        * insats (bara delmål som uppnåtts under insatsen räknas, caseStepItems).
        */
       defaultDate: LocalDate;
+      /** Progressionen skickas automatiskt (bonus.autoSubmit, Karims beslut 2026-12-03) – ingen knapp Skicka. */
+      autoSubmit: boolean;
       steps: BonusStepRow[];
     };
 export const bonusCard = query("bonus.kort", z.object({ caseId: IdSchema })).returns<BonusCardView>();
@@ -178,6 +175,11 @@ export type BonusReviewView = {
    * Återta säger att steget kommer med på månadens faktura och att ett återtaget anspråk krediteras. Inga belopp.
    */
   invoicedWhenSent: boolean;
+  /**
+   * Progressionen skickas automatiskt (bonus.autoSubmit, Karims beslut 2026-12-03): ingen knapp Skicka – ett förslag där inget saknas
+   * skickas av systemet, också direkt när coachen sparar.
+   */
+  autoSubmit: boolean;
   /** Samordnare och avtalsansvarig registrerar ett beslut som kommunen skickade med mejl. */
   canRecordMail: boolean;
   rule: string;
@@ -208,7 +210,8 @@ export type BonusReviewView = {
   problems: string[];
   /** Underlaget som kommunen får (förhandsvisning – eller det frysta efter att det skickats). */
   underlag: BonusUnderlag;
-  submitted: { at: LocalDateTime; byName: string } | null;
+  /** auto = skickat av systemet (bonus.autoSubmit, Karims beslut 2026-12-03). */
+  submitted: { at: LocalDateTime; byName: string; auto: boolean } | null;
   withdrawn: { at: LocalDateTime; byName: string } | null;
   decision: BonusDecisionView | null;
   /** Steg 4 och 5: beslut om bonussteg 3 behövs innan kommunen kan godkänna. */
@@ -253,16 +256,20 @@ const FieldsSchema = {
 export const bonusCreate = command("bonus.skapa", z.object({ caseId: IdSchema, step: StepSchema }), { invalidates: [...AFTER] })
   .returns<Result<{ claimId: string }, "not_found" | "off" | "exists">>();
 
-/** Spara fälten i ett förslag (kommentar, resultatdatum, verifiering, checklista). Personnummer stoppas. */
+/**
+ * Spara fälten i ett förslag (kommentar, resultatdatum, verifiering, checklista). Personnummer stoppas. Med bonus.autoSubmit (Karims
+ * beslut 2026-12-03) skickas anspråket direkt när inget saknas längre – submitted säger det.
+ */
 export const bonusSave = command("bonus.spara", z.object({ claimId: IdSchema, ...FieldsSchema }), { invalidates: [...AFTER] })
-  .returns<Result<{ problems: string[] }, "not_found" | "locked" | "pnr">>();
+  .returns<Result<{ problems: string[]; submitted: boolean }, "not_found" | "locked" | "pnr">>();
 
 /**
  * Skicka anspråket till kommunen: fälten sparas, redovisningsunderlaget byggs av godkända uppgifter och fryses, och den
- * beställande handläggaren får ett mejl med bara ärendenumret och en länk till portalen.
+ * beställande handläggaren får ett mejl med bara ärendenumret och en länk till portalen. Nekas med bonus.autoSubmit (auto, Karims
+ * beslut 2026-12-03: "Coacher ska inte skicka anspråk") – då skickar systemet.
  */
 export const bonusSubmit = command("bonus.skicka", z.object({ claimId: IdSchema, ...FieldsSchema }), { invalidates: [...AFTER] })
-  .returns<Result<object, "not_found" | "locked" | "pnr" | "problems">>();
+  .returns<Result<object, "not_found" | "locked" | "pnr" | "problems" | "auto">>();
 
 /** Återta ett förslag eller ett skickat anspråk som kommunen inte har beslutat om. Steg 4 och 5 som bygger på steg 3 följer med. */
 export const bonusWithdraw = command("bonus.aterta", z.object({ claimId: IdSchema }), { invalidates: [...AFTER] })

@@ -5,6 +5,9 @@
 //      kort kommentar – sparas med Spara
 //   3. Förhandsvisningen av redovisningsunderlaget som kommunen får (samma avsnitt som PDF:en)
 //   4. Skicka till kommunen (bekräftas). Underlaget fryses och handläggaren får ett mejl med bara ärendenumret och en länk.
+//      Med bonus.autoSubmit (Karims beslut 2026-12-03, G: "Coacher ska inte skicka anspråk") finns ingen knapp Skicka: systemet skickar
+//      förslaget när inget saknas – också direkt när coachen sparar det som saknades. Sidan visar då bara det som saknas, och ett
+//      skickat anspråk står som "Skickad till kommunen automatiskt" med datumet.
 // Ett skickat anspråk kan återtas tills kommunen beslutat. Samordnaren och avtalsansvarig kan registrera ett beslut som kommunen
 // skickade med mejl. Inga belopp – bara ekonomen ser belopp. Visningen av underlaget loggas en gång per sidbesök.
 import { useMemo, useState } from "react";
@@ -61,7 +64,8 @@ function Review({ v }: { v: BonusReviewView }) {
         <Card title="Redovisningsunderlaget" icon="file" actions={<UnderlagPdfButton claimId={v.claimId} label={v.status === "suggested" ? "Visa underlaget (PDF)" : "Läs underlaget (PDF)"} />}>
           <UnderlagPaper u={v.underlag} participantName={v.participantName} />
         </Card>
-        {v.canAct && <SubmitCard v={v} form={form} dirty={dirty} />}
+        {v.canAct && !v.autoSubmit && <SubmitCard v={v} form={form} dirty={dirty} />}
+        {v.canAct && v.autoSubmit && !dirty && v.problems.length > 0 && <MissingCard problems={v.problems} />}
         {(v.canWithdraw || v.canRecordMail) && <Actions v={v} />}
       </Stack>
     </Page>
@@ -102,7 +106,7 @@ function Fields({ v, form, setForm, dirty }: { v: BonusReviewView; form: Form; s
     const res = await save.run({ claimId: v.claimId, ...toPayload(form) }).catch(() => null);
     if (!res) return toast("Det gick inte att spara. Försök igen.", "error");
     if (!res.ok) return toast(res.message || "Det gick inte att spara.", "error");
-    toast("Sparat.");
+    toast(res.submitted ? `Sparat. Steg ${v.step} är skickat till kommunen.` : "Sparat.");
   };
   return (
     <Card title={v.needsChecklist ? "Checklista" : v.needsVerification ? "Verifiering" : "Kommentar"} icon="check-square">
@@ -193,12 +197,21 @@ function SubmitCard({ v, form, dirty }: { v: BonusReviewView; form: Form; dirty:
   );
 }
 
+/** Det som saknas innan systemet skickar förslaget (bonus.autoSubmit) – ingen knapp Skicka. */
+function MissingCard({ problems }: { problems: readonly string[] }) {
+  return (
+    <Card title="Det här saknas" icon="alert-circle">
+      <ul className="m-0 flex list-disc flex-col gap-1 pl-5">{problems.map((p, i) => <li key={i}>{p}</li>)}</ul>
+    </Card>
+  );
+}
+
 function Sent({ v }: { v: BonusReviewView }) {
   return (
     <Card title="Läget" icon="clock">
       <Kv
         items={[
-          v.submitted ? ["Skickat", `${fmtDateTime(v.submitted.at)} av ${v.submitted.byName}`] : null,
+          v.submitted ? (v.submitted.auto ? ["Skickad till kommunen automatiskt", fmtDateTime(v.submitted.at)] : ["Skickat", `${fmtDateTime(v.submitted.at)} av ${v.submitted.byName}`]) : null,
           v.withdrawn ? ["Återtaget", `${fmtDateTime(v.withdrawn.at)} av ${v.withdrawn.byName}`] : null,
           v.decision ? ["Kommunens beslut", `${v.decision.decision === "approved" ? "Godkänt" : "Avslaget"} ${fmtDateTime(v.decision.at)} · ${v.decision.via === "mejl" ? `med mejl, registrerat av ${v.decision.byName}` : v.decision.byName}`] : null,
           v.decision?.note ? ["Motivering", v.decision.note] : null,
