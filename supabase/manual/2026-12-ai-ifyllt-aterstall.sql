@@ -16,8 +16,10 @@
 --   - en nivå som AI-utkastet fyllt i och som coachen inte ändrat (märkt level "ai", levelSource "ai") blir progressionsnivå 0
 --     automatiskt (levelSource "auto") – AI:s förslag och citat ligger kvar som förslag, coachen kan godta det som förut
 --   - en observation som AI-utkastet fyllt i och som coachen inte ändrat (märkt observation "ai") blir "Ingen förändring noterad
---     denna månad." utan källor – utom där coachen själv valt eller godtagit (Godta) nivå 1–3: texten är då coachens belägg för
---     nivån och står kvar (samma regel som koden, applyAiDraft). En nivå som AI fyllt i har redan blivit automatisk ovan.
+--     denna månad." utan källor – utom under en nivå som är coachens: coachens eget val på vilken nivå som helst, också 0, eller ett
+--     förslag som coachen godtog själv (Godta). Där står texten kvar – samma regel som koden (coachOwnsLevel i
+--     src/core/monthly-prefill.ts, applyAiDraft och revertAiFill). En nivå som AI fyllt i har redan blivit automatisk ovan. En äldre
+--     rad med en nivå men utan ursprung räknas som coachens val (levelSourceOf).
 --   - märkningen prefill.areas tas bort; versionen räknas upp (ett öppet formulär får "ändrats i en annan flik")
 --   - en rad i revisionsloggen (job.run_manual): bedömningarnas id:n och antal – aldrig text
 -- Godkända bedömningar, coachens val, coachens text, nivåer som coachen godtog själv (Godta), samlad status, sammanfattningen och
@@ -57,9 +59,13 @@ begin
       if m ->> 'level' = 'ai' and a ->> 'levelSource' = 'ai' then
         a := a || jsonb_build_object('level', 0, 'levelSource', 'auto');
       end if;
-      -- Efter steget ovan är levelSource "ai" bara kvar för ett förslag som coachen godtog själv (ingen märkning för nivån).
+      -- Efter steget ovan är levelSource "ai" bara kvar för ett förslag som coachen godtog själv (ingen märkning för nivån). Nivån är
+      -- coachens: levelSource coach eller ai, eller (äldre rad) ingen levelSource men en nivå.
       if m ->> 'observation' = 'ai'
-         and not (a ->> 'levelSource' in ('coach', 'ai') and coalesce((a ->> 'level')::int, 0) >= 1) then
+         and not (
+           a ->> 'levelSource' in ('coach', 'ai')
+           or (a ->> 'levelSource' is null and jsonb_typeof(a -> 'level') = 'number')
+         ) then
         a := a || jsonb_build_object('observation', 'Ingen förändring noterad denna månad.', 'observationSources', null);
       end if;
       next_areas := jsonb_set(next_areas, array[k], a);

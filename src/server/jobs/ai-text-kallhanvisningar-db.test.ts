@@ -1,6 +1,7 @@
-// Kontrollen av källhänvisningar i månadsbedömningarnas text (granskningen efter Karims beslut 2026-12-02, fynd 1 och 6) mot riktiga
-// migrationer och testdatat (PGlite, supabase/seed.sql): supabase/manual/2026-12-ai-text-kallhanvisningar-kontroll.sql körs för hand före
-// och efter driftsättningen (docs/DRIFT.md). Den räknar text som når kommunen med en källhänvisning – bara läsning, bara antal och id:n.
+// Kontrollen av källhänvisningar i det kommunen ser (Karims beslut 2026-12-02 d, samordnarens beslut 2026-12-03) mot riktiga migrationer
+// och testdatat (PGlite, supabase/seed.sql): supabase/manual/2026-12-ai-text-kallhanvisningar-kontroll.sql körs för hand före och efter
+// driftsättningen (docs/DRIFT.md). Den räknar text som når kommunen med en källhänvisning – månadsbedömningarna, planerna och de
+// levererade rapporternas ögonblicksbilder – bara läsning, bara antal och id:n.
 // Bara påhittade uppgifter.
 // Kör: npx vitest run src/server/jobs/ai-text-kallhanvisningar-db.test.ts
 import { readFileSync } from "node:fs";
@@ -91,5 +92,31 @@ describe("kontrollen av källhänvisningar (bara läsning)", () => {
     expect(after.find((r) => r.falt === "observation (nivå 1–3)" && r.id.split(", ").includes(approved.id))?.status).toBe("approved");
     // Bara id:n och antal – aldrig text.
     expect(JSON.stringify(after)).not.toMatch(/Coachen noterade|Vid mötet|Enligt anteckningen|\(9 nov\)/);
+  });
+
+  it("det kommunen redan har fått: en levererad månadsrapport med en hänvisning i ögonblicksbilden räknas – en ersatt rapport och ett utkast gör det inte", async () => {
+    const reps = (await db.query<{ id: string; delivered_at: string | null; superseded: boolean }>(
+      "select id, delivered_at, superseded from public.reports where kind = 'monthly' order by id",
+    )).rows;
+    const delivered = reps.find((r) => r.delivered_at && !r.superseded)!;
+    const draft = reps.find((r) => !r.delivered_at)!;
+    const model = (obs: string) => ({
+      kind: "monthly", progression: { rows: [{ key: "narvaro_rutiner", level: "3 – uppnått delmål", observation: obs, nextStep: "" }] },
+      assessment: { summary: "Deltagaren kom i tid." }, plan: [["Mål 1", "Söka två jobb"], ["Planerade aktiviteter", "CV-arbete."]],
+    });
+    const snap = (id: string, obs: string) =>
+      db.query("update public.reports set snapshot = $2::jsonb where id = $1", [id, JSON.stringify({ reportId: id, takenAt: "2027-02-01T09:15", deliveredAt: "2027-02-01T09:15", model: model(obs) })]);
+    await snap(delivered.id, "Enligt anteckningen är det nya CV:t klart.");
+    await snap(draft.id, "Enligt anteckningen hade hon och deltagaren ett möte.");
+    const hits = (await check()).filter((r) => r.falt === "levererad rapport");
+    expect(hits.some((r) => r.id.split(", ").includes(delivered.id))).toBe(true);
+    expect(hits.some((r) => r.id.split(", ").includes(draft.id))).toBe(false);
+    // Utan hänvisning: inte med.
+    await snap(delivered.id, "Deltagaren har uppdaterat sitt CV.");
+    expect((await check()).some((r) => r.falt === "levererad rapport" && r.id.split(", ").includes(delivered.id))).toBe(false);
+    // Planen och sammanfattningen i ögonblicksbilden räknas också.
+    await db.query("update public.reports set snapshot = jsonb_set(snapshot, '{model,plan,1,1}', to_jsonb($2::text)) where id = $1", [delivered.id, "Vid mötet den 24 november bestämdes CV-arbete."]);
+    expect((await check()).some((r) => r.falt === "levererad rapport" && r.id.split(", ").includes(delivered.id))).toBe(true);
+    expect(JSON.stringify(await check())).not.toMatch(/Enligt anteckningen|Vid mötet/);
   });
 });

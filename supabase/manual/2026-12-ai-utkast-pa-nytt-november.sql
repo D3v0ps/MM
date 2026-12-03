@@ -20,11 +20,14 @@
 --   - NIVÅN: AI:s nivåförslag 1–3 med kontrollerat citat skrivs in i nivån (levelSource "ai", märkt) där både nivån och observationen
 --     fortfarande är AI:s (nivån automatisk 0 eller ett tidigare ifyllt förslag, observationen inte coachens text); utan förslag blir en
 --     sådan nivå automatisk 0 igen. Coachens egen text, coachens val, ett förslag som coachen godtog själv, texten under en nivå som
---     coachen valt, samlad status, nästa steg och godkända bedömningar rörs aldrig.
+--     coachen valt (också 0) eller godtagit, samlad status, nästa steg och godkända bedömningar rörs aldrig.
+--   - Ett nytt utkast som hänvisar till underlaget ("Enligt anteckningen …") fylls inte i och ingen text skrivs om (samordnarens beslut
+--     2026-12-03): förra utkastets ifyllda text, nivå, sammanfattning och plan som coachen inte rört blir automatiska igen, och utkastet
+--     står kvar som förslag märkt "Inte ifyllt automatiskt – kontrollera".
 --   - Andra månader med gamla utkast som inte är godkända: kör filen med en annan månad (docs/DRIFT.md).
 --   - Återställning: supabase/manual/2026-12-ai-ifyllt-aterstall.sql FÖRE den förra koden (docs/DRIFT.md).
---   - Revisionsloggen: assessment.ai_redraft (en rad per avtal: ärendenas id och antal) och assessment.ai_applied (per bedömning: områdenas
---     nycklar och antal) – aldrig text.
+--   - Revisionsloggen: assessment.ai_redraft (en rad per avtal: ärendenas id och antal), assessment.ai_applied och
+--     assessment.ai_needs_review (per bedömning: områdenas nycklar och antal) – aldrig text.
 --
 -- Vad filen gör, i en transaktion:
 --   - Lägger jobbet job-redraft_monthly-2026-11-r1 (slaget redraft_monthly, payload {"month":"2026-11","run":"r1"}) i kön. Finns det

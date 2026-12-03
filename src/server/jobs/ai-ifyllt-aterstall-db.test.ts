@@ -38,11 +38,18 @@ describe("den manuella återställningsfilen", () => {
       f: { ...base, level: 2, levelSource: "ai", observation: "AI-text.", observationSources: ["Mötesrapport 15 jan"], aiLevelSuggestion: 2, aiLevelEvidence: ev },
       // En äldre rad utan nivå (JSON null) med coachens ursprung och AI:s text.
       g: { ...base, level: null, levelSource: "coach", observation: "AI-text.", observationSources: ["Mötesrapport 15 jan"] },
+      // Coachens uttryckliga 0 bredvid AI:s text (samordnarens beslut 2026-12-03): nivån är coachens, texten står kvar.
+      i: { ...base, level: 0, levelSource: "coach", observation: "AI-text.", observationSources: ["Mötesrapport 15 jan"] },
+      // En äldre rad med en nivå men utan ursprung: coachens val.
+      j: { ...base, level: 1, observation: "AI-text.", observationSources: ["Mötesrapport 15 jan"] },
     };
     const prefill: MonthlyPrefill = {
       summary: "ai",
       // h: märkning för ett område som inte finns i raden – hoppas över, märkningen tas bort.
-      areas: { a: { level: "ai", observation: "ai" }, b: { level: "ai" }, c: { observation: "ai" }, d: { observation: "ai" }, f: { observation: "ai" }, g: { observation: "ai" }, h: { level: "ai", observation: "ai" } },
+      areas: {
+        a: { level: "ai", observation: "ai" }, b: { level: "ai" }, c: { observation: "ai" }, d: { observation: "ai" }, f: { observation: "ai" }, g: { observation: "ai" },
+        h: { level: "ai", observation: "ai" }, i: { observation: "ai" }, j: { observation: "ai" },
+      },
     };
     for (const id of [draft.id, approved.id]) {
       await db.query("update public.monthly_assessments set areas = $2::jsonb, prefill = $3::jsonb where id = $1", [id, JSON.stringify(areas), JSON.stringify(prefill)]);
@@ -61,7 +68,10 @@ describe("den manuella återställningsfilen", () => {
     expect(after.areas.e).toMatchObject({ level: 1, levelSource: "ai", observation: "Godtaget." });
     // Godtagen nivå 2: texten är coachens belägg och står kvar (som under coachens egen nivå).
     expect(after.areas.f).toMatchObject({ level: 2, levelSource: "ai", observation: "AI-text.", aiLevelSuggestion: 2, aiLevelEvidence: ev });
-    expect(after.areas.g).toMatchObject({ level: null, levelSource: "coach", observation: AUTO_OBSERVATION, observationSources: null });
+    // Coachens ursprung – också utan nivå, med ett uttryckligt 0 eller (äldre rad) en nivå utan ursprung: texten står kvar (coachOwnsLevel).
+    expect(after.areas.g).toMatchObject({ level: null, levelSource: "coach", observation: "AI-text." });
+    expect(after.areas.i).toMatchObject({ level: 0, levelSource: "coach", observation: "AI-text." });
+    expect(after.areas.j).toMatchObject({ level: 1, observation: "AI-text." });
     expect(after.areas.h).toBeUndefined();
     expect(Object.keys(after.areas).sort()).toEqual(Object.keys(before.areas).sort());
     // Godkänd: orörd.
