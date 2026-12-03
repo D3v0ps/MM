@@ -12,6 +12,7 @@
 // Behörighet: hanteraren läser bara de tabeller rollen ska se (teamet: inga avstämningar, bedömningar, avvikelser,
 // rapporter, samtycken eller meddelanden). Funktionen kontrollerar dessutom själv åtkomsten per kategori.
 import type { Role } from "@/api/roles";
+import { isAutoApproved } from "@/core/auto-approve";
 import { progressionFlags, phaseLabel, type OperationalConfig } from "@/core/config";
 import { NO_SHOW_KIND_LABEL, noShowTitle, registeredBeforeMeeting } from "@/core/first-meeting";
 import { attendanceStats } from "@/core/attendance";
@@ -335,7 +336,7 @@ export function buildTimeline(db: TimelineDb, o: TimelineOpts): CaseTimeline {
       const f = progressionFlags(cfg, ma.areas);
       const prog = f.clearCount ? `Tydlig progression i ${count(f.clearCount, ["område", "områden"])}` : "Ingen tydlig progression";
       push({
-        id: `ma:${ma.id}`, at: ma.decidedAt as string, cat: "progression", icon: "chart", title: `Månadsbedömning ${monthWord(ma.month)} godkänd`,
+        id: `ma:${ma.id}`, at: ma.decidedAt as string, cat: "progression", icon: "chart", title: `Månadsbedömning ${monthWord(ma.month)} godkänd${isAutoApproved(ma) ? " automatiskt" : ""}`,
         sub: `Samlad status: ${ma.overallStatus ? LIGHT_TEXT[ma.overallStatus] : "Ej bedömd"} · ${prog}`, light: ma.overallStatus, tab: "manad", month: ma.month,
       });
     }

@@ -77,13 +77,17 @@ export function addWorkingDays<T extends string>(s: T, n: number): T {
   }
   return cur;
 }
-/** n:e arbetsdagen i en månad (n >= 1). */
-export function nthWorkingDay(month: MonthKey, n: number): LocalDate {
+/**
+ * n:e arbetsdagen i en månad (n >= 1). offDays: fler lediga dagar – t.ex. raderna i tabellen holidays. De läggs till de uträknade
+ * helgdagarna, aldrig i stället för dem: en rad som saknas i tabellen kan bara göra dagen senare, aldrig tidigare.
+ */
+export function nthWorkingDay(month: MonthKey, n: number, offDays?: ReadonlySet<LocalDate>): LocalDate {
+  const working = (s: string) => isWorkingDay(s) && !offDays?.has(dayOf(s));
   let cur = `${month}-01`;
-  let count = isWorkingDay(cur) ? 1 : 0;
+  let count = working(cur) ? 1 : 0;
   while (count < n) {
     cur = addDays(cur, 1);
-    if (isWorkingDay(cur)) count++;
+    if (working(cur)) count++;
   }
   return cur;
 }

@@ -7,6 +7,7 @@ import { hidesCommercial } from "@/api/tester-access";
 import { caseAccessIn, canSeePerson, displayName, type AccessSource } from "@/core/access";
 import { alerts, type AlertDb, type AlertItem } from "@/core/alerts";
 import { attendanceStats, repeatedAbsence, type AttendanceStats } from "@/core/attendance";
+import { isAutoApproved } from "@/core/auto-approve";
 import { PARTICIPANT_FILE_ROLES } from "@/core/attachments";
 import { buyerRefProblem } from "@/core/billing";
 import { hasContactDetails } from "@/core/contact";
@@ -1853,6 +1854,10 @@ handleQuery(caseMonthBasis, { roles: CASE_ROLES }, async (ctx, p): Promise<CaseM
     delivered: del ? { reportId: del.id, deliveredAt: del.deliveredAt as string, version: del.version || 1, correctionDraft: pending ? pending.version : null } : null,
     reportId: row?.id ?? null,
     canAssess: role === "coach",
+    autoApprovedAt: (() => {
+      const ma = assessmentFor(db, c.id, month);
+      return ma && isAutoApproved(ma) ? ma.decidedAt : null;
+    })(),
   };
 });
 

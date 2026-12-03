@@ -14,6 +14,7 @@ import { useEffect, useRef, useState } from "react";
 import { AUTOSAVE_ASSESSMENT } from "@/api/invalidation";
 import { pct, plural } from "@/core/format";
 import { DEVIATION_PNR_TEXT, deviationHasPnr } from "@/core/deviations";
+import { autoApprovedText } from "@/core/auto-approve";
 import { isAutoObservation } from "@/core/monthly-prefill";
 import { addMonths, fmtDateShort, fmtDateTime, fmtWeekday, MONTHS, monthName } from "@/core/time";
 import { newEditSession, useAutosave, type AutosaveResult } from "@/shell/autosave";
@@ -482,7 +483,11 @@ function ManadForm({ v }: { v: Ok }) {
   if (approved && ma0) {
     return (
       <Page title={`Månadsbedömning ${monthName(month)}`} crumbs={crumbs}>
-        <Notice tone="ok" title={approvedNow ? "Bedömningen är godkänd" : `Godkänd ${ma0.decidedAt ? fmtDateTime(ma0.decidedAt) : ""}`}>
+        {/* Godkänd automatiskt den 3:e arbetsdagen (Karims beslut 2026-12-03): text och ikon – bara internt, aldrig i kommunens rapport. */}
+        <Notice
+          tone="ok"
+          title={approvedNow ? "Bedömningen är godkänd" : ma0.autoApproved ? autoApprovedText(ma0.decidedAt) : `Godkänd ${ma0.decidedAt ? fmtDateTime(ma0.decidedAt) : ""}`}
+        >
           {v.report ? `Rapportens status: ${v.report.statusLabel.toLowerCase()}.` : undefined}
         </Notice>
         <Row>

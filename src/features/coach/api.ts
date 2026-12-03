@@ -512,6 +512,11 @@ export type MinVeckaView = {
     open: { caseId: string; caseNumber: string; name: string; leadCoach?: string | null; hasAi: boolean; prefilled: boolean }[];
   };
   /**
+   * Månadsbedömningar som inte godkändes automatiskt (Karims beslut 2026-12-03): uppgifterna till coachen ("Månadsbedömningen för
+   * november väntar på dig") med orsakerna i klarspråk (reasons – inga personuppgifter). En per bedömning; försvinner när den godkänns.
+   */
+  held: { taskId: string; caseId: string; caseNumber: string; name: string; month: MonthKey; reasons: string }[];
+  /**
    * Olästa meddelanden från kommunen, ett per ärende (det senaste) – samma räkning som deltagarkortets olästa (unread):
    * meddelanden från kommunens användare som coachen inte har läst. notificationId = notisen om meddelandet, om det finns en.
    */
@@ -821,6 +826,8 @@ export type AssessmentPage = Gated<{
    */
   assessment: {
     status: "draft" | "approved"; decidedAt: LocalDateTime | null; summary: string; aiSummaryDraft: string | null; overallStatus: TrafficLight | null;
+    /** Godkänd automatiskt den 3:e arbetsdagen (Karims beslut 2026-12-03) – "Godkänd automatiskt" med datumet. Bara internt. */
+    autoApproved: boolean;
     /** AI-utkastet till sammanfattningen hänvisar till underlaget – inte ifyllt, märkt "kontrollera" (samordnarens beslut 2026-12-03). */
     aiSummaryDraftNeedsReview: boolean;
     /** Radens version – expectedVersion vid nästa sparning. null = raden finns inte ännu. */

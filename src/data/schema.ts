@@ -311,8 +311,11 @@ export type TaskStatus = (typeof TASK_STATUSES)[number];
  * report_correction = rätta rapporter som redan är lämnade till kommunen efter ett ändrat startdatum (Karims beslut 2026-10-29,
  * src/features/arenden/start-handlers.ts). Går till samordnaren med ärendenumret och perioderna – aldrig namnet. Kolumnen är
  * text utan check – ingen migration behövs.
+ * assessment_held = månadsbedömningen godkändes inte automatiskt (Karims beslut 2026-12-03, src/features/coach/auto-approve.ts): till
+ * huvudcoachen (annars intagsansvarige, annars samordnaren), en per bedömning (fast id task-ma-held-<bedömning>), med månaden och
+ * orsakerna i klarspråk – aldrig personuppgifter. Stängs när bedömningen godkänns (automatiskt eller av coachen).
  */
-export const TASK_KINDS = ["customer_decision", "protected_order", "billing_question", "pulse_contact", "participant_contact", "report_correction"] as const;
+export const TASK_KINDS = ["customer_decision", "protected_order", "billing_question", "pulse_contact", "participant_contact", "report_correction", "assessment_held"] as const;
 export type TaskKind = (typeof TASK_KINDS)[number];
 
 /**

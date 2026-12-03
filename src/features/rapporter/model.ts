@@ -17,6 +17,7 @@ import { pulseAnswerView, satisfiedRangesText } from "@/core/pulse";
 import { areaName, endReasonLabel, eventLabel, isAbortEndReason, personName } from "@/core/labels";
 import { orderPeriodText } from "@/core/cases";
 import { areaForMonth, secondaryAreaForMonth, trackForMonth } from "@/core/area-changes";
+import { AUTO_APPROVER } from "@/core/auto-approve";
 import { addDays, addMonths, dayOf, diffDays, isoWeek, MONTHS, monday, monthEnd, monthKey, monthName, weekMonday, type LocalDate, type LocalDateTime, type MonthKey } from "@/core/time";
 import { by, groupBy, sum, uniq } from "@/core/util";
 import type { AttendanceStatus, Case, Db, MonthlyAssessment, MonthlyPlan, Person, Report, ReportKind, TrafficLight } from "@/data/schema";
@@ -459,6 +460,12 @@ function progressionModel(cfg: OperationalConfig, ma: MonthlyAssessment): Monthl
  * uppföljning med kommunen är borttagna (Karims beslut 2026-12-02). En levererad rapport som frystes före beslutet har kvar
  * raderna i sin ögonblicksbild och visas som den levererades (PLAN_LABELS_BEFORE_2026_12_02).
  */
+/**
+ * Vem som står under bedömningen i månadsrapporten: coachen som godkände den, och huvudcoachen när den godkändes automatiskt (Karims
+ * beslut 2026-12-03, decided_by "system") – kommunen ser aldrig hur bedömningen godkändes.
+ */
+const approverOf = (ma: Pick<MonthlyAssessment, "decidedBy">, c: Pick<Case, "leadCoachId">): string | null =>
+  ma.decidedBy && ma.decidedBy !== AUTO_APPROVER ? ma.decidedBy : c.leadCoachId;
 const planModel = (plan: MonthlyPlan | null): Kv[] | null =>
   plan ? [["Mål 1", plan.goal1 || "Framgår inte"], ["Mål 2", plan.goal2 || "Framgår inte"], ["Planerade aktiviteter", plan.plannedActivities || "Framgår inte"]] : null;
 /** Planens rader som togs bort ur månadsrapporten (Karims beslut 2026-12-02) – finns bara i ögonblicksbilder från före beslutet. */
@@ -522,7 +529,7 @@ function buildMonthly(src: Src, env: ReportEnv, r: Report): MonthlyModel | null 
     events: eventRows(src.events(c.id, from, to)),
     deviations: deviationModel(src, devs, rep),
     nextMonth: monthName(addMonths(mk, 1)), plan: ok ? planModel(src.plan(c.id, mk)) : null,
-    assessment: ok ? { overallStatus: maRaw.overallStatus, summary: maRaw.summary || "Framgår inte.", coach: profileName(src.db, maRaw.decidedBy || c.leadCoachId), date: dFull(maRaw.decidedAt) } : null,
+    assessment: ok ? { overallStatus: maRaw.overallStatus, summary: maRaw.summary || "Framgår inte.", coach: profileName(src.db, approverOf(maRaw, c)), date: dFull(maRaw.decidedAt) } : null,
   };
 }
 

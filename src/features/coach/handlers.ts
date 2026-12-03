@@ -16,6 +16,7 @@ import type { Activity, AiRun, AiRunKind, AreaAssessment, Attendance, Case, Chec
 import { simulateCheckInSuggestions, simulatedTranscript, type AiSource, type CheckInSuggestions } from "../_shared/ai-sim";
 import { canEditCase, contractOf, customerDecisionTask, notifyReferrer, upsert } from "../_shared/context";
 import { blankArea, newAssessment, newCheckIn, newIntake, newPlan } from "../_shared/rows";
+import { closeHeldTask } from "./auto-approve";
 import { assessmentNotNeededText, loadPrefill, prefillAssessmentId, prefilledPlan, prefillPlanId, refreshMonthlyPrefill, refreshPrefillAfterAttendance } from "../_shared/monthly-prefill";
 import { approvalCounts, hasAiFilled, keptPrefill, levelSourceOf, missingAreas, nextLevelSource, observationSourcesFor, withAutoAreas } from "@/core/monthly-prefill";
 import {
@@ -619,6 +620,8 @@ handleCommand(assessmentSave, { roles: ["coach"] }, async (ctx, p) => {
   if (p.approve) {
     const rep = await ctx.repo.table("reports").first({ kind: "monthly", caseId: c.id, month: p.month });
     if (rep && rep.status === "draft") await ctx.repo.table("reports").update(rep.id, { status: "reviewed" });
+    // Uppgiften "Månadsbedömningen … väntar på dig" (det automatiska godkännandet stoppades, Karims beslut 2026-12-03) är klar.
+    await closeHeldTask(ctx, ma.id, "Godkänd av coachen.");
   }
   if (nextPlan) await upsert(plans, nextPlan);
   // Revisionsloggen: vid godkännandet antalen per ursprung och att coachen gått igenom bedömningen – bara antal.

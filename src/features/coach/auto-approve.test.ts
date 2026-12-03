@@ -1,0 +1,364 @@
+// Månadsbedömningen godkänns automatiskt den 3:e arbetsdagen (Karims beslut 2026-12-03) mot testdatat i minnet (MemoryRuntime, samma
+// hanterare och jobbsteg som appen):
+//   * inte före dagen, från kl. 00.00 dagen; helgdagar (också tabellen holidays) flyttar dagen; bara månaden att bedöma nu; golvet
+//   * exakt följderna av coachens godkännande: status, decided_by "system", decided_at, versionen + 1, rapporten granskad, inget levereras
+//   * varje orsak att inte godkänna (samlad status, område utan observation, AI-text utan samtycke, källhänvisning, "kontrollera",
+//     personnummer, känsliga ord) – uppgiften till huvudcoachen (annars intagsansvarige), revisionsloggen bara med id:n och koder
+//   * coachens godkända rader rörs aldrig; en samtidig sparning av coachen vinner; idempotent; ett pågående AI-utkast väntar
+//   * kommunen ser aldrig att bedömningen godkändes automatiskt
+import { beforeEach, describe, expect, it } from "vitest";
+import type { CommandDef, ParamsOf, QueryDef, ResultOf } from "@/api/contract";
+import { SYSTEM_ACTOR, type Actor, type Role } from "@/api/roles";
+import type { Ctx } from "@/api/server";
+import { AUTO_APPROVER, autoApproveDay, heldTaskId, HOLD_REASON_TEXT, isAutoApproved } from "@/core/auto-approve";
+import { BOTKYRKA_CONFIG } from "@/core/config";
+import { autoArea } from "@/core/monthly-prefill";
+import { listPersonas } from "@/data/actors";
+import type { MemoryData } from "@/data/memory";
+import { createMemoryRuntime, demoClock, type MemoryRuntime } from "@/data/memory-runtime";
+import type { AppRepo, AreaAssessment, TableName, Tables } from "@/data/schema";
+import { createSeed, DEMO_START } from "@/data/seed";
+import { AUTO_APPROVED_SEED } from "@/data/seed/decisions-2026-12-03";
+import { personName } from "@/core/labels";
+import { reportApprove, reportDeliver, reportDocument } from "@/features/rapporter/api";
+import { assessmentPage, assessmentSave, minVecka } from "./api";
+import { closeHeldTask, ensureAutoApprovals, HELD_TASK_KIND } from "./auto-approve";
+
+const SEED: MemoryData<Tables> = createSeed();
+let rt: MemoryRuntime;
+beforeEach(() => {
+  rt = createMemoryRuntime({ data: structuredClone(SEED), clock: demoClock(DEMO_START) });
+});
+const as = (userId: string, role?: Role): Actor => {
+  const p = listPersonas(rt.raw()).find((x) => x.actor.userId === userId && (!role || x.actor.role === role));
+  if (!p) throw new Error(`Ingen testperson ${userId}`);
+  return p.actor;
+};
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const run = <D extends CommandDef<any, any>>(def: D, input: ParamsOf<D>, actor: Actor) => rt.run("command", def.key, input, actor) as Promise<ResultOf<D>>;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const q = <D extends QueryDef<any, any>>(def: D, input: ParamsOf<D>, actor: Actor) => rt.run("query", def.key, input, actor) as Promise<ResultOf<D>>;
+const rows = <N extends TableName>(name: N): Tables[N][] => rt.store.rows(name);
+const amira = () => as("u-amira", "coach");
+const maria = () => as("k-maria", "kommun_handlaggare");
+const NADIA = "case-260143"; // huvudcoach Amira, januari är ett utkast, rapporten rep-16011 ett utkast
+const NADIA_JAN = "rep-16011";
+const JAN = "2027-01";
+const DAY3 = "2027-02-03"; // februari 2027: måndag 1, tisdag 2, onsdag 3
+const maOf = (caseId: string, month = JAN) => rows("monthly_assessments").find((m) => m.caseId === caseId && m.month === month)!;
+const planOf = (caseId: string, month = JAN) => rows("monthly_plans").find((p) => p.caseId === caseId && p.month === month);
+const sys = (): Ctx => rt.ctxFor(SYSTEM_ACTOR);
+const log = (action: string) => rows("audit_log").filter((l) => l.action === action);
+const taskOf = (assessmentId: string) => rows("tasks").find((t) => t.id === heldTaskId(assessmentId));
+const at = (t: string) => rt.clock.set(t);
+const job = (ctx: Ctx = sys(), floor: string | null = null) => ensureAutoApprovals(ctx, { floor });
+const AREAS = BOTKYRKA_CONFIG.progression.areas;
+
+/** Nadias januari som klarar kontrollen: samlad status, inga texter som stoppas, områdena automatiska. */
+const clean = (caseId = NADIA, patch: Partial<Tables["monthly_assessments"]> = {}) => {
+  const ma = maOf(caseId);
+  const areas = Object.fromEntries(AREAS.map((k) => [k, { ...autoArea(), nextStep: "Fortsätta med yrkesmomenten." }]));
+  rt.store.updateRow("monthly_assessments", ma.id, { status: "draft", decidedBy: null, decidedAt: null, areas, overallStatus: "green", summary: "Deltagaren har följt planen under månaden och deltagit i yrkesmomenten.", prefill: {}, ...patch });
+  const plan = planOf(caseId);
+  if (plan) rt.store.updateRow("monthly_plans", plan.id, { goal1: "Skicka tre ansökningar.", goal2: "Öva inför intervju.", plannedActivities: "Yrkesmoment två dagar i veckan och en coachträff." });
+  // En kopia: maOf ger raden i minnet, som jobbet ändrar på plats.
+  return structuredClone(maOf(caseId));
+};
+const withArea = (caseId: string, key: string, a: Partial<AreaAssessment>) => {
+  const ma = maOf(caseId);
+  rt.store.updateRow("monthly_assessments", ma.id, { areas: { ...ma.areas, [key]: { ...ma.areas[key], ...a } } });
+};
+
+describe("dagen (Karims beslut 2026-12-03: \"3:e arbetsdagen\")", () => {
+  it("den 3:e arbetsdagen i månaden efter – helgdagarna räknas bort, och tabellens rader kan bara flytta dagen senare", () => {
+    expect(autoApproveDay("2027-01", 3)).toBe("2027-02-03");
+    // Januari 2027: nyårsdagen (fredag 1) och trettondedag jul (onsdag 6) – måndag 4, tisdag 5, torsdag 7.
+    expect(autoApproveDay("2026-12", 3)).toBe("2027-01-07");
+    // November 2026 -> december: tisdag 1, onsdag 2, torsdag 3 (dagen för driftsättningen).
+    expect(autoApproveDay("2026-11", 3)).toBe("2026-12-03");
+    // Påsken 2026: långfredagen 3 april, annandag påsk 6 april – april: onsdag 1, torsdag 2, tisdag 7.
+    expect(autoApproveDay("2026-03", 3)).toBe("2026-04-07");
+    expect(autoApproveDay("2027-01", 3, new Set(["2027-02-02"]))).toBe("2027-02-04");
+    // En rad som saknas i tabellen gör inte dagen tidigare: de uträknade helgdagarna gäller ändå.
+    expect(autoApproveDay("2026-12", 3, new Set())).toBe("2027-01-07");
+  });
+});
+
+describe("jobbsteget", () => {
+  it("inte före dagen: kl. 23.59 dagen före godkänns ingenting och ingen uppgift skapas", async () => {
+    const before = clean();
+    at("2027-02-02T23:59");
+    const r = await job();
+    expect(r).toMatchObject({ month: JAN, approved: [], held: [] });
+    expect(maOf(NADIA)).toEqual(before);
+    expect(rows("tasks").filter((t) => t.kind === HELD_TASK_KIND)).toEqual([]);
+    // Bara testdatats rad (decembers automatiska godkännande för BOT-26-0145).
+    expect(log("assessment.auto_approved").map((l) => l.details.caseId)).toEqual([AUTO_APPROVED_SEED.caseId]);
+  });
+
+  it("dagen kl. 00.00: exakt coachens godkännande – status, decided_by system, tiden, versionen + 1, rapporten granskad, inget levereras; loggat med id:n", async () => {
+    const before = clean();
+    const outbound = rows("outbound_messages").length;
+    at(`${DAY3}T00:00`);
+    const r = await job();
+    expect(r.approved).toContain(before.id);
+    const ma = maOf(NADIA);
+    expect(ma).toEqual({ ...before, status: "approved", decidedBy: AUTO_APPROVER, decidedAt: `${DAY3}T00:00`, version: before.version + 1 });
+    expect(isAutoApproved(ma)).toBe(true);
+    // Samlad status, områdena, texterna och planen är som förut – regeln sätter ingenting själv.
+    expect(ma.overallStatus).toBe("green");
+    const rep = rows("reports").find((x) => x.id === NADIA_JAN)!;
+    expect(rep).toMatchObject({ status: "reviewed", deliveredAt: null });
+    expect(rows("outbound_messages")).toHaveLength(outbound);
+    const l = log("assessment.auto_approved").filter((x) => x.entityId === ma.id);
+    expect(l).toHaveLength(1);
+    expect(l[0]).toMatchObject({ actorId: AUTO_APPROVER, contractId: "c-bot", details: { caseId: NADIA, caseIds: [NADIA], month: JAN, version: ma.version, reportId: NADIA_JAN, workingDay: 3, automatic: true } });
+    // Bara id:n, månaden och antal – aldrig text.
+    for (const v of Object.values(l[0].details)) expect(typeof v === "string" ? v.length < 40 : true).toBe(true);
+    expect(JSON.stringify(l[0].details)).not.toContain("Deltagaren");
+  });
+
+  it("en helgdag i tabellen holidays flyttar dagen: inte den dagen, utan nästa arbetsdag", async () => {
+    clean();
+    rt.store.insertRow("holidays", { date: "2027-02-03", name: "Extra ledig dag (påhittad)" } as Tables["holidays"]);
+    at(`${DAY3}T12:00`);
+    expect((await job()).approved).toEqual([]);
+    expect(maOf(NADIA).status).toBe("draft");
+    at("2027-02-04T00:00");
+    expect((await job()).approved).toContain(maOf(NADIA).id);
+    expect(maOf(NADIA).status).toBe("approved");
+  });
+
+  it("bara månaden att bedöma nu: ett äldre utkast (december) rörs aldrig", async () => {
+    clean();
+    const dec = rows("monthly_assessments").find((m) => m.month === "2026-12" && m.status === "approved")!;
+    rt.store.updateRow("monthly_assessments", dec.id, { status: "draft", decidedBy: null, decidedAt: null, overallStatus: "green" });
+    const before = structuredClone(rt.store.getRow("monthly_assessments", dec.id));
+    at(`${DAY3}T00:05`);
+    await job();
+    expect(rt.store.getRow("monthly_assessments", dec.id)).toEqual(before);
+    expect(taskOf(dec.id)).toBeUndefined();
+  });
+
+  it("golvet (testmiljöns testdata): en dag som började senast vid golvet rörs inte", async () => {
+    clean();
+    at(`${DAY3}T00:05`);
+    expect((await job(sys(), `${DAY3}T00:00`)).approved).toEqual([]);
+    expect(maOf(NADIA).status).toBe("draft");
+    expect((await job(sys(), "2027-02-02T23:59")).approved).toContain(maOf(NADIA).id);
+  });
+
+  it("utan progression.autoApprove i avtalet är regeln avstängd", async () => {
+    clean();
+    const contract = rows("contracts").find((c) => c.id === "c-bot")!;
+    const { autoApprove: _a, ...progression } = contract.config.progression as typeof BOTKYRKA_CONFIG.progression;
+    void _a;
+    rt.store.updateRow("contracts", contract.id, { config: { ...contract.config, progression } as typeof contract.config });
+    at(`${DAY3}T00:05`);
+    expect(await job()).toMatchObject({ approved: [], held: [] });
+    expect(maOf(NADIA).status).toBe("draft");
+  });
+
+  it("idempotent: en körning till ändrar ingenting och loggar inget nytt – varken godkännanden eller uppgifter", async () => {
+    clean();
+    at(`${DAY3}T00:05`);
+    await job();
+    const snapshot = { ma: structuredClone(rows("monthly_assessments")), tasks: structuredClone(rows("tasks")), log: rows("audit_log").length, reports: structuredClone(rows("reports")) };
+    at(`${DAY3}T00:15`);
+    const again = await job();
+    expect(again.approved).toEqual([]);
+    expect(rows("monthly_assessments")).toEqual(snapshot.ma);
+    expect(rows("tasks")).toEqual(snapshot.tasks);
+    expect(rows("reports")).toEqual(snapshot.reports);
+    expect(rows("audit_log")).toHaveLength(snapshot.log);
+  });
+
+  it("coachens godkända bedömningar rörs aldrig", async () => {
+    clean();
+    expect(await run(assessmentSave, { caseId: NADIA, month: JAN, approve: true, reviewed: true, expectedVersion: maOf(NADIA).version }, amira())).toMatchObject({ ok: true });
+    const approved = structuredClone(rows("monthly_assessments").filter((m) => m.status === "approved"));
+    at(`${DAY3}T00:05`);
+    await job();
+    for (const m of approved) expect(rt.store.getRow("monthly_assessments", m.id)).toEqual(m);
+    expect(maOf(NADIA).decidedBy).toBe("u-amira");
+  });
+
+  it("en samtidig sparning av coachen vinner: versionen stämmer inte – inget skrivs, och nästa körning godkänner det coachen sparade", async () => {
+    clean();
+    at(`${DAY3}T00:05`);
+    const base = sys();
+    // Coachen sparar mellan jobbets läsning och skrivning.
+    const racing: Ctx = {
+      ...base,
+      system: {
+        table: ((name: TableName) => {
+          const t = base.system.table(name);
+          if (name !== "monthly_assessments") return t;
+          return {
+            ...t,
+            list: async (...a: Parameters<typeof t.list>) => {
+              const out = await t.list(...a);
+              const ma = maOf(NADIA);
+              if (ma.status === "draft") rt.store.updateRow("monthly_assessments", ma.id, { summary: "Coachens nya sammanfattning utan hänvisningar.", version: ma.version + 1 });
+              return out;
+            },
+          };
+        }) as AppRepo["table"],
+      } as AppRepo,
+    };
+    const r = await job(racing);
+    expect(r.conflicts).toBeGreaterThan(0);
+    expect(r.approved).not.toContain(maOf(NADIA).id);
+    expect(maOf(NADIA)).toMatchObject({ status: "draft", summary: "Coachens nya sammanfattning utan hänvisningar." });
+    expect(log("assessment.auto_approved").filter((x) => x.entityId === maOf(NADIA).id)).toEqual([]);
+    expect(rows("reports").find((x) => x.id === NADIA_JAN)?.status).toBe("draft");
+    // Nästa körning.
+    at(`${DAY3}T00:15`);
+    expect((await job()).approved).toContain(maOf(NADIA).id);
+    expect(maOf(NADIA)).toMatchObject({ status: "approved", summary: "Coachens nya sammanfattning utan hänvisningar." });
+  });
+
+  it("ett AI-utkast som pågår: vänta till nästa körning – inget godkänns, ingen uppgift", async () => {
+    clean();
+    const run0 = rows("ai_runs")[0];
+    rt.store.insertRow("ai_runs", { ...structuredClone(run0), id: "ai-pagar-test", caseId: NADIA, kind: "monthly_draft", inputRef: JAN, status: "running", output: null });
+    at(`${DAY3}T00:05`);
+    const r = await job();
+    expect(r.waiting).toBeGreaterThan(0);
+    expect(maOf(NADIA).status).toBe("draft");
+    expect(taskOf(maOf(NADIA).id)).toBeUndefined();
+  });
+});
+
+describe("orsakerna att inte godkänna automatiskt – en uppgift till huvudcoachen", () => {
+  const reasonCases: [string, () => void, string][] = [
+    ["samlad status saknas", () => clean(NADIA, { overallStatus: null }), "overall_status"],
+    ["ett område på nivå 2 utan observation", () => { clean(); withArea(NADIA, AREAS[0], { level: 2, levelSource: "coach" }); }, "incomplete"],
+    ["AI-text står kvar utan samtycke (återställningen väntar)", () => {
+      clean(NADIA, { prefill: { areas: { [AREAS[0]]: { observation: "ai" } } } });
+      withArea(NADIA, AREAS[0], { observation: "Har skickat två ansökningar under månaden." });
+      rt.store.updateRow("cases", NADIA, { aiConsentStatus: "revoked" });
+    }, "ai_without_consent"],
+    ["en observation hänvisar till underlaget", () => { clean(); withArea(NADIA, AREAS[1], { observation: "Enligt anteckningen har deltagaren skrivit ett nytt CV." }); }, "source_refs"],
+    ["AI-text märkt kontrollera står kvar", () => {
+      clean();
+      const text = "Har skrivit ett nytt CV och skickat två ansökningar.";
+      withArea(NADIA, AREAS[1], { observation: text, aiObservationDraft: { text, sources: ["Anteckning 9 jan"], needsReview: true } });
+    }, "needs_review"],
+    ["ett personnummer i planen", () => { clean(); rt.store.updateRow("monthly_plans", planOf(NADIA)!.id, { goal1: "Ring 19850101-1234 om praktiken." }); }, "pnr"],
+    ["ett känsligt ord i sammanfattningen", () => clean(NADIA, { summary: "Har problem med hälsan och väntar på svar från läkaren." }), "sensitive"],
+    ["belastningsregistret i nästa steg", () => { clean(); withArea(NADIA, AREAS[2], { nextStep: "Begära utdrag ur belastningsregistret." }); }, "sensitive"],
+  ];
+  for (const [label, setup, code] of reasonCases) {
+    it(`${label}: inte godkänd, uppgiften till Amira med orsaken i klarspråk, loggat med koden (${code})`, async () => {
+      setup();
+      const before = structuredClone(maOf(NADIA));
+      at(`${DAY3}T00:05`);
+      const r = await job();
+      const ma = maOf(NADIA);
+      expect(ma).toEqual(before);
+      expect(r.held.find((h) => h.id === ma.id)?.reasons).toContain(code);
+      const t = taskOf(ma.id)!;
+      expect(t).toMatchObject({ kind: HELD_TASK_KIND, toRole: "coach", toId: "u-amira", fromId: AUTO_APPROVER, status: "open", caseIds: [NADIA], month: JAN });
+      expect(t.text).toContain("Månadsbedömningen för januari 2027 väntar på dig.");
+      expect(t.text).toContain(HOLD_REASON_TEXT[code as keyof typeof HOLD_REASON_TEXT]);
+      // Aldrig personuppgifter eller ordet som kontrollen hittade.
+      expect(t.text).not.toMatch(/19850101|1234|hälsan|läkaren|belastningsregistret|anteckningen|Nadia/);
+      const l = log("assessment.auto_approve_held").filter((x) => x.entityId === ma.id);
+      expect(l).toHaveLength(1);
+      expect(l[0].details).toMatchObject({ caseId: NADIA, month: JAN, taskId: t.id });
+      expect(l[0].details.reasons).toContain(code);
+      expect(JSON.stringify(l[0].details)).not.toMatch(/19850101|hälsan|läkaren|belastnings|anteckningen/);
+      // Rapporten är kvar som utkast.
+      expect(rows("reports").find((x) => x.id === NADIA_JAN)?.status).toBe("draft");
+    });
+  }
+
+  it("ett AI-utkast som inte är ifyllt (bara förslaget i rutan) stoppar inget", async () => {
+    clean();
+    withArea(NADIA, AREAS[1], { aiObservationDraft: { text: "Enligt anteckningen har deltagaren skrivit ett CV.", sources: ["Anteckning 9 jan"], needsReview: true } });
+    at(`${DAY3}T00:05`);
+    expect((await job()).approved).toContain(maOf(NADIA).id);
+  });
+
+  it("samma orsaker igen: ingen ny loggrad; nya orsaker: uppgiften får den nya texten och en ny loggrad; borta: godkänd och uppgiften klar", async () => {
+    clean(NADIA, { overallStatus: null });
+    at(`${DAY3}T00:05`);
+    await job();
+    const id = maOf(NADIA).id;
+    at(`${DAY3}T00:15`);
+    await job();
+    expect(log("assessment.auto_approve_held").filter((x) => x.entityId === id)).toHaveLength(1);
+    rt.store.updateRow("monthly_assessments", id, { summary: "Deltagaren väntar på besked från vårdcentralen." });
+    at(`${DAY3}T00:25`);
+    await job();
+    expect(log("assessment.auto_approve_held").filter((x) => x.entityId === id)).toHaveLength(2);
+    expect(taskOf(id)?.text).toContain(HOLD_REASON_TEXT.sensitive);
+    rt.store.updateRow("monthly_assessments", id, { overallStatus: "yellow", summary: "Deltagaren har följt planen." });
+    at(`${DAY3}T00:35`);
+    expect((await job()).approved).toContain(id);
+    expect(taskOf(id)).toMatchObject({ status: "done", doneBy: AUTO_APPROVER, doneNote: "Godkänd automatiskt." });
+  });
+
+  it("coachen godkänner själv som förut – uppgiften blir klar", async () => {
+    clean(NADIA, { overallStatus: null });
+    at(`${DAY3}T00:05`);
+    await job();
+    const id = maOf(NADIA).id;
+    expect(taskOf(id)?.status).toBe("open");
+    expect(await run(assessmentSave, { caseId: NADIA, month: JAN, overallStatus: "green", expectedVersion: maOf(NADIA).version }, amira())).toMatchObject({ ok: true });
+    expect(await run(assessmentSave, { caseId: NADIA, month: JAN, approve: true, reviewed: true, expectedVersion: maOf(NADIA).version }, amira())).toMatchObject({ ok: true });
+    expect(maOf(NADIA)).toMatchObject({ status: "approved", decidedBy: "u-amira" });
+    expect(taskOf(id)).toMatchObject({ status: "done", doneBy: "u-amira", doneNote: "Godkänd av coachen." });
+    // closeHeldTask är idempotent.
+    expect(await closeHeldTask(sys(), id, "x")).toBe(false);
+  });
+
+  it("utan huvudcoach går uppgiften till avtalets intagsansvarige", async () => {
+    clean(NADIA, { overallStatus: null });
+    rt.store.updateRow("cases", NADIA, { leadCoachId: null });
+    const intake = rows("contracts").find((c) => c.id === "c-bot")!.intakeCoachId;
+    expect(intake).toBeTruthy();
+    at(`${DAY3}T00:05`);
+    await job();
+    expect(taskOf(maOf(NADIA).id)).toMatchObject({ toRole: "coach", toId: intake });
+  });
+
+  it("Min vecka: huvudcoachen ser uppgiften med orsakerna – inte en annan coach", async () => {
+    clean(NADIA, { overallStatus: null });
+    at(`${DAY3}T00:05`);
+    await job();
+    const v = await q(minVecka, {}, amira());
+    const h = v.held.find((x) => x.caseId === NADIA);
+    expect(h).toMatchObject({ month: JAN, reasons: HOLD_REASON_TEXT.overall_status, caseNumber: "BOT-26-0143" });
+    const other = listPersonas(rt.raw()).find((p) => p.actor.role === "coach" && p.actor.userId !== "u-amira")!.actor;
+    expect((await q(minVecka, {}, other)).held.find((x) => x.caseId === NADIA)).toBeUndefined();
+  });
+});
+
+describe("det som visas", () => {
+  it("sidan Månadsbedömning: autoApproved bara för den automatiskt godkända (testdatats december för BOT-26-0145)", async () => {
+    const auto = await q(assessmentPage, { caseId: AUTO_APPROVED_SEED.caseId, month: AUTO_APPROVED_SEED.month }, amira());
+    if (auto.kind !== "ok") throw new Error("sidan visas inte");
+    expect(auto.assessment).toMatchObject({ status: "approved", autoApproved: true, decidedAt: "2027-01-07T00:10" });
+    const coach = await q(assessmentPage, { caseId: NADIA, month: "2026-12" }, amira());
+    if (coach.kind !== "ok") throw new Error("sidan visas inte");
+    expect(coach.assessment).toMatchObject({ status: "approved", autoApproved: false });
+  });
+
+  it("kommunen ser aldrig att bedömningen godkändes automatiskt: rapporten har huvudcoachen och inget om hur", async () => {
+    clean();
+    at(`${DAY3}T00:05`);
+    await job();
+    expect(maOf(NADIA).decidedBy).toBe(AUTO_APPROVER);
+    expect(await run(reportApprove, { reportId: NADIA_JAN }, amira())).toMatchObject({ ok: true });
+    expect(await run(reportDeliver, { reportId: NADIA_JAN }, amira())).toMatchObject({ ok: true });
+    const d = await q(reportDocument, { reportId: NADIA_JAN }, maria());
+    if (!d.ok) throw new Error(`Rapporten visas inte: ${d.reason}`);
+    const text = JSON.stringify(d);
+    expect(text).toContain(personName(rows("profiles"), "u-amira"));
+    expect(text).not.toMatch(/automatisk|Automatisk|"system"|Systemet/);
+    const snapshot = JSON.stringify(rows("reports").find((r) => r.id === NADIA_JAN)?.snapshot ?? null);
+    expect(snapshot).not.toMatch(/automatisk|"system"/);
+  });
+});

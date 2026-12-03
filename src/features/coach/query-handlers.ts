@@ -5,6 +5,7 @@ import { handleQuery, type Ctx } from "@/api/server";
 import { hidesCommercial, visibleNotifications } from "@/api/tester-access";
 import { loadDb } from "@/api/load";
 import { alerts, type AlertItem } from "@/core/alerts";
+import { heldTaskReasons, isAutoApproved } from "@/core/auto-approve";
 import { progressStepLabel } from "@/core/bonus";
 import { attendanceStats, repeatedAbsence, unregistered } from "@/core/attendance";
 import { phaseSince, stuck } from "@/core/cases";
@@ -31,7 +32,8 @@ import type { Case, CheckIn, Contract, MonthlyPrefill, Person, Report } from "@/
 import { ACTIVITY_TYPES, GOALS, OBSTACLES, TRACKS } from "@/data/seed/constants";
 import { orgSettingsFor } from "../_shared/context";
 import { ordersToReceive } from "../_shared/intake";
-import { aiOff, hasSourceRefs, internalNoteIds, RECORDING_BLOCK_TEXT, recordingBlock } from "../_shared/ai-port";
+import { aiOff, internalNoteIds, RECORDING_BLOCK_TEXT, recordingBlock } from "../_shared/ai-port";
+import { draftNeedsReview } from "../_shared/auto-approve-holds";
 import { recordingOffered } from "../_shared/ai-types";
 import { aiRunError, type MonthlyDraftOutput } from "../_shared/voice-jobs";
 import { loadPrefill } from "../_shared/monthly-prefill";
@@ -284,6 +286,15 @@ handleQuery(minVecka, { roles: ["coach"] }, async (ctx): Promise<MinVeckaView> =
   // testare. Bara läsning via ctx.repo (policyn för bonus_claims).
   const bonusModelOf = (contractId: string) => bonusModel(envs.find((e) => e.contractId === contractId)?.cfg);
   const suggested = hidesCommercial(ctx.actor) || !ids.length ? [] : await ctx.repo.table("bonus_claims").list({ caseId: { in: ids }, status: "suggested" });
+  // Månadsbedömningar som inte godkändes automatiskt (Karims beslut 2026-12-03): uppgifterna till mig – läst via ctx.repo (policyn för
+  // tasks: mottagaren). Texten har bara månaden och orsakerna; namnet kommer från ärendet som coachen redan ser.
+  const heldTasks = (await ctx.repo.table("tasks").list({ kind: "assessment_held", status: "open", toId: me })).sort(by("createdAt"));
+  const held: MinVeckaView["held"] = [];
+  for (const t of heldTasks) {
+    const c = t.caseIds.length === 1 ? caseById.get(t.caseIds[0]) : undefined;
+    if (!c || !t.month) continue;
+    held.push({ taskId: t.id, ...row(c), month: t.month, reasons: heldTaskReasons(t.text, t.month) });
+  }
   return {
     now,
     autoPresentAt: auto.autoPresent ? auto.autoPresentAt : null,
@@ -324,6 +335,7 @@ handleQuery(minVecka, { roles: ["coach"] }, async (ctx): Promise<MinVeckaView> =
       checkInId: ci.id, ...row(caseById.get(ci.caseId) as Case), heldAt: ci.heldAt, inputMethod: ci.inputMethod,
       audioDeletedAt: ci.ai?.audioDeletedAt ?? null, rawTranscriptDeleteBy: ci.ai?.rawTranscriptDeleteBy ?? null,
     })),
+    held,
     monthly: {
       month: pm, dueAt: monthDue ?? `${monthEnd(addMonths(pm, 1))}T23:59`, dueNote: monthDueNote(main.cfg),
       done: assessments.length - maOpen.length, total: assessments.length,
@@ -669,7 +681,8 @@ handleQuery(assessmentPage, { roles: ["coach"] }, async (ctx, p) => {
   const plan = planOf(db, c.id, month);
   // Ett AI-utkast som hänvisar till underlaget märks "kontrollera": märkt när det skrevs (needsReview) eller – för utkast från före
   // märkningen – samma kontroll nu (hasSourceRefs, bara läsning).
-  const review = (text: string, flagged?: boolean) => flagged === true || hasSourceRefs(text, { month });
+  // Samma regel som kontrollen före det automatiska godkännandet (draftNeedsReview i src/features/_shared/auto-approve-holds.ts).
+  const review = (text: string, flagged?: boolean) => draftNeedsReview({ text, needsReview: flagged }, month);
   // En månad som inte behöver någon månadsbedömning (för få inskrivna dagar – samma regel som rapportjobbet, coachens sparning
   // och AI-utkastet, needsAssessment) och inte har någon: sidan visar talen i stället för formuläret och AI-knappen.
   const need = monthReportNeed(c, month, env.cfg.reportSchedule?.monthly?.minEnrolledDays);
@@ -733,12 +746,14 @@ handleQuery(assessmentPage, { roles: ["coach"] }, async (ctx, p) => {
     assessment: ma
       ? {
           status: ma.status, decidedAt: ma.decidedAt, summary: ma.summary ?? "", aiSummaryDraft: aiOk ? ma.aiSummaryDraft : null, overallStatus: ma.overallStatus, version: ma.version,
+          autoApproved: isAutoApproved(ma),
           aiSummaryDraftNeedsReview: aiOk && !!ma.aiSummaryDraft?.trim() && summaryReview(ma.aiSummaryDraft),
           saved: true, prefill: marks, overallFrom: marks.overallStatus?.heldAt ?? null,
         }
       : pre
         ? {
             status: "draft" as const, decidedAt: null, summary: pre.summary, aiSummaryDraft: null, aiSummaryDraftNeedsReview: false, overallStatus: pre.overallStatus, version: null, saved: false,
+            autoApproved: false,
             prefill: marks, overallFrom: marks.overallStatus?.heldAt ?? null,
           }
         : null,
@@ -793,7 +808,7 @@ async function latestMonthlyDraft(ctx: Ctx, caseId: string, month: MonthKey, las
   const out = run.status === "succeeded" ? (run.output as MonthlyDraftOutput | null) : null;
   // Utkastet som det skrevs – texten ändras aldrig. needsReview: märkt när det skrevs, eller samma kontroll nu för ett äldre utkast.
   const draft = (d: MonthlyDraftOutput["plan"] | undefined) =>
-    d ? { text: d.text, sources: [...d.sources], noEvidence: d.noEvidence, needsReview: !d.noEvidence && (d.needsReview === true || hasSourceRefs(d.text, { month })) } : null;
+    d ? { text: d.text, sources: [...d.sources], noEvidence: d.noEvidence, needsReview: draftNeedsReview(d, month) } : null;
   return {
     aiRunId: run.id, status: run.status, error: aiRunError(run)?.text ?? null, createdAt: run.createdAt, plan: draft(out?.plan), summary: draft(out?.summary),
     newerCheckIn: run.status === "succeeded" && !!lastApprovedAt && lastApprovedAt > run.createdAt,
