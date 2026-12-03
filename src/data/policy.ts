@@ -152,8 +152,8 @@ import type { Case, Report, TableName, Tables } from "./schema";
 import { dayOf, diffMinutes } from "@/core/time";
 import { FOLLOWS_STEP3, stepKind } from "@/core/bonus";
 import {
-  BONUS_ACTIVE_STATUSES, BONUS_CLAIM_STATUSES, BONUS_SOURCES, FIRST_MEETING_NO_SHOW_KINDS, PROGRESS_EVIDENCE_KINDS, PROGRESS_GOAL_LABEL_MAX, PROGRESS_GOAL_SOURCES,
-  PROGRESS_GOAL_STATUSES, PROGRESS_GOAL_TAGS_MAX, STEP_ITEMS,
+  BONUS_ACTIVE_STATUSES, BONUS_CLAIM_STATUSES, BONUS_SOURCES, FIRST_MEETING_NO_SHOW_KINDS, OTHER_OBSTACLE, OTHER_OBSTACLE_MAX, PROGRESS_EVIDENCE_KINDS, PROGRESS_GOAL_LABEL_MAX,
+  PROGRESS_GOAL_SOURCES, PROGRESS_GOAL_STATUSES, PROGRESS_GOAL_TAGS_MAX, STEP_ITEMS,
 } from "./schema";
 
 type Raw = RawAccess<Tables>;
@@ -1319,6 +1319,40 @@ function groupGoalTagsGuard<T extends { contractId: string; progressGoalIds: str
   return !next || goalTagsOk(raw, next.contractId, next.progressGoalIds, cur?.progressGoalIds);
 }
 
+// ---------------------------------------------------------------- Mötesrapporten och kartläggningen (0055, Karims beslut 2026-12-02)
+/**
+ * Bara ett utkast tas bort (policyerna check_ins_delete och intake_assessments_delete: status = 'draft' och mm.work_on – skrivregeln
+ * ovan prövar den som tar bort). En godkänd mötesrapport eller kartläggning tas aldrig bort. Ingen hanterare tar bort med service role.
+ */
+const draftRemoveGuard = (next: { status: string } | null, cur: { status: string } | undefined): boolean => next !== null || cur?.status === "draft";
+/**
+ * Annat hinder (kontrollen check_ins_other_obstacle_check – för alla, också systemet): null, eller 1–200 tecken utan blanksteg först
+ * och sist och bara när hindret Annat är valt. Och borttagningen som draftRemoveGuard.
+ */
+function checkInGuard(next: Tables["check_ins"] | null, cur: Tables["check_ins"] | undefined): boolean {
+  if (!next) return draftRemoveGuard(next, cur);
+  const t = next.otherObstacle ?? null;
+  if (t === null) return true;
+  // Tecken som i char_length (inte UTF-16-enheter).
+  const n = [...t].length;
+  // btrim tar bara bort mellanslag (hanteraren tar bort allt blanksteg med trim()).
+  return n >= 1 && n <= OTHER_OBSTACLE_MAX && t === t.replace(/^ +| +$/g, "") && next.obstacles.includes(OTHER_OBSTACLE);
+}
+
+/**
+ * En avvikelse tas bort (policyn deviations_delete i 0055, granskningen 2026-12-02) bara när den hör till en mötesrapport
+ * (check_in_id) som inte är en godkänd röd mötesrapport, och kommunen inte har fått någon uppgift om den – en avvikelse som bara
+ * hör till ett utkast (coach.checkinSave när utkastet inte är rött längre, coach.checkinDiscard). Skrivregeln (workOn) prövar den som
+ * tar bort. Övriga avvikelser tas aldrig bort.
+ */
+function deviationGuard(next: Tables["deviations"] | null, cur: Tables["deviations"] | undefined, raw: Raw): boolean {
+  if (next) return true;
+  if (!cur?.checkInId) return false;
+  const ci = raw.get("check_ins", cur.checkInId);
+  if (ci && ci.status === "approved" && ci.overallStatus === "red") return false;
+  return !raw.all("tasks").some((t) => t.deviationId === cur.id);
+}
+
 // ---------------------------------------------------------------- Tabellerna
 const RULES: { [N in TableName]: RowPolicy<Tables, Tables[N]> } = {
   // ---- Avtal, organisationer, användare
@@ -1394,11 +1428,11 @@ const RULES: { [N in TableName]: RowPolicy<Tables, Tables[N]> } = {
   },
 
   // ---- Coachning: anteckningar och bedömningar (aldrig ekonom eller kommunen)
-  intake_assessments: { read: (x, a, raw) => notesRead(x.caseId, a, raw), write: (x, a, raw) => workOn(x.caseId, a, raw) },
-  check_ins: { read: (x, a, raw) => notesRead(x.caseId, a, raw), write: (x, a, raw) => workOn(x.caseId, a, raw) },
+  intake_assessments: { read: (x, a, raw) => notesRead(x.caseId, a, raw), write: (x, a, raw) => workOn(x.caseId, a, raw), guard: draftRemoveGuard },
+  check_ins: { read: (x, a, raw) => notesRead(x.caseId, a, raw), write: (x, a, raw) => workOn(x.caseId, a, raw), guard: checkInGuard },
   monthly_assessments: { read: (x, a, raw) => notesRead(x.caseId, a, raw), write: (x, a, raw) => workOn(x.caseId, a, raw) },
   monthly_plans: { read: (x, a, raw) => notesRead(x.caseId, a, raw), write: (x, a, raw) => workOn(x.caseId, a, raw) },
-  deviations: { read: (x, a, raw) => notesRead(x.caseId, a, raw), write: (x, a, raw) => workOn(x.caseId, a, raw) },
+  deviations: { read: (x, a, raw) => notesRead(x.caseId, a, raw), write: (x, a, raw) => workOn(x.caseId, a, raw), guard: deviationGuard },
   consents: { read: (x, a, raw) => notesRead(x.caseId, a, raw), write: (x, a, raw) => workOn(x.caseId, a, raw) },
   // Tillfällen och närvaro: även ekonom (debitering, billing) – aldrig kommunen (Karims beslut 2026-11-25, 0044: närvaron når
   // kommunen bara i de levererade veckorapporterna, som byggs i ett systemsteg). Mötesrapporterna (check_ins) ovan: aldrig kommunen.

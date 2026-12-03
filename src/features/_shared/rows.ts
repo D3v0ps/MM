@@ -18,7 +18,7 @@ export function newReport(r: ReportCore & Partial<Report>): Report {
 export function newCheckIn(r: Pick<CheckIn, "id" | "caseId" | "heldAt">): CheckIn {
   return {
     durationMin: null, mode: null, inputMethod: "manual", goalStatus: null, nextGoal: "", phase: null, activitiesDone: [], employerContacts: { count: null, types: [] },
-    overallStatus: null, obstacles: [], note: "", status: "draft", approvedBy: null, approvedAt: null, aiRunId: null, docMinutes: null, ai: null, version: 1,
+    overallStatus: null, obstacles: [], otherObstacle: null, note: "", status: "draft", approvedBy: null, approvedAt: null, aiRunId: null, docMinutes: null, ai: null, version: 1,
     ...r,
   };
 }

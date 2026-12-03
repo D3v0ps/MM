@@ -10,6 +10,7 @@ import {
   submitProblems, sustainDate, type BonusRuleDb, type SubmitContext,
 } from "./bonus";
 import { BOTKYRKA_CONFIG, bonusBillingModel } from "./config";
+import { gateStepItems, type ActivityCheckIn } from "./step-activities";
 import { mkActivity, mkAttendance, mkCase, mkEvent, testDb } from "./test-data";
 
 const M = bonusBillingModel(BOTKYRKA_CONFIG)!;
@@ -24,7 +25,12 @@ const mkAssessment = (caseId: string, month: string, status: MonthlyAssessment["
   id: `ma-${caseId}-${month}`, caseId, month, areas: {}, status, decidedBy: "u-amira", decidedAt: `${month}-28T10:00`, summary: "", aiSummaryDraft: null, overallStatus: null,
   version: 1, prefill: {},
 });
-const db = (p: Partial<BonusRuleDb>): BonusRuleDb => ({ ...testDb(), ...p });
+/**
+ * Testets databas. Aktiviteterna före progressionsersättning (Karims beslut 2026-12-02) prövas i ett eget block: utan check_ins i
+ * p får varje ärende en godkänd mötesrapport 1 september 2026 med alla avtalets aktiviteter ikryssade – före alla delmål, så att
+ * delmålens dagar avgör som förut.
+ */
+const db = (p: Partial<BonusRuleDb>): BonusRuleDb => ({ ...testDb(), ...p, check_ins: p.check_ins ?? (p.cases ?? []).map((c) => allTicked(c.id, "2026-09-01")) });
 const steps = (s: { step: number }[]) => s.map((x) => x.step);
 // Delmålen (Karims beslut 2026-11-11): startlistan i avtalet och uppnådda delmål i ett ärende (nummer i startlistan).
 const GOALS = defaultProgressGoals("c-bot", "2026-11-11T18:00");
@@ -32,6 +38,9 @@ const achieved = (caseId: string, n: number, on: string): CaseProgressGoal => ({
   id: caseGoalId(caseId, defaultGoalId("c-bot", n)), caseId, contractId: "c-bot", goalId: defaultGoalId("c-bot", n), status: "achieved", source: "manual", achievedOn: on,
   evidenceKind: null, evidenceId: null, setBy: "u-amira", setAt: `${on}T15:00`,
 });
+/** En godkänd mötesrapport med alla aktivitetstyper i avtalets koppling ikryssade (Karims beslut 2026-12-02). */
+const ALL_ACTIVITIES = [...new Set(Object.values(M.stepItemActivities ?? {}).flat())];
+const allTicked = (caseId: string, day: string): ActivityCheckIn => ({ caseId, status: "approved", heldAt: `${day}T10:00`, activitiesDone: ALL_ACTIVITIES });
 /** De fyra punkterna i steg 1: individuell plan (3), ansökningshandlingar två gånger (13, 20), branschintroduktion (4), arbetsgivarnära (17). */
 const step1Goals = (caseId: string) => [3, 13, 20, 4, 17].map((n) => achieved(caseId, n, "2026-12-01"));
 
@@ -263,7 +272,7 @@ describe("Skapa underlag på stegets rad (Karims beslut 2026-11-25)", () => {
 
 describe("innan anspråket skickas till kommunen", () => {
   const ctx = (p: Partial<SubmitContext["claim"]> & { step: number }, extra: Partial<SubmitContext> = {}): SubmitContext => ({
-    claim: { status: "suggested", reachedOn: "2027-01-20", verificationKind: "anställningsavtal", verificationOn: "2027-01-18", basis: "", ...p },
+    claim: { status: "suggested", reachedOn: "2027-01-20", verificationKind: "anställningsavtal", verificationOn: "2027-01-18", basis: "", outcomeEventId: null, ...p },
     case: { startDate: "2027-01-04", endDate: null }, step3: null, attendance: { meets: true, percent: 90 }, approvedAssessments: 2, stepItems: [], today: "2027-02-01", ...extra,
   });
   it("steg 3 med verifiering och resultatdatum under insatsen är klart", () => {
@@ -283,7 +292,8 @@ describe("innan anspråket skickas till kommunen", () => {
     expect(submitProblems(ctx({ step: 3, reachedOn: "2027-02-01" }, { case: closed }), M)).toEqual(["Resultatdatum ska ligga under insatsen eller högst 3 månader efter slutdatum."]);
   });
   it("steg 1: närvaron, två godkända bedömningar och de fyra punkterna ur de uppnådda delmålen (inte längre checklistan)", () => {
-    const items = (rows: CaseProgressGoal[]) => stepItemStatuses(1, GOALS, rows, M);
+    // Med alla aktiviteter ikryssade (Karims beslut 2026-12-02 – aktiviteterna prövas i blocket "aktiviteter före progressionsersättning").
+    const items = (rows: CaseProgressGoal[]) => gateStepItems(stepItemStatuses(1, GOALS, rows, M), M, [allTicked("c1", "2026-12-01")], "c1", "2027-02-01");
     expect(submitProblems(ctx({ step: 1, verificationKind: null, verificationOn: null }, { stepItems: items(step1Goals("c1")) }), M)).toEqual([]);
     // Bara ett av två delmål för ansökningshandlingarna, och ingen individuell plan.
     const some = step1Goals("c1").filter((g) => g.goalId !== defaultGoalId("c-bot", 20) && g.goalId !== defaultGoalId("c-bot", 3));

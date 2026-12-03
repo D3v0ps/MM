@@ -62,16 +62,20 @@ test("coachen kryssar i två delmål under Förbättrade ansökningshandlingar �
   // 3. Punkten är uppfylld direkt.
   await expect(item(steps, ANS)).toHaveText(`${ANS}: Uppfyllt – ${CV}, ${BREV}`);
 
-  // 4. Påbörjat praktik eller arbetsträning: punkten i steg 2 uppfylls och reglerna skapar förslaget till steg 2.
+  // 4. Påbörjat praktik eller arbetsträning: delmålet är uppnått, men Praktik/APL är inte ikryssad i någon godkänd mötesrapport för
+  // Mehmet – punkten är inte uppfylld och inget förslag skapas (Karims beslut 2026-12-02, aktiviteter före progressionsersättning –
+  // förslaget när mötesrapporten godkänns prövas i tests/e2e/bonus.spec.ts).
   await item(steps, "Praktik eller arbetsträning").click();
   const dlg2 = page.getByRole("dialog", { name: "Praktik eller arbetsträning" });
   await dlg2.getByLabel(PRAKTIK).check();
   await dlg2.getByRole("button", { name: "Spara", exact: true }).click();
   await expect(dlg2).toHaveCount(0);
-  await expect(toasts(page)).toContainText("Ett nytt förslag finns att granska.");
-  await expect(steps).toContainText("Förslag att granska");
-  await expect(steps.getByRole("link", { name: /^Granska och skicka\s+steg 2/ })).toBeVisible();
-  await expect(item(steps, "Praktik eller arbetsträning")).toHaveText(`Praktik eller arbetsträning: Uppfyllt – ${PRAKTIK}`);
+  await expect(toasts(page)).toContainText("Praktik eller arbetsträning: sparat.");
+  await expect(toasts(page)).not.toContainText("Ett nytt förslag finns att granska.");
+  await expect(item(steps, "Praktik eller arbetsträning")).toHaveText(
+    `Praktik eller arbetsträning: Inte uppfyllt – ${PRAKTIK} Aktiviteten Praktik/APL är inte ikryssad i någon godkänd mötesrapport.`,
+  );
+  await expect(steps.getByRole("link", { name: /^Granska och skicka\s+steg 2/ })).toHaveCount(0);
 
   // 5. Fliken Delmål visar samma: båda uppnådda i dag.
   await page.getByRole("tab", { name: /^Delmål/ }).click();

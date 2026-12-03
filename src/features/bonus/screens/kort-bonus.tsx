@@ -14,9 +14,12 @@ import { StepItemModal } from "@/features/delmal/screens/punkt";
 import type { StepItem } from "@/data/schema";
 import { bonusCard, bonusCreate, type BonusCardView, type BonusStepRow, type StepItemView } from "../api";
 
-/** Punktens text: "Förbättrade ansökningshandlingar: Inte uppfyllt (1 av 2) – Har ett uppdaterat CV". */
+/**
+ * Punktens text: "Förbättrade ansökningshandlingar: Inte uppfyllt (1 av 2) – Har ett uppdaterat CV". Saknas bara aktiviteten (Karims
+ * beslut 2026-12-02) står felet på en egen rad under punkten.
+ */
 const itemText = (it: StepItemView) =>
-  `${it.fulfilled ? "Uppfyllt" : "Inte uppfyllt"}${!it.fulfilled && it.need > 1 ? ` (${it.goals.length} av ${it.need})` : ""}${it.goals.length ? ` – ${it.goals.join(", ")}` : ""}`;
+  `${it.fulfilled ? "Uppfyllt" : "Inte uppfyllt"}${!it.fulfilled && it.need > 1 && it.goals.length < it.need ? ` (${it.goals.length} av ${it.need})` : ""}${it.goals.length ? ` – ${it.goals.join(", ")}` : ""}`;
 
 /**
  * Punkterna i steg 1–2 ur de uppnådda delmålen (Karims beslut 2026-11-11): uppfylld eller inte, och delmålen som uppfyller den.
@@ -33,6 +36,7 @@ export function StepItemList({ items, onPick }: { items: readonly StepItemView[]
             <span>
               <b className="font-bold">{it.label}</b>
               {`: ${itemText(it)}`}
+              {it.missingActivity && <span className="block">{` ${it.missingActivity}`}</span>}
             </span>
           </>
         );
