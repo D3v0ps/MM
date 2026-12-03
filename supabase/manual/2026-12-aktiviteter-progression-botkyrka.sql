@@ -16,7 +16,11 @@
 -- Vad filen gör, i en transaktion:
 --   - Vägrar (ingenting ändras) om det inte finns exakt ett avtal med avtalsnummer 332026110, om avtalet saknar bonusavsnittet
 --     (2026-11-bonus-botkyrka.sql först) eller om kopplingen redan finns med andra värden (någon har ändrat den) – fråga Karim.
---   - Sätter bonus.stepItemActivities till Karims godkända koppling – bara om den saknas.
+--     Kopplingen från 2026-12-02 (branschintroduktion och teknisk kompetens → Yrkesförberedande träning) är inte andra värden: den
+--     uppdateras av 2026-12-incitamentsmodellen-faktura-botkyrka.sql.
+--   - Sätter bonus.stepItemActivities till Karims godkända koppling – bara om den saknas. Sedan Karims beslut 2026-12-02 om
+--     aktiviteterna som speglar progressionen: branschintroduktion → Branschkännedom, teknisk kompetens → Teknisk kompetensutveckling
+--     eller Yrkesförberedande träning (samma som BOTKYRKA_CONFIG). Kräver koden med de två nya aktivitetstyperna.
 --   - Skriver en rad i revisionsloggen (contract.config_updated) – bara avsnittet, antalet punkter och beslutets datum. Loggradens id
 --     har körningens tid, så att varje verklig ändring loggas.
 -- Filen tål att köras igen: en andra körning ändrar ingenting och skriver ingen ny rad i revisionsloggen.
@@ -43,6 +47,20 @@ declare
   approved constant jsonb := '{
     "individuell_plan": ["Kartläggning och individuell planering"],
     "ansokningshandlingar": ["CV och ansökningar"],
+    "branschintroduktion": ["Branschkännedom"],
+    "arbetsgivarnara": ["Studiebesök och arbetsplatsbesök", "Matchning mot arbetsgivare"],
+    "praktik": ["Praktik/APL"],
+    "validering": ["Vägledning om studier och validering"],
+    "utbildning": ["Vägledning om studier och validering"],
+    "jobbspar": ["Vägledning om studier och validering"],
+    "branschintyg": ["Yrkesspecifika moment"],
+    "arbetsintervju": ["Intervjuträning", "Matchning mot arbetsgivare"],
+    "teknisk_kompetens": ["Teknisk kompetensutveckling", "Yrkesförberedande träning"]
+  }'::jsonb;
+  -- Kopplingen som den här filen satte före Karims beslut om Branschkännedom (2026-12-02).
+  earlier constant jsonb := '{
+    "individuell_plan": ["Kartläggning och individuell planering"],
+    "ansokningshandlingar": ["CV och ansökningar"],
     "branschintroduktion": ["Yrkesförberedande träning"],
     "arbetsgivarnara": ["Studiebesök och arbetsplatsbesök", "Matchning mot arbetsgivare"],
     "praktik": ["Praktik/APL"],
@@ -62,7 +80,7 @@ begin
     raise exception 'Avtalet 332026110 har inget bonusavsnitt – kör 2026-11-bonus-botkyrka.sql först.';
   end if;
   select config->'bonus'->'stepItemActivities' into cur from public.contracts where contract_number = '332026110';
-  if cur is not null and cur <> approved then
+  if cur is not null and cur <> approved and cur <> earlier then
     raise exception 'Kopplingen mellan punkterna och aktiviteterna finns redan med andra värden – ingenting ändras. Fråga Karim.';
   end if;
 end
@@ -73,7 +91,7 @@ with upd as (
      set config = jsonb_set(k.config, '{bonus,stepItemActivities}', '{
        "individuell_plan": ["Kartläggning och individuell planering"],
        "ansokningshandlingar": ["CV och ansökningar"],
-       "branschintroduktion": ["Yrkesförberedande träning"],
+       "branschintroduktion": ["Branschkännedom"],
        "arbetsgivarnara": ["Studiebesök och arbetsplatsbesök", "Matchning mot arbetsgivare"],
        "praktik": ["Praktik/APL"],
        "validering": ["Vägledning om studier och validering"],
@@ -81,7 +99,7 @@ with upd as (
        "jobbspar": ["Vägledning om studier och validering"],
        "branschintyg": ["Yrkesspecifika moment"],
        "arbetsintervju": ["Intervjuträning", "Matchning mot arbetsgivare"],
-       "teknisk_kompetens": ["Yrkesförberedande träning"]
+       "teknisk_kompetens": ["Teknisk kompetensutveckling", "Yrkesförberedande träning"]
      }'::jsonb, true)
    where k.contract_number = '332026110'
      and k.config ? 'bonus'
