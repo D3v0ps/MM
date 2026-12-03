@@ -120,7 +120,8 @@ describe("antal rader per tabell", () => {
       // Karims beslut 2026-11-04 (seed/decisions-2026-11-04.ts): 21 rader för testdatats bonusanspråk och december månads bonusfaktura.
       // Karims beslut 2026-11-11 (seed/decisions-2026-11-11-delmal.ts): 10 rader för startlistan med delmål och testdatats lägen.
       // Karims beslut 2026-12-01 (seed/decisions-2026-12-01.ts): 1 rad för delmålet för teknisk kompetensutveckling (punkten i steg 2).
-      ["messages", "messages", 7], ["billing_runs", "billingRuns", 5], ["consents", "consents", 156], ["ai_runs", "aiRuns", 2], ["audit_log", "auditLog", 52],
+      // Karims beslut 2026-12-03 (seed/decisions-2026-12-03.ts): 1 rad för decembers automatiskt godkända månadsbedömning (BOT-26-0145).
+      ["messages", "messages", 7], ["billing_runs", "billingRuns", 5], ["consents", "consents", 156], ["ai_runs", "aiRuns", 2], ["audit_log", "auditLog", 53],
       // Granskningen 2026-11-11 (seed/decisions-2026-11-11.ts): mejlet om veckorapporten finns inte (prototypen: 7).
       ["outbound_messages", "notifications", 6], ["tasks", "tasks", 1],
     ];
@@ -451,8 +452,9 @@ describe("Puls & kvalitetsmätningens decemberutskick (Karims beslut 2026-11-25,
   });
   it("utan utskicket är testdatat prototypens (withoutPulseCampaign)", () => {
     const without = withoutPulseCampaign(seed as unknown as Db);
-    // Revisionsloggen: också raden för teknisk kompetensutveckling (Karims beslut 2026-12-01), som inte hör till utskicket.
-    expect([without.pulse_invites.length, without.pulse_responses.length, without.outbound_messages.length, without.audit_log.length]).toEqual([341, 217, 6, 52]);
+    // Revisionsloggen: också raden för teknisk kompetensutveckling (Karims beslut 2026-12-01) och det automatiska godkännandet (Karims
+    // beslut 2026-12-03), som inte hör till utskicket.
+    expect([without.pulse_invites.length, without.pulse_responses.length, without.outbound_messages.length, without.audit_log.length]).toEqual([341, 217, 6, 53]);
     expect(without.pulse_invites.find((i) => i.id === "pi-demo")?.expiresAt).toBe("2027-02-08T08:00");
     expect(seed.pulse_invites.find((i) => i.id === "pi-demo")?.expiresAt).toBe("2027-02-08T23:59");
   });

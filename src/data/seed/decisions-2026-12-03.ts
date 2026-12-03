@@ -2,9 +2,10 @@
 //
 //   En automatiskt godkänd bedömning   Decembers månadsbedömning för BOT-26-0145 (huvudcoach Amira) godkändes automatiskt den 3:e
 //                                      arbetsdagen i januari 2027 (torsdag 7 januari – 1 januari och 6 januari är helgdagar) kl. 00.10,
-//                                      som jobbet gör det: decided_by "system", versionen + 1, och revisionsloggens rad
-//                                      assessment.auto_approved med id:n och antal. Rapporten godkändes och levererades av coachen
-//                                      samma dag som förut. Kommunens rapport visar huvudcoachen – aldrig hur bedömningen godkändes.
+//                                      som jobbet gör det: decided_by "system" och revisionsloggens rad assessment.auto_approved med
+//                                      id:n och antal. Versionen står kvar på 1, som i hela testdatat (0022). Rapporten godkändes och
+//                                      levererades av coachen samma dag som förut. Kommunens rapport visar huvudcoachen – aldrig hur
+//                                      bedömningen godkändes.
 // Inga slumpanrop: övriga testdata ändras inte. Januaris utkast godkänns inte här – demoklockan (1 februari 2027) är före februaris
 // 3:e arbetsdag, och jobbet gör det när klockan passerar den (src/features/coach/auto-approve.ts).
 import { AUTO_APPROVER, autoApproveStartsAt } from "@/core/auto-approve";
@@ -23,7 +24,7 @@ export function applyDecisions20261203(db: Db): void {
   if (!ma || !c || ma.status !== "approved" || ma.decidedBy === AUTO_APPROVER || !rule) return;
   const at = addMinutes(autoApproveStartsAt(ma.month, rule.workingDay), 10);
   const areas = withAutoAreas(ma.areas, BOTKYRKA_CONFIG.progression.areas);
-  Object.assign(ma, { areas, decidedBy: AUTO_APPROVER, decidedAt: at, version: ma.version + 1 });
+  Object.assign(ma, { areas, decidedBy: AUTO_APPROVER, decidedAt: at });
   db.audit_log.push({
     id: `log-auto-approved-${ma.id}`, occurredAt: at, actorId: AUTO_APPROVER, action: "assessment.auto_approved", entity: "monthly_assessment", entityId: ma.id,
     contractId: c.contractId,

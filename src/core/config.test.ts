@@ -615,7 +615,7 @@ describe("tydlig och någon progression (beslut 2026-10-01)", () => {
     const { autoApprove: _a, ...without } = BOTKYRKA_CONFIG.progression;
     void _a;
     expect(OperationalConfigSchema.safeParse({ ...BOTKYRKA_CONFIG, progression: without }).success).toBe(true);
-    expect(autoApproveOf({ ...BOTKYRKA_CONFIG, progression: without })).toBeNull();
+    expect(autoApproveOf(OperationalConfigSchema.parse({ ...BOTKYRKA_CONFIG, progression: without }))).toBeNull();
     expect(autoApproveOf({})).toBeNull();
     expect(autoApproveOf(null)).toBeNull();
   });
