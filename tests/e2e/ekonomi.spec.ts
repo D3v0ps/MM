@@ -599,7 +599,13 @@ test("12. registrera en faktura från Fortnox (Karims beslut 2026-12-03, I): vec
   await expect(d).toContainText("Skriv Er referens som den står på fakturan.");
   // Inga veckor och inga steg är förvalda (granskningen 2026-12-03). Ett ärende med bara en av sina veckor och ett steg väljs.
   await expect(d.getByRole("checkbox", { checked: true })).toHaveCount(0);
-  const group = d.getByRole("group", { name: /^BOT-26-\d{4}$/ }).first();
+  let group = d.getByRole("group", { name: /^BOT-26-\d{4}$/ }).first();
+  for (const g of await d.getByRole("group", { name: /^BOT-26-\d{4}$/ }).all()) {
+    if ((await g.getByRole("checkbox").count()) > 1) {
+      group = g;
+      break;
+    }
+  }
   const caseNo = (await group.locator("span").first().innerText()).trim();
   const boxes = group.getByRole("checkbox");
   expect(await boxes.count()).toBeGreaterThan(1);
