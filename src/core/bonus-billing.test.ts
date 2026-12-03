@@ -170,6 +170,20 @@ describe("kreditering när kommunen avslår eller Miljonbemanning återtar ett f
     expect(mar.lines.find((l) => l.bonusCredit)?.note).toMatch(/Miljonbemanning återtog anspråket/);
     expect(bonusBillingMonths(db([withdrawn], base), "c-bot", BOTKYRKA_CONFIG)).toEqual(["2027-01", "2027-03"].slice(1));
   });
+  it("en månad med bara en kreditering (insatsen avslutad): fakturan har en rad med negativt belopp och negativ moms – inga veckor", () => {
+    const ended = { ...C, status: "closed" as const, endDate: "2027-01-29", plannedEnd: "2027-01-29" };
+    const rejected = { ...k, status: "rejected" as const, decidedAt: "2027-03-04T10:00", customerDecision: "rejected" as const };
+    const mar = monthInvoices(testDb({ cases: [ended], price_items: ITEMS, bonus_claims: [rejected], ...base }), "2027-03", env("2027-04-01T09:00"));
+    expect(mar.invoices).toHaveLength(1);
+    const inv = mar.invoices[0];
+    expect(bonusRows(mar)).toEqual([[3, -1, -600000, true]]);
+    expect([inv.lines.length, inv.quantity, inv.bonusSteps, inv.amountOre, inv.vatOre]).toEqual([1, 0, -1, -600000, -150000]);
+    expect(inv.vat).toEqual([{ rate: 25, baseOre: -600000, vatOre: -150000 }]);
+    expect([mar.count, mar.weeks, mar.bonusLines, mar.totalOre]).toEqual([0, 0, 1, -600000]);
+    // Månaden får en fakturakörning fast den inte har några veckor.
+    expect(bonusBillingMonths(testDb({ cases: [ended], bonus_claims: [rejected], ...base }), "c-bot", BOTKYRKA_CONFIG)).toContain("2027-03");
+  });
+
   it("avslaget innan det fakturerades: ingen rad och ingen kreditering", () => {
     const early = { ...k, status: "rejected" as const, decidedAt: "2027-01-20T10:00" };
     for (const mk of ["2027-01", "2027-02"]) expect(bonusRows(monthInvoices(db([early]), mk, env()))).toEqual([]);

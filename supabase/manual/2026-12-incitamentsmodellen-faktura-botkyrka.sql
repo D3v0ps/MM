@@ -13,13 +13,17 @@
 --   2. Koden med Karims beslut 2026-12-03 är driftsatt. ALDRIG före koden: bonusavsnittet valideras strikt (zod), så den äldre koden
 --      underkänner hela avtalskonfigurationen med de nya nycklarna och aktivitetstyperna Branschkännedom och Teknisk kompetensutveckling.
 --   3. Den här filen. Tills den har körts fakturerar produktionen som förut (egen bonusfaktura när kommunen godkänt).
---   4. Ekonomen registrerar oktobers och novembers fakturor, som Karim fakturerade för hand, som manuellt fakturerade i appen
---      (docs/DRIFT.md) – efter filen, så att de skickade stegen fryses på samma faktura som veckorna och aldrig faktureras igen.
+--   Oktobers och novembers fakturor, som Karim fakturerade för hand, registreras av ekonomen som manuellt fakturerade i appen
+--   (Fakturering → månaden → Markera som manuellt fakturerad, docs/DRIFT.md). Ordningen mot den här filen beror på Karims lista:
+--   har listan med de bonussteg som skickades till kommunen i månaden registreras fakturan EFTER filen (stegen fryses då med veckorna
+--   och faktureras aldrig igen); har listan bara veckorna registreras fakturan FÖRE filen (stegen hamnar då på en tilläggsfaktura för
+--   månaden). Registreringen fryser appens rader – jämför dem med Karims lista först.
 --
 -- Vad filen gör, i en transaktion (bonus-avsnittet i avtalet med avtalsnummer 332026110):
 --   - Vägrar (ingenting ändras) om migration 0056 inte är applicerad, om det inte finns exakt ett avtal med avtalsnumret, om avtalet
---     saknar ett påslaget bonusavsnitt (2026-11-bonus-botkyrka.sql först), eller om någon av nycklarna nedan redan har andra värden
---     än de väntade (någon har ändrat dem) – fråga Karim.
+--     saknar ett påslaget bonusavsnitt (2026-11-bonus-botkyrka.sql först), om någon av nycklarna nedan redan har andra värden än de
+--     väntade (någon har ändrat dem) – fråga Karim – eller om en bonusfaktura är godkänd men inte skapad (skapa den eller markera
+--     den som manuellt fakturerad på Fakturering → Bonusfakturor först: efter filen har den inga rader och kan inte skapas).
 --   - invoiceOn = "submitted" (faktureras när anspråket skickas) och separateInvoice = false (på månadens faktura).
 --   - step1Evidence = { intakeApproved: true, minApprovedMonthly: 1 } (kartläggningen och en månadsbedömning).
 --   - stepItemActivities: Karims koppling med branschintroduktion → Branschkännedom och teknisk kompetens → Teknisk
@@ -35,11 +39,21 @@
 -- på månadens faktura för den månad de skickades – en månad som redan är fakturerad får en tilläggsfaktura. Ett fakturerat anspråk som
 -- avslås eller återtas krediteras på nästa faktura. Inga anspråk, fakturor eller fakturarader ändras av filen.
 --
--- Återställning (före en återställning av koden – docs/DRIFT.md), i en egen transaktion:
---   update public.contracts set config = jsonb_set(config #- '{bonus,invoiceOn}' #- '{bonus,step1Evidence}' #- '{bonus,eventActivities}',
---     '{bonus,separateInvoice}', 'true') where contract_number = '332026110';
---   (och kopplingen från 2026-12-02 med 2026-12-aktiviteter-progression-botkyrka.sql efter att nyckeln tagits bort – den äldre koden
---   känner inte Branschkännedom).
+-- Återställning (före en återställning av koden – docs/DRIFT.md), i en egen transaktion. Den äldre koden känner inte nycklarna och
+-- inte aktivitetstyperna Branschkännedom och Teknisk kompetensutveckling, så kopplingen sätts tillbaka till den från 2026-12-02
+-- (skriven här – aktivitetsfilen skriver sedan 2026-12-03 den nya):
+--   update public.contracts set config = jsonb_set(jsonb_set(
+--       config #- '{bonus,invoiceOn}' #- '{bonus,step1Evidence}' #- '{bonus,eventActivities}', '{bonus,separateInvoice}', 'true'),
+--       '{bonus,stepItemActivities}', '{"individuell_plan": ["Kartläggning och individuell planering"],
+--         "ansokningshandlingar": ["CV och ansökningar"], "branschintroduktion": ["Yrkesförberedande träning"],
+--         "arbetsgivarnara": ["Studiebesök och arbetsplatsbesök", "Matchning mot arbetsgivare"], "praktik": ["Praktik/APL"],
+--         "validering": ["Vägledning om studier och validering"], "utbildning": ["Vägledning om studier och validering"],
+--         "jobbspar": ["Vägledning om studier och validering"], "branschintyg": ["Yrkesspecifika moment"],
+--         "arbetsintervju": ["Intervjuträning", "Matchning mot arbetsgivare"], "teknisk_kompetens": ["Yrkesförberedande träning"]}'::jsonb)
+--    where contract_number = '332026110';
+--   Fanns ingen koppling före filen (ingen rad 'log-aktiviteter-2026-12-02-%' i revisionsloggen) tas den bort i stället:
+--   config #- '{bonus,stepItemActivities}'. Mötesrapporter med Branschkännedom eller Teknisk kompetensutveckling ikryssade står kvar –
+--   den äldre koden visar dem som de är men räknar dem inte. Fakturarader som redan är skapade ändras aldrig.
 --
 -- Kontroll efteråt:
 --   select config->'bonus'->>'invoiceOn', config->'bonus'->>'separateInvoice', config->'bonus'->'step1Evidence',
@@ -118,6 +132,12 @@ begin
   end if;
   if b ? 'eventActivities' and b->'eventActivities' <> t.event_activities then
     raise exception 'Händelsernas aktiviteter har redan andra värden – ingenting ändras. Fråga Karim.';
+  end if;
+  if exists (
+    select 1 from public.invoice_drafts d join public.contracts k on k.id = d.contract_id
+     where k.contract_number = '332026110' and d.kind = 'bonus' and d.status = 'approved'
+  ) and (b->'separateInvoice') is distinct from 'false'::jsonb then
+    raise exception 'En bonusfaktura är godkänd men inte skapad – skapa den eller markera den som manuellt fakturerad först. Ingenting ändras.';
   end if;
 end
 $$;

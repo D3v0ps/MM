@@ -46,6 +46,15 @@ describe("supabase/manual/2026-12-aktiviteter-progression-botkyrka.sql", () => {
     expect(await snapshot()).toEqual(first);
   });
 
+  it("kopplingen från före Branschkännedom (2026-12-02) står kvar utan fel – incitamentsfilen (2026-12-03) uppdaterar den", async () => {
+    const earlier = { ...(BOTKYRKA_CONFIG.bonus?.stepItemActivities ?? {}), branschintroduktion: ["Yrkesförberedande träning"], teknisk_kompetens: ["Yrkesförberedande träning"] };
+    await db.query("update public.contracts set config = jsonb_set(config, '{bonus,stepItemActivities}', $1::jsonb) where id = 'c-bot'", [JSON.stringify(earlier)]);
+    const was = await snapshot();
+    await db.exec(readFileSync(FILE, "utf8"));
+    expect(await snapshot()).toEqual(was);
+    await db.query("update public.contracts set config = jsonb_set(config, '{bonus,stepItemActivities}', $1::jsonb) where id = 'c-bot'", [JSON.stringify(BOTKYRKA_CONFIG.bonus?.stepItemActivities)]);
+  });
+
   it("vägrar när kopplingen redan finns med andra värden – ingenting ändras", async () => {
     await db.exec(`update public.contracts set config = jsonb_set(config, '{bonus,stepItemActivities}', '{"praktik": ["Praktik/APL"]}'::jsonb) where id = 'c-bot'`);
     const changed = await snapshot();
