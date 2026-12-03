@@ -247,7 +247,7 @@ export type RunView = {
    */
   monthOpen: string | null;
   invoices: InvoiceView[];
-  /** Antal rader (ärenden), veckor och belopp för hela månaden. */
+  /** Antal rader (ärenden och bonussteg – Karims beslut 2026-12-03), veckor och belopp för hela månaden. */
   count: number;
   totalOre: number;
   weeks: number;
@@ -336,6 +336,24 @@ export type CaseMonthRow = {
   invoiceNo: string | null;
 };
 export type QtyAmount = { qty: number; amountOre: number };
+/**
+ * Ett bonussteg på avtalets faktura för ärendet (Karims beslut 2026-12-03: på månadens faktura med veckorna) – debitering eller
+ * kreditering. Bara ekonomen (belopp).
+ */
+export type CaseBonusRow = {
+  key: string;
+  mk: MonthKey;
+  step: number;
+  label: string;
+  credit: boolean;
+  quantity: number;
+  amountOre: number;
+  /** Fakturans status, "open" när fakturan inte är skapad. */
+  status: CaseMonthStatus;
+  invoiceId: string | null;
+  invoiceTitle: string | null;
+  invoiceNo: string | null;
+};
 
 /** Ärendets fakturaunderlag (prototypens eko.arende). null = ärendet finns inte eller rollen får inte se det. */
 export type CaseBillingView = {
@@ -381,6 +399,8 @@ export type CaseBillingView = {
   returned: QtyAmount;
   pending: QtyAmount;
   months: CaseMonthRow[];
+  /** Ärendets bonussteg på fakturorna, månad för månad (Karims beslut 2026-12-03). Tom utan bonussteg. */
+  bonus: CaseBonusRow[];
   weeks: BillableWeek[];
   /** Måndag innevarande vecka (veckor före den utan registrerad närvaro märks "Närvaro saknas"). */
   thisMonday: LocalDate;
@@ -463,7 +483,7 @@ export type BillingStartView = {
     month: MonthKey;
     status: BillingRunStatus;
     totalOre: number;
-    /** Antal fakturor och rader (ärenden). */
+    /** Antal fakturor och rader (ärenden och bonussteg). */
     invoices: number;
     count: number;
     weeks: number;

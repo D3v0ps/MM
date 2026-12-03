@@ -2,7 +2,8 @@
 // och appen. BOT-26-0043 (Erik, Maria) har förslag till bonussteg 3 och 5 från regeln; verifieringens datum saknas.
 //   1. Erik granskar: det som saknas står på sidan, han fyller i datumet, sparar och skickar – inga belopp.
 //   2. Maria: bonusanspråket står under Att göra – Läs och besluta, Godkänn, Bekräfta beslutet.
-//   3. Lars (ekonom): februaris bonusfaktura har raden för bonussteg 3, skild från månadens faktura.
+//   3. Lars (ekonom): februaris faktura har raden för bonussteg 3 med veckorna – fakturerad när anspråket skickades, och kommunens
+//      beslut flyttar den inte (Karims beslut 2026-12-03). Ingen egen bonusfaktura.
 // Bara påhittade uppgifter.
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { isDemo, open, switchPersona } from "./helpers";
@@ -36,7 +37,7 @@ async function goAs(page: Page, info: TestInfo, to: string, as: { userId: string
   await expect(main(page)).not.toContainText("Hämtar…", { timeout: 15_000 });
 }
 
-test("bonussteg 3: coachen skickar, kommunen godkänner i portalen och ekonomen ser bonusfakturan", async ({ page }, info) => {
+test("bonussteg 3: coachen skickar, kommunen godkänner i portalen och ekonomen ser steget på månadens faktura", async ({ page }, info) => {
   // 1. Coachen: kortet Progression och resultat på deltagarkortet och granskningen (Karims beslut 2026-11-11: ordet bonus
   // syns bara för ekonomen).
   const errors = await open(page, info, `/arenden/${CASE}?flik=handelser`, ERIK);
@@ -57,6 +58,9 @@ test("bonussteg 3: coachen skickar, kommunen godkänner i portalen och ekonomen 
   await btn(main(page), "Skicka till kommunen").click();
   const dialog = page.getByRole("dialog", { name: "Skicka till kommunen?" });
   await expect(dialog).toContainText("Mejlet har bara ärendenumret.");
+  // Karims beslut 2026-12-03: steget faktureras när det skickas – dialogen säger det, utan belopp.
+  await expect(dialog).toContainText("Steget kommer med på månadens faktura till kommunen.");
+  await expect(dialog).not.toContainText(AMOUNT);
   await btn(dialog, "Skicka till kommunen").click();
   await expect(toasts(page)).toContainText("Steg 3 är skickat till kommunen.");
   await expect(main(page)).toContainText(CASE_NO);
@@ -90,12 +94,16 @@ test("bonussteg 3: coachen skickar, kommunen godkänner i portalen och ekonomen 
   await goAs(page, info, "/portal", MARIA);
   await expect(main(page)).toContainText("Att göra (1)");
 
-  // 3. Ekonomen: februaris bonusfaktura – en rad för bonussteg 3, egen faktura.
-  await goAs(page, info, "/ekonomi/bonus/2027-02", LARS);
-  await expect(main(page)).toContainText("Bonusfaktura februari 2027");
-  await expect(main(page)).toContainText(`${CASE_NO} · Bonussteg 3`);
+  // 3. Ekonomen: februaris faktura (förhandsvisningen) – en rad för bonussteg 3 med veckorna, skickat i februari. Kommunens
+  // godkännande flyttar inte raden, och det finns ingen egen bonusfaktura (Karims beslut 2026-12-03).
+  await goAs(page, info, `/ekonomi/2027-02/faktura/${CASE}`, LARS);
+  await expect(main(page)).toContainText("Faktura februari 2027");
+  await expect(main(page)).toContainText(`${CASE_NO} · Bonussteg 3 · Arbete eller studier`);
   await expect(main(page)).toContainText("BOT-BONUS-3");
+  await expect(main(page)).toContainText(/deltagarvecka/);
   await expect(main(page)).toContainText(AMOUNT);
+  await goAs(page, info, "/ekonomi/bonus/2027-02", LARS);
+  await expect(main(page)).not.toContainText(`${CASE_NO} · Bonussteg 3`);
   expect(relevant(errors)).toEqual([]);
 });
 

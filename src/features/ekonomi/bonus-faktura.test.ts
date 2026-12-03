@@ -13,7 +13,7 @@ import { createMemoryRuntime, demoClock, type DemoClock, type MemoryRuntime } fr
 import { createSeed, DEMO_START } from "@/data/seed";
 import type { TableName, Tables } from "@/data/schema";
 import { bonusDecide, bonusPortal, bonusReview, bonusSubmit, bonusWithdraw } from "@/features/bonus/api";
-import { billingApproveZeroWeek, billingMarkManual, ekoBonus, ekoPreview, ekoRun, ekoStart, invoiceSetBuyerRef } from "./api";
+import { billingApproveZeroWeek, billingMarkManual, ekoBonus, ekoCase, ekoPreview, ekoRun, ekoStart, invoiceSetBuyerRef } from "./api";
 
 const SEED: MemoryData<Tables> = createSeed();
 let rt: MemoryRuntime;
@@ -122,6 +122,20 @@ describe("bonusstegen på månadens faktura – fakturerade när anspråket skic
     expect(await markManual("2027-01", JAN, "20270131")).toEqual({ ok: true });
     expect(await cmd(bonusWithdraw, { claimId: SENT5 }, erik())).toMatchObject({ ok: true });
     expect(bonusOf((await q(ekoRun, { month: "2027-02" })).invoices.flatMap((x) => x.lines))).toEqual([["BOT-26-0027", 5, -1, -200000, true]]);
+  });
+
+  it("ärendets fakturaunderlag: bonusstegen per månad med fakturan – debiteringen och krediteringen", async () => {
+    const steps = async () => (await q(ekoCase, { caseId: "case-260027" }))!.bonus.map((x) => [x.mk, x.step, x.label, x.credit, x.quantity, x.amountOre, x.invoiceId]);
+    expect(await steps()).toEqual([["2027-01", 3, "Arbete eller studier", false, 1, 600000, JAN], ["2027-01", 5, "Snabbhetspremie", false, 1, 200000, JAN]]);
+    expect(await markManual("2027-01", JAN, "20270131")).toEqual({ ok: true });
+    expect(await cmd(bonusDecide, { claimId: SENT3, decision: "rejected" }, maria())).toMatchObject({ ok: true });
+    const rows = (await q(ekoCase, { caseId: "case-260027" }))!.bonus;
+    expect(rows.map((x) => [x.mk, x.step, x.credit, x.amountOre, x.status, x.invoiceNo])).toEqual([
+      ["2027-01", 3, false, 600000, "manual", "20270131"], ["2027-01", 5, false, 200000, "manual", "20270131"],
+      ["2027-02", 3, true, -600000, "open", null], ["2027-02", 5, true, -200000, "open", null],
+    ]);
+    // Ett ärende utan bonussteg har inga rader.
+    expect((await q(ekoCase, { caseId: "case-260043" }))!.bonus).toEqual([]);
   });
 
   it("ett steg som återtas innan fakturan skapas: ingen rad och ingen kreditering", async () => {

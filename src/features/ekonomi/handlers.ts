@@ -38,7 +38,7 @@ import { newInvoiceDraft } from "../_shared/rows";
 import {
   billingApproveInvoice, billingApproveZeroWeek, billingExport, billingExportXlsx, billingMarkManual, billingSendFortnox, ekoAskCoordinator, ekoBonus, ekoCase, ekoCaseList, ekoCloseRun, ekoCsv,
   ekoFortnoxSync, ekoLine, ekoPreview, ekoPriceList, ekoReissue, ekoRun, ekoStart, ekoTaskDone, invoiceSetBuyerRef, invoiceSetPo,
-  type BillingStartView, type CaseMonthRow, type InvoiceCheckView, type InvoiceView, type LineRow, type OverlapView, type RefInvoiceRow, type RefSuggestion,
+  type BillingStartView, type CaseBonusRow, type CaseMonthRow, type InvoiceCheckView, type InvoiceView, type LineRow, type OverlapView, type RefInvoiceRow, type RefSuggestion,
   type ReturnedRow, type RunRow, type RunView, type SlaView, type TaskRef, type TaskView, type UnbilledRow, type ZeroRow,
 } from "./api";
 import { billingXlsx, billingXlsxFilename } from "./billing-xlsx";
@@ -663,7 +663,8 @@ handleQuery(ekoRun, { roles: BILLING, commercial: true }, async (ctx, p) => {
     ...empty, month, runs: runs.map((r) => ({ month: r.month, status: r.status })), run: run ? { status: run.status } : null,
     monthOpen: monthEnded(month, ctx.now()) ? null : monthOpenText(month),
     due: run?.status === "draft" ? { at: dueAt, sla: pickSla(slaStatus(dueAt, null, b.env)), days } : null,
-    invoices: bm.invoices.map((inv) => invoiceView(b, db, inv, tasks, credits)), count: bm.count, totalOre: bm.totalOre, weeks: bm.weeks,
+    // Rader: veckoraderna och bonusraderna (Karims beslut 2026-12-03) – samma antal som fakturornas "129 rader".
+    invoices: bm.invoices.map((inv) => invoiceView(b, db, inv, tasks, credits)), count: bm.count + bm.bonusLines, totalOre: bm.totalOre, weeks: bm.weeks,
     vatOre: sum(bm.invoices, (x) => x.vatOre), calendarWeeks: weeksOfMonth(month).length, rules: { ...rules, ...monthRules(month) },
     fortnoxRuns: fxRuns
       .sort((a, x) => (a.ranAt < x.ranAt ? 1 : a.ranAt > x.ranAt ? -1 : a.id < x.id ? 1 : -1))
@@ -795,6 +796,19 @@ handleQuery(ekoCase, { roles: BILLING, commercial: true }, async (ctx, p) => {
     });
   });
   const qa = (t: { qty: number; amountOre: number }) => ({ qty: t.qty, amountOre: t.amountOre });
+  // Ärendets bonussteg på fakturorna (Karims beslut 2026-12-03): månaderna med en debitering eller kreditering för ärendets anspråk.
+  const bonusMonths = bonusOnMonthInvoice(b.cfg) ? bonusBillingMonths(db, c.contractId, b.cfg) : [];
+  const labelOf = (step: number) => bonusStepLabel(bonusBillingModel(b.cfg), step);
+  const bonus: CaseBonusRow[] = bonusMonths.flatMap((mk) =>
+    monthOfInvoices(mk).invoices.flatMap((inv) =>
+      inv.lines
+        .filter((l) => l.caseId === c.id && l.bonusClaimId && l.bonusStep != null)
+        .map((l) => ({
+          key: `${inv.id}:${lineKeyOf(l)}`, mk, step: l.bonusStep as number, label: labelOf(l.bonusStep as number), credit: !!l.bonusCredit, quantity: l.quantity, amountOre: l.amountOre,
+          status: !inv.created && mk >= curMk ? "open" : inv.status, invoiceId: inv.id, invoiceTitle: titleOf(inv), invoiceNo: inv.fortnoxNo || inv.manualInvoiceNo,
+        })),
+    ),
+  );
   return {
     canAct: b.canAct, caseId: c.id, caseNumber: c.caseNumber, name: "–", areaName: areaName(b.areas, priceArea), articleNo: item?.fortnoxArticleNo || "–",
     areaChanges: changes.map((x) => ({ fromArea: x.fromArea, toArea: x.toArea, effectiveMonth: x.effectiveMonth, changedAt: x.changedAt })), currentArea,
@@ -803,7 +817,7 @@ handleQuery(ekoCase, { roles: BILLING, commercial: true }, async (ctx, p) => {
     endDate: c.endDate, plannedEnd: c.plannedEnd, pausedWeeks: c.pausedWeeks, caseBuyerReference: c.buyerReference,
     referredAt: c.referredAt, referrerId: c.referrerId, orderWeeks: c.orderValueWeeks || c.plannedWeeks || 0, accrued: qa(tally(led)),
     billed: qa(tally(led.filter((x) => x.kind === "billed"))), returned: qa(tally(led.filter((x) => x.kind === "returned"))),
-    pending: qa(tally(led.filter((x) => x.kind === "unbilled"))), months, weeks, thisMonday: monday(today),
+    pending: qa(tally(led.filter((x) => x.kind === "unbilled"))), months, bonus, weeks, thisMonday: monday(today),
   };
 });
 
@@ -963,7 +977,7 @@ handleQuery(ekoStart, { roles: BILLING, commercial: true }, async (ctx) => {
     const entries = Object.entries(groupBy(bb.invoices, (x) => x.status)).map(([s, xs]) => [s as InvoiceDisplayStatus, xs.length] as [InvoiceDisplayStatus, number]);
     entries.sort((a, x) => x[1] - a[1]);
     return {
-      id: r.id, month: r.month, status: r.status, invoices: bb.invoices.length, count: bb.count, weeks: bb.weeks, totalOre: bb.totalOre, entries,
+      id: r.id, month: r.month, status: r.status, invoices: bb.invoices.length, count: bb.count + bb.bonusLines, weeks: bb.weeks, totalOre: bb.totalOre, entries,
       todo: bb.invoices.filter((x) => bucketOf(x) !== "ready").length,
     };
   });
@@ -981,7 +995,7 @@ handleQuery(ekoStart, { roles: BILLING, commercial: true }, async (ctx) => {
     const stepNow = !bm.invoices.length ? 0 : buckets.some((x) => x !== "ready") ? 1 : bm.invoices.some((x) => x.storedStatus === "approved") ? 2
       : bm.invoices.some((x) => x.storedStatus === "fortnox_created" || x.storedStatus === "booked") ? 3 : 4;
     current = {
-      month: cur.month, status: cur.status, totalOre: bm.totalOre, invoices: bm.invoices.length, count: bm.count, weeks: bm.weeks, blocked: bm.blocked, due,
+      month: cur.month, status: cur.status, totalOre: bm.totalOre, invoices: bm.invoices.length, count: bm.count + bm.bonusLines, weeks: bm.weeks, blocked: bm.blocked, due,
       dueRelative: cap(relative(due, ctx.now())), fortnoxDays: days, stepNow, perContract: b.perContract,
       invoiceRows: bm.invoices.map((inv, i) => ({
         invoiceId: inv.id, title: titleOf(inv), bucket: buckets[i], lines: inv.lines.length, weeks: inv.quantity, bonusSteps: inv.bonusSteps, amountOre: inv.amountOre,

@@ -108,12 +108,14 @@ const DEC = "Tilläggsfaktura 2 · december 2026";
 const TASK = "Uppgift från Johan Berg";
 
 test("1. startsidan som ekonom: Att åtgärda med en rad per faktura och körningarna per månad", async ({ page }, info) => {
-  const errors = await openEko(page, info, "/ekonomi", EKONOM, "512 932 kr");
+  const errors = await openEko(page, info, "/ekonomi", EKONOM, "528 932 kr");
   const t = await mainText(page);
-  expect(t).toMatch(/512 932 kr/);
-  // En rad per faktura: januarifakturan, den returnerade tilläggsfakturan, januaris bonusfaktura och uppgiften.
-  await expect(todoList(page).locator(":scope > li")).toHaveCount(4);
-  await expect(todoRow(page, JAN)).toContainText("125 rader · 357 veckor · 512 932 kr exkl. moms");
+  expect(t).toMatch(/528 932 kr/);
+  // En rad per faktura: januarifakturan (med bonusstegen – Karims beslut 2026-12-03, ingen egen bonusfaktura), den returnerade
+  // tilläggsfakturan och uppgiften.
+  await expect(todoList(page).locator(":scope > li")).toHaveCount(3);
+  await expect(todoRow(page, JAN)).toContainText("129 rader · 357 veckor · 4 bonussteg · 528 932 kr exkl. moms");
+  await expect(todoList(page)).not.toContainText("Bonusfaktura");
   await expect(todoRow(page, JAN).getByRole("button", { name: /^Fyll i referensen/ })).toBeVisible();
   await expect(todoRow(page, DEC)).toContainText("Preskriptionsrisk BOT-26-0121");
   await expect(todoRow(page, DEC)).toContainText("10 veckor faktureras om på en ny faktura");
@@ -180,7 +182,8 @@ test("2. körningen januari: regler, beställarreferensen på fakturan och inkö
   expect(await lines(page).evaluate((x) => x.parentElement!.scrollWidth - x.parentElement!.clientWidth)).toBeLessThanOrEqual(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   await expect(janCard(page)).toContainText("Stoppad");
-  await expect(janCard(page)).toContainText("125 rader · 357 veckor · 512 932 kr exkl. moms");
+  // Veckorna och de fyra skickade bonusstegen på samma faktura (Karims beslut 2026-12-03).
+  await expect(janCard(page)).toContainText("129 rader · 357 veckor · 4 bonussteg · 528 932 kr exkl. moms");
 
   // Referenskontrollen: spärrad referens och fel format stoppas – fakturan förblir stoppad.
   const ref = page.locator("#eko-ref-steg-avtal");
@@ -229,7 +232,7 @@ test("3. veckor utan närvaro godkänns med kommentar – sedan kan fakturan god
   await expect(approve).toBeDisabled();
   await page.locator("#eko-rem-avtal").check();
   await approve.click();
-  await expect(toasts(page)).toContainText(`${JAN} är godkänd (125 rader).`);
+  await expect(toasts(page)).toContainText(`${JAN} är godkänd (129 rader).`);
   await expect(janCard(page)).toContainText("Godkänd");
   await expect(main(page)).toContainText("Inga fakturor väntar på godkännande.");
   expect(errors).toEqual([]);
@@ -255,7 +258,7 @@ test("5. skapa i Fortnox: en faktura, idempotens, statussynk och stäng körning
   await prepareJanuary(page);
   await page.locator("#eko-rem-avtal").check();
   await page.getByRole("button", { name: `Godkänn ${JAN.toLowerCase()}` }).click();
-  await expect(toasts(page)).toContainText(`${JAN} är godkänd (125 rader).`);
+  await expect(toasts(page)).toContainText(`${JAN} är godkänd (129 rader).`);
 
   // Godkänd men inte skapad: Att åtgärda har ingen rad för fakturan – körningens rad på Fakturering säger vad som återstår och när.
   await go(page, info, "/ekonomi");
@@ -324,12 +327,14 @@ test("6 och 8. reservväg: Excel- och CSV-export och manuellt fakturerad (kräve
   const lineSheet = entryText(entries, "xl/worksheets/sheet2.xml");
   for (const h of ["Er referens", "Ert ordernummer", "Artikelnummer", "Benämning", "À-pris exkl. moms", "Belopp exkl. moms", "Anmärkningar för ekonomen"]) expect(lineSheet).toContain(h);
   expect(lineSheet).toContain("BOT-26-0143 · v. ");
-  // 125 rader på månadens faktura och två på januaris bonusfaktura (bonussteg 3 och 5, Karims beslut 2026-11-04).
-  expect(lineSheet).toContain('<autoFilter ref="A1:L128"/>');
+  // 129 rader på månadens faktura: 125 ärenden och fyra bonussteg (Karims beslut 2026-12-03 – ingen egen bonusfaktura).
+  expect(lineSheet).toContain('<autoFilter ref="A1:L130"/>');
   // BOT-27-0043 har inte startat och faktureras från planerat startdatum (Karims beslut 2026-11-25).
   expect(lineSheet).toContain("Ej startad – från planerat startdatum");
   expect(lineSheet).toContain("BOT-26-0008 · Bonussteg 3");
-  expect(invoiceSheet).toContain("Bonusfaktura januari 2027");
+  expect(lineSheet).toContain("BOT-26-0027 · Bonussteg 5 · Snabbhetspremie");
+  expect(lineSheet).toContain("BOT-BONUS-3");
+  expect(invoiceSheet).not.toContain("Bonusfaktura januari 2027");
   const xlsxText = entries.map((e) => new TextDecoder().decode(e.data)).join("\n");
   expect(xlsxText).not.toContain("Nadia");
   expect(xlsxText).not.toContain("Warsame");

@@ -655,11 +655,19 @@ const CARDS: Record<string, CardDef> = {
           c.bonus!.offset === "never" && ["Avräkning", "Stegen räknas aldrig av mot varandra – de läggs ihop upp till taket per deltagare"],
           // Taket är ett belopp och syns bara för ekonomen (beslut 5) – servern lämnar inte ut det här.
           c.bonus!.enabled && ["Tak per deltagare", c.bonus!.capOre != null ? kr(c.bonus!.capOre) : "Enligt avtalet"],
-          c.bonus!.attendanceMinPercent != null && ["Steg 1", `Närvaro minst ${c.bonus!.attendanceMinPercent} % och dokumenterad progression i godkända månadsbedömningar`],
+          // Steg 1 (Karims beslut 2026-12-03, bonus.step1Evidence): kartläggningen före och månadsbedömningen efter.
+          c.bonus!.attendanceMinPercent != null && [
+            "Steg 1",
+            c.bonus!.step1Evidence
+              ? `Närvaro minst ${c.bonus!.attendanceMinPercent} %${c.bonus!.step1Evidence.intakeApproved ? ", en godkänd kartläggning" : ""} och minst ${plural(c.bonus!.step1Evidence.minApprovedMonthly, "godkänd månadsbedömning", "godkända månadsbedömningar")}`
+              : `Närvaro minst ${c.bonus!.attendanceMinPercent} % och dokumenterad progression i godkända månadsbedömningar`,
+          ],
           c.bonus!.speedWeeks != null && ["Snabbt resultat", `Arbete eller studier inom ${plural(c.bonus!.speedWeeks, "vecka", "veckor")} från start`],
           c.bonus!.sustainMonths != null && ["Hållbart resultat", `Arbetet eller studierna kvarstår efter ${plural(c.bonus!.sustainMonths, "månad", "månader")}`],
           c.bonus!.resultWindowMonthsAfterEnd != null && ["I anslutning till insatsen", `Under insatsen eller inom ${plural(c.bonus!.resultWindowMonthsAfterEnd, "månad", "månader")} efter slutdatum`],
           ["Egen faktura", <YesNo key="v" v={!!c.bonus!.separateInvoice} />],
+          // Karims beslut 2026-12-03 (bonus.invoiceOn): när ett steg faktureras.
+          ["Faktureras", c.bonus!.invoiceOn === "submitted" ? "När anspråket skickas till kommunen" : "När kommunen godkänner anspråket"],
           ["Underlag samlas in", `${plural(d.bonusCandidates, "händelse", "händelser")} markerade som möjligt underlag för progression och resultat`],
         ]}
       />
