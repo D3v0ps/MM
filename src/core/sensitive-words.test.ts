@@ -27,6 +27,65 @@ describe("känsliga ord", () => {
     for (const [k, text] of Object.entries(examples)) expect([k, sensitiveCategoriesIn(text)]).toEqual([k, [k]]);
   });
 
+  it("granskningen 2026-12-03: varje ord som granskningen hittade träffar, i sin kategori", () => {
+    const found: [string, (typeof SENSITIVE_CATEGORIES)[number]][] = [
+      // hälsa och vård
+      ["Ligger på sjukhus sedan förra veckan.", "hälsa"],
+      ["Var inlagd på sjukhuset i tre dagar.", "hälsa"],
+      ["Var på akuten under helgen.", "hälsa"],
+      ["Hen är sjukanmäld i dag.", "hälsa"],
+      ["Har dålig hälsa just nu.", "hälsa"],
+      ["Har  dålig\nhälsa.", "hälsa"],
+      ["Väntar på operation i februari.", "hälsa"],
+      ["Blev opererad i höstas.", "hälsa"],
+      ["Behöver rehabilitering innan heltid.", "hälsa"],
+      ["Var hos tandläkaren på morgonen.", "läkare och vård"],
+      ["Ska träffa distriktsläkare nästa vecka.", "läkare och vård"],
+      // diagnos
+      ["Har diabetes.", "diagnos"],
+      ["Har cancer.", "diagnos"],
+      ["Utmattningssyndrom sedan i våras.", "diagnos"],
+      ["Är utbränd.", "diagnos"],
+      ["Har en funktionsnedsättning.", "diagnos"],
+      ["Har ett funktionshinder som påverkar tempot.", "diagnos"],
+      // medicin
+      ["Tar antidepressiva.", "medicin"],
+      // missbruk
+      ["Har missbruksproblem.", "hälsa"],
+      ["Alkoholproblem.", "hälsa"],
+      ["Har ett beroende.", "hälsa"],
+      ["Har gått i behandling för spelberoende.", "hälsa"],
+      // brott
+      ["Sitter i häkte.", "belastningsregister och brott"],
+      ["Har kontakt med frivården.", "belastningsregister och brott"],
+      ["Väntar på en dom från tingsrätten.", "belastningsregister och brott"],
+      ["Är åtalad.", "belastningsregister och brott"],
+      ["Har haft kontakt med polisen.", "belastningsregister och brott"],
+    ];
+    for (const [text, k] of found) {
+      expect([text, hasSensitiveWords(text)]).toEqual([text, true]);
+      expect([text, sensitiveCategoriesIn(text)]).toEqual([text, [k]]);
+    }
+  });
+
+  it("granskningen 2026-12-03: vanlig svenska och arbete träffar inte – beroende på, oberoende, operatör, sjukhuset som arbetsplats, alkoholservering", () => {
+    for (const t of [
+      "Schemat är beroende på praktikplatsen.",
+      "Jobbet är beroende av körkort.",
+      "Arbetar oberoende av handledaren.",
+      "Har sökt jobb som industrioperatör.",
+      "Har praktik på sjukhuset i köket.",
+      "Har sökt jobb på ett sjukhus som lokalvårdare.",
+      "Har gått kursen ansvarsfull alkoholservering.",
+      "Praktik på ett boende för personer med funktionsnedsättning.",
+      "Vill arbeta på en rehabiliteringsavdelning.",
+      "Kör med operationsplanering på lagret.",
+      "Har varit hos frisören.",
+    ]) {
+      expect([t, hasSensitiveWords(t)]).toEqual([t, false]);
+    }
+  });
+
   it("hela ord och skiftlägesokänsligt: avbrott är inget brott, men BROTT och Läkaren är det", () => {
     expect(hasSensitiveWords("Avbrott i insatsen efter kommunens beslut.")).toBe(false);
     expect(hasSensitiveWords("Ett uppehåll utan avbrott.")).toBe(false);
@@ -55,11 +114,12 @@ describe("känsliga ord", () => {
     for (const t of [...Object.values(OBS).flat(), ...Object.values(NEXT), ...Object.values(GOALS).flat()]) expect([t, hasSensitiveWords(t)]).toEqual([t, false]);
   });
 
-  it("listan är liten och dokumenterad: varje ord är gemener, utan mellanslag, och står bara en gång", () => {
+  it("listan är liten och dokumenterad: gemener, ord eller korta fraser (\"*\" först eller sist), och varje post bara en gång", () => {
     const all = Object.values(SENSITIVE_WORDS).flat();
-    expect(all.length).toBeLessThan(80);
+    // Utökad inom samma kategorier efter granskningen 2026-12-03 (förut under 80).
+    expect(all.length).toBeLessThan(140);
     expect(new Set(all).size).toBe(all.length);
-    for (const w of all) expect(w).toMatch(/^[a-zåäö]+\*?$/);
+    for (const w of all) expect(w).toMatch(/^\*?[a-zåäö]+(?: [a-zåäö]+){0,3}\*?$/);
     expect(Object.keys(SENSITIVE_WORDS)).toEqual([...SENSITIVE_CATEGORIES]);
   });
 });
