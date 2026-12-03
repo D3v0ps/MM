@@ -13,10 +13,15 @@ export const isDormantRole = (role: string): role is DormantRole => (DORMANT_ROL
 export const STAFF_ROLES = ["admin", "avtalsansvarig", "samordnare", "coach", "chef", "ekonom"] as const satisfies readonly Exclude<(typeof SUPPLIER_ROLES)[number], DormantRole>[];
 export type StaffRole = (typeof STAFF_ROLES)[number];
 /**
- * Kommunens roller. Beslut 2026-10-07 (synpunkt #14): kommunen har bara rollen handläggare – rollen kommunens chef är
- * borttagen. Alla med en adress på avtalets kommundomän kan skapa ett konto själva (contracts.config.selfRegistration).
+ * Kommunens roller. Beslut 2026-10-07 (synpunkt #14): rollen kommunens chef är borttagen. Alla med en adress på avtalets
+ * kommundomän kan skapa ett konto själva (contracts.config.selfRegistration) och blir alltid handläggare.
+ * Karims beslut 2026-12-02: rollen Kommunens enhetschef (kommun_enhetschef) läser allt som en handläggare läser för ALLA
+ * beställningar i avtalet, men skriver, beställer och beslutar bara i sina egna (referrerId). Rollen ges bara av
+ * Miljonbemanning (systemadministratören i Användare och roller) – aldrig av självregistreringen.
  */
-export const CUSTOMER_ROLES = ["kommun_handlaggare"] as const;
+export const CUSTOMER_ROLES = ["kommun_handlaggare", "kommun_enhetschef"] as const;
+/** Kommunens enhetschef (Karims beslut 2026-12-02): ser alla beställningar i avtalet, skriver bara i sina egna. */
+export const UNIT_MANAGER_ROLE = "kommun_enhetschef" as const;
 export const PARTICIPANT_ROLES = ["deltagare"] as const;
 export const ROLES = [...SUPPLIER_ROLES, ...CUSTOMER_ROLES, ...PARTICIPANT_ROLES] as const;
 export type SupplierRole = (typeof SUPPLIER_ROLES)[number];
@@ -32,6 +37,7 @@ export const ROLE_LABEL: Record<Role, string> = {
   chef: "Chef/controller",
   ekonom: "Ekonom",
   kommun_handlaggare: "Kommunens handläggare",
+  kommun_enhetschef: "Kommunens enhetschef",
   deltagare: "Deltagare",
 };
 
@@ -40,6 +46,14 @@ export const perspectiveOf = (role: Role): Perspective =>
   (CUSTOMER_ROLES as readonly string[]).includes(role) ? "kund" : role === "deltagare" ? "deltagare" : "leverantor";
 export const isSupplierRole = (role: Role): role is SupplierRole => (SUPPLIER_ROLES as readonly string[]).includes(role);
 export const isCustomerRole = (role: Role): role is CustomerRole => (CUSTOMER_ROLES as readonly string[]).includes(role);
+/** Kommunens enhetschef (Karims beslut 2026-12-02). */
+export const isUnitManager = (role: Role): boolean => role === UNIT_MANAGER_ROLE;
+/**
+ * Kommunens vy (Karims beslut 2026-12-02): rollerna som får se portalen som en kommunanvändare – bara läsning
+ * (src/api/view-as.ts). Här, så att skalet kan fråga utan att läsa in datalagret.
+ */
+export const VIEW_AS_ROLES = ["admin", "avtalsansvarig"] as const satisfies readonly SupplierRole[];
+export const mayViewAs = (a: Pick<Actor, "role">): boolean => (VIEW_AS_ROLES as readonly string[]).includes(a.role);
 
 /** Den som anropar API:t. I riktiga appen kommer den från inloggningen, i prototypen från rollväljaren. */
 export type Actor = {

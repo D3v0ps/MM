@@ -21,6 +21,7 @@
 // ctx.system används för allt: det är ett systemsteg utan användare (motsvarar service role). Raderna innehåller bara id:n,
 // perioder och tider. Varje skapad rad loggas (report.created, systemet) och en veckorapport där all närvaro redan är
 // registrerad publiceras direkt (publishWeeklyIfComplete) – annars väntar den på närvaron som i dag.
+import { CUSTOMER_ROLES } from "@/api/roles";
 import type { Ctx } from "@/api/server";
 import { automaticKinds, missingReports, scheduleFrom, type ScheduleInput } from "@/core/report-schedule";
 import { addDays, dayOf, monthKey, type LocalDateTime } from "@/core/time";
@@ -68,7 +69,7 @@ export async function ensureReports(ctx: Ctx, state: ReportScheduleState): Promi
     const loadFrom = since ? addDays(dayOf(since), -7) : null;
     const [cases, memberships, existing] = await Promise.all([
       s.table("cases").list({ contractId: contract.id }, { orderBy: "id" }),
-      s.table("memberships").list({ contractId: contract.id, role: "kommun_handlaggare" }, { orderBy: "id" }),
+      s.table("memberships").list({ contractId: contract.id, role: { in: CUSTOMER_ROLES } }, { orderBy: "id" }),
       s.table("reports").list({ contractId: contract.id, kind: { in: kinds }, ...(loadFrom ? { periodEnd: { gte: loadFrom } } : {}) }),
     ]);
     // Bara konton som är aktiva får rapporter – ett spärrat konto kan inte läsa dem.

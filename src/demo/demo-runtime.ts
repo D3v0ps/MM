@@ -19,7 +19,8 @@ import type { SelfRegisterResult } from "@/features/session/self-register";
 const LOG_KEY = "miljonmatch-prototyp-v2-logg";
 /** Loggraden för en självregistrering (inte ett kommando). input = { email }. */
 const SELF_REGISTER = "__session.selfRegister";
-type LogEntry = { key: string; input: unknown; actor: Actor };
+/** viewAs: visningsloggen i kommunens vy (Karims beslut 2026-12-02) – spelas upp med samma mål. */
+type LogEntry = { key: string; input: unknown; actor: Actor; viewAs?: string };
 
 function readLog(): LogEntry[] {
   try {
@@ -84,7 +85,7 @@ export async function bootDemo(): Promise<DemoRuntime> {
       if (e.key === SELF_REGISTER) {
         const res = await rt.selfRegister(String((e.input as { email?: unknown })?.email ?? ""));
         if (!res.ok) continue;
-      } else await rt.run("command", e.key, e.input, e.actor);
+      } else await rt.run("command", e.key, e.input, e.actor, e.viewAs);
       kept.push(e);
     } catch {
       // Ett kommando som inte längre går att spela upp (t.ex. efter en ny version av prototypen) hoppas över.
@@ -95,11 +96,11 @@ export async function bootDemo(): Promise<DemoRuntime> {
     rt,
     backend: (actor) => ({
       mode: "demo",
-      query: (key, params) => rt.run("query", key, params, actor()),
-      command: async (key, payload) => {
+      query: (key, params, opts) => rt.run("query", key, params, actor(), opts?.viewAs),
+      command: async (key, payload, opts) => {
         const a = actor();
-        const res = await rt.run("command", key, payload, a);
-        kept.push({ key, input: forLog(payload, res), actor: a });
+        const res = await rt.run("command", key, payload, a, opts?.viewAs);
+        kept.push({ key, input: forLog(payload, res), actor: a, ...(opts?.viewAs ? { viewAs: opts.viewAs } : {}) });
         writeLog(kept);
         return res;
       },

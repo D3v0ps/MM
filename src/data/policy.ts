@@ -9,8 +9,13 @@
 //                  spara, dela inom Miljonbemanning och arkivera egna rapporter i rapportbyggaren) · ekonom: det som behövs
 //                  för fakturering, inga anteckningar, rapporter eller namn · admin: allt inklusive konfiguration och logg
 //                  (skyddade personer bara som ärende)
-//   Kommunen       bara rollen handläggare (beslut 2026-10-07 – kommunens chef är borttagen): sina beställningar (eller
-//                  enhetens/alla enligt avtalet) · bara levererade rapporter till dem · bara meddelanden i sina ärenden · aldrig
+//   Kommunen       handläggaren (beslut 2026-10-07 – kommunens chef är borttagen): sina beställningar (eller enhetens/alla
+//                  enligt avtalet) · bara levererade rapporter till dem · bara meddelanden i sina ärenden · Kommunens enhetschef
+//                  (Karims beslut 2026-12-02): läser som handläggaren i alla beställningar i avtalet (levererade rapporter i
+//                  avtalet, också till andra handläggare) men skriver, beställer, beslutar och kvitterar bara i sina egna
+//                  (ownOrder – referrerId, rapportens mottagare) · rollen ges bara av systemadministratören (memberships) · i
+//                  ärendet ändrar kommunens roller bara en egen beställning (raden som den var) och bara beställarens
+//                  kontaktuppgifter (CUSTOMER_CASE_FIELDS), och en ny beställning gäller en ny person (caseWrite, 0054) · aldrig
 //                  coachanteckningar, flaggor, KPI:er eller prislistan (#11) · aldrig tillfällen, närvaro eller mötesrapporter
 //                  (activities, attendance, check_ins – Karims beslut 2026-11-25, 0044): närvaron bara i veckorapporterna
 //   Skyddade       VILANDE sedan 2026-10-07 (Karims beslut): skyddet är borttaget ur appen och protected_identity är alltid
@@ -162,7 +167,7 @@ const CASE_WORKERS: readonly Role[] = ["samordnare", "avtalsansvarig", "coach", 
 /** Ändrar ärendet (status, coach, datum) med full åtkomst. */
 const CASE_EDITORS: readonly Role[] = ["samordnare", "avtalsansvarig", "coach"];
 /** Tar emot beställningar (skapar ärenden och personer). */
-const ORDER_CREATORS: readonly Role[] = ["samordnare", "avtalsansvarig", "kommun_handlaggare"];
+const ORDER_CREATORS: readonly Role[] = ["samordnare", "avtalsansvarig", "kommun_handlaggare", "kommun_enhetschef"];
 /**
  * Deltagarens kontaktuppgifter (Ändra kontaktväg på deltagarkortet, coachmötet 2026-10-09) – det enda systemadministratören
  * får ändra hos en person (triggern persons_admin_contact_only och mm.person_write, 0032). Adressen töms när kontaktvägen
@@ -178,6 +183,8 @@ const GROUP_ACTIVITY_READERS: readonly Role[] = ["samordnare", "avtalsansvarig",
 
 const isMB = (a: Actor) => isSupplierRole(a.role);
 const isKom = (a: Actor) => isCustomerRole(a.role);
+/** Kommunens enhetschef (Karims beslut 2026-12-02): läser alla beställningar i avtalet, skriver bara i sina egna. */
+const isChef = (a: Actor) => a.role === "kommun_enhetschef";
 const has = (roles: readonly Role[], a: Actor) => roles.includes(a.role);
 const self = (a: Actor, userId: string | null | undefined) => !!userId && userId === a.userId;
 /** Medlem i avtalet (admin: alla avtal). */
@@ -230,6 +237,9 @@ const accessTo = (raw: Raw, a: Actor, caseId: string | null | undefined): CaseAc
   return c ? accessOfCase(raw, a, c) : "none";
 };
 
+/** Kommunens egna beställning: aktören är beställande handläggare i ärendet (uppslag utan filter, mm.case_referrer_id). */
+const ownOrder = (raw: Raw, a: Actor, caseId: string | null | undefined): boolean => !!caseId && self(a, raw.get("cases", caseId)?.referrerId);
+
 // ---------------------------------------------------------------- Återkommande regler
 /** Anteckningar och bedömningar: full eller team, aldrig ekonom eller kommunen. */
 const notesRead = (caseId: string, a: Actor, raw: Raw) => canSeeNotes(accessTo(raw, a, caseId), a.role);
@@ -249,9 +259,23 @@ function caseWrite(c: Case, a: Actor, raw: Raw): boolean {
   if (a.role === "samordnare" || a.role === "avtalsansvarig") return acc === "full";
   if (a.role === "coach") return acc === "full" && exists(raw, "cases", c.id); // coachen skapar inga ärenden
   if (a.role === "ekonom") return acc === "billing" && exists(raw, "cases", c.id); // beställarreferens
-  if (a.role === "kommun_handlaggare") return acc === "customer" && self(a, c.referrerId); // beställning och beställarens kontaktuppgifter
+  // Beställning och beställarens kontaktuppgifter – handläggaren och enhetschefen bara i sina egna beställningar.
+  if (isKom(a)) {
+    if (acc !== "customer" || !self(a, c.referrerId)) return false;
+    // Raden som den var är kommunens egen (cases_update, 0054), och bara kontaktuppgifterna ändras (triggern cases_customer_guard) –
+    // aldrig beställare, person, avtal, status, coach eller resultat.
+    if (cur) return self(a, cur.referrerId) && changedFields(cur, c).every((k) => CUSTOMER_CASE_FIELDS.has(k));
+    // En ny beställning gäller en ny person – aldrig en person som redan har ett ärende (mm.case_write_check, 0054).
+    return !(casesByPerson(raw).get(c.personId) ?? []).some((id) => id !== c.id);
+  }
   return false;
 }
+/**
+ * Kolumnerna som kommunens roller ändrar i sin egen beställning (triggern cases_customer_guard, 0054): beställarens
+ * kontaktuppgifter (arenden.caseUpdate, CUSTOMER_PATCH_FIELDS). Kommundelen och yrkesområdena prövas av sina egna spärrar
+ * (caseDistrictGuard och caseAreaGuard ovan).
+ */
+const CUSTOMER_CASE_FIELDS: ReadonlySet<string> = new Set(["referrerName", "referrerUnit", "referrerPhone", "referrerEmail", "homeDistrict", "primaryAreaCode", "secondaryAreaCode"]);
 const caseWriteById = (caseId: string, a: Actor, raw: Raw) => { const c = raw.get("cases", caseId); return !!c && caseWrite(c, a, raw); };
 /** Organisationer i aktörens avtal (leverantör och kund). */
 const orgsOf = (a: Actor, raw: Raw) => {
@@ -293,12 +317,16 @@ function reportRead(r: Report, a: Actor, raw: Raw): boolean {
     // Beställarrapporten och statistiken lämnas av Miljonbemanning utanför Miljonmatch (beslut 2026-10-07) – kommunen läser
     // dem aldrig, inte heller den tidigare chefen som har kvar sitt id i deliveredTo (0026, reports_select).
     if (r.kind === "customer_summary" || r.kind === "statistics") return false;
-    const toMe = r.deliveredTo.includes(a.userId) || self(a, r.recipientUserId);
+    // Kommunens enhetschef (Karims beslut 2026-12-02): de levererade rapporterna i avtalet – också till andra handläggare.
+    if (isChef(a)) return !r.caseId || accessTo(raw, a, r.caseId) === "customer";
+    const toMe = reportToMe(r, a);
     if (!r.caseId) return toMe;
     return accessTo(raw, a, r.caseId) === "customer" && toMe;
   }
   return false;
 }
+/** Rapporten är levererad till aktören (mottagare eller i deliveredTo). */
+const reportToMe = (r: Report, a: Actor): boolean => r.deliveredTo.includes(a.userId) || self(a, r.recipientUserId);
 /** Fält som skiljer den nya raden från den befintliga (id räknas inte). */
 function changedFields<T extends object>(cur: T, next: T): string[] {
   const keys = new Set([...Object.keys(cur), ...Object.keys(next)]);
@@ -324,9 +352,10 @@ function readReceiptOnly(cur: Tables["messages"], next: Tables["messages"], a: A
 
 function reportWrite(r: Report, a: Actor, raw: Raw): boolean {
   if (isKom(a)) {
-    // Kommunen kvitterar bara (openedAt) – inga andra kolumner i en levererad rapport.
+    // Kommunen kvitterar bara (openedAt) – inga andra kolumner i en levererad rapport, och bara en rapport till sig själv
+    // (enhetschefen läser också andras rapporter men kvitterar dem aldrig, Karims beslut 2026-12-02).
     const cur = raw.get("reports", r.id);
-    return !!cur && reportRead(r, a, raw) && customerReceiptOnly(cur, r, a);
+    return !!cur && reportRead(r, a, raw) && reportToMe(cur, a) && customerReceiptOnly(cur, r, a);
   }
   if (!isMB(a) || !member(a, r.contractId)) return false;
   if (r.kind === "weekly_attendance") return has(CASE_WORKERS, a);
@@ -760,7 +789,7 @@ const DISTRICT_CUSTOMER_STATUSES: readonly Case["status"][] = ["received", "ackn
 export function caseDistrictGuard(cur: Pick<Case, "status" | "homeDistrict">, next: Pick<Case, "homeDistrict">, a: Pick<Actor, "role">): boolean {
   if ((next.homeDistrict ?? null) === (cur.homeDistrict ?? null)) return true;
   if (DISTRICT_EDITORS.includes(a.role)) return true;
-  return a.role === "kommun_handlaggare" && DISTRICT_CUSTOMER_STATUSES.includes(cur.status);
+  return isCustomerRole(a.role) && DISTRICT_CUSTOMER_STATUSES.includes(cur.status);
 }
 /** Kommundelens nyckel (kontrollen cases_home_district_format, 0046 – för alla, också systemet). Kommundelarna står i avtalet. */
 export const HOME_DISTRICT_KEY = /^[a-z][a-z0-9_]{0,39}$/;
@@ -1030,7 +1059,7 @@ function bonusDecisionWrite(x: BonusDecisionRow, a: Actor, raw: Raw): boolean {
   if (!k || !RULES.bonus_claims.read(k, a, raw)) return false;
   const acc = accessTo(raw, a, x.caseId);
   // Bara handläggaren som beställde insatsen (mm.case_referrer_id) – också när kommunens synlighet är vidare än egna ärenden.
-  const portal = x.via === "portal" && a.role === "kommun_handlaggare" && acc === "customer" && raw.get("cases", x.caseId)?.referrerId === a.userId
+  const portal = x.via === "portal" && isKom(a) && acc === "customer" && raw.get("cases", x.caseId)?.referrerId === a.userId
     && self(a, x.decidedBy) && self(a, x.recordedBy);
   const mejl = x.via === "mejl" && (a.role === "samordnare" || a.role === "avtalsansvarig") && member(a, x.contractId) && acc === "full" && x.decidedBy == null && self(a, x.recordedBy);
   return (portal || mejl) && atNow(raw, x.decidedAt) && bonusDecisionApplies(x, raw);
@@ -1351,7 +1380,9 @@ const RULES: { [N in TableName]: RowPolicy<Tables, Tables[N]> } = {
   },
   memberships: {
     read: (m, a) => self(a, m.userId) || ((isMB(a) || isKom(a)) && member(a, m.contractId)),
-    write: (m, a) => a.role === "admin" || (a.role === "avtalsansvarig" && member(a, m.contractId) && isCustomerRole(m.role)),
+    // Avtalsansvarig bjuder in och ändrar bara handläggare – rollen Kommunens enhetschef ger och tar bara systemadministratören
+    // (Karims beslut 2026-12-02): både den nya raden och raden som den var ska vara handläggare.
+    write: (m, a, raw) => a.role === "admin" || (a.role === "avtalsansvarig" && member(a, m.contractId) && m.role === "kommun_handlaggare" && (raw.get("memberships", m.id)?.role ?? "kommun_handlaggare") === "kommun_handlaggare"),
   },
   // Vald roll (0027): bara den egna raden, id = userId, och bara en roll man har medlemskap för (role_choices_insert/update).
   role_choices: {
@@ -1377,7 +1408,7 @@ const RULES: { [N in TableName]: RowPolicy<Tables, Tables[N]> } = {
       }
       return refs.some((id) => {
         const acc = accessTo(raw, a, id);
-        return (acc === "full" && has(CASE_EDITORS, a)) || (acc === "customer" && a.role === "kommun_handlaggare" && self(a, raw.get("cases", id)?.referrerId));
+        return (acc === "full" && has(CASE_EDITORS, a)) || (acc === "customer" && isKom(a) && self(a, raw.get("cases", id)?.referrerId));
       });
     },
   },
@@ -1544,11 +1575,12 @@ const RULES: { [N in TableName]: RowPolicy<Tables, Tables[N]> } = {
     write: (m, a, raw) => {
       const cur = raw.get("messages", m.id);
       // Läskvitto: den som arbetar i ärendet eller beställande handläggare.
-      if (cur) return messageRead(m, a, raw) && (a.role === "kommun_handlaggare" || has(CASE_WORKERS, a)) && readReceiptOnly(cur, m, a);
+      // Kommunens enhetschef bara i sina egna beställningar (Karims beslut 2026-12-02).
+      if (cur) return messageRead(m, a, raw) && (a.role === "kommun_handlaggare" || (isChef(a) && ownOrder(raw, a, m.caseId)) || has(CASE_WORKERS, a)) && readReceiptOnly(cur, m, a);
       if (!self(a, m.senderId)) return false;
       const acc = accessTo(raw, a, m.caseId);
       if (isMB(a)) return has(CASE_WORKERS, a) && (acc === "full" || acc === "team");
-      return a.role === "kommun_handlaggare" && acc === "customer";
+      return acc === "customer" && (a.role === "kommun_handlaggare" || (isChef(a) && ownOrder(raw, a, m.caseId)));
     },
   },
   audit_log: { read: (x, a) => a.role === "admin" || (a.role === "chef" && (!x.contractId || member(a, x.contractId))), write: never }, // append-only via ctx.audit
@@ -1568,7 +1600,8 @@ const RULES: { [N in TableName]: RowPolicy<Tables, Tables[N]> } = {
     },
   },
   org_settings: { read: (_x, a) => isMB(a), write: (_x, a) => a.role === "admin" },
-  case_seen: { read: (x, a) => self(a, x.userId), write: (x, a) => self(a, x.userId) },
+  // Kommunens enhetschef markerar bara sina egna beställningar som sedda (Karims beslut 2026-12-02).
+  case_seen: { read: (x, a) => self(a, x.userId), write: (x, a, raw) => self(a, x.userId) && (!isChef(a) || ownOrder(raw, a, x.caseId)) },
   template_versions: { read: (_x, a) => a.role === "admin" || a.role === "samordnare", write: (_x, a) => a.role === "admin" },
   log_checks: { read: (_x, a) => a.role === "admin" || a.role === "chef", write: (x, a) => (a.role === "admin" || a.role === "chef") && self(a, x.signedBy) },
   // Bara testdata (scenarier och demoförklaringar) – inga personuppgifter
@@ -1627,7 +1660,8 @@ const RULES: { [N in TableName]: RowPolicy<Tables, Tables[N]> } = {
       // Samordnare, avtalsansvarig och coach med full åtkomst: båda slagen – aldrig handledare, ekonom, chef eller admin.
       if (has(PARTICIPANT_FILE_ROLES, a)) return acc === "full";
       // Kommunens handläggare som beställde: bara beställningens bilagor, aldrig deltagarfilerna (Karims beslut 2026-10-29).
-      if (a.role === "kommun_handlaggare") return x.kind === "order" && acc === "customer" && self(a, raw.get("cases", x.caseId)?.referrerId);
+      // Enhetschefen (Karims beslut 2026-12-02) som handläggaren: bara bilagorna till sina egna beställningar.
+      if (isKom(a)) return x.kind === "order" && acc === "customer" && self(a, raw.get("cases", x.caseId)?.referrerId);
       return false;
     },
     write: never,

@@ -9,7 +9,7 @@
 //   Acceptera och kommunens portal visar det.
 //   Revisionslogg: email.registered (id:n och kanal) och case.created. Inga personuppgifter i svar, loggar eller adresser.
 import { fail, ok } from "@/api/contract";
-import type { Role } from "@/api/roles";
+import { CUSTOMER_ROLES, type Role } from "@/api/roles";
 import { handleCommand, handleQuery } from "@/api/server";
 import { buyerRefLengthText, districtItem, districtOptionGroups, type OperationalConfig } from "@/core/config";
 import { emailDomainOf } from "@/core/self-registration";
@@ -26,9 +26,9 @@ import { priorFromExtract } from "./parse";
 const ROLES: readonly Role[] = ["samordnare", "avtalsansvarig"];
 const EMAIL_NOT_FOUND = "Mejlet finns inte, eller så har du inte behörighet att se det.";
 
-/** Kommunens handläggare med konto i avtalet (namn, adress, enhet, telefon) – att välja i formuläret. */
+/** Kommunens handläggare (och enhetschefer, Karims beslut 2026-12-02) med konto i avtalet (namn, adress, enhet, telefon) – att välja i formuläret. */
 async function customerHandlers(ctx: Parameters<typeof inboxEnv>[0], customerId: string, contractId: string): Promise<{ profiles: Profile[]; rows: RegisterHandler[] }> {
-  const [profiles, memberships] = await Promise.all([ctx.repo.table("profiles").list({ organizationId: customerId }), ctx.repo.table("memberships").list({ contractId, role: "kommun_handlaggare" })]);
+  const [profiles, memberships] = await Promise.all([ctx.repo.table("profiles").list({ organizationId: customerId }), ctx.repo.table("memberships").list({ contractId, role: { in: CUSTOMER_ROLES } })]);
   const ids = new Set(memberships.map((m) => m.userId));
   const rows = profiles
     .filter((p) => ids.has(p.id) && p.active !== false)
@@ -115,7 +115,7 @@ handleCommand(inboxRegister, { roles: ROLES }, async (ctx, p) => {
   let referrer = { name: p.referrerName.trim(), email: p.referrerEmail.trim().toLowerCase(), unit: p.referrerUnit.trim(), phone: p.referrerPhone.trim() };
   if (p.referrerId) {
     const u = profiles.find((x) => x.id === p.referrerId);
-    if (!u || !(await hasRoleIn(ctx, u.id, contract.id, ["kommun_handlaggare"]))) return fail("referrer", "Välj en handläggare hos beställaren.");
+    if (!u || !(await hasRoleIn(ctx, u.id, contract.id, CUSTOMER_ROLES))) return fail("referrer", "Välj en handläggare hos beställaren.");
     referrerId = u.id;
     referrer = { name: u.fullName, email: u.email.toLowerCase(), unit: referrer.unit || (u.customerUnit ?? ""), phone: referrer.phone || u.phone };
   } else {

@@ -5,10 +5,10 @@ import { StrictMode, useCallback, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "@/app/globals.css";
 import { App } from "@/shell/app";
-import { BackendProvider } from "@/shell/backend";
+import { ViewAsRoot } from "@/shell/view-as";
 import { guardedNavigate, NavProvider, newNavKey, parseHash, type LinkImpl, type Nav, type NavEntry } from "@/shell/nav";
 import { RuntimeProvider } from "@/shell/runtime";
-import { SessionProvider, type Session } from "@/shell/session";
+import type { Session } from "@/shell/session";
 import { APP_ROUTES } from "@/shell/route-table";
 import { START_PATH } from "@/shell/routes";
 import { listPersonas, ownRolesOf, personaFor, type Persona } from "@/data/actors";
@@ -249,14 +249,13 @@ function Root({ initial }: { initial: DemoRuntime }) {
   return (
     <RuntimeProvider mode="demo">
       <DownloadProvider impl={artifactDownload}>
-        <BackendProvider key={`${generation}|${actor.userId}|${actor.role}`} backend={backend}>
-          <SessionProvider session={session}>
-            <NavProvider nav={nav} LinkImpl={HashLink}>
-              <PrototypeChrome routes={ROUTES} onReset={() => void reset()} />
-              <App routes={ROUTES} />
-            </NavProvider>
-          </SessionProvider>
-        </BackendProvider>
+        {/* Kommunens vy (Karims beslut 2026-12-02): backend och session byts mot kommunanvändarens – bara läsning. */}
+        <ViewAsRoot key={`${generation}|${actor.userId}|${actor.role}`} session={session} backend={backend}>
+          <NavProvider nav={nav} LinkImpl={HashLink}>
+            <PrototypeChrome routes={ROUTES} onReset={() => void reset()} />
+            <App routes={ROUTES} />
+          </NavProvider>
+        </ViewAsRoot>
       </DownloadProvider>
     </RuntimeProvider>
   );

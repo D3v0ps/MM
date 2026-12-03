@@ -41,7 +41,7 @@ describe("rutt-tabellen", () => {
     // De gamla adresserna för kommunens chef finns kvar som omdirigeringar till /portal (gamla mejl och bokmärken).
     for (const old of ["/portal/resultat", "/portal/resultat/rapporter", "/portal/resultat/rapporter/sr-seed-kommun", "/portal/bestallarrapport"]) {
       const r = resolveRoute(APP_ROUTES, old)?.route;
-      expect(r?.roles, old).toEqual(["kommun_handlaggare"]);
+      expect(r?.roles, old).toEqual(["kommun_handlaggare", "kommun_enhetschef"]);
       expect(String((r?.screen as { displayName?: string } | undefined)?.displayName), old).toBe("Redirect(/portal)");
     }
     expect(resolveRoute(APP_ROUTES, "/portal/mina-uppgifter")?.route.title).toBe("Mina uppgifter");

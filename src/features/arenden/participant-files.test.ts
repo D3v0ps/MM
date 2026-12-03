@@ -47,6 +47,8 @@ const erik = () => as("u-erik", "coach");
 const sara = () => as("u-sara", "samordnare");
 const johan = () => as("u-johan", "avtalsansvarig");
 const maria = () => as("k-maria", "kommun_handlaggare");
+/** Kommunens enhetschef (Karims beslut 2026-12-02) – läser alla beställningar i avtalet. */
+const sanna = () => as("k-sanna", "kommun_enhetschef");
 const NADIA = "case-260143"; // Marias beställning, huvudcoach Amira – i testdatat finns ett CV, ett personligt brev och ett intyg
 
 const PDF = new TextEncoder().encode("%PDF-1.7\n% påhittat cv\n");
@@ -271,6 +273,7 @@ describe("kommunen och allt annat får aldrig deltagarfilerna", () => {
   const KOMMUN_SAMPLES: Record<string, unknown> = {
     "kommun.start": {}, "kommun.bestallning": {}, "kommun.dubblett": { pnr: "19900101-1234" }, "kommun.kvitto": { caseId: NADIA }, "kommun.deltagareLista": {},
     "kommun.deltagare": { caseId: NADIA }, "kommun.rapporter": {}, "kommun.profil": {}, "kommun.dictationOptions": { caseId: NADIA }, "kommun.dictationState": { aiRunId: "ai-run-mehmet" },
+    "kommun.handlaggare": {},
   };
 
   it("ingen fråga i kommunens portal returnerar en deltagarfil – id, filnamn eller typ", async () => {
@@ -282,9 +285,14 @@ describe("kommunen och allt annat får aldrig deltagarfilerna", () => {
     // En ny fråga i portalen måste läggas till här (och prövas).
     expect(keys).toEqual(Object.keys(KOMMUN_SAMPLES).sort());
     const secret = [id, FILE_NAME, ...SEED_PARTICIPANT_FILES.flatMap((f) => [f.id, f.fileName]), "personligt_brev", "betyg_intyg", "Personligt brev"];
-    for (const key of keys) {
-      const res = JSON.stringify(await q(key, KOMMUN_SAMPLES[key], maria()));
-      for (const s of secret) expect(res.includes(s), `${key}: ${s}`).toBe(false);
+    // Som handläggaren och som enhetschefen – för alla handläggare och för en.
+    for (const who of [maria(), sanna()]) {
+      for (const key of keys) {
+        for (const params of [KOMMUN_SAMPLES[key], { ...(KOMMUN_SAMPLES[key] as object), handlaggare: "k-maria" }]) {
+          const res = JSON.stringify(await q(key, params, who));
+          for (const s of secret) expect(res.includes(s), `${who.userId} ${key}: ${s}`).toBe(false);
+        }
+      }
     }
   });
 

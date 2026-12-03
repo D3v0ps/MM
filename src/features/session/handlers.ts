@@ -1,7 +1,8 @@
 // Hanterare: session och diagnos.
 import { fail, ok } from "@/api/contract";
-import { CUSTOMER_ROLES, SUPPLIER_ROLES, type Role } from "@/api/roles";
+import { CUSTOMER_ROLES, isCustomerRole, SUPPLIER_ROLES, type Role } from "@/api/roles";
 import { handleCommand, handleQuery, type Ctx } from "@/api/server";
+import { hidesCommercial } from "@/api/tester-access";
 import { auditView, sessionPing, switchRole, VIEW_EVENTS, type ViewEvent } from "./api";
 import { audienceBusyOf } from "@/features/aktiviteter/busy";
 import "./nav-handlers";
@@ -24,8 +25,9 @@ const DENIED = () => fail("forbidden", "Visningen kunde inte loggas.");
 /**
  * Avtalet för loggraden, eller null om aktören inte får logga händelsen för objektet: visningar bara av objekt som
  * aktören får läsa (ctx.repo), "case.view_denied" bara för ärenden i aktörens avtal, exporter bara för skärmens roller.
+ * details: detaljer som servern själv slår upp (aldrig ur anropet).
  */
-async function contractFor(ctx: Ctx, action: ViewEvent, entityId: string | null): Promise<{ contractId: string | null } | null> {
+async function contractFor(ctx: Ctx, action: ViewEvent, entityId: string | null): Promise<{ contractId: string | null; details?: Record<string, unknown> } | null> {
   const a = ctx.actor;
   const member = (contractId: string | null | undefined) => !!contractId && (a.role === "admin" || a.contractIds.includes(contractId));
   const fallback = { contractId: a.contractIds[0] ?? null };
@@ -46,6 +48,14 @@ async function contractFor(ctx: Ctx, action: ViewEvent, entityId: string | null)
     case "group_activity.view": {
       const g = entityId ? await ctx.repo.table("group_activities").get(entityId) : null;
       return g ? { contractId: g.contractId } : null;
+    }
+    case "bonus_claim.underlag_viewed": {
+      // Samma villkor och detaljer som bonus.underlag: bonus är ett ekonomiskt villkor (aldrig begränsade testare), anspråket läses
+      // med behörigheten, och kommunen läser bara det frysta underlaget.
+      if (hidesCommercial(a)) return null;
+      const k = entityId ? await ctx.repo.table("bonus_claims").get(entityId) : null;
+      if (!k || k.step == null || (isCustomerRole(a.role) && !k.snapshot)) return null;
+      return { contractId: k.contractId, details: { caseId: k.caseId, step: k.step, frozen: !!k.snapshot } };
     }
     case "transcript.view": {
       if (!entityId) return fallback; // ny avstämning utan id
@@ -68,7 +78,10 @@ handleCommand(auditView, { roles: [...SUPPLIER_ROLES, ...CUSTOMER_ROLES], silent
   const target = await contractFor(ctx, p.action, p.entityId);
   if (!target) return DENIED();
   const allowed = DETAIL_KEYS[p.action] ?? [];
-  const details: Record<string, unknown> = Object.fromEntries(Object.entries(p.details ?? {}).filter(([k, v]) => allowed.includes(k) && v !== undefined));
+  const details: Record<string, unknown> = {
+    ...Object.fromEntries(Object.entries(p.details ?? {}).filter(([k, v]) => allowed.includes(k) && v !== undefined)),
+    ...(target.details ?? {}),
+  };
   // Aktivitetsvyn: vilka deltagares namn, närvaro och anteckningar som visades – ärendena slås upp här (det aktören får läsa),
   // aldrig ur anropet. caseIds gör att visningen syns i deltagarkortets Historik för den som ser andras visningar. Också
   // målgruppens deltagare som inte är inbjudna för att de har ett annat tillfälle vid samma tid: vyn visar deras namn och

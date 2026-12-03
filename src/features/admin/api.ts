@@ -19,7 +19,7 @@
 import { z } from "zod";
 import { command, query, type Result } from "@/api/contract";
 import { NAV, LOG, CARD, CASES, PORTAL, MGMT, INBOX } from "@/api/invalidation";
-import { STAFF_ROLES, type SupplierRole } from "@/api/roles";
+import { CUSTOMER_ROLES, STAFF_ROLES, type CustomerRole, type SupplierRole } from "@/api/roles";
 import type { ContractConfig, CustomerContact, DataRole, EscalationRole, OrgSettings, PriceUnit } from "@/core/config";
 import type { OutboundStatus } from "@/data/schema";
 import { IdSchema, LongText, MonthKeySchema, ShortText } from "../_shared/schemas";
@@ -173,11 +173,16 @@ export type MbUserRow = {
   /** Den inloggade själv – kan inte spärras eller bli av med sin adminroll här. */
   self: boolean;
 };
-/** Kommunens användare – alla är handläggare (beslut 2026-10-07). Enheten är fritext (tom tills personen fyllt i den). */
+/**
+ * Kommunens användare – handläggare (beslut 2026-10-07) eller Kommunens enhetschef (Karims beslut 2026-12-02, ges bara av
+ * systemadministratören). Enheten är fritext (tom tills personen fyllt i den).
+ */
 export type CustomerUserRow = {
   id: string;
   name: string;
   email: string;
+  /** Rollen i avtalet: handläggare eller enhetschef. */
+  role: CustomerRole;
   unit: string;
   lastLoginAt: string | null;
   invitedAt: string | null;
@@ -214,6 +219,15 @@ export const adminInviteCustomer = command("admin.inviteCustomer", z.object({
   email: ShortText,
   unit: ShortText,
 }), { invalidates: ["admin.users", CASES, PORTAL, INBOX, ...LOG] }).returns<Result<{ userId: string }, "name" | "email" | "domain" | "exists" | "unit">>();
+
+/**
+ * Ge eller ta rollen Kommunens enhetschef (Karims beslut 2026-12-02): bara systemadministratören, för en kommunanvändare i avtalet.
+ * Medlemskapet byter roll (handläggare ↔ enhetschef) – aldrig ett andra medlemskap, så att personen inte behöver välja roll.
+ * Revisionsloggen får customer_user.role_changed med bara id:n och rollerna.
+ */
+export const adminSetCustomerRole = command("admin.setCustomerRole", z.object({ userId: IdSchema, role: z.enum(CUSTOMER_ROLES) }), {
+  invalidates: ["admin.users", PORTAL, INBOX, CASES, ...LOG],
+}).returns<Result<object, "not_found" | "unchanged">>();
 
 export const adminSetCustomerActive = command("admin.setCustomerActive", z.object({ userId: IdSchema, active: z.boolean() }), { invalidates: ["admin.users", CARD, PORTAL, INBOX] }).returns<Result<object, "not_found">>();
 

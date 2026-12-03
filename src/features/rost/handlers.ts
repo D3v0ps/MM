@@ -9,7 +9,7 @@
 // efter tokenkontrollen, och bara länkens läge lämnas ut. Aldrig länkar eller inspelning för skyddade personuppgifter.
 // Röstmeddelandena är underlag för coachen: kommunen ser dem inte (policy.ts), ekonomen aldrig.
 import { fail, ok } from "@/api/contract";
-import type { Role } from "@/api/roles";
+import { CUSTOMER_ROLES, type Role } from "@/api/roles";
 import { handleCommand, handleQuery, type Ctx } from "@/api/server";
 import { aiLanguages, recordingMaxMinutes, type ContractConfig } from "@/core/config";
 import { addDays, addMinutes, diffDays, type LocalDateTime } from "@/core/time";
@@ -44,7 +44,7 @@ const linkDays = (cfg: ContractConfig | null | undefined): number => {
 const stateOfLink = (l: Pick<VoiceLink, "usedAt" | "expiresAt">, now: LocalDateTime): VoiceLinkView["state"] => (l.usedAt ? "used" : now > l.expiresAt ? "expired" : "open");
 
 // ================================================================ Uppladdning
-handleCommand(uploadStart, { roles: ["coach", "kommun_handlaggare", "deltagare"] }, async (ctx, p) => {
+handleCommand(uploadStart, { roles: ["coach", ...CUSTOMER_ROLES, "deltagare"] }, async (ctx, p) => {
   // Deltagarens inspelning: bara via länken och bara efter samtycke i länken (texten och versionen i rost/texts.ts).
   if (p.purpose === "participant") {
     if (ctx.actor.role !== "deltagare") return fail("forbidden", "Deltagarens inspelning görs bara via deltagarens länk.");

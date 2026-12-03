@@ -12,6 +12,7 @@
 // via ctx.system efter tokenkontrollen (samma mönster som pulslänken i src/features/puls/handlers.ts).
 import { z } from "zod";
 import { fail, ok, type Result } from "@/api/contract";
+import { isCustomerRole } from "@/api/roles";
 import { ApiError, type Ctx } from "@/api/server";
 import { aiLanguages, recordingMaxMinutes, type ContractConfig, type RecordingKind } from "@/core/config";
 import { PARTICIPANT_USER_ID } from "@/data/actors";
@@ -142,8 +143,8 @@ export async function audioUploadTarget(ctx: Ctx, req: Pick<AudioUploadRequest, 
     if (block) return no(block);
     return ok({ caseId: c.id, contractId: c.contractId, ownerId: a.userId, kind: "coach", config: contract?.config ?? null, linkId: null });
   }
-  // Kommunens handläggare: "Tala in".
-  if (a.role !== "kommun_handlaggare") return no("forbidden");
+  // Kommunens handläggare (och enhetschefen, Karims beslut 2026-12-02 – bara i egna beställningar): "Tala in".
+  if (!isCustomerRole(a.role)) return no("forbidden");
   if (req.caseId) {
     const c = await ctx.repo.table("cases").get(req.caseId);
     if (!c) return no("not_found");

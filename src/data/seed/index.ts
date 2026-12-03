@@ -29,6 +29,7 @@
 //   decisions-2026-11-25-puls.ts  Karims beslut 2026-11-25: Puls & kvalitetsmätningens decemberutskick som om det hade skickats
 //   decisions-2026-11-25-statistik.ts  Karims beslut 2026-11-25: kommundel i ärendena (statistiken i rapporterna)
 //   decisions-2026-12-01.ts  Karims beslut 2026-12-01: delmålet för teknisk kompetensutveckling räknas mot den nya punkten i steg 2
+//   decisions-2026-12-02.ts  Karims beslut 2026-12-02: testpersonen Kommunens enhetschef (Sanna Holm, påhittad)
 import type { MemoryData } from "../memory";
 import type { Tables } from "../schema";
 import { NOW } from "./constants";
@@ -51,6 +52,7 @@ import { applyDecisions20261125 } from "./decisions-2026-11-25";
 import { applyDecisions20261125Puls } from "./decisions-2026-11-25-puls";
 import { applyDecisions20261125Statistik } from "./decisions-2026-11-25-statistik";
 import { applyDecisions20261201 } from "./decisions-2026-12-01";
+import { applyDecisions20261202 } from "./decisions-2026-12-02";
 import { addCaseNotes } from "./gen-notes";
 import { addSavedReports } from "./gen-saved-reports";
 import { addVoiceData } from "./gen-voice";
@@ -114,6 +116,8 @@ export function createSeed(): MemoryData<Tables> {
   applyDecisions20261125Statistik(db);
   // Teknisk kompetens i steg 2 (Karims beslut 2026-12-01): efter startlistan – delmålet pg-c-bot-27 räknas mot den nya punkten.
   applyDecisions20261201(db);
+  // Kommunens enhetschef (Karims beslut 2026-12-02): en påhittad testperson med rollen, utan egna beställningar.
+  applyDecisions20261202(db);
   return db;
 }
 
