@@ -6081,3 +6081,112 @@ describe("mötesrapporten och kartläggningen (0055): Annat hinder och Ta bort u
     expect(d.rows[0].qual).toMatch(/check_in_id IS NOT NULL[\s\S]*'approved'[\s\S]*'red'[\s\S]*tasks[\s\S]*work_on\(case_id\)/);
   });
 });
+
+// ================================================================ Beställarrapporten (0057)
+describe("beställarrapporten (0057, granskningen 2026-12-03): godkänns bara av avtalsansvarig och lämnas bara när den är godkänd – samma regler i RLS, triggern och policy.ts", () => {
+  type Report = Tables["reports"];
+  const DRAFT = data.reports.find((r) => r.kind === "customer_summary" && r.status === "draft" && !r.superseded)!;
+  const DELIVERED = data.reports.find((r) => r.kind === "customer_summary" && r.status === "delivered" && !r.superseded)!;
+  const at = "2027-02-01T09:30";
+  type Step = { id: string; patch: Partial<Report> } | { insert: Report };
+  const upd = (id: string, patch: Partial<Report>): Step => ({ id, patch });
+  const sqlOf = (s: Step) =>
+    "insert" in s
+      ? insertSql("reports", s.insert as unknown as Record<string, unknown>)
+      : `update public.reports set ${Object.entries(s.patch).map(([k, v]) => `${quoteIdent(snakeCase(k))} = ${sqlLiteral(v, (COLUMNS.reports as Record<string, SqlType>)[k])}`).join(", ")} where id = '${s.id}'`;
+  /**
+   * Stegen i tur och ordning som personen – i databasen i en transaktion (rullas tillbaka), i minnet i ett eget lager. setup: rapportens
+   * läge innan personen börjar (som postgres respektive direkt i lagret), t.ex. godkänd av avtalsansvarig.
+   */
+  const run = async (key: string, steps: Step[], setup?: { id: string; patch: Partial<Report> }) => {
+    const before = setup ? async (tx: Tx) => void (await tx.exec(sqlOf(upd(setup.id, setup.patch)))) : undefined;
+    const pg = await asUser(db, authOf(key), async (tx) => {
+      const out: boolean[] = [];
+      for (const s of steps) out.push(allowed(await attempt(tx, sqlOf(s), [], { keep: true })));
+      return out;
+    }, before ? { before } : {});
+    const s = new MemoryStore<Tables>(structuredClone(data), UNIQUE_KEYS);
+    if (setup) s.updateRow("reports", setup.id, setup.patch);
+    const repo = new MemoryRepo<Tables>(s, actorOf(findPersona(key)), POLICIES).table("reports");
+    const mem: boolean[] = [];
+    for (const st of steps) mem.push(await ("insert" in st ? repo.insert(st.insert) : repo.update(st.id, st.patch)).then(() => true, () => false));
+    return { pg, mem };
+  };
+  const same = (xs: boolean[]) => ({ pg: xs, mem: xs });
+  const deliver = (id: string) => upd(id, { status: "delivered", deliveredAt: at, deliveredTo: [] });
+  const approve = (id: string, by: string) => upd(id, { status: "approved", approvedBy: by, approvedAt: at });
+  const summary = (id: string) => upd(id, { summary: "Ändrad sammanfattning.", summaryAiUsed: false });
+
+  it("testdatat: ett utkast och en lämnad beställarrapport, båda i Botkyrkaavtalet", () => {
+    expect(DRAFT).toMatchObject({ contractId: "c-bot", approvedBy: null, deliveredAt: null });
+    expect(DELIVERED).toMatchObject({ contractId: "c-bot", approvedBy: "u-johan" });
+  });
+
+  it("samordnaren lämnar aldrig ett utkast eller en granskad rapport och godkänner aldrig – i eget eller avtalsansvarigs namn", async () => {
+    expect(await run("u-sara", [deliver(DRAFT.id)])).toEqual(same([false]));
+    expect(await run("u-sara", [approve(DRAFT.id, "u-johan")])).toEqual(same([false]));
+    expect(await run("u-sara", [approve(DRAFT.id, "u-sara")])).toEqual(same([false]));
+    expect(await run("u-sara", [upd(DRAFT.id, { status: "reviewed" }), deliver(DRAFT.id)])).toEqual(same([true, false]));
+  });
+
+  it("avtalsansvarig skriver sammanfattningen, godkänner i eget namn och lämnar; samordnaren lämnar en godkänd rapport men byter aldrig texten", async () => {
+    expect(await run("u-johan", [approve(DRAFT.id, "u-sara")])).toEqual(same([false]));
+    expect(await run("u-johan", [summary(DRAFT.id), approve(DRAFT.id, "u-johan"), deliver(DRAFT.id)])).toEqual(same([true, true, true]));
+    const approved = { id: DRAFT.id, patch: { status: "approved", approvedBy: "u-johan", approvedAt: at, summary: "Godkänd." } as Partial<Report> };
+    expect(await run("u-sara", [summary(DRAFT.id), deliver(DRAFT.id)], approved)).toEqual(same([false, true]));
+  });
+
+  it("en lämnad rapport godkänns inte igen; rättelsen är ett utkast; slaget ändras aldrig; ersatt version och kvalitetsgranskning går som förut", async () => {
+    expect(await run("u-johan", [approve(DELIVERED.id, "u-johan")])).toEqual(same([false]));
+    const copy: Report = { ...DELIVERED, id: "rep-x-rattelse", version: 2, previousId: DELIVERED.id, snapshot: null };
+    const draft: Report = { ...copy, status: "draft", approvedBy: null, approvedAt: null, deliveredAt: null };
+    expect(await run("u-sara", [{ insert: copy }])).toEqual(same([false]));
+    expect(await run("u-sara", [{ insert: draft }, upd(DELIVERED.id, { correctionPending: draft.id })])).toEqual(same([true, true]));
+    expect(await run("u-sara", [upd(DRAFT.id, { kind: "weekly_attendance" })])).toEqual(same([false]));
+    // Rättelsens orsak (rapporter.correctionNote) skrivs på det nya utkastet – aldrig på den lämnade rapporten.
+    expect(await run("u-sara", [
+      { insert: draft },
+      upd(draft.id, { correctionReason: "Fel siffra.", correctedBy: "u-sara", correctedAt: at, qualityReviewedBy: null, qualityReviewedAt: null, snapshot: null }),
+      upd(DELIVERED.id, { superseded: true, supersededAt: at, supersededBy: draft.id }),
+      upd(DELIVERED.id, { qualityReviewedBy: "u-sara", qualityReviewedAt: at }),
+    ])).toEqual(same([true, true, true, true]));
+  });
+
+  // Granskningen 2026-12-03, andra varvet: innehållet bakom avtalsansvarigs godkännande och det som lämnades.
+  const snapshotOf = (id: string, summary: string): Report["snapshot"] => ({ reportId: id, takenAt: at, deliveredAt: at, model: { kind: "customer_summary", summary } });
+  const forge = (id: string) => upd(id, { snapshot: snapshotOf(id, "Påhittad.") });
+  const wipe = (id: string) => upd(id, { snapshot: null });
+  const APPROVED = { id: DRAFT.id, patch: { status: "approved", approvedBy: "u-johan", approvedAt: at, summary: "Godkänd." } as Partial<Report> };
+  const FROZEN = { id: DELIVERED.id, patch: { snapshot: snapshotOf(DELIVERED.id, "Lämnad.") } as Partial<Report> };
+
+  it("samordnaren lämnar aldrig en egen ögonblicksbild eller en annan period under avtalsansvarigs godkännande", async () => {
+    expect(await run("u-sara", [forge(DRAFT.id), deliver(DRAFT.id)], APPROVED)).toEqual(same([false, true]));
+    expect(await run("u-sara", [upd(DRAFT.id, { month: "2027-02", periodStart: "2027-02-01", periodEnd: "2027-02-28" }), deliver(DRAFT.id)], APPROVED)).toEqual(same([false, true]));
+    // Vilken rapport det är ändras aldrig, inte heller i ett utkast eller av avtalsansvarig; ögonblicksbilden skrivs bara av systemsteget.
+    for (const key of ["u-sara", "u-johan"]) {
+      for (const patch of [{ periodEnd: "2027-01-15" }, { caseId: data.cases[0].id }, { version: 2 }, { previousId: DELIVERED.id }] as Partial<Report>[]) {
+        expect(await run(key, [upd(DRAFT.id, patch)])).toEqual(same([false]));
+      }
+      expect(await run(key, [forge(DRAFT.id)])).toEqual(same([false]));
+    }
+    // En ny rad (rättelsen) har ingen ögonblicksbild.
+    const forgedDraft: Report = { ...DELIVERED, id: "rep-x-rattelse", version: 2, previousId: DELIVERED.id, status: "draft", approvedBy: null, approvedAt: null, deliveredAt: null, snapshot: snapshotOf("rep-x-rattelse", "Påhittad.") };
+    expect(await run("u-sara", [{ insert: forgedDraft }])).toEqual(same([false]));
+  });
+
+  it("en lämnad rapports ögonblicksbild skrivs aldrig över eller töms, och en lämnad rapport förblir lämnad", async () => {
+    for (const key of ["u-sara", "u-johan"]) {
+      expect(await run(key, [forge(DELIVERED.id)], FROZEN)).toEqual(same([false]));
+      expect(await run(key, [wipe(DELIVERED.id)], FROZEN)).toEqual(same([false]));
+      for (const status of ["reviewed", "draft", "approved"] as const) {
+        expect(await run(key, [upd(DELIVERED.id, { status })], FROZEN)).toEqual(same([false]));
+      }
+    }
+    expect(await run("u-sara", [upd(DELIVERED.id, { status: "reviewed" }), wipe(DELIVERED.id)], FROZEN)).toEqual(same([false, false]));
+  });
+
+  it("triggern reports_customer_summary_guard finns på reports för insert och update", async () => {
+    const r = await db.query<{ n: number }>("select count(*)::int as n from pg_trigger where tgname = 'reports_customer_summary_guard' and tgrelid = 'public.reports'::regclass");
+    expect(r.rows[0].n).toBe(1);
+  });
+});

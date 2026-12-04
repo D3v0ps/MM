@@ -384,6 +384,35 @@ describe("4. rätta en levererad rapport", () => {
     expect(row("reports", NADIA_JAN)!.superseded).toBe(true);
     expect((await okDoc(NADIA_JAN, maria())).portal).toMatchObject({ superseded: true, newerId: cor.reportId });
   });
+
+  it("orsaken skrivs bara på rättelsen innan den lämnas – en lämnad rapport och dess ögonblicksbild rörs aldrig (granskningen 2026-12-03)", async () => {
+    // Den lämnade beställarrapporten och en lämnad månadsrapport (kommunen ser den), frysta och kvalitetsgranskade.
+    await deliverNadiaJan();
+    expect(await run(reportSnapshot, { reportIds: [CS_DEC] }, sara())).toMatchObject({ ok: true, reportIds: [CS_DEC] });
+    for (const id of [CS_DEC, NADIA_JAN]) expect(await run(reportQualityReview, { reportId: id }, sara())).toMatchObject({ ok: true });
+    const before = [structuredClone(row("reports", CS_DEC)!), structuredClone(row("reports", NADIA_JAN)!)];
+    expect(before.map((r) => [r.snapshot?.reportId, r.qualityReviewedBy])).toEqual([[CS_DEC, "u-sara"], [NADIA_JAN, "u-sara"]]);
+    const audit0 = rows("audit_log").length;
+    // Förr: ögonblicksbilden tömdes, orsaken skrevs och kvalitetsgranskningen nollställdes – nästa öppning byggde om det som lämnades.
+    expect(await run(reportCorrectionNote, { reportId: CS_DEC, reason: "Fel siffra." }, sara())).toMatchObject({ ok: false, error: "wrong_status" });
+    expect(await run(reportCorrectionNote, { reportId: CS_DEC, reason: "Fel siffra." }, johan())).toMatchObject({ ok: false, error: "wrong_status" });
+    expect(await run(reportCorrectionNote, { reportId: NADIA_JAN, reason: "Fel datum." }, amira())).toMatchObject({ ok: false, error: "wrong_status" });
+    expect(await run(reportCorrectionNote, { reportId: NADIA_JAN, reason: "Fel datum." }, sara())).toMatchObject({ ok: false, error: "wrong_status" });
+    // Inte heller en rapport som inte är en rättelse (utkastet för januari har ingen föregående version).
+    expect(await run(reportCorrectionNote, { reportId: CS_JAN, reason: "Fel siffra." }, sara())).toMatchObject({ ok: false, error: "wrong_status" });
+    expect([row("reports", CS_DEC), row("reports", NADIA_JAN)]).toEqual(before);
+    expect(rows("audit_log").length).toBe(audit0);
+    // Nästa öppning fryser inget nytt – det som lämnades står kvar.
+    expect(await run(reportSnapshot, { reportIds: [CS_DEC, NADIA_JAN] }, sara())).toMatchObject({ ok: true, reportIds: [] });
+    expect([row("reports", CS_DEC)!.snapshot, row("reports", NADIA_JAN)!.snapshot]).toEqual(before.map((r) => r.snapshot));
+    // Rättelsen tar emot orsaken; den lämnade versionen är oförändrad.
+    const fix = await run(reportCorrect, { reportId: CS_DEC }, sara());
+    if (!fix.ok) throw new Error("rättelsen skapades inte");
+    expect(await run(reportCorrectionNote, { reportId: fix.reportId, reason: "Fel siffra." }, sara())).toMatchObject({ ok: true });
+    expect(row("reports", fix.reportId)).toMatchObject({ status: "draft", previousId: CS_DEC, correctionReason: "Fel siffra.", snapshot: null });
+    expect(row("reports", CS_DEC)!.snapshot).toEqual(before[0].snapshot);
+    expect(row("reports", CS_DEC)!.correctionReason ?? null).toBeNull();
+  });
 });
 
 // ================================================================ 5. Kvalitetsgranskning
@@ -450,6 +479,41 @@ describe("6. beställarrapport januari", () => {
     expect(await doc(CS_JAN, maria())).toMatchObject({ ok: false });
     expect(await ask(reportView, { reportId: CS_DEC }, amira())).toMatchObject({ ok: false, reason: "role" });
     await expect(run(reportSaveSummary, { reportId: CS_JAN, summary: "x", aiUsed: false }, sara())).rejects.toBeInstanceOf(ApiError);
+  });
+
+  it("samordnaren lämnar bara en beställarrapport som avtalsansvarig godkänt; slutrapportens text gäller bara slutrapporten (granskningen 2026-12-03)", async () => {
+    const delivered = () => rows("audit_log").filter((l) => l.action === "report.delivered" && l.entityId === CS_JAN);
+    const final = { reportId: CS_JAN, obstacles: "", recommendation: "Lämnas till kommunen." };
+    // 1. Slutrapportens kommando ändrar aldrig en annan rapport – förr blev beställarrapporten granskad av samordnaren.
+    const before = structuredClone(row("reports", CS_JAN)!);
+    const audit0 = rows("audit_log").length;
+    expect(await run(reportSaveFinal, final, sara())).toMatchObject({ ok: false, error: "wrong_status" });
+    expect(row("reports", CS_JAN)).toEqual(before);
+    expect(await run(reportSaveFinal, { ...final, reportId: NADIA_JAN }, amira())).toMatchObject({ ok: false, error: "wrong_status" });
+    expect(row("reports", NADIA_JAN)!.finalText ?? null).toBeNull();
+    expect(rows("audit_log").slice(audit0).filter((l) => l.action === "report.final_text_saved")).toEqual([]);
+    // 2. En granskad beställarrapport (som saveFinal tidigare gjorde den) lämnas inte – varken av samordnaren eller avtalsansvarig.
+    rt.store.updateRow("reports", CS_JAN, { status: "reviewed", summary: "Sammanfattning för januari." });
+    expect(await run(reportDeliver, { reportId: CS_JAN }, sara())).toMatchObject({ ok: false, error: "not_approved" });
+    expect(await run(reportDeliver, { reportId: CS_JAN }, johan())).toMatchObject({ ok: false, error: "not_approved" });
+    expect(row("reports", CS_JAN)).toMatchObject({ status: "reviewed", deliveredAt: null, deliveredTo: [] });
+    expect(row("reports", CS_JAN)!.approvedBy ?? null).toBeNull();
+    expect(row("reports", CS_JAN)!.snapshot ?? null).toBeNull();
+    expect(delivered()).toEqual([]);
+    // 3. Godkänd av avtalsansvarig: saveFinal tar inte längre bort godkännandet, och samordnaren lämnar rapporten med Johan som godkännare.
+    expect(await run(reportApprove, { reportId: CS_JAN }, johan())).toMatchObject({ ok: true });
+    expect(await run(reportSaveFinal, final, sara())).toMatchObject({ ok: false, error: "wrong_status" });
+    expect(row("reports", CS_JAN)).toMatchObject({ status: "approved", approvedBy: "u-johan" });
+    expect(await run(reportDeliver, { reportId: CS_JAN }, sara())).toMatchObject({ ok: true });
+    expect(row("reports", CS_JAN)).toMatchObject({ status: "delivered", approvedBy: "u-johan", deliveredTo: [] });
+    expect(delivered()).toHaveLength(1);
+    // 4. Rättelsen är ett nytt utkast: samordnaren kan varken skriva slutrapportens text, godkänna eller lämna den.
+    const fix = await run(reportCorrect, { reportId: CS_JAN }, sara());
+    if (!fix.ok) throw new Error("rättelsen misslyckades");
+    expect(await run(reportSaveFinal, { ...final, reportId: fix.reportId }, sara())).toMatchObject({ ok: false, error: "wrong_status" });
+    expect(await run(reportApprove, { reportId: fix.reportId }, sara())).toMatchObject({ ok: false, error: "forbidden" });
+    expect(await run(reportDeliver, { reportId: fix.reportId }, sara())).toMatchObject({ ok: false, error: "not_approved" });
+    expect(row("reports", fix.reportId)).toMatchObject({ status: "draft", approvedBy: null, deliveredAt: null });
   });
 });
 
