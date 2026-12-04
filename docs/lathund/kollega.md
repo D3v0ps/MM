@@ -44,7 +44,7 @@ Sidopanelen har alltid:
 - Kallelser och inbjudningar till deltagaren innehåller bara tid, plats och vårt telefonnummer. Där står aldrig namn, personnummer, ärendenummer eller vad insatsen gäller.
 - Närvaro som inte är registrerad när dagen är slut registreras automatiskt som närvarande klockan 18.00. Frånvaro registrerar du själv, samma dag.
 - Personnummer visas maskerat. Trycker du på **visa** loggas det i revisionsloggen. Visningar av deltagarkort, rapporter och transkript loggas också.
-- AI föreslår – människan bedömer. AI sätter aldrig progressionsnivå, samlad status, avslutsorsak eller resultat. Ett förslag från AI gäller först när du godtar det.
+- AI fyller i – människan godkänner. I månadsbedömningen fyller AI i text och progressionsnivå 1–3: nivån bara med ett citat ur en godkänd mötesrapport eller anteckning, och allt bara med samtycke till AI. Det du valt eller skrivit ändrar AI aldrig. AI sätter aldrig samlad status, avslutsorsak eller resultat och godkänner aldrig – det gör du. I mötet gäller ett förslag från AI först när du godtar det.
 - Rapporter byggs bara av godkända uppgifter, aldrig direkt från råtranskript.
 - Belopp i kronor syns bara för rollen ekonom.
 - Nivå, taggar och gruppmål är Miljonbemannings eget arbetsverktyg. Kommunen ser dem aldrig. De kommer aldrig med i rapporter, resultatfilen, exporter eller fakturor, och de skickas aldrig till AI. AI placerar aldrig någon i en nivå.
@@ -442,13 +442,17 @@ Delmålen sätts på tillfällena med **Tränar delmål**: i Ny aktivitet, i en 
 Månadsbedömningen är redan ifylld när du öppnar den. Du går igenom den och rättar det som inte stämmer.
 
 1. Tryck på **Mer** i deltagarkortet, välj **Månadsunderlag** och tryck på **Gör månadsbedömningen**. Står det **Ingen månadsrapport** har deltagaren för få inskrivna dagar i månaden (till exempel startmånaden när insatsen startade sent i månaden). Då behövs ingen månadsbedömning – dagarna kommer med i veckorapporterna och i slutrapporten.
-2. Varje progressionsområde står på progressionsnivå 0 med märket **Automatiskt – inget belägg**, tills du väljer något annat. **Samlad status** kommer från din senaste godkända mötesrapport. Sammanfattningen och planen är ifyllda och märkta **Ifyllt automatiskt – kontrollera** tills du ändrar dem.
-3. Under **Godkända mötesrapporter** och **Händelser** ser du underlaget. AI-utkastet bygger på godkända mötesrapporter, registrerad närvaro och – om deltagaren har registrerat samtycke till AI – månadens anteckningar i deltagarkortet. Personnummer tas bort innan något skickas, och AI får aldrig veta vem som skrev anteckningen. Nivå och taggar skickas aldrig. Varje förslag visar sin källa, till exempel ”Anteckning 26 jan”.
-   Under varje område står de delmål som deltagaren har uppnått i månaden. De är underlag för dig – progressionsnivån väljer du.
-4. AI kan föreslå progressionsnivå 1–3, men bara med ett citat ur underlaget. Tryck på **Godta** vid ett förslag, eller **Godta alla AI-förslag**. Ett förslag gäller först när du godtar det.
-5. Kontrollera varje område. Välj en annan progressionsnivå där det behövs och skriv en **Konkret observation**.
+2. Har deltagaren samtycke till AI är områdena ifyllda från AI-utkastet: en konkret observation, och progressionsnivå 1–3 när ett citat ur underlaget visar det. Det är märkt **Ifyllt automatiskt från AI-utkastet – kontrollera** tills du ändrar det. Övriga områden står på progressionsnivå 0 med märket **Automatiskt – inget belägg**. **Samlad status** kommer från din senaste godkända mötesrapport. Sammanfattningen och planen är ifyllda och märkta **Ifyllt automatiskt – kontrollera** tills du ändrar dem.
+3. Under **Godkända mötesrapporter** och **Händelser** ser du underlaget. AI-utkastet bygger på godkända mötesrapporter, registrerad närvaro och – om deltagaren har registrerat samtycke till AI – månadens anteckningar i deltagarkortet och den godkända kartläggningen. Personnummer tas bort innan något skickas, och AI får aldrig veta vem som skrev anteckningen. Nivå och taggar skickas aldrig. Under varje område står **Källor**, till exempel ”Anteckning 26 jan”. Källorna syns bara för Miljonbemanning. Texten i månadsrapporten säger aldrig varifrån den kommer.
+   Under varje område står de delmål som deltagaren har uppnått i månaden. De är underlag för dig.
+4. AI fyller bara i progressionsnivå 1–3 med ett citat ur en godkänd mötesrapport eller en anteckning – aldrig ur kartläggningen. Citatet och källan står vid nivån. Ett förslag som inte är ifyllt, till exempel där du redan valt själv eller skrivit en egen observation, godtar du med **Godta**. Ett AI-utkast som hänvisar till underlaget, till exempel ”Enligt anteckningen …”, fylls inte i. Det står i rutan **AI-utkast** med märket **Inte ifyllt automatiskt – kontrollera**. Skriv observationen själv, eller ta utkastet med **Använd utkastet** och skriv om det. Märket står kvar tills du har ändrat texten. Återkallas samtycket till AI tas det som AI fyllt i bort.
+5. Kontrollera varje område. Ändra progressionsnivån och den konkreta observationen där det inte stämmer. AI godkänner aldrig.
 6. Kryssa i **Jag har gått igenom bedömningen** och tryck på **Godkänn bedömningen**. Båda ligger längst ned på skärmen och följer med när du skrollar. Har du glömt kryssrutan står det vid rutan. Månadsrapporten till kommunen byggs av den.
 7. Tryck på **Öppna rapportutkastet**, sedan på **Godkänn** och **Leverera till kommunen**.
+
+**Godkänd automatiskt den 3:e arbetsdagen.** Har du inte godkänt bedömningen själv godkänns den automatiskt den 3:e arbetsdagen efter månadsskiftet. Fram till dess kan du ändra den. Efteråt står det **Godkänd automatiskt** och datumet på sidan och i deltagarkortet, och månadsrapporten är granskad. Rapporten godkänner och levererar du som förut. Kommunen ser inte att bedömningen godkändes automatiskt. En godkänd bedömning går inte att ändra – ändra det som ska ändras före den 3:e arbetsdagen.
+
+Bedömningen godkänns inte automatiskt när samlad status saknas, när ett område saknar observation, när text från AI står kvar utan samtycke, när texten hänvisar till anteckningar eller mötesrapporter, när text från AI är märkt kontrollera, när en nivå från AI saknar sitt citat i mötesrapporterna och anteckningarna, när texten innehåller ett personnummer eller när den nämner hälsa, vård, medicin eller brott. Då får du uppgiften **Månadsbedömningen för … väntar på dig** på Min vecka, med orsaken. Ändra det som står i uppgiften och godkänn själv. Godkänner du inte själv godkänns bedömningen automatiskt när den har stått orörd i en timme – lämna den inte halvskriven.
 
 I månadsrapporten står bara de områden som har progressionsnivå 3, Uppnått delmål. Har inget område det står det **Inget uppnått delmål denna månad.** Under **Genomförda aktiviteter** står bara kryssen. Planen för nästa månad har **Mål 1**, **Mål 2** och **Planerade aktiviteter**.
 
@@ -468,23 +472,9 @@ Punkterna i steg 1 och 2 – till exempel **Förbättrade ansökningshandlingar*
 
 Punkten visar **Uppfyllt** när tillräckligt många delmål är uppnådda. Förbättrade ansökningshandlingar kräver två delmål. Blev det fel? Tryck på punkten och ta bort krysset. Välj **Tränar** eller **Inte påbörjat** och tryck på **Spara**. Delmålen står också under fliken **Delmål**. Kommunen ser bara om punkten är uppfylld – aldrig delmålen.
 
-En punkt räknas bara när aktiviteten för punkten är ikryssad under **Genomförda aktiviteter** i en godkänd mötesrapport. Saknas den står det under punkten, till exempel ”Aktiviteten CV och ansökningar är inte ikryssad i någon godkänd mötesrapport.”. Kryssa i aktiviteten i nästa mötesrapport och godkänn den.
+Delmålen räcker. Ingen aktivitet i mötesrapporten behövs för en punkt.
 
-Står det att aktiviteten är ikryssad först i en senare mötesrapport? Då ligger mötet efter **Datum när steget nåddes** i förslaget. Ändra datumet till mötesdagen eller senare i **Granska och skicka**.
-
-- **Genomförd individuell plan**: Kartläggning och individuell planering
-- **Förbättrade ansökningshandlingar**: CV och ansökningar
-- **Genomförd branschintroduktion**: Yrkesförberedande träning
-- **Aktivt deltagande i arbetsgivarnära aktivitet**: Studiebesök och arbetsplatsbesök, eller Matchning mot arbetsgivare
-- **Praktik eller arbetsträning**: Praktik/APL
-- **Validering**, **Påbörjat jobbspår** och **Antagning till utbildningsförberedande aktivitet**: Vägledning om studier och validering
-- **Branschintyg**: Yrkesspecifika moment
-- **Genomförd arbetsintervju**: Intervjuträning, eller Matchning mot arbetsgivare
-- **Genomförd teknisk kompetensutveckling**: Yrkesförberedande träning
-
-Steg 2 kan bara skickas när en av aktiviteterna för steg 2 är ikryssad i en godkänd mötesrapport. Det gäller också steg 2 från en händelse, till exempel en påbörjad praktik.
-
-Steg 1 föreslås när närvaron räcker, två månadsbedömningar är godkända och alla fyra punkter är uppfyllda. Steg 2 föreslås när en punkt i steg 2 är uppfylld. Punkterna i steg 2 är:
+Steg 1 skickas när närvaron räcker, kartläggningen och minst en månadsbedömning är godkända och alla fyra punkter är uppfyllda. Steg 2 skickas när en punkt i steg 2 är uppfylld. Punkterna i steg 2 är:
 
 - Praktik eller arbetsträning
 - Validering
@@ -494,15 +484,18 @@ Steg 1 föreslås när närvaron räcker, två månadsbedömningar är godkända
 - Antagning till utbildningsförberedande aktivitet
 - Genomförd teknisk kompetensutveckling
 
-1. Miljonmatch föreslår ett underlag när reglerna är uppfyllda, till exempel när punkterna är uppfyllda eller när arbete med verifiering är registrerat. Förslaget står i kortet och på Min vecka som **Progression att granska**.
-2. Tryck på **Öppna förslaget** eller **Granska och skicka**.
-3. Fyll i vilken verifiering som finns och verifieringens datum. Skriv aldrig personnummer.
-4. Läs förhandsvisningen av redovisningsunderlaget. Tryck på **Spara**.
-5. Tryck på **Skicka till kommunen**. Underlaget låses och handläggaren får ett mejl med bara ärendenumret.
+Miljonmatch skickar steget till kommunen själv när reglerna är uppfyllda – till exempel när punkterna är uppfyllda eller när arbete med verifiering är registrerat. Du trycker inte på något. Handläggaren får ett mejl med bara ärendenumret. Steget kommer med på månadens faktura till kommunen. I kortet står **Skickad till kommunen automatiskt** och datumet.
+
+Saknas något, till exempel verifieringens datum, står steget kvar som **Förslag att granska**:
+
+1. Tryck på **Granska** vid steget i kortet, eller på **Progression att granska** på Min vecka.
+2. Under **Det här saknas** står vad som fattas.
+3. Fyll i det. Skriv aldrig personnummer.
+4. Tryck på **Spara**. Steget skickas till kommunen direkt när allt finns.
 
 Står det **Skapa underlag** vid ett steg kan du skapa underlaget själv. Det gäller till exempel när kommunen har avslagit ett tidigare underlag, eller när deltagaren har fått arbete eller börjat studera men verifieringen inte är registrerad.
 
-Ett skickat anspråk kan du återta med **Återta anspråket** tills kommunen beslutat. När kommunen beslutat får huvudcoachen en notis. Har kommunen svarat med mejl registrerar samordnaren eller avtalsansvarig beslutet med **Registrera beslutet**.
+Ett skickat anspråk kan du återta med **Återta anspråket** tills kommunen beslutat. Är steget redan fakturerat krediteras det på nästa faktura. Det gäller också när kommunen avslår. När kommunen beslutat får huvudcoachen en notis. Har kommunen svarat med mejl registrerar samordnaren eller avtalsansvarig beslutet med **Registrera beslutet**.
 
 ## Arbetsgivarmatchare
 
@@ -519,7 +512,7 @@ Fliken **Ekonomi** har **Fakturering**, **Fakturakörning** för förra månaden
 På Min vecka står en rad per faktura med allt som behöver göras – till exempel att beställarreferensen saknas, att veckor utan närvaro ska godkännas eller att veckor snart preskriberas – och en knapp. Dina uppgifter står på egna rader.
 
 1. Öppna **Fakturering**. Där står **Att åtgärda** – samma rader som på Min vecka, en per faktura – och fakturakörningarna per månad.
-2. Öppna månadens fakturakörning. Det blir en faktura per avtal och månad, med ett ärende per rad.
+2. Öppna månadens fakturakörning. Det blir en faktura per avtal och månad. I körningen står ett ärende per rad. Bonusstegen som skickats till kommunen under månaden står på samma faktura, en rad per steg. På fakturan till kommunen blir det en rad per artikel, och ärendena står i specifikationen som bifogas.
 3. Fyll i beställarreferensen under **Fyll i beställarreferensen** (8–10 siffror). Utan referens kan fakturan inte skapas.
 4. Under **Granska raderna och godkänn** kontrollerar du debiterbara veckor och godkänner.
    Rader med märket **Ej startad** är beställningar som faktureras från planerat startdatum, fast deltagaren inte har startat. Varje sådan vecka har **Ingen närvaro** och godkänns som andra veckor. Ärendets sida visar **Planerad start**.
@@ -533,11 +526,30 @@ När Fortnox inte är kopplat skapar du fakturan i Fortnox själv. Excel-filen h
 2. Fliken **Faktura** visar varje faktura: status, Er referens, Ert ordernummer, betalningsvillkor, antal rader, veckor, summa, moms och att betala.
 3. Skapa bara en faktura med status **Klar att skapa**. Står det **Stoppad** eller **Väntar** rättar du det i fakturakörningen först och exporterar igen.
 4. I Fortnox: skriv beställarreferensen i **Er referens**. Lämna **Ert ordernummer** tomt om det är tomt i filen. Skriv aldrig ärendenumret där.
-5. Fliken **Fakturarader** har en rad per ärende: artikelnummer, benämning, antal veckor, à-pris, moms och radens anmärkning. Kolumnen **Anmärkningar för ekonomen** är bara för dig och står inte på fakturan.
-6. Skicka fakturan som e-faktura (Peppol).
-7. Tillbaka i Miljonmatch: tryck på **Markera som manuellt fakturerad** och skriv fakturanumret från Fortnox.
+5. Fliken **Fakturarader** har en rad per artikel, som på fakturan: deltagarveckorna per avtalsområde, till exempel ”Deltagarveckor jan 2027 – avtalsområde G”, och **Progression** per steg. Skriv in artikelnummer, benämning, antal, à-pris och moms.
+6. Fliken **Specifikation** är bilagan med ärendenumren. Öppna fakturans förhandsvisning och tryck på **Specifikation (PDF)**. Bifoga PDF:en till fakturan i Fortnox.
+7. Skicka fakturan som e-faktura (Peppol).
+8. Tillbaka i Miljonmatch: tryck på **Markera som manuellt fakturerad** och skriv fakturanumret från Fortnox.
 
-**Bonusfakturor:** bonus faktureras på en egen faktura per månad, skild från månadens faktura. Varje bonussteg som kommunen godkänt är en rad. Taket per deltagare räknas automatiskt – en sänkt rad har en anmärkning. Fyll i beställarreferensen, godkänn och skapa fakturan i Fortnox eller markera den som manuellt fakturerad, som för månadens faktura. Bonusfakturan finns också i Excel-filen.
+Upparbetat och återstående står bara i förhandsvisningen – inte på fakturan eller i specifikationen.
+
+**Bonussteg på månadens faktura:** bonusstegen (Progression och resultat) faktureras på samma faktura som deltagarveckorna, i månaden då steget skickades till kommunen. Miljonmatch skickar stegen själv. I körningen är varje steg en rad, till exempel ”BOT-26-0042 · Bonussteg 2 · Stark progression”. På fakturan står en rad per steg med artikeln BOT-BONUS-1 till 5 och benämningen **Progression**, och i specifikationen ärendenumret och steget. Kommunens beslut flyttar inte raden. Taket per deltagare räknas automatiskt – en sänkt rad har en anmärkning, och ett steg som taket stoppar står under **Taket är nått – faktureras inte**.
+
+Avslår kommunen ett fakturerat steg, eller återtar coachen det, står en kreditering på nästa faktura: **Kreditering bonussteg**, antal −1 och samma belopp. Ett steg som skickas efter att månadens faktura är skapad hamnar på en tilläggsfaktura för månaden.
+
+**Bonusfakturor** visar bara bonusfakturor som skapades före 3 december 2026.
+
+### Registrera en faktura som är skapad utanför Miljonmatch
+
+Har en faktura skapats i Fortnox utan Miljonmatch registrerar du den här. Då fakturerar Miljonmatch aldrig de veckorna eller stegen igen.
+
+1. Öppna månadens fakturakörning och tryck på **Registrera faktura från Fortnox**.
+2. Skriv fakturanumret från Fortnox och Er referens som den står på fakturan.
+3. Under **Vilka veckor står på fakturan?** står varje ärende med sina veckor i månaden. Inget är ikryssat. Kryssa i veckorna som står på fakturan – för ett ärende kan det vara bara några av veckorna. Veckorna du inte kryssar i står kvar på månadens faktura.
+4. Under **Vilka steg står på fakturan?** kryssar du i stegen som står på fakturan.
+5. Tryck på **Registrera**.
+
+Fakturan står som **Manuellt fakturerad**. Är Er referens inte en beställarreferens med 8–10 siffror står den med **Saknas**. Stämmer fakturan inte med Miljonmatch – till exempel en vecka som inte är debiterbar i månaden – säger Miljonmatch vad som skiljer. Fråga avtalsansvarig. Ett registrerat steg som kommunen avslår eller som återtas krediteras på nästa faktura.
 
 Fliken **Om underlaget** förklarar reglerna och kolumnerna. Filen har bara ärendenummer – inga namn eller personnummer. Varje export sparas i revisionsloggen. CSV-filen finns kvar för den som vill ha en enkel textfil.
 

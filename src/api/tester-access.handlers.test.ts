@@ -54,8 +54,8 @@ function expectClean(json: string, label: string) {
 // ================================================================ Hela frågor och kommandon nekas
 const EKONOMI = [
   "ekonomi.askCoordinator", "ekonomi.billingApproveInvoice", "ekonomi.billingApproveZeroWeek", "ekonomi.billingExport", "ekonomi.billingExportXlsx", "ekonomi.billingMarkManual",
-  "ekonomi.billingSendFortnox", "ekonomi.caseList", "ekonomi.case", "ekonomi.closeRun", "ekonomi.csv", "ekonomi.fortnoxSync", "ekonomi.invoiceSetBuyerRef",
-  "ekonomi.invoiceSetPo", "ekonomi.line", "ekonomi.preview", "ekonomi.priceList", "ekonomi.reissue", "ekonomi.run", "ekonomi.start", "ekonomi.taskDone",
+  "ekonomi.billingRegisterExternal", "ekonomi.billingSendFortnox", "ekonomi.caseList", "ekonomi.case", "ekonomi.closeRun", "ekonomi.csv", "ekonomi.fortnoxSync", "ekonomi.invoiceSetBuyerRef",
+  "ekonomi.invoiceSetPo", "ekonomi.line", "ekonomi.preview", "ekonomi.priceList", "ekonomi.reissue", "ekonomi.run", "ekonomi.specification", "ekonomi.start", "ekonomi.taskDone",
 ];
 /**
  * Bonusstegen (Karims beslut 2026-11-04): bonus är ett ekonomiskt villkor – granskningen, kommunens beslut, underlaget och
@@ -65,7 +65,7 @@ const BONUS = [
   "bonus.aterta", "bonus.besluta", "bonus.granska", "bonus.portal", "bonus.registreraMejl", "bonus.skapa", "bonus.skicka", "bonus.spara", "bonus.underlag", "ekonomi.bonus",
 ];
 const DENIED = ["admin.contract", "admin.orgRules", "admin.setOrgRule", "admin.setContractManager", "admin.setIntakeCoach", "admin.setCustomerContact", ...EKONOMI, ...BONUS].sort();
-const EKONOMI_COMMAND = /ekonomi\.(billing|askCoordinator|closeRun|fortnox|reissue|taskDone|invoiceSet)|bonus\.(aterta|besluta|registreraMejl|skapa|skicka|spara|underlag)/;
+const EKONOMI_COMMAND = /ekonomi\.(billing|askCoordinator|closeRun|fortnox|reissue|taskDone|invoiceSet|specification)|bonus\.(aterta|besluta|registreraMejl|skapa|skicka|spara|underlag)/;
 /** En roll som får anropa nyckeln (rollkontrollen kommer före spärren). Ekonomi är bara ekonomens (beslut 5). */
 const roleFor = (key: string): [string, Role] =>
   key.startsWith("admin.") ? ["u-robin", "admin"] :
@@ -550,10 +550,11 @@ describe("beslut 5: belopp bara för rollen ekonom – alla andra roller får te
     const start = await any("ekonomi.start", {}, lars);
     // Januari: Linnea (BOT-26-0163) bytte G → D den 27 januari och faktureras på D från bytesmånaden (Karims beslut 2026-12-02) –
     // fyra veckor à 1 445 kr i stället för 1 398 kr.
-    expect(start.current.totalOre).toBe(51293200);
+    // Och fyra bonussteg (16 000 kr) på samma faktura – skickade i januari (Karims beslut 2026-12-03).
+    expect(start.current.totalOre).toBe(51293200 + 1600000);
     expect(start.unbilled.totalOre).toBe(557400);
     const run = await any("ekonomi.run", { month: "2027-01" }, lars);
-    expect(run.invoices[0]).toMatchObject({ amountOre: 51293200, vatOre: 12823300 });
+    expect(run.invoices[0]).toMatchObject({ amountOre: 51293200 + 1600000, vatOre: 12823300 + 400000 });
     expect(JSON.stringify(run)).toMatch(MONEY_ONLY);
     const prices = await any("ekonomi.priceList", {}, lars);
     expect(prices.items).toHaveLength(12);

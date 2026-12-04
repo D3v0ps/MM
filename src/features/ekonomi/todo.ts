@@ -45,7 +45,7 @@ export function invoiceTodos(v: BillingStartView, now: string): InvoiceTodo[] {
       parts.push({
         key: `run:${inv.invoiceId}`, group: inv.invoiceId, dueAt: cur.status === "draft" ? cur.due : null, weight: W.run, title: inv.title,
         dueText: cur.status === "draft" ? `ska vara skapad i Fortnox ${whenText(cur.due, now)}` : null,
-        note: `${plural(inv.lines, "rad", "rader")} · ${plural(inv.weeks, "vecka", "veckor")} · ${kr(inv.amountOre)} exkl. moms · ${inv.bucket === "blocked" ? "stoppad" : "att granska och godkänna"}${cur.status === "draft" ? ` – skapas i Fortnox senast ${whenText(cur.due, now)}` : ""}.`,
+        note: `${plural(inv.lines, "rad", "rader")} · ${plural(inv.weeks, "vecka", "veckor")}${inv.bonusSteps ? ` · ${plural(inv.bonusSteps, "bonussteg", "bonussteg")}` : ""} · ${kr(inv.amountOre)} exkl. moms · ${inv.bucket === "blocked" ? "stoppad" : "att granska och godkänna"}${cur.status === "draft" ? ` – skapas i Fortnox senast ${whenText(cur.due, now)}` : ""}.`,
         action: { kind: "run", month: cur.month },
       });
     }

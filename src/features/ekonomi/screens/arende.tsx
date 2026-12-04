@@ -12,7 +12,7 @@ import { kr } from "@/core/format";
 import {
   Badge, Button, Card, CaseStatusBadge, CellSub, Empty, ErrorNotice, Field, Icon, Input, Kv, Loading, Meter, Page, PerspectiveLink, Table,
 } from "@/ui";
-import { ekoCase, ekoCaseList, type CaseBillingView, type CaseMonthRow } from "../api";
+import { ekoCase, ekoCaseList, type CaseBillingView, type CaseBonusRow, type CaseMonthRow } from "../api";
 import { monthLabel, pl, plural, weekText } from "../model";
 import { EkoKpi, EkoKpis, InvStatus, RoleNotice, WRAP } from "./parts";
 
@@ -322,6 +322,43 @@ function Arende({ v, crumbs }: { v: CaseBillingView; crumbs: { label: string; to
           </div>
         )}
       </Card>
+      {/* Bonusstegen på fakturorna (Karims beslut 2026-12-03: på månadens faktura med veckorna). */}
+      {v.bonus.length > 0 && (
+        <Card title="Bonussteg på fakturan" icon="award" flush>
+          <Table<CaseBonusRow>
+            caption="Bonussteg på fakturan"
+            rows={v.bonus}
+            rowKey="key"
+            onRowClick={(x) => {
+              if (x.invoiceId) nav.push(`/ekonomi/${x.mk}/faktura?faktura=${encodeURIComponent(x.invoiceId)}`);
+            }}
+            columns={[
+              { key: "mk", label: "Månad", nowrap: true, render: (x) => <span className="font-bold">{monthLabel(x.mk)}</span> },
+              { key: "step", label: "Bonussteg", render: (x) => `${x.credit ? "Kreditering bonussteg" : "Bonussteg"} ${x.step} · ${x.label}` },
+              { key: "quantity", label: "Antal", num: true },
+              { key: "amount", label: "Belopp", num: true, nowrap: true, render: (x) => kr(x.amountOre) },
+              {
+                key: "status",
+                label: "Fakturastatus",
+                render: (x) =>
+                  x.status === "open" ? (
+                    <Badge tone="outline" icon="clock">
+                      Faktureras efter månadsskiftet
+                    </Badge>
+                  ) : x.status ? (
+                    <>
+                      <InvStatus status={x.status} />
+                      {x.invoiceTitle && <CellSub>{x.invoiceTitle}</CellSub>}
+                    </>
+                  ) : (
+                    "–"
+                  ),
+              },
+              { key: "no", label: "Fakturanummer", nowrap: true, render: (x) => x.invoiceNo || "–" },
+            ]}
+          />
+        </Card>
+      )}
     </Page>
   );
 }

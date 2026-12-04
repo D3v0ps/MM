@@ -311,8 +311,11 @@ export type TaskStatus = (typeof TASK_STATUSES)[number];
  * report_correction = rätta rapporter som redan är lämnade till kommunen efter ett ändrat startdatum (Karims beslut 2026-10-29,
  * src/features/arenden/start-handlers.ts). Går till samordnaren med ärendenumret och perioderna – aldrig namnet. Kolumnen är
  * text utan check – ingen migration behövs.
+ * assessment_held = månadsbedömningen godkändes inte automatiskt (Karims beslut 2026-12-03, src/features/coach/auto-approve.ts): till
+ * huvudcoachen (annars intagsansvarige, annars samordnaren), en per bedömning (fast id task-ma-held-<bedömning>), med månaden och
+ * orsakerna i klarspråk – aldrig personuppgifter. Stängs när bedömningen godkänns (automatiskt eller av coachen).
  */
-export const TASK_KINDS = ["customer_decision", "protected_order", "billing_question", "pulse_contact", "participant_contact", "report_correction"] as const;
+export const TASK_KINDS = ["customer_decision", "protected_order", "billing_question", "pulse_contact", "participant_contact", "report_correction", "assessment_held"] as const;
 export type TaskKind = (typeof TASK_KINDS)[number];
 
 /**
@@ -1031,14 +1034,18 @@ export type CheckIn = {
   version: number;
 };
 
-/** AI-utkast till en observation, med källor ("Mötesrapport 15 jan"). noEvidence = "Framgår inte". */
-export type AiObservationDraft = { text: string; sources: string[]; noEvidence?: boolean };
 /**
- * Varifrån nivån kommer (Karims beslut 2026-10-22, automatisk månadsbedömning):
+ * AI-utkast till en observation, med källor ("Mötesrapport 15 jan"). noEvidence = "Framgår inte". needsReview = texten hänvisar till
+ * underlaget ("Enligt anteckningen …"): utkastet fylls aldrig i automatiskt och märks "kontrollera" (samordnarens beslut 2026-12-03).
+ */
+export type AiObservationDraft = { text: string; sources: string[]; noEvidence?: boolean; needsReview?: boolean };
+/**
+ * Varifrån nivån kommer (Karims beslut 2026-10-22 och 2026-12-02, automatisk månadsbedömning):
  *   auto   förifylld progressionsnivå 0 – inget belägg ("Automatiskt – inget belägg"), tills coachen väljer något annat
  *   coach  coachens eget val
- *   ai     coachen godtog AI:s förslag ("Godta") – också det ett val av coachen. Servern och jobben skriver aldrig ett
- *          AI-förslag i nivån: bara coachens sparning gör det, och bara med förslagets nivå.
+ *   ai     AI:s förslag (1–3, bara med ett kontrollerat citat och bara med samtycke): ifyllt automatiskt av AI-utkastet och märkt
+ *          (MonthlyPrefill.areas[k].level "ai") tills coachen ändrar det, eller godtaget av coachen ("Godta", ingen märkning).
+ *          Coachen går igenom och godkänner – AI godkänner aldrig.
  * Saknas fältet (äldre rader): en satt nivå räknas som coachens val (levelSourceOf i src/core/monthly-prefill.ts).
  */
 export const LEVEL_SOURCES = ["auto", "coach", "ai"] as const;
@@ -1050,17 +1057,26 @@ export type LevelSource = (typeof LEVEL_SOURCES)[number];
  */
 export type AiLevelEvidence = { quote: string; source: string; date: LocalDate };
 export type AreaAssessment = {
-  /** Progressionsnivån 0–3. Förifylld 0 (levelSource auto) tills coachen väljer – AI sätter den aldrig. */
+  /**
+   * Progressionsnivån 0–3. Förifylld 0 (levelSource auto); AI-utkastet fyller i 1–3 bara med ett kontrollerat citat (levelSource ai,
+   * märkt – Karims beslut 2026-12-02); coachen ändrar och godkänner.
+   */
   level: ProgressLevel | null;
   observation: string;
   nextStep: string;
-  /** AI:s förslag (1–3, bara med belägg) visas bara som förslag – coachen godtar det med "Godta". */
+  /** AI:s förslag (1–3, bara med belägg). Fylls i automatiskt där nivån fortfarande är AI:s (applyAiDraft); annars "Godta". */
   aiLevelSuggestion: ProgressLevel | null;
   aiObservationDraft: AiObservationDraft | null;
   /** Varifrån nivån kommer (se LevelSource). Saknas: äldre rad – en satt nivå är coachens val. */
   levelSource?: LevelSource;
   /** Belägget för aiLevelSuggestion (citat, källa, dag). Utan belägg finns inget förslag. */
   aiLevelEvidence?: AiLevelEvidence | null;
+  /**
+   * Källorna för observationen när den är AI:s text ("Mötesrapport 24 nov", "Anteckning 9 nov", "Närvaroregistrering",
+   * "Kartläggning") – skrivna när AI-utkastet fylldes i automatiskt eller coachen tog utkastet (Karims beslut 2026-12-02 d). Bara
+   * internt: "Källor" i månadsbedömningen, aldrig i månadsrapporten eller för kommunen. null när observationen är coachens egen text.
+   */
+  observationSources?: string[] | null;
 };
 
 /**
@@ -1094,13 +1110,21 @@ export type MonthlyAssessment = {
  *   overallStatus  samlad status från coachens senaste godkända mötesrapport i månaden (coachens eget val, inte AI)
  *   summary        sammanfattningen: AI-utkastet ("ai") eller en saklig text ur godkända uppgifter ("rules")
  *   plan           planens fält: AI-utkastet ("ai"), senaste godkända veckomålet ("check_in") eller förra månadens plan ("previous")
+ *   areas          per område: observationen och nivån ifyllda från AI-utkastet ("ai", Karims beslut 2026-12-02)
  */
 export type MonthlyPrefill = {
   overallStatus?: { checkInId: string; heldAt: LocalDateTime };
   summary?: "ai" | "rules";
   /** plannedEmployerContact och plannedAdaptation bara i rader från före Karims beslut 2026-12-02 – läses inte längre. */
   plan?: Partial<Record<"goal1" | "goal2" | "plannedActivities" | "plannedEmployerContact" | "plannedAdaptation", "ai" | "check_in" | "previous">>;
+  /**
+   * Områden där AI-utkastet fyllts i automatiskt och coachen ännu inte ändrat det (Karims beslut 2026-12-02 a): observationen och
+   * nivån ("Ifyllt automatiskt från AI-utkastet – kontrollera"). Nyckel = progressionsområdet. Försvinner när coachen ändrar fältet.
+   */
+  areas?: Record<string, AreaPrefill>;
 };
+/** Det som fyllts i automatiskt från AI-utkastet i ett område (MonthlyPrefill.areas): observationen och nivån (1–3 med citat). */
+export type AreaPrefill = { observation?: "ai"; level?: "ai" };
 
 /** Plan för nästa månad (mall 02 avsnitt 7). */
 export type MonthlyPlan = {
@@ -1500,6 +1524,11 @@ export type InvoiceDraft = {
   fortnoxIdempotencyKey: string | null;
   fortnoxCreatedAt: LocalDateTime | null;
   syncedAt: LocalDateTime | null;
+  /**
+   * Fakturan skapades utanför appen (i Fortnox) och registrerades i efterhand med sina rader (Karims beslut 2026-12-03, I – oktober och
+   * november 2026, 0056). Bara då får en debitering gälla ett anspråk som ännu är ett förslag. Ändras aldrig efter att raden skapats.
+   */
+  registeredExternally: boolean;
 };
 
 /**

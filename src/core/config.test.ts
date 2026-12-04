@@ -4,8 +4,10 @@ import {
   AI_PROVIDER_LABEL,
   BOTKYRKA_CONFIG,
   bonusBillingModel,
+  bonusAutoSubmit, bonusInvoiceOn,
   bonusModel,
   bonusStepLabel,
+  step1EvidenceOf,
   ageGroupsOf,
   campaignAt,
   customerSafeConfig,
@@ -41,6 +43,7 @@ import {
   progressionFlags,
   progressionRuleText,
   reportFromLevel,
+  autoApproveOf,
   progressionScaleLabel,
   pulseCampaigns,
   pulseScale,
@@ -135,20 +138,24 @@ describe("avtalskonfigurationen – samma värden som den gamla prototypen", () 
     void protoOrderWeeks;
     expect(rest).toStrictEqual(protoRest);
     expect(protoBonus).toStrictEqual({ enabled: false, model: "ATT_FASTSTÄLLA enligt incitamentsmodellen", separateInvoice: true });
-    expect(bonus.separateInvoice).toBe(true);
+    // Karims beslut 2026-12-03: progressionen står på månadens faktura och faktureras när anspråket skickas.
+    expect(bonus.separateInvoice).toBe(false);
+    expect(bonus.invoiceOn).toBe("submitted");
     // Fakturera från planerat startdatum (Karims beslut 2026-11-25) och byte av yrkesområde från bytesmånaden (Karims beslut
     // 2026-12-02) finns inte i prototypen.
     const { billFromPlannedStart, areaChangeFrom, ...billingRest } = billing;
     expect(billFromPlannedStart).toBe(true);
     expect(areaChangeFrom).toBe("change_month");
     expect({ ...billingRest, invoicePer: "case_and_month", collectiveInvoiceAllowed: false }).toStrictEqual(protoBilling);
-    const { clearFromLevel, anyFromLevel, goalsAchievedAtStart, reportFromLevel: monthlyReportFrom, ...prog } = progression;
+    const { clearFromLevel, anyFromLevel, goalsAchievedAtStart, reportFromLevel: monthlyReportFrom, autoApprove, ...prog } = progression;
     const { statDefinition, ...protoProg } = protoProgression as { statDefinition: { clear: string; any: string } };
     expect(prog).toStrictEqual(protoProg);
     // Delmålen vid start (Karims beslut 2026-12-02) finns inte i prototypen: testdatats individuella plan, CV och personligt brev.
     expect(goalsAchievedAtStart).toEqual(["pg-c-bot-10", "pg-c-bot-20", "pg-c-bot-21"]);
     // Månadsrapportens avsnitt 4 bara från nivå 3 (Karims beslut 2026-12-02, "Bara nivå 3") finns inte i prototypen.
     expect(monthlyReportFrom).toBe(3);
+    // Det automatiska godkännandet den 3:e arbetsdagen (Karims beslut 2026-12-03) finns inte i prototypen.
+    expect(autoApprove).toEqual({ workingDay: 3 });
     // Samma gränser som prototypens text ("minst ett område på nivå >= 2" / ">= 1").
     expect(statDefinition).toStrictEqual({ clear: "minst ett område på nivå >= 2", any: "minst ett område på nivå >= 1" });
     expect([clearFromLevel, anyFromLevel]).toEqual([2, 1]);
@@ -419,6 +426,40 @@ describe("bonus – incitamentsmodellen (Karims beslut 2026-11-04)", () => {
     expect(() => parseContractConfig(withBonus({ ...b, attendanceMinPercent: 120 }))).toThrow();
     expect(() => parseContractConfig(withBonus({ ...b, extra: 1 }))).toThrow();
   });
+  it("Karims beslut 2026-12-03: invoiceOn, step1Evidence och autoSubmit – standard som före beslutet", () => {
+    const b = BOTKYRKA_CONFIG.bonus;
+    const m = bonusModel(BOTKYRKA_CONFIG)!;
+    expect(bonusInvoiceOn(m)).toBe("submitted");
+    expect(step1EvidenceOf(m)).toEqual({ intakeApproved: true, minApprovedMonthly: 1 });
+    expect(bonusAutoSubmit(m)).toBe(true);
+    // Utan nycklarna: som före beslutet – coachen skickar.
+    const { invoiceOn: _i, step1Evidence: _s, autoSubmit: _a, ...old } = b;
+    void _i;
+    void _s;
+    void _a;
+    const before = bonusModel(parseContractConfig(withBonus(old)))!;
+    expect(bonusInvoiceOn(before)).toBe("approved");
+    expect(step1EvidenceOf(before)).toEqual({ intakeApproved: false, minApprovedMonthly: 2 });
+    expect(bonusAutoSubmit(before)).toBe(false);
+    expect(bonusAutoSubmit(bonusModel(parseContractConfig(withBonus({ ...b, autoSubmit: false })))!)).toBe(false);
+    expect(() => parseContractConfig(withBonus({ ...b, autoSubmit: "ja" }))).toThrow();
+    expect(() => parseContractConfig(withBonus({ ...b, invoiceOn: "decided" }))).toThrow();
+    expect(() => parseContractConfig(withBonus({ ...b, step1Evidence: { intakeApproved: false, minApprovedMonthly: 0 } }))).toThrow(/före och efter/);
+    expect(() => parseContractConfig(withBonus({ ...b, step1Evidence: { intakeApproved: true } }))).toThrow();
+  });
+  it("G2 (\"Nej, delmålet räcker\"): aktiviteternas nycklar läses inte – ett avtal som fortfarande har dem fungerar tills den manuella filen tagit bort dem", () => {
+    const b = BOTKYRKA_CONFIG.bonus;
+    expect(b).not.toHaveProperty("stepItemActivities");
+    expect(b).not.toHaveProperty("eventActivities");
+    // Produktionen efter driftsättningen och före filen: kopplingen från 2026-12-02 och samordnarens standard står kvar.
+    const legacy = {
+      ...b,
+      stepItemActivities: { individuell_plan: ["Kartläggning och individuell planering"], branschintroduktion: ["Yrkesförberedande träning"] },
+      eventActivities: { praktik_startad: ["Praktik/APL"] },
+    };
+    const m = bonusModel(parseContractConfig(withBonus(legacy)));
+    expect(m?.speedWeeks).toBe(10);
+  });
   it("kommunens version av avtalet saknar taket men har reglerna – bonusModel fungerar, faktureringen inte", () => {
     const safe = customerSafeConfig(BOTKYRKA_CONFIG);
     expect(safe.bonus).not.toHaveProperty("capOre");
@@ -598,6 +639,23 @@ describe("tydlig och någon progression (beslut 2026-10-01)", () => {
     expect(reportFromLevel({})).toBeNull();
     // Kommunens version av avtalet har gränsen kvar – den är ingen intern uppgift.
     expect(customerSafeConfig(BOTKYRKA_CONFIG).progression.reportFromLevel).toBe(3);
+  });
+  it("det automatiska godkännandet (Karims beslut 2026-12-03, progression.autoApprove): arbetsdag 1–10, valfritt – saknas = avstängt", () => {
+    const parse = (patch: Record<string, unknown>) => OperationalConfigSchema.safeParse(withProg(patch));
+    expect(autoApproveOf(BOTKYRKA_CONFIG)).toEqual({ workingDay: 3 });
+    for (const d of [1, 3, 10]) expect([d, parse({ autoApprove: { workingDay: d } }).success]).toEqual([d, true]);
+    for (const d of [0, 11, 2.5, "3", null]) expect([d, parse({ autoApprove: { workingDay: d } }).success]).toEqual([d, false]);
+    // Okända nycklar och fel form stoppas (strikt).
+    expect(parse({ autoApprove: { workingDay: 3, time: "09:00" } }).success).toBe(false);
+    expect(parse({ autoApprove: 3 }).success).toBe(false);
+    expect(parse({ autoApprove: {} }).success).toBe(false);
+    // Produktionens avtal före den manuella filen: validerar, och regeln är avstängd.
+    const { autoApprove: _a, ...without } = BOTKYRKA_CONFIG.progression;
+    void _a;
+    expect(OperationalConfigSchema.safeParse({ ...BOTKYRKA_CONFIG, progression: without }).success).toBe(true);
+    expect(autoApproveOf(OperationalConfigSchema.parse({ ...BOTKYRKA_CONFIG, progression: without }))).toBeNull();
+    expect(autoApproveOf({})).toBeNull();
+    expect(autoApproveOf(null)).toBeNull();
   });
 });
 

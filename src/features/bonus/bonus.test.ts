@@ -6,6 +6,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ParamsOf, QueryDef, ResultOf } from "@/api/contract";
 import "@/api/handlers";
+import { coachSubmits } from "./coach-submits.test-helper";
 import type { Actor, Role } from "@/api/roles";
 import { ApiError } from "@/api/server";
 import { bonusModel, customerSafeConfig } from "@/core/config";
@@ -36,6 +37,8 @@ const SEED: MemoryData<Tables> = createSeed();
 let rt: MemoryRuntime;
 beforeEach(() => {
   rt = createMemoryRuntime({ data: structuredClone(SEED), clock: demoClock(DEMO_START) });
+  // Coachen skickar (avtalet utan bonus.autoSubmit) – det automatiska skickandet prövas i src/features/bonus/auto-skicka.test.ts.
+  coachSubmits(rt);
 });
 const as = (userId: string, role: Role): Actor => {
   const p = listPersonas(rt.raw()).find((x) => x.actor.userId === userId && x.actor.role === role);
@@ -290,7 +293,20 @@ describe("teknisk kompetens i steg 2 (Karims beslut 2026-12-01) – från delmå
   });
 });
 
-describe("ekonomen: bonusfakturan", () => {
+/**
+ * Beslutet 2026-11-04 – egen bonusfaktura, fakturerad i månaden kommunen godkände (bonus.separateInvoice true, invoiceOn "approved"):
+ * konfigurationen före Karims beslut 2026-12-03, som fortfarande går att välja per avtal. Det nya läget prövas i
+ * src/features/ekonomi/bonus-faktura.test.ts och src/core/bonus-billing.test.ts.
+ */
+const separateApprovedBilling = () => {
+  const k = rt.raw().get("contracts", "c-bot")!;
+  const cfg = structuredClone(k.config);
+  cfg.bonus = { ...cfg.bonus!, separateInvoice: true, invoiceOn: "approved" };
+  rt.store.updateRow("contracts", k.id, { config: cfg });
+};
+
+describe("ekonomen: bonusfakturan (beslutet 2026-11-04 – egen faktura när kommunen godkänt)", () => {
+  beforeEach(separateApprovedBilling);
   it("godkänt i februari blir en rad på februaris bonusfaktura – aldrig på månadens faktura", async () => {
     await cmd(bonusDecide, { claimId: SENT3, decision: "approved" }, maria());
     await cmd(bonusDecide, { claimId: SENT5, decision: "approved" }, maria());
@@ -326,6 +342,7 @@ describe("förslagen från regeln (jobbet)", () => {
   it("inget när testdatat lästes in; efter nästa veckogräns skapas förslagen en gång – en andra körning skapar inget", async () => {
     const clock = demoClock(DEMO_START);
     const r = createMemoryRuntime({ data: structuredClone(SEED), clock, reportFloor: DEMO_START });
+    coachSubmits(r);
     const auto = () => r.store.rows("bonus_claims").filter((k) => k.source === "auto" && k.createdAt > DEMO_START);
     await r.run("query", "session.ping", {}, as("u-amira", "coach"));
     expect(auto()).toEqual([]);
@@ -379,6 +396,7 @@ describe("avslag av bonussteg 3 (A1): steg 4 och 5 som bygger på det står aldr
 });
 
 describe("taket och priserna på bonusfakturan (A2, A3)", () => {
+  beforeEach(separateApprovedBilling);
   const K4 = "bonus-case-260008-4-1";
   const approveDirect = (id: string, decidedAt: string) =>
     rt.store.updateRow("bonus_claims", id, {

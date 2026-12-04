@@ -41,6 +41,8 @@ const run = <D extends CommandDef<any, any>>(def: D, input: ParamsOf<D>, actor: 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const ask = <D extends QueryDef<any, any>>(def: D, input: ParamsOf<D>, actor: Actor) => rt.run("query", def.key, input, actor) as Promise<ResultOf<D>>;
 const rows = <N extends TableName>(name: N): Tables[N][] => rt.store.rows(name);
+/** Versionen som coachen gick igenom – godkännandet kräver den (samordnarens beslut 2026-12-03). */
+const nadiaJanVersion = () => rows("monthly_assessments").find((m) => m.caseId === NADIA && m.month === "2027-01")?.version ?? 0;
 const row = <N extends TableName>(name: N, id: string): Tables[N] | undefined => rt.raw().get(name, id);
 
 const johan = () => as("u-johan", "avtalsansvarig");
@@ -229,7 +231,7 @@ describe("verifiering efter leveransen (beslut sätt a)", () => {
   it("arbete utan verifiering → 0; verifiering efter leveransen → fortfarande 0; rättad slutrapport levererad → 1", async () => {
     // NADIA: januarirapporten levereras och insatsen avslutas till arbete den 29 januari, utan verifiering.
     const areas = Object.fromEntries(BOTKYRKA_CONFIG.progression.areas.map((k) => [k, { level: 2 as const, observation: "Följer instruktionen utan stöd.", nextStep: "Fortsätta öva." }]));
-    expect(await run(assessmentSave, { caseId: NADIA, month: "2027-01", areas, summary: "Deltagaren följer planen.", overallStatus: "green", approve: true, reviewed: true }, amira())).toMatchObject({ ok: true });
+    expect(await run(assessmentSave, { caseId: NADIA, month: "2027-01", areas, summary: "Deltagaren följer planen.", overallStatus: "green", approve: true, reviewed: true, expectedVersion: nadiaJanVersion() }, amira())).toMatchObject({ ok: true });
     expect(await run(reportApprove, { reportId: NADIA_JAN }, amira())).toMatchObject({ ok: true });
     expect(await run(reportDeliver, { reportId: NADIA_JAN }, amira())).toMatchObject({ ok: true });
     const closed = await run(caseClose, { caseId: NADIA, endDate: "2027-01-29", endReason: "arbete" }, amira());
@@ -271,7 +273,7 @@ describe("avvikelser_oppna: öppna vid månadens slut", () => {
     expect(row("deviations", "dev-jan30")).toMatchObject({ status: "closed", closedAt: savedAt("dev-jan30") });
     expect(row("deviations", "dev-jan30")!.closedAt!.startsWith("2027-02-01")).toBe(true);
     const areas = Object.fromEntries(BOTKYRKA_CONFIG.progression.areas.map((k) => [k, { level: 2 as const, observation: "Följer instruktionen.", nextStep: "Fortsätta." }]));
-    expect(await run(assessmentSave, { caseId: NADIA, month: "2027-01", areas, summary: "Följer planen.", overallStatus: "green", approve: true, reviewed: true }, amira())).toMatchObject({ ok: true });
+    expect(await run(assessmentSave, { caseId: NADIA, month: "2027-01", areas, summary: "Följer planen.", overallStatus: "green", approve: true, reviewed: true, expectedVersion: nadiaJanVersion() }, amira())).toMatchObject({ ok: true });
     expect(await run(reportApprove, { reportId: NADIA_JAN }, amira())).toMatchObject({ ok: true });
     expect(await run(reportDeliver, { reportId: NADIA_JAN }, amira())).toMatchObject({ ok: true });
     const jan = csvRows((await exportCsv(johan(), "resultat", { contractId: "c-bot", from: "2027-01", to: "2027-01" })).content).find((r) => r.arendenummer === "BOT-26-0143")!;

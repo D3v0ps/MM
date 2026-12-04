@@ -6,6 +6,7 @@
 // en gång), Att kartlägga (deltagare utan nivå) och veckokalendern bakom "Visa hela veckan". Ordningen räknas med todoRows
 // (src/core/todo.ts), raderna ritas av kitet (TodoList i src/ui/vecka.tsx).
 import { useState, type ReactNode } from "react";
+import { heldTaskTitle } from "@/core/auto-approve";
 import { GROUP_KIND_LABEL } from "@/core/group-activities";
 import { fmtDuration, plural } from "@/core/format";
 import { todoRows, todoSummary, whenText, type TodoPart } from "@/core/todo";
@@ -282,6 +283,29 @@ function MinVecka({ v }: { v: MinVeckaView }) {
             Öppna <span className="sr-only">{x.label.toLowerCase()}{x.caseNumber ? ` ${x.caseNumber}` : ""}</span>
           </Button>
         ) : null,
+      },
+    });
+  }
+  // Månadsbedömningar som inte godkändes automatiskt (Karims beslut 2026-12-03): en rad per bedömning med orsakerna.
+  for (const h of v.held) {
+    const href = `/manadsbedomning/${encodeURIComponent(h.caseId)}?manad=${h.month}`;
+    const open = (kind: "secondary" | "ghost") => (
+      <Button kind={kind} iconRight="arrow-right" to={href}>
+        Öppna <span className="sr-only">månadsbedömningen för {h.name} {h.caseNumber}</span>
+      </Button>
+    );
+    parts.push({
+      key: `held:${h.taskId}`, group: h.caseId, dueAt: null, weight: W.manad,
+      rest: { notes: [`${heldTaskTitle(h.month)}. ${h.reasons}`], action: open("ghost") },
+      item: {
+        id: `mv-held-${h.caseId}`, testId: "mv-held", icon: "clipboard",
+        title: (
+          <>
+            {heldTaskTitle(h.month)}: <CaseName big caseId={h.caseId} name={h.name} caseNumber={h.caseNumber} />
+          </>
+        ),
+        notes: [h.reasons],
+        action: open("secondary"),
       },
     });
   }

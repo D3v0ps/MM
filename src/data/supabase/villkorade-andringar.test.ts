@@ -209,6 +209,26 @@ describe("villkorad borttagning (Table.removeIf): Ångra till Inte påbörjat (d
   });
 });
 
+describe("samtycket till AI återkallas: planen villkorad på AI:s text (arenden.consentSet, samordnarens beslut 2026-12-03)", () => {
+  it("villkoret på fri text (kommatecken, kolon, citattecken, parenteser och åäö) skickas som likhet – fel text träffar ingen rad, rätt text ändrar", async () => {
+    const AI = "Mål: Söka två jobb, \"lager\" och kök (Botkyrka). Fortsatta aktiviteter: yrkesspecifika moment, praktik/APL; åäö ÅÄÖ é – 50 %.";
+    const plan = (await db.query<{ id: string }>("select id from public.monthly_plans where case_id = 'case-260130' and month = '2027-01'")).rows[0];
+    expect(plan).toBeTruthy();
+    const got = await asRepo("u-sara", async (repo, tx) => {
+      await tx.query("update public.monthly_plans set planned_activities = $2 where id = $1", [plan.id, AI]);
+      const t = repo.table("monthly_plans");
+      return {
+        wrong: await t.updateIf(plan.id, { plannedActivities: `${AI} ` }, { plannedActivities: "Söka två jobb." }),
+        first: await t.updateIf(plan.id, { plannedActivities: AI }, { plannedActivities: "Söka två jobb." }),
+        second: await t.updateIf(plan.id, { plannedActivities: AI }, { plannedActivities: "Något annat." }),
+      };
+    });
+    expect(got.wrong).toBeNull();
+    expect(got.first).toMatchObject({ id: plan.id, plannedActivities: "Söka två jobb." });
+    expect(got.second).toBeNull();
+  });
+});
+
 describe("kolumnerna som en villkorad ändring får villkoras på", () => {
   it("USER_FILTER_COLUMNS är exakt databasens kolumnrättigheter: tabellerna där inloggade inte läser alla kolumner, och kolumnerna de får läsa", async () => {
     const tableLevel = new Set((await db.query<{ t: string }>(

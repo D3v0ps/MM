@@ -5,7 +5,8 @@
 // Porten ctx.ai (src/features/_shared/ai-port.ts):
 //   transcribe  ljudet inline (base64, högst 20 MB i anropet) + instruktion att transkribera ordagrant med tidpunkter
 //   extract     transkriptet + veckoavstämningens schema + SPEC §8.3:s instruktioner -> förslag med belägg
-//   draft       bara godkända avstämningar och närvaro -> utkast med källor (inget anrop alls när underlag saknas)
+//   draft       bara godkända avstämningar, närvaro, anteckningar (med samtycke) och den godkända kartläggningen (med samtycke)
+//               -> utkast med källor, texten utan källhänvisningar (inget anrop alls när månadens underlag saknas)
 //   translate   deltagarens röstmeddelande -> svenska
 // Alla svar är JSON enligt ett svarsschema och valideras sedan mot appens zod-scheman. Ogiltiga svar försöks en gång till;
 // blir även det ogiltigt kastas AiProviderError("invalid_response") – svaret sparas aldrig och visas aldrig.
@@ -14,7 +15,7 @@
 // Inga personuppgifter i loggar eller fel: bara HTTP-status och fältnamn.
 import "server-only";
 import {
-  assertApprovedInput, DraftTextSchema, EXTRACT_SCHEMAS, noteSourceLabel, TranscriptSchema, TranslationSchema, verifyLevelSuggestion,
+  assertApprovedInput, ATTENDANCE_SOURCE_LABEL, cleanDraftText, draftInputFor, DraftTextSchema, requireMonthSource, EXTRACT_SCHEMAS, INTAKE_SOURCE_LABEL, noteSourceLabel, TranscriptSchema, TranslationSchema, verifyLevelSuggestion,
   type AiPort, type AiResult, type AiRunMeta, type AudioInput, type DraftInput, type DraftOptions, type DraftTemplateKey, type DraftText, type ExtractSchemaKey,
   type ExtractSchemas, type Transcript, type Translation,
 } from "@/features/_shared/ai-port";
@@ -309,14 +310,16 @@ export function createVertexAi(o: VertexAiOptions): AiPort {
       );
     },
 
-    async draft(input: DraftInput, templateKey: DraftTemplateKey, opts?: DraftOptions): Promise<AiResult<DraftText>> {
-      assertApprovedInput(input);
+    async draft(input0: DraftInput, templateKey: DraftTemplateKey, opts?: DraftOptions): Promise<AiResult<DraftText>> {
+      assertApprovedInput(input0);
+      // Planen får aldrig kartläggningens anpassningar (draftInputFor – deterministiskt, före anropet).
+      const input = draftInputFor(input0, templateKey);
       // Inget underlag: inget anrop (ingen kostnad och inget att hitta på).
       if (!input.checkIns.length && !input.attendance.length && !input.notes.length) return { value: { ...NOT_FOUND }, run: meta(0, null, null) };
       return call(
         {
           system: draftInstructions(templateKey, opts),
-          parts: [{ text: `Underlag (JSON):\n${draftInputForPrompt(input)}` }],
+          parts: [{ text: `Underlag (JSON):\n${draftInputForPrompt(input, templateKey)}` }],
           schema: DRAFT_RESPONSE_SCHEMA,
           maxOutputTokens: MAX_OUTPUT_TEXT,
           level: level("low"),
@@ -415,17 +418,24 @@ const NOT_FOUND: DraftText = { text: "Framgår inte av månadens godkända möte
 
 /**
  * Utkastet: bara id för avstämningar och anteckningar som finns i underlaget (annars ogiltigt – påhittade källor visas
- * aldrig). Källornas namn ("Närvaroregistrering", "Mötesrapport 15 jan", "Anteckning 26 jan") sätts här, inte av modellen –
- * aldrig författarens namn. Utan belägg: standardtexten "Framgår inte".
+ * aldrig). Källornas namn ("Närvaroregistrering", "Mötesrapport 15 jan", "Anteckning 26 jan", "Kartläggning") sätts här, inte av
+ * modellen – aldrig författarens namn. Utan belägg: standardtexten "Framgår inte".
+ * Texten går till kommunens månadsrapport (Karims beslut 2026-12-02 d): efter zod-valideringen tas bara rena hänvisningar bort
+ * (parenteser med datum, meningar som bara är en källuppgift), och har texten en hänvisning kvar märks utkastet needsReview – det
+ * fylls aldrig i automatiskt (cleanDraftText, samordnarens beslut 2026-12-03). Ingen mening skrivs om. Källorna finns kvar i sources.
+ * Var texten bara källuppgifter: "Framgår inte".
  * Nivåförslaget (bara monthly_area, Karims beslut 2026-10-22): behålls bara om citatet finns ordagrant i källan i underlaget
  * (verifyLevelSuggestion) – annars slängs förslaget och resten av utkastet gäller. Andra mallar får aldrig ett förslag.
+ * Kartläggningen är aldrig belägg för en nivå (verifyLevelSuggestion).
  */
 export function validateDraft(json: unknown, input: DraftInput, templateKey: DraftTemplateKey = "monthly_summary"): DraftText {
-  const j = (json ?? {}) as { text?: unknown; sourceIds?: unknown; usedAttendance?: unknown; noEvidence?: unknown; levelSuggestion?: unknown };
+  const j = (json ?? {}) as { text?: unknown; sourceIds?: unknown; usedAttendance?: unknown; usedIntake?: unknown; noEvidence?: unknown; levelSuggestion?: unknown };
   const bad: string[] = [];
   if (typeof j.text !== "string") bad.push("text");
   if (!Array.isArray(j.sourceIds) || j.sourceIds.some((x) => typeof x !== "string")) bad.push("sourceIds");
   if (typeof j.usedAttendance !== "boolean") bad.push("usedAttendance");
+  // usedIntake (2026-12-02): saknas fältet räknas det som false.
+  if (j.usedIntake !== undefined && typeof j.usedIntake !== "boolean") bad.push("usedIntake");
   if (typeof j.noEvidence !== "boolean") bad.push("noEvidence");
   if (bad.length) throw invalid(bad);
   if (j.noEvidence) return { ...NOT_FOUND };
@@ -433,21 +443,31 @@ export function validateDraft(json: unknown, input: DraftInput, templateKey: Dra
   const ids = [...new Set(j.sourceIds as string[])];
   if (ids.some((id) => !known.has(id))) throw invalid(["sourceIds"]);
   if (j.usedAttendance && !input.attendance.length) throw invalid(["usedAttendance"]);
-  const text = (j.text as string).trim();
-  if (!text) throw invalid(["text"]);
+  const usedIntake = j.usedIntake === true;
+  if (usedIntake && !input.intake) throw invalid(["usedIntake"]);
+  const raw0 = (j.text as string).trim();
+  if (!raw0) throw invalid(["text"]);
+  const raw = j.levelSuggestion as { level?: unknown; quote?: unknown; sourceId?: unknown } | null | undefined;
+  const verified = templateKey.startsWith("monthly_area:") && raw ? verifyLevelSuggestion(raw, input) : null;
   // Källorna i tidsordning, som i den simulerade leverantören: närvaron, avstämningarna, anteckningarna.
   const used = input.checkIns.filter((c) => ids.includes(c.id));
   const usedNotes = input.notes.filter((n) => ids.includes(n.id));
-  const raw = j.levelSuggestion as { level?: unknown; quote?: unknown; sourceId?: unknown } | null | undefined;
-  const verified = templateKey.startsWith("monthly_area:") && raw ? verifyLevelSuggestion(raw, input) : null;
   const out = DraftTextSchema.safeParse({
-    text,
-    sources: [...(j.usedAttendance ? ["Närvaroregistrering"] : []), ...used.map((c) => `Mötesrapport ${fmtDateShort(c.heldAt)}`), ...usedNotes.map(noteSourceLabel)],
+    text: raw0,
+    sources: [
+      ...(j.usedAttendance ? [ATTENDANCE_SOURCE_LABEL] : []), ...used.map((c) => `Mötesrapport ${fmtDateShort(c.heldAt)}`), ...usedNotes.map(noteSourceLabel),
+      ...(usedIntake ? [INTAKE_SOURCE_LABEL] : []),
+    ],
     sourceIds: [...used.map((c) => c.id), ...usedNotes.map((n) => n.id)],
     noEvidence: false,
     // Bara ett kontrollerat förslag följer med – annars finns fältet inte (som för de andra mallarna).
     ...(verified ? { levelSuggestion: { level: verified.level, quote: verified.evidence.quote, sourceId: String(raw?.sourceId) } } : {}),
   });
   if (!out.success) throw invalid(out.error.issues);
-  return out.data;
+  // Rena hänvisningar bort, en hänvisning som står kvar märkt (needsReview). Var texten bara källuppgifter blir utkastet "Framgår inte"
+  // – utom med ett kontrollerat nivåförslag: då står texten kvar, märkt (nivåns belägg försvinner aldrig tyst).
+  const cleaned = cleanDraftText(out.data, input, () => !!verified);
+  if (cleaned.noEvidence) return { ...NOT_FOUND };
+  // En observation per område som bara bygger på kartläggningen är ingen iakttagelse i månaden: "Framgår inte".
+  return requireMonthSource(cleaned, templateKey);
 }

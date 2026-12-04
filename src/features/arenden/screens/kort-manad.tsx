@@ -67,6 +67,13 @@ function MonthBasis({ b, card, setTab, onMonth }: Pick<TabProps, "card" | "setTa
               Månadsrapporten för {monthWord(b.month)} är levererad till kommunen {fmtDateFull(b.delivered.deliveredAt)} (version {b.delivered.version}).
             </p>
             {b.delivered.correctionDraft != null && <p className="m-0">En rättelse (version {b.delivered.correctionDraft}) är ett utkast.</p>}
+            {/* Godkänd automatiskt (Karims beslut 2026-12-03) – text och ikon, bara internt. */}
+            {b.autoApprovedAt && (
+              <p className="m-0 flex items-start gap-2">
+                <Icon name="check-circle" className="mt-0.5 flex-none" />
+                <span>Månadsbedömningen är godkänd automatiskt {fmtDateFull(b.autoApprovedAt)}.</span>
+              </p>
+            )}
             {canReport && (
               <div>
                 <Button kind="primary" icon="file" to={`/rapporter/${encodeURIComponent(b.delivered.reportId)}`}>Öppna rapporten</Button>
@@ -178,7 +185,7 @@ function Gaps({ g, b, card, setTab }: Pick<TabProps, "card" | "setTab"> & { g: M
   );
   rows.push(
     g.assessment === "approved"
-      ? { key: "ma", kind: "ok", text: "Månadsbedömningen är godkänd." }
+      ? { key: "ma", kind: "ok", text: b.autoApprovedAt ? `Månadsbedömningen är godkänd automatiskt ${fmtDateFull(b.autoApprovedAt)}.` : "Månadsbedömningen är godkänd." }
       : {
           key: "ma", kind: "warn", text: "Månadsbedömningen är inte godkänd.",
           action: b.canAssess ? (

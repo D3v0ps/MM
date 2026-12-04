@@ -111,7 +111,7 @@ function BonusInvoice({ v, inv }: { v: BonusBillingView; inv: BonusBillingView["
       <Table
         caption={`Rader på ${inv.title.toLowerCase()}`}
         rows={inv.lines}
-        rowKey={(l) => `${l.caseId}:${l.bonusStep ?? 0}`}
+        rowKey="lineKey"
         empty="Fakturan har inga rader."
         columns={[
           { key: "text", label: "Radtext", render: (l) => <span className="tabular-nums">{l.lineText}</span> },

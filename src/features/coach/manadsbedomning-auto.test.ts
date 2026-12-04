@@ -1,17 +1,25 @@
-// Automatisk månadsbedömning (Karims beslut 2026-10-22) mot testdatat i minnet (MemoryRuntime, samma hanterare som appen):
+// Automatisk månadsbedömning (Karims beslut 2026-10-22 och 2026-12-02) mot testdatat i minnet (MemoryRuntime, samma hanterare som appen):
+//   * CLAUDE.md punkt 5 "AI fyller i – människan godkänner" (Karims beslut 2026-12-02: "Månadsbedömningen ska göras automatiskt utifrån
+//     AI utkasten", och om nivån: "Ja, text och nivå"): AI fyller i nivån 1–3 bara med ett kontrollerat citat och med samtycke, aldrig
+//     över coachens val eller text och aldrig i en godkänd bedömning; kartläggningen är aldrig belägg för en nivå; godkännandet kräver
+//     coachens genomgång; samlad status och avslutsorsak sätts aldrig av AI (sista blocket i filen)
 //   * sidan visar förifyllnaden också när raden saknas; januaris utkast i testdatat är ifyllda som jobbet fyller i dem
 //   * godkännandet kräver "Jag har gått igenom bedömningen" (reviewed) och loggar antalen per ursprung
-//   * servern skriver aldrig ett AI-förslag i nivån – bara coachens sparning, och bara med förslagets nivå ("Godta")
+//   * coachens sparning kan aldrig hitta på ett AI-förslag – "ai" bara med förslagets nivå ("Godta"); AI-utkastet fyller själv i
+//     kontrollerade förslag (se också manadsbedomning-ai-ifylld.test.ts)
 //   * steget i rapportjobbet skapar utkasten och lägger AI-utkastet en gång per ärende och månad (idempotent)
 import { beforeEach, describe, expect, it } from "vitest";
 import type { CommandDef, ParamsOf, QueryDef, ResultOf } from "@/api/contract";
 import { SYSTEM_ACTOR, type Actor, type Role } from "@/api/roles";
+import type { Ctx } from "@/api/server";
 import { AUTO_OBSERVATION } from "@/core/monthly-prefill";
 import { listPersonas } from "@/data/actors";
 import type { MemoryData } from "@/data/memory";
 import { createMemoryRuntime, demoClock, type MemoryRuntime } from "@/data/memory-runtime";
 import type { TableName, Tables } from "@/data/schema";
 import { createSeed, DEMO_START } from "@/data/seed";
+import { INTAKE_SOURCE_ID, type DraftInput } from "@/features/_shared/ai-port";
+import { enqueueVoiceJob } from "@/features/_shared/voice-jobs";
 import { assessmentPage, assessmentSave, attendanceSet, checkinSave, minVecka, NOT_REVIEWED_TEXT } from "./api";
 import { addMinutes } from "@/core/time";
 import { AI_QUEUE_PER_RUN, assessMonthOf, autoDraftIds, ensureMonthlyAssessments, needsAssessment } from "./ensure-assessments";
@@ -46,12 +54,22 @@ describe("sidan: allt är ifyllt när coachen öppnar bedömningen", () => {
     const v = await page();
     expect(v.areas.length).toBeGreaterThan(0);
     for (const a of v.areas) {
-      expect(a.levelSource, a.key).toBe("auto");
-      expect(a.level, a.key).toBe(0);
-      expect(a.observation, a.key).toBe(AUTO_OBSERVATION);
+      // Karims beslut 2026-12-02 a: AI:s kontrollerade nivåförslag är ifyllt (märkt) – annars nivå 0 automatiskt.
+      if (a.aiLevelSuggestion != null) expect([a.key, a.level, a.levelSource]).toEqual([a.key, a.aiLevelSuggestion, "ai"]);
+      else expect([a.key, a.level, a.levelSource]).toEqual([a.key, 0, "auto"]);
+      // AI-utkastets observation är ifylld (med källorna, internt) där belägg finns – annars den automatiska texten.
+      if (a.aiObservationDraft && !a.aiObservationDraft.noEvidence) {
+        expect(a.observation, a.key).toBe(a.aiObservationDraft.text);
+        expect(a.observationSources, a.key).toEqual(a.aiObservationDraft.sources);
+        expect(v.assessment?.prefill.areas?.[a.key]?.observation, a.key).toBe("ai");
+      } else {
+        expect(a.observation, a.key).toBe(AUTO_OBSERVATION);
+        expect(a.observationSources, a.key).toBeNull();
+      }
       // Ett förslag har alltid belägg (citat, källa och dag) – annars visas det inte.
       expect(a.aiLevelSuggestion == null, a.key).toBe(a.aiLevelEvidence == null);
     }
+    expect(v.areas.filter((a) => a.observationSources).length).toBeGreaterThan(0);
     const withSuggestion = v.areas.filter((a) => a.aiLevelSuggestion != null);
     expect(withSuggestion.length).toBeGreaterThan(0);
     for (const a of withSuggestion) expect(a.aiLevelEvidence?.source).toMatch(/^(Mötesrapport|Anteckning) \d+ \w+/);
@@ -81,22 +99,28 @@ describe("coachens sparning och godkännandet", () => {
     expect(maOf()).toMatchObject({ status: "draft", version });
   });
 
-  it("godkänd med alla områden automatiska: revisionsloggen har reviewed och antalen per ursprung – bara antal", async () => {
+  it("godkänd som den fylldes i: revisionsloggen har reviewed och antalen per ursprung (automatiska, ifyllda av AI) – bara antal", async () => {
     const res = await run(assessmentSave, { ...base, approve: true, reviewed: true, expectedVersion: maOf().version }, amira());
     expect(res).toMatchObject({ ok: true });
     expect(maOf().status).toBe("approved");
     const log = rows("audit_log").filter((l) => l.action === "assessment.approved" && l.details.caseId === NADIA);
     const n = (await page()).areas.length;
-    expect(log.at(-1)?.details).toEqual({ caseId: NADIA, month: JAN, reviewed: true, autoAreas: n, coachAreas: 0, aiAccepted: 0 });
+    const marks = Object.values(maOf().prefill.areas ?? {});
+    const aiObs = marks.filter((m) => m.observation === "ai").length;
+    const aiLevels = marks.filter((m) => m.level === "ai").length;
+    expect(aiObs).toBeGreaterThan(0);
+    expect(aiLevels).toBeGreaterThan(0);
+    expect(log.at(-1)?.details).toEqual({ caseId: NADIA, month: JAN, reviewed: true, autoAreas: n - aiLevels, coachAreas: 0, aiAccepted: 0, aiLevels, aiObservations: aiObs });
   });
 
-  it("servern skriver aldrig AI-förslaget i nivån: utan coachens val står nivån kvar på 0, och 'ai' med en annan nivå blir coachens val", async () => {
+  it("coachens sparning hittar aldrig på ett AI-förslag: 'ai' med en annan nivå än förslaget, eller utan förslag, blir coachens val", async () => {
     const v = await page();
     const sug = v.areas.find((a) => a.aiLevelSuggestion != null)!;
     const other = v.areas.find((a) => a.aiLevelSuggestion == null)!;
-    // En sparning som inte rör området: nivån är fortfarande 0 och automatisk – förslaget ligger kvar som förslag.
+    // En sparning som inte rör området: den ifyllda nivån och märkningen står kvar (Karims beslut 2026-12-02).
     expect(await run(assessmentSave, { ...base, summary: "Ny text.", expectedVersion: maOf().version }, amira())).toMatchObject({ ok: true });
-    expect(maOf().areas[sug.key]).toMatchObject({ level: 0, levelSource: "auto", aiLevelSuggestion: sug.aiLevelSuggestion });
+    expect(maOf().areas[sug.key]).toMatchObject({ level: sug.aiLevelSuggestion, levelSource: "ai", aiLevelSuggestion: sug.aiLevelSuggestion });
+    expect(maOf().prefill.areas?.[sug.key]?.level).toBe("ai");
     // "ai" med en annan nivå än förslaget, och "ai" i ett område utan förslag: coachens val.
     const wrong = sug.aiLevelSuggestion === 3 ? 1 : 3;
     const r = await run(assessmentSave, {
@@ -105,11 +129,16 @@ describe("coachens sparning och godkännandet", () => {
     }, amira());
     expect(r).toMatchObject({ ok: true });
     expect(maOf().areas[sug.key]).toMatchObject({ level: wrong, levelSource: "coach" });
+    expect(maOf().prefill.areas?.[sug.key]?.level).toBeUndefined();
     expect(maOf().areas[other.key]).toMatchObject({ level: 2, levelSource: "coach" });
     expect(rows("audit_log").filter((l) => l.action === "assessment.ai_accepted")).toEqual([]);
   });
 
   it("Godta: coachens sparning med förslagets nivå blir 'ai' och loggas med antal och områden – utan konkret observation går den inte att godkänna", async () => {
+    // Ett förslag som inte fyllts i (coachen hade valt nivå 0 själv innan utkastet kom): Godta är coachens val.
+    const before = await page();
+    const coach0 = Object.fromEntries(before.areas.filter((a) => a.aiLevelSuggestion != null).map((a) => [a.key, { level: 0 as const, levelSource: "coach" as const }]));
+    expect(await run(assessmentSave, { ...base, areas: coach0, expectedVersion: maOf().version }, amira())).toMatchObject({ ok: true });
     const v = await page();
     const sug = v.areas.filter((a) => a.aiLevelSuggestion != null);
     const areas = Object.fromEntries(sug.map((a) => [a.key, { level: a.aiLevelSuggestion!, levelSource: "ai" as const, observation: AUTO_OBSERVATION }]));
@@ -168,8 +197,11 @@ describe("steget i rapportjobbet: utkasten skapas automatiskt (ensureMonthlyAsse
     expect(created).toHaveLength(first.created.length);
     for (const m of created) {
       expect(m.id).toBe(`ma-${m.caseId}-2027-02`);
-      // Nivån är 0 i varje område – också där AI föreslår något.
-      expect(Object.values(m.areas).every((a) => a.level === 0 && a.levelSource === "auto"), m.caseId).toBe(true);
+      // Nivån är 0 där AI inte har något kontrollerat förslag, och förslaget (märkt "ai") där det finns (Karims beslut 2026-12-02).
+      for (const [k, a] of Object.entries(m.areas)) {
+        if (a.aiLevelSuggestion != null) expect([m.caseId, k, a.level, a.levelSource, m.prefill.areas?.[k]?.level]).toEqual([m.caseId, k, a.aiLevelSuggestion, "ai", "ai"]);
+        else expect([m.caseId, k, a.level, a.levelSource]).toEqual([m.caseId, k, 0, "auto"]);
+      }
     }
     expect(rows("monthly_plans").filter((p) => p.month === "2027-02")).toHaveLength(first.created.length);
     // AI-utkastet: bara ärenden med samtycke, en körning per ärende och månad.
@@ -350,6 +382,161 @@ describe("granskningen, andra rundan: närvaron i sammanfattningen följer en r�
     expect(await run(assessmentSave, { caseId: ma.caseId, month: JAN, summary: "Coachens egen text.", expectedVersion: after.version }, amira())).toMatchObject({ ok: true });
     expect(await run(attendanceSet, { activityId: present.id, status: "present" }, amira())).toMatchObject({ ok: true });
     expect(maOf(ma.caseId).summary).toBe("Coachens egen text.");
+  });
+});
+
+// ================================================================ CLAUDE.md punkt 5: AI fyller i – människan godkänner
+// Karims beslut 2026-12-02: "Månadsbedömningen ska göras automatiskt utifrån AI utkasten." På frågan om AI också ska sätta nivån:
+// "Ja, text och nivå". Regeln som den står i CLAUDE.md punkt 5 – genom AI-utkastets jobb (draft_monthly) och coachens hanterare.
+describe("CLAUDE.md punkt 5: AI fyller i – människan godkänner (Karims beslut 2026-12-02, \"Ja, text och nivå\")", () => {
+  const MEHMET = "case-260130"; // samtycke givet, godkänd kartläggning i januari
+  const sys = (): Ctx => rt.ctxFor(SYSTEM_ACTOR);
+  const draftJob = (ctx: Ctx = sys(), caseId = NADIA) => enqueueVoiceJob(ctx, { kind: "draft_monthly", caseId, month: JAN });
+  /** Månaden som jobbet ser den innan AI-utkastet: alla områden automatiska, inga utkast. */
+  const resetToAuto = (caseId = NADIA) => {
+    const ma = maOf(caseId);
+    const areas = Object.fromEntries(Object.entries(ma.areas).map(([k, a]) => [k, {
+      ...a, level: 0 as const, levelSource: "auto" as const, observation: AUTO_OBSERVATION, aiObservationDraft: null, aiLevelSuggestion: null, aiLevelEvidence: null, observationSources: null,
+    }]));
+    rt.store.updateRow("monthly_assessments", ma.id, { areas, prefill: { ...ma.prefill, areas: undefined } });
+  };
+  /** AI:n (den simulerade) med ett eget nivåförslag i varje område som har belägg för texten. */
+  const withSuggestion = (s: (input: DraftInput) => unknown, seen: { intake: boolean } = { intake: false }): Ctx => {
+    const base = sys();
+    const ai = base.ai!;
+    return { ...base, ai: { ...ai, draft: async (input, key, o) => {
+      if (input.intake) seen.intake = true;
+      const r = await ai.draft(input, key, o);
+      return key.startsWith("monthly_area:") && !r.value.noEvidence ? { ...r, value: { ...r.value, levelSuggestion: s(input) as never } } : r;
+    } } };
+  };
+  /** Månadens fria texter som ett citat får komma ur: godkända mötesrapporters anteckning och deltagarkortets anteckningar. */
+  const monthTexts = (caseId: string) => [
+    ...rows("check_ins").filter((c) => c.caseId === caseId && c.status === "approved" && c.heldAt.startsWith(JAN)).map((c) => c.note),
+    ...rows("case_notes").filter((n) => n.caseId === caseId && !n.removedAt && n.occurredOn.startsWith(JAN)).map((n) => n.body),
+  ].map((t) => (t ?? "").normalize("NFC").replace(/\s+/g, " "));
+  const aiLevels = (caseId = NADIA) => Object.entries(maOf(caseId).areas).filter(([, a]) => a.levelSource === "ai").map(([k]) => k);
+  const allAuto = (caseId = NADIA) => Object.values(maOf(caseId).areas).every((a) => a.level === 0 && a.levelSource === "auto" && a.aiLevelSuggestion == null);
+
+  it("AI fyller i nivån 1–3 bara med ett kontrollerat ordagrant citat ur månadens mötesrapporter eller anteckningar – och bara med samtycke", async () => {
+    resetToAuto();
+    expect((await draftJob()).status).toBe("succeeded");
+    const ma = maOf();
+    const filled = aiLevels();
+    expect(filled.length).toBeGreaterThan(0);
+    const texts = monthTexts(NADIA);
+    for (const k of filled) {
+      const a = ma.areas[k];
+      expect([k, a.level, ma.prefill.areas?.[k]?.level]).toEqual([k, a.aiLevelSuggestion, "ai"]);
+      expect(a.level, k).toBeGreaterThanOrEqual(1);
+      expect(a.aiLevelEvidence?.source, k).toMatch(/^(Mötesrapport|Anteckning) \d+ \w+/);
+      expect(texts.some((t) => t.includes(a.aiLevelEvidence!.quote)), k).toBe(true);
+    }
+    for (const [k, a] of Object.entries(ma.areas)) if (!filled.includes(k)) expect([k, a.level, a.levelSource]).toEqual([k, 0, "auto"]);
+    // Ett citat som inte står ordagrant i underlaget fylls aldrig i – inte heller med en riktig mötesrapports id.
+    resetToAuto();
+    const ciId = rows("check_ins").find((c) => c.caseId === NADIA && c.status === "approved" && c.heldAt.startsWith(JAN))!.id;
+    expect((await draftJob(withSuggestion(() => ({ level: 3, quote: "Deltagaren har fått fast anställning på lagret i Tumba.", sourceId: ciId })))).status).toBe("succeeded");
+    expect(Object.values(maOf().prefill.areas ?? {}).some((m) => m.observation === "ai")).toBe(true);
+    expect(allAuto()).toBe(true);
+    // Utan samtycke till AI: inget utkast och ingenting ifyllt.
+    resetToAuto();
+    rt.store.updateRow("cases", NADIA, { aiConsentStatus: "revoked" });
+    const before = structuredClone(maOf());
+    expect((await draftJob()).error?.code).toBe("blocked_no_consent");
+    expect(maOf()).toEqual(before);
+  });
+
+  it("AI fyller aldrig i över coachens val eller coachens text – varken nivån eller observationen", async () => {
+    // Ett kontrollerat förslag (ordagrant ur månadens första mötesrapport) i varje område med belägg för texten.
+    const ci = rows("check_ins").find((c) => c.caseId === NADIA && c.status === "approved" && c.heldAt.startsWith(JAN) && c.note.trim().length >= 15)!;
+    const verified = withSuggestion(() => ({ level: 2, quote: ci.note.trim().slice(0, 300), sourceId: ci.id }));
+    resetToAuto();
+    await draftJob(verified);
+    const [kLevel, kZero, kText] = aiLevels();
+    expect(kText, "minst tre områden med kontrollerade förslag").toBeDefined();
+    resetToAuto();
+    expect(await run(assessmentSave, {
+      caseId: NADIA, month: JAN, expectedVersion: maOf().version,
+      areas: {
+        [kLevel]: { level: 1, levelSource: "coach", observation: "Coachens egen observation." },
+        [kZero]: { level: 0, levelSource: "coach" },
+        [kText]: { observation: "Coachens text bredvid den automatiska nivån." },
+      },
+    }, amira())).toMatchObject({ ok: true });
+    const saved = structuredClone(maOf());
+    expect((await draftJob(verified)).status).toBe("succeeded");
+    const ma = maOf();
+    // Coachens nivå (också coachens 0) och coachens text står kvar och är inte märkta.
+    for (const k of [kLevel, kText]) {
+      expect([k, ma.areas[k].level, ma.areas[k].levelSource, ma.areas[k].observation]).toEqual([k, saved.areas[k].level, saved.areas[k].levelSource, saved.areas[k].observation]);
+      expect(ma.prefill.areas?.[k], k).toBeUndefined();
+    }
+    expect([ma.areas[kZero].level, ma.areas[kZero].levelSource, ma.prefill.areas?.[kZero]?.level]).toEqual([0, "coach", undefined]);
+    expect(ma.areas[kText]).toMatchObject({ level: 0, levelSource: "auto" });
+    // Resten fylldes i som vanligt.
+    expect(aiLevels().length).toBeGreaterThan(0);
+  });
+
+  it("AI rör aldrig en godkänd bedömning", async () => {
+    expect(await run(assessmentSave, { caseId: NADIA, month: JAN, approve: true, reviewed: true, expectedVersion: maOf().version }, amira())).toMatchObject({ ok: true });
+    const approved = structuredClone(maOf());
+    expect(approved.status).toBe("approved");
+    const applied = rows("audit_log").filter((l) => l.action === "assessment.ai_applied").length;
+    expect((await draftJob()).status).toBe("succeeded");
+    expect(maOf()).toEqual(approved);
+    expect(rows("audit_log").filter((l) => l.action === "assessment.ai_applied")).toHaveLength(applied);
+  });
+
+  it("ett citat ur kartläggningen är aldrig belägg för en nivå – med kartläggningens id eller en mötesrapports", async () => {
+    const ia = rows("intake_assessments").find((x) => x.caseId === MEHMET && x.status === "approved")!;
+    // Ett textfält i kartläggningen som annars skulle duga som citat (minst 15 tecken och tre ord).
+    const quote = [ia.workExperience, ia.workGoals, ia.languageNotes, ia.education, ia.digitalSkills, ia.firstWeekGoal].find((t) => t.trim().length >= 15 && t.trim().split(/\s+/).length >= 3)!;
+    expect(quote).toBeDefined();
+    const ciId = rows("check_ins").find((c) => c.caseId === MEHMET && c.status === "approved" && c.heldAt.startsWith(JAN))!.id;
+    for (const sourceId of [INTAKE_SOURCE_ID, ciId]) {
+      resetToAuto(MEHMET);
+      const seen = { intake: false };
+      expect((await draftJob(withSuggestion(() => ({ level: 2, quote, sourceId }), seen), MEHMET)).status).toBe("succeeded");
+      // Kartläggningen var med i underlaget (texten får bygga på den) – men ingen nivå fylldes i.
+      expect(seen.intake).toBe(true);
+      expect(Object.values(maOf(MEHMET).prefill.areas ?? {}).some((m) => m.observation === "ai")).toBe(true);
+      expect(allAuto(MEHMET)).toBe(true);
+    }
+  });
+
+  it("godkännandet kräver coachens genomgång – AI godkänner aldrig", async () => {
+    resetToAuto();
+    expect((await draftJob()).status).toBe("succeeded");
+    expect(maOf().status).toBe("draft");
+    expect(rows("audit_log").filter((l) => l.action === "assessment.approved" && l.details.caseId === NADIA)).toEqual([]);
+    const version = maOf().version;
+    expect(await run(assessmentSave, { caseId: NADIA, month: JAN, approve: true, expectedVersion: version }, amira())).toMatchObject({ ok: false, error: "not_reviewed" });
+    expect(maOf()).toMatchObject({ status: "draft", version });
+    expect(await run(assessmentSave, { caseId: NADIA, month: JAN, approve: true, reviewed: true, expectedVersion: version }, amira())).toMatchObject({ ok: true });
+    expect(maOf()).toMatchObject({ status: "approved", decidedBy: "u-amira" });
+    expect(rows("audit_log").filter((l) => l.action === "assessment.approved").at(-1)).toMatchObject({ actorId: "u-amira", details: { reviewed: true } });
+  });
+
+  it("samlad status och avslutsorsak sätts aldrig av AI – inte heller när svaret försöker", async () => {
+    resetToAuto();
+    const before = structuredClone(maOf());
+    expect(before.overallStatus).not.toBeNull();
+    const caseBefore = structuredClone(rt.raw().get("cases", NADIA));
+    const events = rows("outcome_events").filter((e) => e.caseId === NADIA).length;
+    const base = sys();
+    const ai = base.ai!;
+    const pushy: Ctx = { ...base, ai: { ...ai, draft: async (input, key, o) => {
+      const r = await ai.draft(input, key, o);
+      return { ...r, value: { ...r.value, overallStatus: "red", endReason: "arbete", resultClass: "result" } as typeof r.value };
+    } } };
+    expect((await draftJob(pushy)).status).toBe("succeeded");
+    const ma = maOf();
+    expect(aiLevels().length).toBeGreaterThan(0);
+    expect([ma.overallStatus, ma.prefill.overallStatus]).toEqual([before.overallStatus, before.prefill.overallStatus]);
+    expect(rt.raw().get("cases", NADIA)).toEqual(caseBefore);
+    expect(rows("outcome_events").filter((e) => e.caseId === NADIA)).toHaveLength(events);
+    expect(JSON.stringify(ma)).not.toMatch(/endReason|resultClass/);
   });
 });
 

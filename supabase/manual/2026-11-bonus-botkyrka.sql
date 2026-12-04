@@ -15,9 +15,11 @@
 --   - Sätter avtalskonfigurationens avsnitt bonus till den fastställda modellen (samma värden som BOTKYRKA_CONFIG i
 --     src/core/config.ts). Taket står i konfigurationen och tas bort ur kommunens vy (mm.customer_safe_config, 0039).
 --     Trösklarna för punkterna i steg 1–2 (bonus.stepItemMin, lagda av supabase/manual/2026-11-delmal-botkyrka.sql, Karims
---     beslut 2026-11-11) och aktiviteterna per punkt (bonus.stepItemActivities, lagda av
---     supabase/manual/2026-12-aktiviteter-progression-botkyrka.sql, Karims beslut 2026-12-02) hör inte till modellen här: de
---     jämförs inte och står kvar när avsnittet skrivs.
+--     beslut 2026-11-11), aktiviteterna per punkt (bonus.stepItemActivities, lagda av
+--     supabase/manual/2026-12-aktiviteter-progression-botkyrka.sql, Karims beslut 2026-12-02 – borttagna 2026-12-03) och
+--     faktureringen och inskickningen av stegen (bonus.separateInvoice, invoiceOn, step1Evidence och autoSubmit, lagda av
+--     supabase/manual/2026-12-incitamentsmodellen-faktura-botkyrka.sql, Karims beslut 2026-12-03) hör inte till modellen här: de
+--     jämförs inte och står kvar när avsnittet skrivs (separateInvoice är true bara när avtalet inte har något värde).
 --   - Skriver en rad i revisionsloggen per ny prisrad och en för konfigurationen när den ändras – bara id:n, koder och steg,
 --     inga belopp och inga personuppgifter. Loggradens id har körningens tid, så att varje verklig ändring loggas.
 -- Filen tål att köras igen, också efter delmålsfilen: en andra körning ändrar ingenting och skriver inga nya rader i
@@ -87,13 +89,18 @@ with model(bonus) as (
     )
   )
 ), upd as (
-  -- Jämförs och skrivs utan stepItemMin och stepItemActivities (delmålsfilens tröskel och aktivitetsfilens koppling står kvar).
+  -- Jämförs och skrivs utan stepItemMin, stepItemActivities och faktureringens nycklar (delmålsfilens tröskel, aktivitetsfilens koppling
+  -- och incitamentsfilens fakturering och automatiska inskickning – Karims beslut 2026-12-03 – står kvar).
   update public.contracts k
      set config = jsonb_set(k.config, '{bonus}', model.bonus || jsonb_strip_nulls(jsonb_build_object(
-           'stepItemMin', k.config->'bonus'->'stepItemMin', 'stepItemActivities', k.config->'bonus'->'stepItemActivities')), true)
+           'separateInvoice', k.config->'bonus'->'separateInvoice', 'stepItemMin', k.config->'bonus'->'stepItemMin',
+           'stepItemActivities', k.config->'bonus'->'stepItemActivities', 'invoiceOn', k.config->'bonus'->'invoiceOn',
+           'step1Evidence', k.config->'bonus'->'step1Evidence', 'eventActivities', k.config->'bonus'->'eventActivities',
+           'autoSubmit', k.config->'bonus'->'autoSubmit')), true)
     from model
    where k.contract_number = '332026110'
-     and (k.config->'bonus') - 'stepItemMin' - 'stepItemActivities' is distinct from model.bonus
+     and (k.config->'bonus') - 'separateInvoice' - 'stepItemMin' - 'stepItemActivities' - 'invoiceOn' - 'step1Evidence' - 'eventActivities' - 'autoSubmit'
+         is distinct from model.bonus - 'separateInvoice'
   returning k.id
 )
 insert into public.audit_log (id, occurred_at, actor_id, action, entity, entity_id, contract_id, details)

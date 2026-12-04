@@ -11,7 +11,7 @@ import { achievedOnProblem } from "@/core/progress-goals";
 import { Button, Check, Modal, ModalCancelButton, Notice, Stack, toast } from "@/ui";
 import type { StepItemGoalView } from "@/features/bonus/api";
 import { goalAchieve, goalUndo } from "../api";
-import { AchieveFields, evidenceOf, GoalStateBadge, NO_EVIDENCE_VALUE, UndoTargetField } from "./kort-delmal";
+import { AchieveFields, evidenceOf, GoalStateBadge, NO_EVIDENCE_VALUE, sentText, UndoTargetField } from "./kort-delmal";
 
 export type StepItemModalProps = {
   caseId: string;
@@ -52,13 +52,17 @@ export function StepItemModal({ caseId, label, options, today, minDate, defaultD
     if (problem) return setError(problem);
     setSaving(true);
     let suggested = 0;
+    const sent = new Set<number>();
     try {
       // Först Uppnått, sedan Ångra. "Redan uppnått" och "inte uppnått" betyder att någon hann före – läget är redan det valda.
       for (const g of toAchieve) {
         const res = await achieve.run({ caseId, goalId: g.goalId, achievedOn: on, evidence: evidenceOf(evidence) }).catch(() => null);
         if (!res) return setError("Det gick inte att spara. Försök igen.");
         if (!res.ok && res.error !== "already") return setError(res.message || "Det gick inte att spara.");
-        if (res.ok) suggested += res.suggested;
+        if (res.ok) {
+          suggested += res.suggested;
+          for (const s of res.sent) sent.add(s);
+        }
       }
       for (const g of toUndo) {
         const res = await undo.run({ caseId, goalId: g.goalId, to }).catch(() => null);
@@ -68,7 +72,7 @@ export function StepItemModal({ caseId, label, options, today, minDate, defaultD
     } finally {
       setSaving(false);
     }
-    toast(`${label}: sparat.${suggested ? " Ett nytt förslag finns att granska." : ""}`);
+    toast(`${label}: sparat.${sentText([...sent].sort((a, b) => a - b))}${suggested ? " Ett nytt förslag finns att granska." : ""}`);
     onClose();
   };
   return (

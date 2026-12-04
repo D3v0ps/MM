@@ -71,6 +71,13 @@ function DelmalContent({ v }: { v: View }) {
   );
 }
 
+/** Stegen som systemet skickade till kommunen när delmålet sparades (bonus.autoSubmit, Karims beslut 2026-12-03, G). */
+export function sentText(steps: readonly number[]): string {
+  if (!steps.length) return "";
+  const list = steps.length === 1 ? `${steps[0]}` : `${steps.slice(0, -1).join(", ")} och ${steps[steps.length - 1]}`;
+  return ` Steg ${list} ${steps.length === 1 ? "är skickat" : "är skickade"} till kommunen.`;
+}
+
 const NO_EVIDENCE = "inget";
 /** Valt underlag ("activity:<id>", "check_in:<id>", "case_note:<id>" eller inget) som kommandots evidence. */
 export function evidenceOf(value: string): EvidenceInput | null {
@@ -145,7 +152,7 @@ function AchieveModal({ v, g, onClose }: { v: View; g: CaseGoalRowView; onClose:
     const res = await cmd.run({ caseId: v.caseId, goalId: g.goalId, achievedOn: on, evidence: evidenceOf(evidence) }).catch(() => null);
     if (!res) return setError("Det gick inte att spara. Försök igen.");
     if (!res.ok) return setError(res.message || "Det gick inte att spara.");
-    toast(`${g.label}: uppnått.${res.suggested ? " Ett nytt förslag finns under Progression och resultat." : ""}`);
+    toast(`${g.label}: uppnått.${sentText(res.sent)}${res.suggested ? " Ett nytt förslag finns under Progression och resultat." : ""}`);
     onClose();
   };
   return (

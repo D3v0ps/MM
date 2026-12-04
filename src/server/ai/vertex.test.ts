@@ -332,13 +332,31 @@ describe("draft (bara godkända uppgifter)", () => {
     expect(r.value).toEqual({ text: "Har sökt jobb och övat intervju.", sources: ["Närvaroregistrering", "Mötesrapport 8 jan", "Mötesrapport 22 jan"], sourceIds: ["ci-1", "ci-2"], noEvidence: false });
     const sys = (v.calls[0].body.systemInstruction as { parts: { text: string }[] }).parts[0].text;
     expect(sys).toContain('"digital sjalvstandighet"');
-    expect(sys).toContain("Sätt aldrig nivå");
+    expect(sys).toContain("Sätt aldrig samlad status, avslutsorsak eller resultat, placera aldrig deltagaren i en nivå");
     const user = (v.calls[0].body.contents as { parts: { text: string }[] }[])[0].parts[0].text;
     expect(user).toContain('"id":"ci-1"');
     expect(user).toContain('"registreradeTillfallen":2');
 
     const bad = vertex(ENV, [reply({ text: "x", sourceIds: ["ci-9"], usedAttendance: false, noEvidence: false }), reply({ text: "x", sourceIds: ["ci-9"], usedAttendance: false, noEvidence: false })]);
     await expect(bad.ai.draft(INPUT, "monthly_summary")).rejects.toMatchObject({ code: "invalid_response" });
+  });
+
+  it("planen (granskningen 2026-12-02): kartläggningens anpassningar skickas aldrig till Vertex – de andra mallarna får dem", async () => {
+    const intake = {
+      workExperience: "Lager i fem år.", education: "", languageNotes: "", digitalSkills: "", drivingLicence: "", workGoals: "Arbete inom lager.", chosenTrack: "",
+      adaptations: "Behöver skriftliga instruktioner.", firstWeekGoal: "",
+    };
+    const ok = { text: "Fortsatt arbete med CV.", sourceIds: ["ci-2"], usedAttendance: false, usedIntake: true, noEvidence: false };
+    const v = vertex(ENV, [reply(ok), reply(ok)]);
+    await v.ai.draft({ ...INPUT, intake }, "monthly_plan");
+    await v.ai.draft({ ...INPUT, intake }, "monthly_summary");
+    const user = (i: number) => (v.calls[i].body.contents as { parts: { text: string }[] }[])[0].parts[0].text;
+    const sys = (i: number) => (v.calls[i].body.systemInstruction as { parts: { text: string }[] }).parts[0].text;
+    expect(user(0)).not.toContain("Behöver skriftliga instruktioner");
+    expect(user(0)).not.toContain("anpassningar");
+    expect(user(0)).toContain("Arbete inom lager.");
+    expect(sys(0)).toContain("Planen tar aldrig med anpassningar eller hälsa");
+    expect(user(1)).toContain("Behöver skriftliga instruktioner");
   });
 
   it("utan belägg: standardtexten \"Framgår inte\"; utan underlag görs inget anrop", async () => {
@@ -363,7 +381,7 @@ describe("draft (bara godkända uppgifter)", () => {
     expect(user).not.toMatch(/authorId|u-amira|Amira|grp-|Nivå \d|Vill arbeta/);
     const sys = (v.calls[0].body.systemInstruction as { parts: { text: string }[] }).parts[0].text;
     expect(sys).toContain("coachernas anteckningar");
-    expect(sys).toContain("Sätt aldrig nivå");
+    expect(sys).toContain("Sätt aldrig samlad status, avslutsorsak eller resultat, placera aldrig deltagaren i en nivå");
     // Bara anteckningar räcker för ett anrop; påhittade anteckningar underkänns.
     const only = vertex(ENV, [reply({ text: "Var med på gruppträffen.", sourceIds: ["note-1"], usedAttendance: false, noEvidence: false })]);
     expect((await only.ai.draft({ ...INPUT, checkIns: [], attendance: [], notes }, "monthly_summary")).value.sources).toEqual(["Anteckning 15 jan"]);

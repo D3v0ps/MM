@@ -20,7 +20,7 @@ import {
   ModalCancelButton, useConfirm, useDownload, useModalDirty, toast, type Column,
 } from "@/ui";
 import {
-  billingApproveInvoice, billingApproveZeroWeek, billingExport, billingExportXlsx, billingMarkManual, billingSendFortnox, ekoAskCoordinator, ekoCloseRun, ekoCsv, ekoFortnoxSync, ekoLine,
+  billingApproveInvoice, billingApproveZeroWeek, billingExport, billingExportXlsx, billingMarkManual, billingRegisterExternal, billingSendFortnox, ekoAskCoordinator, ekoCloseRun, ekoCsv, ekoFortnoxSync, ekoLine,
   ekoReissue, ekoRun, FORTNOX_OFF_TEXT, type InvoiceCheckView, type InvoiceView, type LineDetailView, type LineRow, type RunView,
 } from "../api";
 import { BILLED, monthLabel, periodOf, pl, plural, weekText } from "../model";
@@ -81,6 +81,7 @@ function Korning({ v, crumbs, filter, initialOpen }: { v: RunView & { month: str
   }, [arrivedWithFilter]);
   const [openId, setOpenId] = useState<string | null>(initialOpen);
   const [manual, setManual] = useState<{ presetId: string | null } | null>(null);
+  const [registering, setRegistering] = useState(false);
   const [checked, setChecked] = useState<Record<string, boolean>>({});
   const approveInvoice = useCommand(billingApproveInvoice);
   const sendFortnox = useCommand(billingSendFortnox);
@@ -271,6 +272,11 @@ function Korning({ v, crumbs, filter, initialOpen }: { v: RunView & { month: str
                 Markera som manuellt fakturerad
               </Button>
             )}
+            {act && (
+              <Button kind="secondary" icon="file" className="whitespace-normal" disabled={!!monthOpen} title={monthOpen ?? undefined} onClick={() => setRegistering(true)}>
+                Registrera faktura från Fortnox
+              </Button>
+            )}
             {/* Varför knappen är avstängd (status): månaden är inte slut. */}
             {act && monthOpen && <IconText icon="clock">{monthOpen}</IconText>}
           </>
@@ -456,6 +462,7 @@ function Korning({ v, crumbs, filter, initialOpen }: { v: RunView & { month: str
       )}
       {openLineRow && <LineDetail month={mk} caseId={openLineRow.caseId} queue={queue} onClose={() => setOpenId(null)} onOpen={(id) => setOpenId(id)} />}
       {manual && <ManualModal month={mk} invoices={invoices} presetId={manual.presetId} onClose={() => setManual(null)} />}
+      {registering && <RegisterModal v={v} onClose={() => setRegistering(false)} />}
     </Page>
   );
 }
@@ -540,7 +547,8 @@ function InvoiceCard({
   const pages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
   const pg = Math.min(page, pages - 1);
   const shown = list.slice(pg * PAGE_SIZE, (pg + 1) * PAGE_SIZE);
-  const sumQty = list.reduce((s, x) => s + x.quantity, 0);
+  // Antal: deltagarveckorna (bonusstegen står med sitt eget antal på raden – Karims beslut 2026-12-03).
+  const sumQty = list.reduce((s, x) => s + (x.bonusStep == null ? x.quantity : 0), 0);
   const sumAmount = list.reduce((s, x) => s + x.amountOre, 0);
   const editable = !inv.created || inv.status === "returned";
   const refProblem = inv.checks.find((c) => c.kind === "buyer_ref");
@@ -556,11 +564,16 @@ function InvoiceCard({
     {
       key: "area",
       label: "Område",
-      render: (r) => (
-        <>
-          <span className="font-bold">{r.areaCode}</span> <span className="text-text-muted">{r.areaTitle}</span>
-        </>
-      ),
+      render: (r) =>
+        r.bonusStep != null ? (
+          <>
+            <span className="font-bold">{r.bonusCredit ? "Kreditering bonussteg" : "Bonussteg"} {r.bonusStep}</span> <span className="text-text-muted">{r.bonusLabel}</span>
+          </>
+        ) : (
+          <>
+            <span className="font-bold">{r.areaCode}</span> <span className="text-text-muted">{r.areaTitle}</span>
+          </>
+        ),
     },
     { key: "weeks", label: "Veckor", nowrap: true, render: (r) => weekText(r.weeks, true) },
     { key: "quantity", label: "Antal", num: true },
@@ -584,7 +597,8 @@ function InvoiceCard({
         <div className="flex flex-wrap items-center gap-1.5">
           <InvStatus status={inv.status} />
           <span>
-            {plural(inv.lines.length, "rad", "rader")} · {plural(inv.quantity, "vecka", "veckor")} · {kr(inv.amountOre)} exkl. moms · {kr(inv.amountOre + inv.vatOre)} inkl. moms
+            {plural(inv.lines.length, "rad", "rader")} · {plural(inv.quantity, "vecka", "veckor")}
+            {inv.bonusSteps !== 0 ? ` · ${plural(inv.bonusSteps, "bonussteg", "bonussteg")}` : ""} · {kr(inv.amountOre)} exkl. moms · {kr(inv.amountOre + inv.vatOre)} inkl. moms
           </span>
         </div>
         <Kv
@@ -670,9 +684,9 @@ function InvoiceCard({
           caption={`Rader – ${inv.title}`}
           columns={columns}
           rows={shown}
-          rowKey="caseId"
-          onRowClick={(r) => onOpenLine(r.caseId)}
-          rowTone={(r) => (openId === r.caseId ? "selected" : null)}
+          rowKey="lineKey"
+          onRowClick={(r) => r.bonusStep == null && onOpenLine(r.caseId)}
+          rowTone={(r) => (openId === r.caseId && r.bonusStep == null ? "selected" : null)}
           empty={filter === "godkannande" ? "Inga veckor utan närvaro väntar på godkännande." : filter === "anmarkning" ? "Inga rader med anmärkning." : "Inga rader matchar sökningen."}
           footer={
             list.length > 0 && (
@@ -690,10 +704,23 @@ function InvoiceCard({
       {/* Under 620 px: lista i stället för tabell (samma innehåll). */}
       <div className="hidden flex-col border-t-2 border-antracit max-[620px]:flex">
         {shown.length === 0 && <div className="border-b border-ljusgra px-[18px] py-3 text-text-muted">Inga rader att visa.</div>}
-        {shown.map((r) => (
+        {shown.map((r) =>
+          r.bonusStep != null ? (
+            <div key={r.lineKey} className="flex w-full items-start gap-3 border-b border-ljusgra px-[18px] py-3">
+              <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
+                <span className="font-bold tabular-nums">{r.caseNumber}</span>
+                <span>
+                  {r.bonusCredit ? "Kreditering bonussteg" : "Bonussteg"} {r.bonusStep} · {r.bonusLabel}
+                </span>
+                <span>
+                  {r.quantity} × {kr(r.unitPriceOre)} = <b>{kr(r.amountOre)}</b>
+                </span>
+              </span>
+            </div>
+          ) : (
           <button
             type="button"
-            key={r.caseId}
+            key={r.lineKey}
             onClick={() => onOpenLine(r.caseId)}
             className="flex w-full cursor-pointer items-start gap-3 border-0 border-b border-ljusgra bg-transparent px-[18px] py-3 text-left hover:bg-ljusgra-ton"
           >
@@ -709,7 +736,8 @@ function InvoiceCard({
             </span>
             <Icon name="chevron-right" className="self-center" />
           </button>
-        ))}
+          ),
+        )}
         {list.length > 0 && (
           <div className="flex items-start gap-3 border-b border-ljusgra px-[18px] py-3">
             <span className="flex-1 font-bold">Summa ({plural(list.length, "rad", "rader")})</span>
@@ -717,6 +745,20 @@ function InvoiceCard({
           </div>
         )}
       </div>
+      {/* Bonusstegen på månadens faktura (Karims beslut 2026-12-03): steg som taket sänkt till 0 kr står utan rad. */}
+      {inv.capped.length > 0 && (
+        <div className="border-t border-ljusgra px-[18px] py-3">
+          <Notice tone="info" title="Taket är nått – faktureras inte">
+            <ul className="m-0 flex list-disc flex-col gap-1 pl-5">
+              {inv.capped.map((x) => (
+                <li key={x.claimId}>
+                  {x.caseNumber} · Bonussteg {x.step} ({x.label}) · pris i prislistan {kr(x.priceOre)}
+                </li>
+              ))}
+            </ul>
+          </Notice>
+        </div>
+      )}
     </Card>
   );
 }
@@ -1002,6 +1044,104 @@ function ManualModal({ month, invoices, presetId, onClose }: { month: string; in
             <Input value={no} onValueChange={setNo} inputMode="numeric" maxLength={10} invalid={tried && !!errNo} />
           </Field>
         </>
+      )}
+    </Modal>
+  );
+}
+
+/**
+ * Registrera en faktura som skapats för hand i Fortnox (Karims beslut 2026-12-03, I): fakturanumret, Er referens och det som stod på
+ * fakturan – veckorna per ärende i månaden (de som inte står på en skapad faktura; inga förvalda, och ett ärende kan registreras med
+ * bara några av sina veckor – resten står kvar på månadens faktura) och stegen (inga förvalda). Det som registreras faktureras aldrig
+ * igen. Er referens får vara en text (samordnarens standard H3) – då står "Beställarreferens saknas" på fakturan för ekonomen.
+ */
+function RegisterModal({ v, onClose }: { v: RunView & { month: string }; onClose: () => void }) {
+  const register = useCommand(billingRegisterExternal);
+  const weekRows = v.invoices
+    .filter((x) => !x.created)
+    .flatMap((x) => x.lines.filter((l) => l.bonusStep == null && !l.frozen))
+    .map((l) => ({ caseId: l.caseId, caseNumber: l.caseNumber, weeks: l.weeks }))
+    .sort((a, b) => (a.caseNumber < b.caseNumber ? -1 : 1));
+  const [no, setNo] = useState("");
+  const [ref, setRef] = useState("");
+  /** Valda veckor: "<ärende>|<vecka>". */
+  const [weeks, setWeeks] = useState<Set<string>>(() => new Set());
+  const [claims, setClaims] = useState<Set<string>>(() => new Set());
+  const [tried, setTried] = useState(false);
+  const errNo = !/^\d{1,10}$/.test(no.trim()) ? "Skriv fakturanumret i Fortnox med siffror, utan mellanslag." : null;
+  const errRef = !ref.trim() ? "Skriv Er referens som den står på fakturan." : null;
+  const errRows = !weeks.size && !claims.size ? "Välj minst en vecka eller ett steg." : null;
+  const toggle = (set: Set<string>, id: string, on: boolean) => {
+    const next = new Set(set);
+    if (on) next.add(id);
+    else next.delete(id);
+    return next;
+  };
+  const weekId = (caseId: string, key: string) => `${caseId}|${key}`;
+  const save = async () => {
+    setTried(true);
+    if (errNo || errRef || errRows) return;
+    const cases = weekRows
+      .map((x) => ({ caseId: x.caseId, weeks: x.weeks.filter((w) => weeks.has(weekId(x.caseId, w.key))).map((w) => w.key) }))
+      .filter((x) => x.weeks.length > 0);
+    const r = await register.run({ month: v.month, invoiceNo: no.trim(), reference: ref.trim(), cases, claimIds: [...claims] });
+    if (!r.ok) {
+      toast(r.message ?? "Fakturan kunde inte registreras.", "error");
+      return;
+    }
+    toast(`Faktura ${no.trim()} är registrerad: ${plural(r.weeks, "vecka", "veckor")} och ${plural(r.steps, "steg", "steg")}. De faktureras inte igen.`);
+    onClose();
+  };
+  return (
+    <Modal className={WRAP}
+      title="Registrera faktura från Fortnox"
+      onClose={onClose}
+      dirty={!!no.trim() || !!ref.trim()}
+      footer={
+        <>
+          <ModalCancelButton />
+          <Button kind="primary" icon="check" pending={register.pending} onClick={() => void save()}>
+            Registrera
+          </Button>
+        </>
+      }
+    >
+      <Field id="eko-register-no" label="Vilket fakturanummer fick fakturan i Fortnox?" required error={tried ? errNo : undefined}>
+        <Input value={no} onValueChange={setNo} inputMode="numeric" maxLength={10} invalid={tried && !!errNo} />
+      </Field>
+      <Field id="eko-register-ref" label="Vad står som Er referens på fakturan?" required error={tried ? errRef : undefined}>
+        <Input value={ref} onValueChange={setRef} maxLength={80} invalid={tried && !!errRef} />
+      </Field>
+      {tried && errRows && <p className="m-0 font-bold text-rod" role="alert">{errRows}</p>}
+      <fieldset className="m-0 flex flex-col gap-1 border-0 p-0">
+        <legend className="mb-1 font-bold">Vilka veckor står på fakturan?</legend>
+        {weekRows.length === 0 && <span>Inga veckor att registrera i månaden.</span>}
+        {weekRows.map((r) => (
+          <div key={r.caseId} role="group" aria-labelledby={`eko-register-case-${r.caseId}`} className="flex flex-wrap items-center gap-x-4">
+            <span id={`eko-register-case-${r.caseId}`} className="min-w-32 font-bold">{r.caseNumber}</span>
+            {r.weeks.map((w) => (
+              <Check
+                key={w.key}
+                id={`eko-register-week-${r.caseId}-${w.key}`}
+                checked={weeks.has(weekId(r.caseId, w.key))}
+                onCheckedChange={(on) => setWeeks(toggle(weeks, weekId(r.caseId, w.key), on))}
+              >
+                <span className="sr-only">{`${r.caseNumber} · `}</span>
+                {`v. ${w.week}`}
+              </Check>
+            ))}
+          </div>
+        ))}
+      </fieldset>
+      {v.registerClaims.length > 0 && (
+        <fieldset className="m-0 flex flex-col gap-1 border-0 p-0">
+          <legend className="mb-1 font-bold">Vilka steg står på fakturan?</legend>
+          {v.registerClaims.map((k) => (
+            <Check key={k.claimId} id={`eko-register-claim-${k.claimId}`} checked={claims.has(k.claimId)} onCheckedChange={(on) => setClaims(toggle(claims, k.claimId, on))}>
+              {`${k.caseNumber} · Steg ${k.step}`}
+            </Check>
+          ))}
+        </fieldset>
       )}
     </Modal>
   );

@@ -3,6 +3,8 @@
 // Beslut 2026-10-07 (synpunkt #13): en faktura per avtal och månad med en rad per ärende. Raderna, summorna och veckorna är
 // desamma som den gamla prototypens fakturor per ärende (src/core/billing.test.ts jämför alla månader med facit).
 // Beslut 5 (2026-10-07): bara ekonomen ser fakturaunderlaget och beloppen.
+// Testdatat utan bonusanspråk (withoutBonusBilling): veckorna jämförs med den gamla modellen. Bonusstegen på månadens faktura (Karims
+// beslut 2026-12-03) prövas i ./bonus-faktura.test.ts med hela testdatat.
 import { beforeEach, describe, expect, it } from "vitest";
 import type { CommandDef, ParamsOf, QueryDef, ResultOf } from "@/api/contract";
 import "@/api/handlers";
@@ -13,14 +15,15 @@ import { listPersonas } from "@/data/actors";
 import type { MemoryData } from "@/data/memory";
 import { createMemoryRuntime, demoClock, type MemoryRuntime } from "@/data/memory-runtime";
 import { createSeed, DEMO_START, decodeTestPnr, normalizePnr } from "@/data/seed";
-import type { TableName, Tables } from "@/data/schema";
+import { withoutBonusBilling } from "@/data/seed/decisions-2026-12-03";
+import type { Db, TableName, Tables } from "@/data/schema";
 import {
   billingApproveInvoice, billingApproveZeroWeek, billingExport, billingMarkManual, billingSendFortnox, ekoAskCoordinator, ekoCase, ekoCaseList, ekoCloseRun, ekoCsv, ekoFortnoxSync, ekoLine,
   ekoPreview, ekoPriceList, ekoReissue, ekoRun, ekoStart, ekoTaskDone, invoiceSetBuyerRef,
 } from "./api";
 import { invoiceSummary, invoiceText, invoiceTitle, monthRules, noteText, poText, prescText, priceSpan, refError, refFromTask, refInfo, weekText, type LedgerRow, type RefRules } from "./model";
 
-const SEED: MemoryData<Tables> = createSeed();
+const SEED: MemoryData<Tables> = withoutBonusBilling(createSeed() as unknown as Db) as unknown as MemoryData<Tables>;
 let rt: MemoryRuntime;
 beforeEach(() => {
   rt = createMemoryRuntime({ data: structuredClone(SEED), clock: demoClock(DEMO_START) });
@@ -116,6 +119,17 @@ describe("model", () => {
     expect(invoiceTitle({ month: "2027-01", groupingKey: "case-260117" }, "BOT-26-0117")).toBe("Faktura BOT-26-0117 · januari 2027");
     expect(invoiceText({ contractNumber: "332026110", month: "2027-01", lines: 124, weeks: 356, number: 1, perContract: true })).toBe(
       "Fakturaunderlag januari 2027, avtal 332026110: 124 ärenden, 356 deltagarveckor. En rad per ärende – ärendenumret är faktureringsobjekt.",
+    );
+    // Bonusstegen på månadens faktura (Karims beslut 2026-12-03): med veckorna, bara steg (tilläggsfaktura) och bara en kreditering.
+    expect(invoiceText({ contractNumber: "332026110", month: "2027-01", lines: 124, weeks: 356, number: 1, perContract: true, bonusLines: { charges: 4, credits: 1 } })).toBe(
+      "Fakturaunderlag januari 2027, avtal 332026110: 124 ärenden, 356 deltagarveckor. En rad per ärende – ärendenumret är faktureringsobjekt. " +
+        "Progression och resultat enligt incitamentsmodellen: 4 bonussteg och 1 kreditering av bonussteg, en rad per bonussteg.",
+    );
+    expect(invoiceText({ contractNumber: "332026110", month: "2027-01", lines: 0, weeks: 0, number: 2, perContract: true, bonusLines: { charges: 4, credits: 0 } })).toBe(
+      "Tilläggsfaktura 2 för januari 2027, avtal 332026110: progression och resultat enligt incitamentsmodellen, 4 bonussteg. En rad per bonussteg – ärendenumret är faktureringsobjekt.",
+    );
+    expect(invoiceText({ contractNumber: "332026110", month: "2027-03", lines: 0, weeks: 0, number: 1, perContract: true, bonusLines: { charges: 0, credits: 2 } })).toBe(
+      "Fakturaunderlag mars 2027, avtal 332026110: progression och resultat enligt incitamentsmodellen, 2 krediteringar av bonussteg. En rad per bonussteg – ärendenumret är faktureringsobjekt.",
     );
   });
 
@@ -235,7 +249,8 @@ describe("ekonomi.run, ekonomi.line, ekonomi.preview och ekonomi.case", () => {
     expect(v).toMatchObject({ invoiceId: JAN, caseId: "case-260132", caseNumber: "BOT-26-0132", invoices: [{ id: JAN, title: "Faktura januari 2027", status: "blocked" }] });
     expect(v.preview).toMatchObject({
       invoiceDate: "2027-02-01", dueDate: "2027-03-03", roundingOre: 0, grossRoundedOre: 51293200 + 12823300, poText: "9 siffror som börjar med 99", refLen: "8–10",
-      invoiceText: "Fakturaunderlag januari 2027, avtal 332026110: 125 ärenden, 357 deltagarveckor. En rad per ärende – ärendenumret är faktureringsobjekt.",
+      // Karims beslut 2026-12-03 (H): avtalet, deltagarveckorna och bilagan.
+      invoiceText: "Avtal 332026110 (AVN/2026:00048). Deltagarveckor januari 2027 (v. 1–4): 125 ärenden, 357 deltagarveckor. Specifikation per ärendenummer i bilagan.",
       supplier: { name: "Miljonbemanning AB", orgNr: "556959-9318", vatNo: "SE556959931801" },
       customer: { name: "Botkyrka kommun", orgNr: "212000-2882", eInvoiceContact: "Botkyrkas e-handel (e-handel@botkyrka.se)" },
     });
@@ -245,6 +260,11 @@ describe("ekonomi.run, ekonomi.line, ekonomi.preview och ekonomi.case", () => {
         "Upparbetat inklusive denna faktura: 7 veckor, 9 786 kr. Återstår av beställningen: 3 veckor, 4 194 kr.",
     );
     expect(Object.keys(v.preview?.notes ?? {})).toHaveLength(125);
+    // Det som lämnar appen (H, H2): raderna per artikel och specifikationen – utan upparbetat och återstående.
+    expect(v.preview?.spec?.weeks).toHaveLength(125);
+    expect(v.preview?.spec?.weeks.find((w) => w.caseNumber === "BOT-26-0132")).toMatchObject({ weeks: "v. 1, 3–4 2027", quantity: 3, amountOre: 419400 });
+    expect(v.preview?.spec?.rows.reduce((n, r) => n + r.amountOre, 0)).toBe(v.preview?.inv.amountOre);
+    expect(JSON.stringify(v.preview?.spec)).not.toMatch(/Upparbetat|Återstår|Tidigare fakturerat|bonus/i);
     expect(JSON.stringify(v)).not.toContain("Sjukhusvistelse"); // pausorsaken är en hälsouppgift
     expectNoPersonalData(v);
     // Med fakturans id: decembers tilläggsfaktura.

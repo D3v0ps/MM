@@ -94,84 +94,82 @@ async function approveZeroWeeks(month: string) {
 }
 
 describe("Excel-filen med fakturaunderlaget", () => {
-  it("bladen Faktura, Fakturarader och Om underlaget – rubriker, låst rubrikrad, autofilter, kronor och samma summor som körningen", async () => {
+  it("bladen Faktura, Fakturarader (en rad per artikel), Specifikation och Om underlaget – samma summor som körningen (Karims beslut 2026-12-03, H och H2)", async () => {
     const run = await qry(ekoRun, { month: "2027-01" });
     const f = await exportFile("2027-01");
     expect(f.filename).toBe("fakturaunderlag-2027-01.xlsx");
     expect(f.mime).toBe(XLSX_MIME);
-    // Månadens faktura (125 rader) och januaris bonusfaktura (Karims beslut 2026-11-04): BOT-26-0008 bonussteg 3 och 5.
-    expect([f.invoices, f.rows]).toEqual([2, 127]);
     const { names, sheets, all } = f.wb;
-    expect(names).toEqual(["Faktura", "Fakturarader", "Om underlaget"]);
+    expect(names).toEqual(["Faktura", "Fakturarader", "Specifikation", "Om underlaget"]);
     // Ingen formel någonstans – text är alltid text.
     expect(all).not.toMatch(/<f[ >]/);
+    const inv = run.invoices[0];
+    const weekLines = inv.lines.filter((l) => l.bonusStep == null);
 
-    // Fakturarader: rubrikraden exakt, låst och med autofilter; en rad per ärende.
+    // Fakturarader: en rad per artikel – deltagarveckorna per avtalsområde och progressionen per steg. Låst rubrikrad och autofilter.
     const lines = sheets.Fakturarader;
     expect(lines.grid[0]).toEqual([...LINE_COLUMNS]);
-    expect(LINE_COLUMNS).toEqual([
-      "Faktura", "Er referens", "Ert ordernummer", "Artikelnummer", "Benämning", "Antal", "Enhet", "À-pris exkl. moms", "Moms %", "Belopp exkl. moms", "Anmärkning",
-      "Anmärkningar för ekonomen",
-    ]);
+    expect(LINE_COLUMNS).toEqual(["Faktura", "Artikelnummer", "Benämning", "Antal", "Enhet", "À-pris exkl. moms", "Moms %", "Belopp exkl. moms"]);
+    const data = lines.grid.slice(1);
+    expect([f.invoices, f.rows]).toEqual([1, data.length]);
     expect(lines.xml).toContain('<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>');
-    expect(lines.xml).toContain('<autoFilter ref="A1:L128"/>');
-    const all127 = lines.grid.slice(1);
-    expect(all127).toHaveLength(127);
-    const data = all127.slice(0, 125);
-    const inv = run.invoices[0];
-    // Raderna i samma ordning som fakturan, med artikel, benämning (radtext + avtalsområde), veckor, à-pris och belopp i kronor.
-    data.forEach((r, i) => {
-      const l = inv.lines[i];
+    expect(lines.xml).toContain(`<autoFilter ref="A1:H${data.length + 1}"/>`);
+    const weeks = data.filter((r) => r[4] === "vecka");
+    const areas = [...new Set(weekLines.map((l) => l.areaCode))].sort();
+    expect(weeks.map((r) => r[2])).toEqual(expect.arrayContaining(areas.map((a) => `Deltagarveckor jan 2027 – avtalsområde ${a}`)));
+    for (const r of weeks) {
       expect(r[0]).toBe("Faktura januari 2027");
-      expect(r[1]).toBeNull();
-      expect(r[2]).toBeNull();
-      expect(r[3]).toBe(l.articleNo);
-      expect(r[4]).toBe(`${l.lineText} · ${l.areaName}`);
-      expect(r[5]).toBe(l.quantity);
-      expect(r[6]).toBe("vecka");
-      expect(r[7]).toBe(l.unitPriceOre / 100);
-      expect(r[8]).toBe(l.vatRate);
-      expect(r[9]).toBe(l.amountOre / 100);
-      expect(String(r[10])).toMatch(new RegExp(`^Beställning ${l.caseNumber}: `));
-    });
-    // Kronor med två decimaler (stil 4) i à-pris och belopp.
+      expect(String(r[2])).toMatch(/^Deltagarveckor jan 2027 – avtalsområde [A-L]$/);
+      // Antal × à-pris = belopp på varje rad.
+      expect(Math.round((r[3] as number) * (r[5] as number) * 100)).toBe(Math.round((r[7] as number) * 100));
+    }
+    // Summan per artikel är exakt summan av raderna per ärende (öre) – veckorna och beloppet.
+    expect(weeks.reduce((n, r) => n + (r[3] as number), 0)).toBe(inv.quantity);
+    expect(weeks.reduce((n, r) => n + Math.round((r[7] as number) * 100), 0)).toBe(weekLines.reduce((n, l) => n + l.amountOre, 0));
+    expect(data.reduce((n, r) => n + Math.round((r[7] as number) * 100), 0)).toBe(inv.amountOre);
+    // Progressionen: en rad per steg (artikel) med antalet steg – benämningen bara "Progression".
+    const steps = data.filter((r) => r[4] === "st");
+    expect(steps.map((r) => [r[1], r[2], r[3], r[4], r[6]])).toEqual([["BOT-BONUS-3", "Progression", 2, "st", 25], ["BOT-BONUS-5", "Progression", 2, "st", 25]]);
+    expect(steps.reduce((n, r) => n + Math.round((r[7] as number) * 100), 0)).toBe(1600000);
+    expect(lines.styles.get("F2")).toBe("4");
     expect(lines.styles.get("H2")).toBe("4");
-    expect(lines.styles.get("J2")).toBe("4");
-    // Summan av raderna i öre är exakt fakturans – ingen avrundningsglidning.
-    expect(data.reduce((s, r) => s + Math.round((r[9] as number) * 100), 0)).toBe(inv.amountOre);
-    expect(data.reduce((s, r) => s + (r[5] as number), 0)).toBe(inv.quantity);
-    // Anmärkningar för ekonomen: veckor utan närvaro och saknad närvaro (bara för ekonomen – inte på fakturan).
-    const remarks = data.map((r) => String(r[11] ?? ""));
-    expect(remarks.some((x) => /^Ingen närvaro v\. \d+ 2027/.test(x))).toBe(true);
-    expect(remarks.some((x) => x.includes("Närvaro saknas"))).toBe(true);
-    expect(data.find((r) => String(r[4]).startsWith("BOT-26-0143 "))).toBeTruthy();
-    // BOT-27-0043 har inte startat och faktureras från planerat startdatum (Karims beslut 2026-11-25).
-    const notStarted = data.find((r) => String(r[4]).startsWith("BOT-27-0043 · v. 4 2027"));
-    expect(String(notStarted?.[11])).toBe("Ingen närvaro v. 4 2027; Delvis vecka; Ej startad – från planerat startdatum");
+    // Inget upparbetat, ingen anmärkning och inga ärendenummer på raderna.
+    expect(JSON.stringify(data)).not.toMatch(/BOT-2\d-\d{4}|Upparbetat|Återstår|Tidigare fakturerat/);
 
-    // Bonusfakturans rader sist: ett bonussteg per rad (Antal 1, Enhet st), artikeln ur prislistan och anmärkningen (BT-127) med
-    // bonussteget och beslutsdagen – inga veckor och inga namn.
-    const bonus = (await qry(ekoBonus, { month: "2027-01" })).invoices;
-    expect(bonus).toHaveLength(1);
-    const bonusRows = all127.slice(125);
-    expect(bonusRows.map((r) => [r[0], r[3], r[4], r[5], r[6], r[8]])).toEqual([
-      ["Bonusfaktura januari 2027", "BOT-BONUS-3", "BOT-26-0008 · Bonussteg 3", 1, "st", 25],
-      ["Bonusfaktura januari 2027", "BOT-BONUS-5", "BOT-26-0008 · Bonussteg 5", 1, "st", 25],
+    // Specifikation (H2): deltagarveckorna per ärendenummer, progressionen per ärende och steg och fakturans rader med summorna.
+    const sp = sheets.Specifikation.grid;
+    const at = (label: string) => sp.findIndex((r) => r?.[0] === label);
+    expect(sp[0]?.[0]).toBe("Specifikation – Faktura januari 2027");
+    const wh = at("Deltagarveckor") + 1;
+    expect(sp[wh]).toEqual(["Ärendenummer", "Avtalsområde", "Veckor", "Antal veckor", "À-pris", "Belopp"]);
+    const weekRows = sp.slice(wh + 1, wh + 1 + weekLines.length);
+    expect(weekRows.map((r) => r[0])).toEqual([...weekLines].map((l) => l.caseNumber).sort());
+    const w143 = weekRows.find((r) => r[0] === "BOT-26-0143")!;
+    const l143 = weekLines.find((l) => l.caseNumber === "BOT-26-0143")!;
+    expect(w143).toEqual(["BOT-26-0143", l143.areaCode, l143.lineText.split(" · ")[1], l143.quantity, l143.unitPriceOre / 100, l143.amountOre / 100]);
+    expect(sp[wh + 1 + weekLines.length]).toEqual(["Summa", null, null, inv.quantity, null, weekLines.reduce((n, l) => n + l.amountOre, 0) / 100]);
+    const ph = at("Progression") + 1;
+    expect(sp[ph]).toEqual(["Ärendenummer", "Steg", "Antal", "Belopp"]);
+    expect(sp.slice(ph + 1, ph + 5).map((r) => [r[0], r[1], r[2]])).toEqual([
+      ["BOT-26-0008", "Steg 3", 1], ["BOT-26-0008", "Steg 5", 1], ["BOT-26-0027", "Steg 3", 1], ["BOT-26-0027", "Steg 5", 1],
     ]);
-    expect(bonusRows.map((r) => String(r[10]))).toEqual([
-      expect.stringMatching(/^Bonussteg 3 \(Arbete eller studier\) enligt incitamentsmodellen, godkänt av kommunen 12 jan 2027\.$/),
-      expect.stringMatching(/^Bonussteg 5 \(Snabbhetspremie\) enligt incitamentsmodellen, godkänt av kommunen 12 jan 2027\.$/),
-    ]);
-    expect(bonusRows.reduce((s, r) => s + Math.round((r[9] as number) * 100), 0)).toBe(bonus[0].amountOre);
+    expect(sp[ph + 5]).toEqual(["Summa", null, 4, 16000]);
+    const rh = at("Fakturans rader") + 1;
+    expect(sp[rh]).toEqual(["Benämning", "Antal", "Enhet", "À-pris", "Belopp"]);
+    expect(sp.find((r) => r?.[0] === "Summa exkl. moms")?.[4]).toBe(inv.amountOre / 100);
+    expect(sp.find((r) => r?.[0] === "Moms 25 %")?.[4]).toBe(inv.vat[0].vatOre / 100);
+    expect(sp.find((r) => r?.[0] === "Summa inkl. moms")?.[4]).toBe((inv.amountOre + inv.vatOre) / 100);
+    // H2: ingen förklarande text, inget upparbetat eller återstående, inga datum och aldrig ordet bonus.
+    const specText = sheets.Specifikation.xml;
+    expect(specText).not.toMatch(/bonus/i);
+    expect(specText).not.toMatch(/upparbetat|återstå|tidigare fakturerat|debiterbar vecka|inskriven dag|steget nått/i);
+    expect(specText).not.toMatch(/\d{1,2} (jan|feb|mars|apr|maj|juni|juli|aug|sep|okt|nov|dec) \d{4}/);
 
-    // Faktura: ett block per faktura med fälten som i Fortnox och summorna – bonusfakturan sist, med antal bonussteg i stället för veckor.
+    // Faktura: ett block per faktura med fälten som i Fortnox och summorna – veckorna och stegen för sig.
     const g = sheets.Faktura.grid;
     const starts = blockStarts(g);
-    expect(starts).toHaveLength(2);
-    expect(starts[0]).toBe(0);
-    expect(valueOf(g, "Faktura", starts[1])).toBe("Bonusfaktura januari 2027");
-    expect(valueOf(g, "Bonussteg", starts[1])).toBe(2);
-    expect(valueOf(g, "Summa exkl. moms", starts[1])).toBe(oreToKr(bonus[0].amountOre));
+    expect(starts).toEqual([0]);
+    expect(valueOf(g, "Bonussteg")).toBe(4);
     expect(valueOf(g, "Faktura")).toBe("Faktura januari 2027");
     expect(valueOf(g, "Avtal")).toBe("332026110 (dnr AVN/2026:00048)");
     expect(valueOf(g, "Period")).toBe("Januari 2027 · v. 1–4 2027 (4 jan 2027 – 31 jan 2027)");
@@ -180,28 +178,30 @@ describe("Excel-filen med fakturaunderlaget", () => {
     expect(valueOf(g, "Ert ordernummer")).toBeNull();
     expect(valueOf(g, "Kund")).toBe("Botkyrka kommun (org.nr 212000-2882)");
     expect(valueOf(g, "Kundnummer i Fortnox")).toBeNull();
-    expect(g.some((r) => r?.[0] === "Kundnummer i Fortnox")).toBe(true);
     expect(valueOf(g, "Betalningsvillkor")).toBe("30 dagar");
-    expect(valueOf(g, "Antal rader")).toBe(125);
+    expect(valueOf(g, "Antal rader")).toBe(data.length);
     expect(valueOf(g, "Veckor")).toBe(357);
-    expect(valueOf(g, "Summa exkl. moms")).toBe(512932);
-    expect(run.totalOre).toBe(51293200);
-    expect(valueOf(g, "Moms 25 %")).toBe(inv.vat[0].vatOre / 100);
+    // Veckorna 512 932 kr och stegen 16 000 kr.
+    expect(valueOf(g, "Summa exkl. moms")).toBe(528932);
+    expect(run.totalOre).toBe(52893200);
     const preview = (await qry(ekoPreview, { month: "2027-01", invoiceId: JAN })).preview!;
     expect(valueOf(g, "Öresavrundning")).toBe(preview.roundingOre / 100);
     expect(valueOf(g, "Att betala")).toBe(preview.grossRoundedOre / 100);
     expect(valueOf(g, "Fakturatext")).toBe(preview.invoiceText);
+    expect(preview.invoiceText).toBe(
+      "Avtal 332026110 (AVN/2026:00048). Deltagarveckor januari 2027 (v. 1–4): 125 ärenden, 357 deltagarveckor. Progression: 2 ärenden. Specifikation per ärendenummer i bilagan.",
+    );
     const sumRow = g.findIndex((r) => r?.[0] === "Summa exkl. moms") + 1;
     expect(sheets.Faktura.styles.get(`B${sumRow}`)).toBe("4");
 
-    // Om underlaget: avtalet, månaden, reglerna och hur filen används i Fortnox – och bonusfakturan.
+    // Om underlaget (bara för ekonomen): avtalet, månaden, reglerna och hur filen används i Fortnox – med bilagan.
     const about = sheets["Om underlaget"].grid.map((r) => r.filter((x) => x !== null).join(" | ")).join("\n");
-    for (const s of [
+    for (const t of [
       "Fakturaunderlag januari 2027", "332026110 (dnr AVN/2026:00048), Botkyrka kommun", "Januari 2027: v. 1–4 2027", "Debiterbar vecka", "Torsdagsregeln", "En faktura per avtal och månad",
-      "Er referens = beställarreferensen", "Ert ordernummer lämnas tomt", "Peppol", "Markera som manuellt fakturerad", "Anmärkningar för ekonomen",
-      "Bonusfaktura", "utan avräkning upp till taket",
+      "Er referens = beställarreferensen", "Ert ordernummer lämnas tomt", "Peppol", "Markera som manuellt fakturerad", "Progression på fakturan", "utan avräkning upp till taket",
+      "krediteras på nästa faktura", "Bifoga specifikationen",
     ]) {
-      expect(about, s).toContain(s);
+      expect(about, t).toContain(t);
     }
     expect(about).toMatch(/Exporterad \| \d+ [a-z]+ \d{4} kl\. \d{2}:\d{2}/);
     expectNoPersonalData(all);
@@ -209,11 +209,11 @@ describe("Excel-filen med fakturaunderlaget", () => {
 
   it("exporten loggas som export.billing med format xlsx – bara antal, inga ärendenummer eller belopp", async () => {
     const before = rows("audit_log").length;
-    await exportFile("2027-01");
+    const f = await exportFile("2027-01");
     const log = rows("audit_log").slice(before);
     expect(log).toHaveLength(1);
     expect(log[0]).toMatchObject({ action: "export.billing", entity: "billing_run", entityId: "2027-01", actorId: "u-lars", contractId: "c-bot" });
-    expect(log[0].details).toEqual({ format: "xlsx", invoices: 2, rows: 127 });
+    expect(log[0].details).toEqual({ format: "xlsx", invoices: 1, rows: f.wb.sheets.Fakturarader.grid.length - 1 });
   });
 
   it("bara ekonomen får exportera: alla andra roller nekas på servern och ingenting loggas", async () => {
@@ -229,25 +229,22 @@ describe("Excel-filen med fakturaunderlaget", () => {
     expect(rows("audit_log").filter((l) => l.action === "export.billing")).toHaveLength(before);
   });
 
-  it("exempelpris stoppar fakturan: statusen säger det och raderna har Exempelpris bland anmärkningarna", async () => {
+  it("exempelpris stoppar fakturan: statusen säger det och avtalsområdets rad står med artikeln", async () => {
     rt.store.updateRow("price_items", "pi-G", { exampleOnly: true });
     await cmd(invoiceSetBuyerRef, { month: "2027-01", invoiceId: JAN, reference: "55102938" });
     await approveZeroWeeks("2027-01");
     const { sheets } = (await exportFile("2027-01")).wb;
     expect(valueOf(sheets.Faktura.grid, "Status")).toBe("Stoppad – exempelpris i prislistan (avtalsområde G)");
     expect(valueOf(sheets.Faktura.grid, "Er referens")).toBe("55102938");
-    const g = sheets.Fakturarader.grid.slice(1).filter((r) => r[3] === "BOT-G");
-    expect(g.length).toBeGreaterThan(0);
-    expect(g.every((r) => String(r[11]).split("; ").includes("Exempelpris"))).toBe(true);
-    expect(g.every((r) => r[1] === "55102938")).toBe(true);
+    const g = sheets.Fakturarader.grid.slice(1).filter((r) => r[1] === "BOT-G");
+    expect(g.map((r) => r[2])).toEqual(["Deltagarveckor jan 2027 – avtalsområde G"]);
   });
 
-  it("klar att skapa när referensen finns och veckorna utan närvaro är godkända (godkända veckor märks som godkända)", async () => {
+  it("klar att skapa när referensen finns och veckorna utan närvaro är godkända", async () => {
     await cmd(invoiceSetBuyerRef, { month: "2027-01", invoiceId: JAN, reference: "55102938" });
     await approveZeroWeeks("2027-01");
     const { sheets } = (await exportFile("2027-01")).wb;
     expect(valueOf(sheets.Faktura.grid, "Status")).toBe("Klar att skapa");
-    expect(sheets.Fakturarader.grid.slice(1).some((r) => /Ingen närvaro v\. \d+ 2027 \(godkänd\)/.test(String(r[11])))).toBe(true);
   });
 
   it("december: fakturan som är skickad, tilläggsfakturan som returnerades och bonusfakturan – ett block per faktura och fakturanumret", async () => {
@@ -262,17 +259,20 @@ describe("Excel-filen med fakturaunderlaget", () => {
     expect(invs.map((x) => x.title)).toEqual(["Faktura december 2026", "Tilläggsfaktura 2 · december 2026", "Bonusfaktura december 2026"]);
     // Bonusfakturan i december är manuellt fakturerad (testdatat) med fakturanumret.
     expect(String(valueOf(g, "Status", starts[2]))).toMatch(/20261299/);
+    const data = sheets.Fakturarader.grid.slice(1);
     invs.forEach((inv, k) => {
       expect(valueOf(g, "Summa exkl. moms", starts[k])).toBe(oreToKr(inv.amountOre));
-      expect(valueOf(g, "Antal rader", starts[k])).toBe(inv.lines.length);
+      // Månadens fakturor: en rad per artikel; den äldre bonusfakturan: en rad per bonussteg.
+      expect(valueOf(g, "Antal rader", starts[k])).toBe(k === 2 ? inv.lines.length : data.filter((r) => r[0] === inv.title).length);
+      expect(data.filter((r) => r[0] === inv.title).reduce((n, r) => n + Math.round((r[7] as number) * 100), 0)).toBe(inv.amountOre);
     });
     const statuses = starts.map((i) => String(valueOf(g, "Status", i)));
     expect(statuses[0]).toMatch(/^Skickad \(Peppol\), fakturanummer \d+$/);
-    expect(statuses.some((s) => s.startsWith("Returnerad av kommunen") && s.includes("krediteras och görs om") && s.includes("beställarreferensen är fel eller spärrad"))).toBe(true);
-    // Raderna: alla fakturornas rader, med fakturans namn på varje rad.
-    const data = sheets.Fakturarader.grid.slice(1);
-    expect(data).toHaveLength(invs.reduce((n, x) => n + x.lines.length, 0));
-    expect(data.filter((r) => r[0] === "Tilläggsfaktura 2 · december 2026")).toHaveLength(run.invoices.find((x) => x.number === 2)!.lines.length);
+    expect(statuses.some((t) => t.startsWith("Returnerad av kommunen") && t.includes("krediteras och görs om") && t.includes("beställarreferensen är fel eller spärrad"))).toBe(true);
+    // Specifikationen: ett block per månadens faktura (inte den äldre bonusfakturan).
+    expect(sheets.Specifikation.grid.filter((r) => String(r?.[0] ?? "").startsWith("Specifikation – ")).map((r) => r[0])).toEqual([
+      "Specifikation – Faktura december 2026", "Specifikation – Tilläggsfaktura 2 · december 2026",
+    ]);
   });
 
   it("februari (pågår): stoppad av referensen och väntar på månadsskiftet", async () => {

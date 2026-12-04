@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createSeed } from "@/data/seed";
 import { withoutAreaChanges } from "@/data/seed/decisions-2026-10-22";
 import { withoutFirstMeetingDemo } from "@/data/seed/decisions-2026-11-09";
+import { withoutBonusBilling } from "@/data/seed/decisions-2026-12-03";
 import type { Case, Db, InvoiceDraft, InvoiceLine } from "@/data/schema";
 import {
   billableWeeks, billingLines, billingRunIdOf, buyerRefProblem, CONTRACT_GROUP, groupingKeyOf, invoiceIdOf, invoiceLookup, invoiceRefProblem, invoiceStatus, missingBillingRuns,
@@ -392,9 +393,10 @@ describe("testdatat: fakturornas rader per månad = den gamla modellens fakturor
   };
   // Byt yrkesområde (Karims beslut 2026-10-22) och BOT-27-0043:s första möte före starten (Karims beslut 2026-11-09 och
   // 2026-11-25: faktureras från planerat startdatum) finns inte i den gamla modellen: jämförelsen görs utan dem
-  // (withoutAreaChanges, withoutFirstMeetingDemo) – de prövas för sig nedan.
+  // (withoutAreaChanges, withoutFirstMeetingDemo) – de prövas för sig nedan. Bonusstegen på månadens faktura (Karims beslut
+  // 2026-12-03) fanns inte heller – de prövas i src/core/bonus-billing.test.ts (withoutBonusBilling).
   const seeded = createSeed() as unknown as Db;
-  const db = withoutFirstMeetingDemo(withoutAreaChanges(seeded));
+  const db = withoutBonusBilling(withoutFirstMeetingDemo(withoutAreaChanges(seeded)));
   const contract = db.contracts.find((c) => c.id === "c-bot")!;
   const seedEnv = domainEnv(contract, db.org_settings[0]?.settings ?? DEFAULT_ORG_SETTINGS, facit.meta.now);
   const months = Object.keys(facit.billing);

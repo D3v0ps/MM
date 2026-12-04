@@ -30,6 +30,8 @@
 //   decisions-2026-11-25-statistik.ts  Karims beslut 2026-11-25: kommundel i ärendena (statistiken i rapporterna)
 //   decisions-2026-12-01.ts  Karims beslut 2026-12-01: delmålet för teknisk kompetensutveckling räknas mot den nya punkten i steg 2
 //   decisions-2026-12-02.ts  Karims beslut 2026-12-02: testpersonen Kommunens enhetschef (Sanna Holm, påhittad)
+//   decisions-2026-12-03-godkannande.ts  Karims beslut 2026-12-03: en månadsbedömning (BOT-26-0145, december 2026) godkänd automatiskt den 3:e
+//                    arbetsdagen
 import type { MemoryData } from "../memory";
 import type { Tables } from "../schema";
 import { NOW } from "./constants";
@@ -53,6 +55,8 @@ import { applyDecisions20261125Puls } from "./decisions-2026-11-25-puls";
 import { applyDecisions20261125Statistik } from "./decisions-2026-11-25-statistik";
 import { applyDecisions20261201 } from "./decisions-2026-12-01";
 import { applyDecisions20261202 } from "./decisions-2026-12-02";
+import { applyDecisions20261203 } from "./decisions-2026-12-03";
+import { applyDecisions20261203Godkannande } from "./decisions-2026-12-03-godkannande";
 import { addCaseNotes } from "./gen-notes";
 import { addSavedReports } from "./gen-saved-reports";
 import { addVoiceData } from "./gen-voice";
@@ -118,6 +122,11 @@ export function createSeed(): MemoryData<Tables> {
   applyDecisions20261201(db);
   // Kommunens enhetschef (Karims beslut 2026-12-02): en påhittad testperson med rollen, utan egna beställningar.
   applyDecisions20261202(db);
+  // Incitamentsmodellen i faktureringen (Karims beslut 2026-12-03) och Branschkännedom (2026-12-02): förslaget till steg 1 i
+  // BOT-26-0002 har aktiviteten för branschintroduktionen.
+  applyDecisions20261203(db);
+  // Månadsbedömningen godkänns automatiskt (Karims beslut 2026-12-03): decembers bedömning för BOT-26-0145 som jobbet godkänner den.
+  applyDecisions20261203Godkannande(db);
   return db;
 }
 

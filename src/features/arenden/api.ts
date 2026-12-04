@@ -1245,6 +1245,8 @@ export type CaseMonthBasis = {
   reportId: string | null;
   /** Huvudcoachen gör månadsbedömningen (räknat på servern). */
   canAssess: boolean;
+  /** Den valda månadens bedömning godkändes automatiskt (Karims beslut 2026-12-03): när – "Godkänd automatiskt" på kortet. Annars null. */
+  autoApprovedAt: LocalDateTime | null;
 };
 export const caseMonthBasis = query("arenden.kortManad", CaseParams.extend({ manad: MonthKeySchema.optional() })).returns<CaseMonthBasis | null>();
 

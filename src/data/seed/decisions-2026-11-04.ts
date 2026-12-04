@@ -136,14 +136,16 @@ export function applyDecisions20261104(db: Db): void {
   const dec = "2026-12";
   const decided = db.bonus_claims.filter((k) => k.status === "approved" && k.decidedAt?.startsWith(dec));
   if (decided.length) {
-    const amounts = bonusAmounts(db, contract.id, m);
+    // Fakturan skapades innan avtalet ändrades (Karims beslut 2026-12-03): beloppen och anmärkningen som när kommunen godkände.
+    const old = { ...m, invoiceOn: "approved" as const };
+    const amounts = bonusAmounts(db, contract.id, old);
     const id = invoiceIdOf(contract.id, dec, BONUS_GROUP);
     const ref = db.invoice_drafts.find((d) => d.kind === "periodic" && d.month === dec && d.buyerReference)?.buyerReference ?? "55102938";
     db.invoice_drafts.push({
       id, billingRunId: db.billing_runs.find((r) => r.contractId === contract.id && r.month === dec)?.id ?? null, contractId: contract.id, month: dec, kind: "bonus", caseId: null,
       groupingKey: BONUS_GROUP, buyerReference: ref, purchaseOrderNumber: "", invoicedObject: contract.contractNumber, accruedOre: null, remainingOre: null, status: "manual",
       approvedBy: "u-lars", approvedAt: "2027-01-05T09:30", manualInvoiceNo: "20261299", fortnoxDocumentNumber: null, fortnoxIdempotencyKey: null,
-      fortnoxCreatedAt: null, syncedAt: null,
+      fortnoxCreatedAt: null, syncedAt: null, registeredExternally: false,
     });
     for (const k of decided) {
       const c = db.cases.find((x) => x.id === k.caseId);
@@ -151,7 +153,7 @@ export function applyDecisions20261104(db: Db): void {
       if (!c || !a?.item) continue;
       db.invoice_lines.push({
         id: bonusLineIdOf(id, c.id, k.step as number), invoiceDraftId: id, caseId: c.id, priceItemId: a.item.id, quantity: 1, unitPriceOre: a.amountOre, vatRate: a.item.vatRate,
-        description: `${c.caseNumber} · Bonussteg ${k.step}`, isoWeeks: [], zeroAttendanceWeeks: [], note: bonusLineNote(k, m, a.reduced), bonusClaimId: k.id,
+        description: `${c.caseNumber} · Bonussteg ${k.step}`, isoWeeks: [], zeroAttendanceWeeks: [], note: bonusLineNote(k, old, a.reduced), bonusClaimId: k.id,
       });
     }
     db.audit_log.push({

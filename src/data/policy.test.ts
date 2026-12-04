@@ -381,9 +381,10 @@ describe("pulssvar, notiser, revisionslogg och utskick", () => {
     // bonusanspråk och december månads bonusfaktura (Karims beslut 2026-11-04, seed/decisions-2026-11-04.ts) = 41; plus startlistan
     // med delmål och testdatats lägen (Karims beslut 2026-11-11, seed/decisions-2026-11-11-delmal.ts) = 51; plus Puls &
     // kvalitetsmätningens två körningar i december (Karims beslut 2026-11-25, seed/decisions-2026-11-25-puls.ts) = 53; plus delmålet
-    // för teknisk kompetensutveckling (Karims beslut 2026-12-01, seed/decisions-2026-12-01.ts) = 54.
-    expect(await count(ROBIN, "audit_log")).toBe(54);
-    expect(await count(KARIN, "audit_log")).toBe(54);
+    // för teknisk kompetensutveckling (Karims beslut 2026-12-01, seed/decisions-2026-12-01.ts) = 54; plus decembers automatiskt
+    // godkända månadsbedömning för BOT-26-0145 (Karims beslut 2026-12-03, seed/decisions-2026-12-03-godkannande.ts) = 55.
+    expect(await count(ROBIN, "audit_log")).toBe(55);
+    expect(await count(KARIN, "audit_log")).toBe(55);
     for (const a of [SARA, JOHAN, AMIRA, LARS, MARIA]) expect([a.role, await count(a, "audit_log")]).toEqual([a.role, 0]);
   });
   it("utskick: admin och samordnare", async () => {
@@ -818,7 +819,7 @@ describe("ändra startdatum (case_start_changes, 0038, Karims beslut 2026-10-29)
   const draft = (month: string, status: Tables["invoice_drafts"]["status"]): Tables["invoice_drafts"] => ({
     id: `inv-c-bot-${month}-avtal`, billingRunId: null, contractId: "c-bot", month, kind: "periodic", caseId: null, groupingKey: "avtal", buyerReference: null,
     purchaseOrderNumber: null, invoicedObject: "332026110", accruedOre: null, remainingOre: null, status, approvedBy: null, approvedAt: null, manualInvoiceNo: null,
-    fortnoxDocumentNumber: null, fortnoxIdempotencyKey: null, fortnoxCreatedAt: null, syncedAt: null,
+    fortnoxDocumentNumber: null, fortnoxIdempotencyKey: null, fortnoxCreatedAt: null, syncedAt: null, registeredExternally: false,
   });
 
   it("läsning: Miljonbemanning i avtalet utom ekonomen – aldrig kommunen", async () => {

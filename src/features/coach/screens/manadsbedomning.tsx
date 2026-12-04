@@ -1,6 +1,8 @@
 "use client";
 // Månadsbedömning (/manadsbedomning/:caseId?manad=2027-01) – progressionsnivå 0–3 per progressionsområde, konkret observation
-// från avtalets nivå, samlad status och plan för nästa månad. Automatisk månadsbedömning (Karims beslut 2026-10-22): allt är
+// från avtalets nivå, samlad status och plan för nästa månad. Karims beslut 2026-12-02: AI-utkastets observation och kontrollerade
+// nivåförslag (1–3 med citat) är ifyllda automatiskt och märkta "Ifyllt automatiskt från AI-utkastet – kontrollera", med "Källor"
+// under området (internt – aldrig i månadsrapporten). Coachen ändrar det som inte stämmer och godkänner. Automatisk månadsbedömning (Karims beslut 2026-10-22): allt är
 // ifyllt när sidan öppnas – varje område har progressionsnivå 0 "Automatiskt – inget belägg" tills coachen väljer eller godtar
 // ett AI-förslag (progressionsnivå 1–3 med citat, källa och dag – "Godta", "Godta alla AI-förslag"), samlad status kommer från coachens
 // senaste godkända mötesrapport, sammanfattningen och planen är ifyllda och märkta "Ifyllt automatiskt – kontrollera" tills
@@ -12,6 +14,7 @@ import { useEffect, useRef, useState } from "react";
 import { AUTOSAVE_ASSESSMENT } from "@/api/invalidation";
 import { pct, plural } from "@/core/format";
 import { DEVIATION_PNR_TEXT, deviationHasPnr } from "@/core/deviations";
+import { autoApprovedText } from "@/core/auto-approve";
 import { isAutoObservation } from "@/core/monthly-prefill";
 import { addMonths, fmtDateShort, fmtDateTime, fmtWeekday, MONTHS, monthName } from "@/core/time";
 import { newEditSession, useAutosave, type AutosaveResult } from "@/shell/autosave";
@@ -116,17 +119,50 @@ type Source = "auto" | "coach" | "ai";
 type AreaState = { level: Level | null; observation: string; nextStep: string; levelSource: Source | null };
 type PlanKey = keyof Plan;
 
-/** Märket på ett förifyllt fält tills coachen ändrar det (Karims beslut 2026-10-22). */
-function PrefillMark({ text = "Ifyllt automatiskt – kontrollera" }: { text?: string }) {
+/** Märket på ett förifyllt fält tills coachen ändrar det (Karims beslut 2026-10-22). ai: ifyllt från AI-utkastet (2026-12-02). */
+function PrefillMark({ text = "Ifyllt automatiskt – kontrollera", ai = false }: { text?: string; ai?: boolean }) {
   return (
-    <Badge tone="outline" icon="info">
+    <Badge tone="outline" icon={ai ? "sparkles" : "info"}>
       {text}
     </Badge>
   );
 }
+const AI_PREFILL_TEXT = "Ifyllt automatiskt från AI-utkastet – kontrollera";
+/**
+ * Märket på ett AI-utkast som hänvisar till underlaget ("Enligt anteckningen …") och därför inte är ifyllt (samordnarens beslut
+ * 2026-12-03): coachen ändrar texten eller tar den själv.
+ */
+const AI_REVIEW_TEXT = "Inte ifyllt automatiskt – kontrollera";
+function ReviewMark({ show }: { show: boolean }) {
+  return show ? (
+    <div data-testid="ai-kontrollera">
+      <PrefillMark ai text={AI_REVIEW_TEXT} />
+    </div>
+  ) : null;
+}
 
-/** Områdets läge som text och ikon: Automatiskt – inget belägg, AI-förslag eller Ditt val. */
-function SourceChip({ source, suggestion }: { source: Source | null; suggestion: boolean }) {
+/**
+ * Källorna för AI:s text i observationen ("Mötesrapport 24 nov", "Anteckning 9 nov", "Närvaroregistrering", "Kartläggning") –
+ * internt för Miljonbemanning (Karims beslut 2026-12-02 d). Texten i månadsrapporten hänvisar aldrig till dem.
+ */
+function Kallor({ sources }: { sources: readonly string[] }) {
+  return (
+    <div data-testid="omrade-kallor" className="flex flex-col gap-0.5 text-body leading-normal">
+      <span className="font-bold">Källor</span>
+      <ul className="m-0 flex list-disc flex-col gap-0.5 pl-5" aria-label="Källor">
+        {sources.map((x, i) => (
+          <li key={`${x}-${i}`}>{x}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * Områdets läge som text och ikon: Automatiskt – inget belägg, AI-förslag, ifyllt från AI-utkastet (Karims beslut 2026-12-02 – tills
+ * coachen ändrar nivån) eller Ditt val.
+ */
+function SourceChip({ source, suggestion, filled }: { source: Source | null; suggestion: boolean; filled: boolean }) {
   if (source === "auto") {
     return suggestion ? (
       <Badge tone="bluetone" icon="sparkles">AI-förslag</Badge>
@@ -134,6 +170,7 @@ function SourceChip({ source, suggestion }: { source: Source | null; suggestion:
       <Badge tone="grey" icon="info">Automatiskt – inget belägg</Badge>
     );
   }
+  if (source === "ai" && filled) return <Badge tone="bluetone" icon="sparkles">{AI_PREFILL_TEXT}</Badge>;
   if (source === "ai") return <Badge tone="blue" icon="check">Ditt val (AI-förslag godtaget)</Badge>;
   if (source === "coach") return <Badge tone="blue" icon="check">Ditt val</Badge>;
   return null;
@@ -225,15 +262,24 @@ function ManadForm({ v }: { v: Ok }) {
   const planMark = (k: PlanKey) =>
     marks.plan?.[k] && plan[k] === start.plan[k] ? (
       <div className="mt-1.5">
-        <PrefillMark text={marks.plan[k] === "ai" ? "Ifyllt automatiskt från AI-utkastet – kontrollera" : "Ifyllt automatiskt – kontrollera"} />
+        {marks.plan[k] === "ai" ? <PrefillMark ai text={AI_PREFILL_TEXT} /> : <PrefillMark />}
       </div>
     ) : null;
+  /** Observationen som AI-utkastet fyllde i automatiskt och som coachen inte ändrat (Karims beslut 2026-12-02 a). */
+  const startObs = Object.fromEntries(v.areas.map((x) => [x.key, x.observation || ""]));
+  const obsFromAi = (k: string) => marks.areas?.[k]?.observation === "ai" && (areas[k]?.observation ?? "").trim() === (startObs[k] ?? "").trim();
+  /** Nivån som AI-utkastet fyllde i automatiskt och som coachen inte ändrat (Karims beslut 2026-12-02 a). */
+  const startLevel = Object.fromEntries(v.areas.map((x) => [x.key, x.level]));
+  const levelFromAi = (k: string) => marks.areas?.[k]?.level === "ai" && areas[k]?.levelSource === "ai" && areas[k]?.level === startLevel[k];
   const levels = Object.values(areas).map((a) => a.level).filter((x): x is Level => x != null);
-  // Områden som coachen själv valt (eller godtagit AI:s förslag för) – resten står kvar som automatiska.
-  const chosen = Object.values(areas).filter((a) => a.levelSource === "coach" || a.levelSource === "ai").length;
-  // AI-förslag som inte är godtagna i områden som fortfarande är automatiska ("Godta alla AI-förslag (N)").
+  // Områden som coachen själv valt (eller godtagit AI:s förslag för) – resten står kvar som automatiska. En nivå som AI-utkastet fyllt
+  // i och som coachen inte ändrat är inte coachens val.
+  const chosen = v.areas.filter((x) => (areas[x.key]?.levelSource === "coach" || areas[x.key]?.levelSource === "ai") && !levelFromAi(x.key)).length;
+  // AI-förslag som inte är godtagna i områden som fortfarande är automatiska ("Godta alla AI-förslag (N)"). Förslag som AI-utkastet
+  // redan fyllt i (Karims beslut 2026-12-02) är inte kvar att godta.
   const pendingAi = v.areas.filter((x) => x.aiLevelSuggestion != null && areas[x.key]?.levelSource === "auto");
-  const anyAi = v.areas.some((x) => x.aiLevelSuggestion != null);
+  // Knappen ligger kvar efter "Godta alla" (fokus tappas inte) – annars bara när det finns något att godta.
+  const [acceptedAllNow, setAcceptedAllNow] = useState(false);
   /** Godta AI:s förslag: nivån och – om observationen fortfarande är den automatiska – AI:s utkast till observation. */
   const acceptPatch = (k: string): Partial<AreaState> | null => {
     const src = v.areas.find((x) => x.key === k);
@@ -250,6 +296,7 @@ function ManadForm({ v }: { v: Ok }) {
   };
   const acceptAll = () => {
     const n = pendingAi.length;
+    setAcceptedAllNow(true);
     setAreas((x) => {
       const next = { ...x };
       for (const src of pendingAi) {
@@ -275,12 +322,23 @@ function ManadForm({ v }: { v: Ok }) {
     );
   // Automatisk utkastsparning: samma kommando som "Spara utkast". För lång sammanfattning → "invalid" tills den kortats.
   // Anteckningar som lagts in i sammanfattningen skickas med en gång (servern loggar dem) och töms sedan.
+  // Egna sparningar som pågår (Spara utkast, Godkänn och den automatiska): serverns nya version kommer då från coachen själv – den
+  // sparas först när svaret kommit (rememberVersion). Nekas sparningen för att raden ändrats ("conflict") kryssas genomgången ur där.
+  const ownSaves = useRef(0);
+  const ownSave = async <T,>(fn: () => Promise<T>): Promise<T> => {
+    ownSaves.current++;
+    try {
+      return await fn();
+    } finally {
+      ownSaves.current--;
+    }
+  };
   const autosave = useAutosave({
     enabled: !approved && !approvedNow && !save.pending,
     dirty,
     changeKey,
     initialSavedAt: savedAtDraft.value,
-    save: async ({ keepalive }): Promise<AutosaveResult> => {
+    save: ({ keepalive }): Promise<AutosaveResult> => ownSave(async () => {
       const snapshot = JSON.stringify([areas, overall, summary, plan]);
       if (summary.trim().length > ASSESSMENT_SUMMARY_MAX) return { ok: false, reason: "invalid", text: "Sparas inte automatiskt – sammanfattningen är för lång" };
       const usedNow = used;
@@ -297,7 +355,10 @@ function ManadForm({ v }: { v: Ok }) {
       if (!res.ok) {
         // Godkänd i en annan flik, eller sparad där sedan den här fliken öppnades: inget skrivs över.
         if (res.error === "approved") return { ok: false, reason: "invalid", text: "Bedömningen är redan godkänd – inget sparas. Ladda om sidan." };
-        if (res.error === "conflict") return { ok: false, reason: "invalid", text: "Bedömningen har ändrats i en annan flik eller på en annan enhet – ladda om sidan. Inget skrivs över." };
+        if (res.error === "conflict") {
+          setReviewed(false);
+          return { ok: false, reason: "invalid", text: "Bedömningen har ändrats i en annan flik eller på en annan enhet – ladda om sidan. Inget skrivs över." };
+        }
         // Månaden behöver ingen bedömning längre (startdatumet har ändrats): inget sparas.
         if (res.error === "not_needed") return { ok: false, reason: "invalid", text: res.message };
         return { ok: false, reason: "failed" };
@@ -307,7 +368,7 @@ function ManadForm({ v }: { v: Ok }) {
       setBaseline(snapshot);
       savedAtDraft.set(res.savedAt);
       return { ok: true, savedAt: res.savedAt };
-    },
+    }),
   });
   // Medan det skickas/sparas (kommandot och omhämtningen efteråt) frågar vakten inte: annars varnar sidan för text som just
   // har skickats, innan fältet hunnit tömmas. Utkastet sparas först (trySave) – frågan visas bara om det inte gick.
@@ -325,8 +386,23 @@ function ManadForm({ v }: { v: Ok }) {
     forgetDraft();
     versionRef.current = ma0?.version ?? null;
   };
+  // Raden ändrades på servern medan sidan var öppen – AI-utkastet skrevs in (Skapa nytt AI-utkast eller jobbet), förifyllnaden
+  // uppdaterades eller en annan flik sparade. Det coachen gått igenom gäller inte längre: "Jag har gått igenom bedömningen" kryssas
+  // alltid ur, så att Godkänn kräver en ny genomgång av det nya (granskningen efter Karims beslut 2026-12-02). Utan osparade ändringar
+  // gäller serverns värden och version, så att det nya syns. Med osparade ändringar står formuläret och dess version kvar: sparningen och
+  // Godkänn nekas ("ändrats i en annan flik") tills sidan laddats om – versionsvakten släpps aldrig. Medan coachens egen sparning pågår
+  // jämförs inget (den nya versionen är hennes egen); nekas sparningen för att raden ändrats kryssas genomgången ur där.
+  const serverVersion = ma0?.version ?? null;
+  useEffect(() => {
+    if (approved || serverVersion == null || ownSaves.current > 0) return;
+    if (versionRef.current == null || serverVersion > versionRef.current) setReviewed(false);
+    if (!dirty && (versionRef.current == null || serverVersion > versionRef.current)) restartDraft();
+    // Bara när serverns version ändras.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [serverVersion]);
 
-  const doSave = async (approve: boolean) => {
+  const doSave = (approve: boolean) => ownSave(() => doSaveNow(approve));
+  const doSaveNow = async (approve: boolean) => {
     // Godkänn kräver att coachen kryssat "Jag har gått igenom bedömningen": felet står vid kryssrutan och den får fokus.
     if (approve && !reviewed) {
       setReviewError(true);
@@ -379,7 +455,10 @@ function ManadForm({ v }: { v: Ok }) {
           }
           first.focus?.();
         }, 40);
-      } else toast(res.message || "Bedömningen kunde inte sparas.", "error");
+      } else {
+        if (res.error === "conflict") setReviewed(false);
+        toast(res.message || "Bedömningen kunde inte sparas.", "error");
+      }
       return;
     }
     setErrors({});
@@ -404,7 +483,11 @@ function ManadForm({ v }: { v: Ok }) {
   if (approved && ma0) {
     return (
       <Page title={`Månadsbedömning ${monthName(month)}`} crumbs={crumbs}>
-        <Notice tone="ok" title={approvedNow ? "Bedömningen är godkänd" : `Godkänd ${ma0.decidedAt ? fmtDateTime(ma0.decidedAt) : ""}`}>
+        {/* Godkänd automatiskt den 3:e arbetsdagen (Karims beslut 2026-12-03): text och ikon – bara internt, aldrig i kommunens rapport. */}
+        <Notice
+          tone="ok"
+          title={approvedNow ? "Bedömningen är godkänd" : ma0.autoApproved ? autoApprovedText(ma0.decidedAt) : `Godkänd ${ma0.decidedAt ? fmtDateTime(ma0.decidedAt) : ""}`}
+        >
           {v.report ? `Rapportens status: ${v.report.statusLabel.toLowerCase()}.` : undefined}
         </Notice>
         <Row>
@@ -428,7 +511,16 @@ function ManadForm({ v }: { v: Ok }) {
             columns={[
               { key: "a", label: "Område", render: (r) => <span className="font-bold">{r.label}</span> },
               { key: "l", label: "Progressionsnivå", nowrap: true, render: (r) => (r.level != null ? `${r.level} – ${v.scale[r.level]}` : "–") },
-              { key: "o", label: "Konkret observation", render: (r) => r.observation || "–" },
+              {
+                key: "o",
+                label: "Konkret observation",
+                render: (r) => (
+                  <Stack gap="sm">
+                    <span>{r.observation || "–"}</span>
+                    {r.observationSources && r.observationSources.length > 0 && <Kallor sources={r.observationSources} />}
+                  </Stack>
+                ),
+              },
               { key: "n", label: "Nästa steg", render: (r) => r.nextStep || "–" },
             ]}
           />
@@ -508,7 +600,7 @@ function ManadForm({ v }: { v: Ok }) {
             </span>
             <span className="text-body text-text-muted">{chosen} av {v.areas.length} valda av dig</span>
             {/* Knappen ligger kvar när alla är godtagna (aria-disabled): fokus stannar på den och skärmläsaren hör det nya läget. */}
-            {(pendingAi.length > 0 || anyAi) && (
+            {(pendingAi.length > 0 || acceptedAllNow) && (
               <Button
                 kind="secondary"
                 icon={pendingAi.length ? "sparkles" : "check"}
@@ -552,8 +644,12 @@ function ManadForm({ v }: { v: Ok }) {
                 const obsMissing = !a.observation.trim() || isAutoObservation(a.observation);
                 const aiObs = src.aiObservationDraft;
                 const noEv = !!aiObs?.noEvidence;
-                const aiLvl = !noEv ? src.aiLevelSuggestion : null;
+                // Servern skickar förslaget bara med citat: utan belägg i utkastet, eller för en nivå som kommer från AI.
+                const aiLvl = src.aiLevelEvidence ? src.aiLevelSuggestion : null;
                 const ev = src.aiLevelEvidence;
+                // Står AI-utkastets text i observationen visas dess källor (internt) i stället för utkastet en gång till.
+                const obsIsAi = !!aiObs && !noEv && a.observation.trim() === aiObs.text.trim();
+                const obsSources = src.observationSources && a.observation.trim() === src.observation.trim() ? src.observationSources : obsIsAi ? aiObs.sources : null;
                 const td = "border-b border-ljusgra px-3 py-2.5 align-top max-[760px]:block max-[760px]:w-full max-[760px]:border-b-0 max-[760px]:px-1 max-[760px]:py-1.5";
                 const label = "max-[760px]:before:mb-1 max-[760px]:before:block max-[760px]:before:text-label max-[760px]:before:font-extrabold max-[760px]:before:tracking-[0.08em] max-[760px]:before:text-text-muted max-[760px]:before:uppercase max-[760px]:before:content-[attr(data-label)]";
                 return (
@@ -569,7 +665,7 @@ function ManadForm({ v }: { v: Ok }) {
                       <Stack gap="sm">
                         <span>{breakable(lab)}</span>
                         <span className="font-normal" data-testid="omrade-lage">
-                          <SourceChip source={a.levelSource} suggestion={aiLvl != null} />
+                          <SourceChip source={a.levelSource} suggestion={aiLvl != null} filled={levelFromAi(k)} />
                         </span>
                         {/* Delmål som uppnåddes i månaden (Karims beslut 2026-11-11) – belägg för coachen, aldrig en nivå. */}
                         {src.achievedGoals.length > 0 && (
@@ -616,23 +712,26 @@ function ManadForm({ v }: { v: Ok }) {
                             </span>
                             {/* Samma knapp i båda lägena (aria-disabled när förslaget är godtaget): fokus stannar kvar, och raden
                                 med role=status läser upp det nya läget. */}
-                            <div>
-                              {a.levelSource === "ai" && a.level === aiLvl ? (
-                                <Button kind="secondary" icon="check" aria-disabled="true">
-                                  Godtaget<span className="sr-only"> – AI-förslaget för {lab}</span>
-                                </Button>
-                              ) : (
-                                <Button kind="secondary" icon="check" onClick={() => accept(k)}>
-                                  Godta<span className="sr-only"> AI-förslaget för {lab}</span>
-                                </Button>
-                              )}
-                            </div>
+                            {/* Ifyllt automatiskt (Karims beslut 2026-12-02): märkningen står i områdets läge – ingen knapp att godta. */}
+                            {!levelFromAi(k) && (
+                              <div>
+                                {a.levelSource === "ai" && a.level === aiLvl ? (
+                                  <Button kind="secondary" icon="check" aria-disabled="true">
+                                    Godtaget<span className="sr-only"> – AI-förslaget för {lab}</span>
+                                  </Button>
+                                ) : (
+                                  <Button kind="secondary" icon="check" onClick={() => accept(k)}>
+                                    Godta<span className="sr-only"> AI-förslaget för {lab}</span>
+                                  </Button>
+                                )}
+                              </div>
+                            )}
                             <span role="status" className="sr-only">
-                              {a.levelSource === "ai" && a.level === aiLvl ? `AI-förslaget för ${lab} är godtaget.` : ""}
+                              {a.levelSource === "ai" && a.level === aiLvl && !levelFromAi(k) ? `AI-förslaget för ${lab} är godtaget.` : ""}
                             </span>
                           </div>
                         )}
-                        {noEv && (
+                        {noEv && aiLvl == null && (
                           <div className="block text-body leading-normal">
                             <span className="mr-1.5 align-[1px]">
                               <AiTag>AI</AiTag>
@@ -655,6 +754,14 @@ function ManadForm({ v }: { v: Ok }) {
                           Konkret observation för {lab}
                         </label>
                         <TextArea id={`obs-${k}`} rows={2} value={a.observation} invalid={!!(err && a.level != null)} onValueChange={(x) => setArea(k, { observation: x })} maxLength={400} />
+                        {obsFromAi(k) && (
+                          <div data-testid="omrade-ai-ifyllt">
+                            <PrefillMark ai text={AI_PREFILL_TEXT} />
+                          </div>
+                        )}
+                        {/* Coachen tog ett utkast som hänvisar till underlaget (Använd utkastet, Godta): märket står kvar tills texten ändrats. */}
+                        <ReviewMark show={obsIsAi && !!aiObs?.needsReview} />
+                        {obsSources && obsSources.length > 0 && <Kallor sources={obsSources} />}
                         {needObs && obsMissing && !err && <span className="text-body text-text-muted">Skriv en konkret observation – obligatorisk från progressionsnivå {reqFrom}.</span>}
                         {err && a.level != null && (
                           <div role="alert" className="flex items-start gap-1.5 text-body font-bold text-antracit">
@@ -662,12 +769,13 @@ function ManadForm({ v }: { v: Ok }) {
                             {err}
                           </div>
                         )}
-                        {aiObs && !noEv && (
+                        {aiObs && !noEv && !obsIsAi && (
                           <AiBox>
                             <Row gap="sm">
                               <AiTag>AI-utkast</AiTag>
                               <span className="text-body text-text-muted">Källa: {aiObs.sources.join(", ") || "godkända mötesrapporter"}</span>
                             </Row>
+                            <ReviewMark show={aiObs.needsReview} />
                             <div>{aiObs.text}</div>
                             <div>
                               <Button kind="secondary" icon="copy" onClick={() => setArea(k, { observation: aiObs.text })}>
@@ -744,9 +852,10 @@ function ManadForm({ v }: { v: Ok }) {
               <TextArea rows={4} value={summary} onValueChange={setSummary} aria-describedby="cm-summary-count" />
               {marks.summary && summary === start.summary && (
                 <div>
-                  <PrefillMark text={marks.summary === "ai" ? "Ifyllt automatiskt från AI-utkastet – kontrollera" : "Ifyllt automatiskt – kontrollera"} />
+                  {marks.summary === "ai" ? <PrefillMark ai text={AI_PREFILL_TEXT} /> : <PrefillMark />}
                 </div>
               )}
+              <ReviewMark show={!!ma0?.aiSummaryDraft && !!ma0.aiSummaryDraftNeedsReview && summary.trim() === ma0.aiSummaryDraft.trim()} />
               {/* Räknaren läses som beskrivning av fältet – inte vid varje tangenttryckning. Över gränsen läses felet upp (role=alert i Field). */}
               <div id="cm-summary-count" className={cn("text-body", summaryTooLong ? "font-bold" : "text-text-muted")}>
                 {summary.length} av {ASSESSMENT_SUMMARY_MAX} tecken
@@ -757,6 +866,7 @@ function ManadForm({ v }: { v: Ok }) {
                 <Row gap="sm">
                   <AiTag>AI-utkast</AiTag>
                 </Row>
+                <ReviewMark show={!!ma0.aiSummaryDraftNeedsReview} />
                 <div>{ma0.aiSummaryDraft}</div>
                 <div>
                   <Button kind="secondary" icon="copy" onClick={() => setSummary(ma0.aiSummaryDraft ?? "")}>
@@ -778,18 +888,25 @@ function ManadForm({ v }: { v: Ok }) {
               {planMark("goal2")}
             </Field>
             {v.goals.length > 0 && <Chips label="Förslag på mål" items={v.goals} onPick={(g) => setP(plan.goal1 ? "goal2" : "goal1", g)} />}
-            {v.aiDraft?.plan && !v.aiDraft.plan.noEvidence && (
+            {v.aiDraft?.plan && !v.aiDraft.plan.noEvidence && plan.plannedActivities.trim() !== v.aiDraft.plan.text.trim() && (
               <AiBox>
                 <Row gap="sm">
                   <AiTag>AI-utkast</AiTag>
                   <span className="text-body text-text-muted">Källa: {v.aiDraft.plan.sources.join(", ") || "godkända mötesrapporter"}</span>
                 </Row>
+                <ReviewMark show={v.aiDraft.plan.needsReview} />
                 <div>{v.aiDraft.plan.text}</div>
+                <div>
+                  <Button kind="secondary" icon="copy" onClick={() => setP("plannedActivities", v.aiDraft?.plan?.text ?? "")}>
+                    Använd utkastet<span className="sr-only"> i planerade aktiviteter</span>
+                  </Button>
+                </div>
               </AiBox>
             )}
             <Field label="Planerade aktiviteter" id="pl-act">
               <TextArea rows={3} value={plan.plannedActivities} onValueChange={(x) => setP("plannedActivities", x)} maxLength={2000} />
               {planMark("plannedActivities")}
+              <ReviewMark show={!!v.aiDraft?.plan && !v.aiDraft.plan.noEvidence && v.aiDraft.plan.needsReview && plan.plannedActivities.trim() === v.aiDraft.plan.text.trim()} />
             </Field>
           </Stack>
         </Card>
@@ -956,10 +1073,11 @@ function NotesPanel({ v, summary = "", added = [], onAdd }: { v: Ok; summary?: s
 
 /**
  * "Skapa AI-utkast" (coach.monthlyDraft): utkast till observation per område, sammanfattning och plan – bara från månadens
- * godkända mötesrapporter, registrerad närvaro och anteckningarna i deltagarkortet (med samtycke, personnummer borttagna, aldrig
- * vem som skrev – beslut 4 2026-10-09). Aldrig nivå, grupper eller taggar. AI föreslår progressionsnivå 1–3 bara med ett citat ur
- * underlaget (Karims beslut 2026-10-22) – coachen godtar förslaget eller väljer själv. Utkastet skapas automatiskt en gång per
- * ärende och månad (rapportjobbet); "Skapa nytt AI-utkast" gör om det.
+ * godkända mötesrapporter, registrerad närvaro, anteckningarna i deltagarkortet och den godkända kartläggningen (med samtycke,
+ * personnummer borttagna, aldrig vem som skrev – beslut 4 2026-10-09 och Karims beslut 2026-12-02). Aldrig nivå, grupper eller
+ * taggar till AI. AI föreslår progressionsnivå 1–3 bara med ett citat ur underlaget (Karims beslut 2026-10-22); utkastet fylls i
+ * automatiskt där fälten fortfarande är AI:s och märks (Karims beslut 2026-12-02) – coachen ändrar och godkänner. Utkastet skapas
+ * automatiskt en gång per ärende och månad (rapportjobbet); "Skapa nytt AI-utkast" gör om det.
  */
 function AiDraftCard({ v }: { v: Ok }) {
   const draft = useCommand(monthlyDraft);
@@ -979,7 +1097,7 @@ function AiDraftCard({ v }: { v: Ok }) {
       return;
     }
     if (res.status === "failed") toast(res.error ?? "AI-utkastet kunde inte skapas. Skriv observationerna själv.", "error");
-    else if (res.status === "succeeded") toast("AI-utkasten är klara. Granska dem, godta förslagen som stämmer och välj själv där de inte gör det.");
+    else if (res.status === "succeeded") toast("AI-utkasten är ifyllda. Gå igenom dem och ändra det som inte stämmer.");
     else toast("AI skriver utkasten. De visas här när de är klara.");
   };
   return (

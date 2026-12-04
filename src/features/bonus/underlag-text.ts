@@ -54,10 +54,13 @@ export function underlagSections(u: BonusUnderlag, participantName: string): Und
       ["Aktiviteter", u.activities.length ? u.activities.map((a) => `${a.label} ${a.count}`).join(", ") : "Inga registrerade"],
     ],
   });
+  // Steg 1 (Karims beslut 2026-12-03): kartläggningen är bedömningen före – bara att den är godkänd och när.
+  const before: (readonly [string, string])[] = u.intake !== undefined ? [["Kartläggning (före)", u.intake ? `Godkänd ${date(u.intake.approvedOn)}` : "Ingen godkänd kartläggning"]] : [];
   if (u.progression) {
     out.push({
       title: "Progression före och efter",
       rows: [
+        ...before,
         [`Samlad status ${month(u.progression.first.month).toLowerCase()}`, u.progression.first.overall ?? "Framgår inte"],
         [`Samlad status ${month(u.progression.latest.month).toLowerCase()}`, u.progression.latest.overall ?? "Framgår inte"],
       ],
@@ -67,8 +70,16 @@ export function underlagSections(u: BonusUnderlag, participantName: string): Und
       },
       text: [`Skala: ${u.progression.scale}. Bara godkända månadsbedömningar.`],
     });
+  } else if (u.latestMonthly) {
+    out.push({
+      title: "Progression före och efter",
+      rows: [...before, [`Samlad status ${month(u.latestMonthly.month).toLowerCase()} (månadsbedömning)`, u.latestMonthly.overall ?? "Framgår inte"]],
+    });
   } else {
-    out.push({ title: "Progression före och efter", rows: [["Månadsbedömningar", "Det finns inte två godkända månadsbedömningar att jämföra."]] });
+    out.push({
+      title: "Progression före och efter",
+      rows: [...before, ["Månadsbedömningar", u.intake !== undefined ? "Det finns ingen godkänd månadsbedömning." : "Det finns inte två godkända månadsbedömningar att jämföra."]],
+    });
   }
   const result: (readonly [string, string])[] = [];
   if (u.reachedOn) result.push([u.step >= 3 ? "Resultatdatum" : "Datum", date(u.reachedOn)]);

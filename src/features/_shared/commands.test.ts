@@ -625,14 +625,18 @@ describe("coach.checkinSave (checkin.save)", () => {
 describe("coach.assessmentSave (assessment.save)", () => {
   const AREAS = ["narvaro_rutiner", "yrkesfardigheter", "arbetskapacitet", "sjalvstandighet", "digital_sjalvstandighet", "instruktioner", "arbetsgivarkontakter", "beredskap", "sprak_kommunikation", "ovrigt"];
   const all = (level: 0 | 1 | 2 | 3, observation = "") => Object.fromEntries(AREAS.map((k) => [k, { level, observation, nextStep: "" }]));
+  // Godkännandet gäller versionen som coachen gick igenom (expectedVersion krävs när raden finns).
+  const version = () => rows("monthly_assessments").find((m) => m.caseId === "case-260143" && m.month === "2027-01")!.version;
 
   it("nivå ≥ 1 utan observation → incomplete med missing", async () => {
-    const res = await run(assessmentSave, { caseId: "case-260143", month: "2027-01", areas: { ...all(0), yrkesfardigheter: { level: 2, observation: " " } }, overallStatus: "green", approve: true, reviewed: true }, amira());
+    // Utan versionen nekas godkännandet.
+    expect(await run(assessmentSave, { caseId: "case-260143", month: "2027-01", areas: all(0), overallStatus: "green", approve: true, reviewed: true }, amira())).toMatchObject({ ok: false, error: "conflict" });
+    const res = await run(assessmentSave, { caseId: "case-260143", month: "2027-01", areas: { ...all(0), yrkesfardigheter: { level: 2, observation: " " } }, overallStatus: "green", approve: true, reviewed: true, expectedVersion: version() }, amira());
     expect(res).toMatchObject({ ok: false, error: "incomplete", missing: ["yrkesfardigheter"], message: "Bedömningen kan inte godkännas: 1 område saknar uppgifter." });
     // Samlad status är ifylld från mötesrapporten i testdatat (Karims beslut 2026-10-22) – töms här för att pröva kontrollen.
     const ma0 = rows("monthly_assessments").find((m) => m.caseId === "case-260143" && m.month === "2027-01")!;
     rt.store.updateRow("monthly_assessments", ma0.id, { overallStatus: null });
-    const noStatus = await run(assessmentSave, { caseId: "case-260143", month: "2027-01", areas: all(0), overallStatus: null, approve: true, reviewed: true }, amira());
+    const noStatus = await run(assessmentSave, { caseId: "case-260143", month: "2027-01", areas: all(0), overallStatus: null, approve: true, reviewed: true, expectedVersion: version() }, amira());
     expect(noStatus).toMatchObject({ ok: false, error: "incomplete", missing: [] });
     expect(rows("monthly_assessments").find((m) => m.caseId === "case-260143" && m.month === "2027-01")!.status).toBe("draft");
   });
@@ -642,6 +646,7 @@ describe("coach.assessmentSave (assessment.save)", () => {
     const dormant = { plannedEmployerContact: plan0.plannedEmployerContact, plannedAdaptation: plan0.plannedAdaptation, nextCustomerMeeting: plan0.nextCustomerMeeting };
     const res = await run(assessmentSave, {
       caseId: "case-260143", month: "2027-01", areas: all(1, "Kom i tid till samtliga tillfällen under månaden."), summary: "Sammanfattning", overallStatus: "green", approve: true, reviewed: true,
+      expectedVersion: version(),
       // En flik från före Karims beslut 2026-12-02 skickar de borttagna fälten: de tas emot men sparas inte.
       plan: { goal1: "Mål 1", plannedEmployerContact: "Studiebesök", plannedAdaptation: "Bildstöd", nextCustomerMeeting: "2027-03-01" },
     }, amira());
@@ -841,8 +846,15 @@ describe("ekonomi", () => {
     });
     const lines = rows("invoice_lines").filter((l) => l.invoiceDraftId === JAN);
     expect(lines).toHaveLength(lineCount);
-    expect(new Set(lines.map((l) => l.caseId)).size).toBe(lineCount);
-    expect(lines.every((l) => /^BOT-\d{2}-\d{4} · v\. /.test(l.description) && l.isoWeeks.length === l.quantity && l.note.includes("Upparbetat"))).toBe(true);
+    // En rad per ärende för veckorna, och en rad per skickat bonussteg på samma faktura (Karims beslut 2026-12-03).
+    const weekLines = lines.filter((l) => !l.bonusClaimId);
+    const bonusLines = lines.filter((l) => l.bonusClaimId);
+    expect(new Set(weekLines.map((l) => l.caseId)).size).toBe(weekLines.length);
+    expect(weekLines.every((l) => /^BOT-\d{2}-\d{4} · v\. /.test(l.description) && l.isoWeeks.length === l.quantity && l.note.includes("Upparbetat"))).toBe(true);
+    expect(bonusLines.map((l) => [l.id, l.quantity, l.isoWeeks.length]).sort()).toEqual([
+      [`${JAN}:case-260008:steg3`, 1, 0], [`${JAN}:case-260008:steg5`, 1, 0], [`${JAN}:case-260027:steg3`, 1, 0], [`${JAN}:case-260027:steg5`, 1, 0],
+    ]);
+    expect(bonusLines.every((l) => /^BOT-\d{2}-\d{4} · Bonussteg \d · /.test(l.description) && l.note.startsWith("Bonussteg "))).toBe(true);
     expect(rows("audit_log").pop()).toMatchObject({ action: "billing.fortnox_created", details: { created: 0, skippedAlreadyCreated: 1 } });
     expect(rows("fortnox_runs").filter((r) => r.month === "2027-01").map((r) => [r.created, r.skipped])).toEqual([[1, 0], [0, 1]]);
     // Historiska månader som redan är fakturerade skapas inte igen

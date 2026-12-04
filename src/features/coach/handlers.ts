@@ -12,12 +12,13 @@ import { addDays, dayOf, isoWeek, monthKey, timeOf, type LocalDate, type LocalDa
 import { by, uniq } from "@/core/util";
 import { UniqueError } from "@/data/repo";
 import { TRACKS } from "@/data/seed/constants";
-import type { Activity, AiRun, AiRunKind, Attendance, Case, CheckIn, CheckInAiDraft, Deviation, IntakeAssessment, MonthlyAssessment, TranscriptLine } from "@/data/schema";
+import type { Activity, AiRun, AiRunKind, AreaAssessment, Attendance, Case, CheckIn, CheckInAiDraft, Deviation, IntakeAssessment, MonthlyAssessment, TranscriptLine } from "@/data/schema";
 import { simulateCheckInSuggestions, simulatedTranscript, type AiSource, type CheckInSuggestions } from "../_shared/ai-sim";
 import { canEditCase, contractOf, customerDecisionTask, notifyReferrer, upsert } from "../_shared/context";
 import { blankArea, newAssessment, newCheckIn, newIntake, newPlan } from "../_shared/rows";
+import { closeHeldTask } from "./auto-approve";
 import { assessmentNotNeededText, loadPrefill, prefillAssessmentId, prefilledPlan, prefillPlanId, refreshMonthlyPrefill, refreshPrefillAfterAttendance } from "../_shared/monthly-prefill";
-import { approvalCounts, keptPrefill, levelSourceOf, missingAreas, nextLevelSource, withAutoAreas } from "@/core/monthly-prefill";
+import { approvalCounts, hasAiFilled, keptPrefill, levelSourceOf, missingAreas, nextLevelSource, observationSourcesFor, withAutoAreas } from "@/core/monthly-prefill";
 import {
   aiRun, assessmentSave, attendanceSet, attendanceSetAll, checkinDiscard, checkinSave, deviationCallCustomer, deviationSave, eventAdd, intakeDiscard, intakeSave, NOT_REVIEWED_TEXT,
   resultVerify,
@@ -25,7 +26,6 @@ import {
 import { publishWeeklyIfComplete, type WeeklyPublished } from "../_shared/weekly";
 import { trainFromAttendance } from "../_shared/progress-goals";
 import { checkAbsenceDeviations } from "../_shared/absence-deviation";
-import { ensureBonusClaims } from "../bonus/ensure";
 import { otherDeviationLockFor } from "../_shared/other-deviation";
 import { DEVIATION_PNR_TEXT, deviationHasPnr, OTHER_DEVIATION_LOCK_TEXT, otherDeviationCreatedAt, otherDeviationId, otherDeviationMonth } from "@/core/deviations";
 import { otherObstacleOf } from "@/core/labels";
@@ -343,16 +343,9 @@ handleCommand(checkinSave, { roles: ["coach"] }, async (ctx, p) => {
   if (p.approve) {
     const { cfg } = await contractOf(ctx, c.contractId);
     await refreshMonthlyPrefill(ctx, c, monthKey(ci.heldAt), cfg, { checkInId: ci.id });
-    // Aktiviteter före progressionsersättning (Karims beslut 2026-12-02): de ikryssade aktiviteterna kan uppfylla en punkt i steg 1–2 –
-    // ärendet prövas direkt, med samma regel som jobbet (som delmal.uppnatt). Bara ett internt förslag (status suggested) som en
-    // människa granskar och skickar – inget går till kommunen. Bästa försök: mötesrapporten är redan godkänd, och jobbet prövar igen.
-    if (ci.activitiesDone.length) {
-      try {
-        await ensureBonusClaims(ctx, { floor: null, caseIds: [c.id] });
-      } catch (e) {
-        console.error("mötesrapporten: förslaget om progression och resultat kunde inte prövas", (e as { code?: unknown; name?: unknown } | null)?.code ?? (e as { name?: unknown } | null)?.name ?? "error");
-      }
-    }
+    // Progression och resultat prövas inte här (Karims beslut 2026-12-03, G2 "Nej, delmålet räcker"): ingen punkt i steg 1–2 beror
+    // längre på mötesrapportens aktiviteter, och ingenting går till kommunen när en mötesrapport godkänns (SPEC beslutsblocket
+    // 2026-12-02, mötet punkt 4) – delmålen och händelserna prövas där de registreras och av jobbet.
   }
   return ok({ checkInId: ci.id, deviationId, deviationLocked, rawTranscriptDeletedAt: ci.ai?.rawTranscriptDeletedAt ?? null, savedAt: now, version: ci.version });
 });
@@ -500,6 +493,9 @@ handleCommand(deviationCallCustomer, { roles: CASE_EDITORS }, async (ctx, p) => 
   return ok({ messageId });
 });
 
+/** Godkännandet stoppas: det finns AI-ifyllda uppgifter kvar men inget samtycke till AI. */
+const AI_FILLED_WITHOUT_CONSENT = "Bedömningen kan inte godkännas: deltagaren har inte samtycke till AI. Ändra det som är ifyllt från AI-utkastet.";
+
 // ---------------------------------------------------------------- assessment.save
 handleCommand(assessmentSave, { roles: ["coach"] }, async (ctx, p) => {
   if (p.autosave && p.approve) return fail("invalid", AUTOSAVE_APPROVE);
@@ -525,6 +521,9 @@ handleCommand(assessmentSave, { roles: ["coach"] }, async (ctx, p) => {
   // En godkänd bedömning ändras inte (rapporten byggs av den) – inte heller av en autosparning från en annan flik.
   if (existing && existing.status === "approved") return fail("approved", ASSESSMENT_APPROVED);
   if (versionMismatch(existing, p.expectedVersion)) return fail("conflict", CONFLICT);
+  // Godkännandet gäller versionen som coachen gick igenom (granskningen efter Karims beslut 2026-12-02): utan den nekas det, så att något
+  // som AI-utkastet skrivit in efter genomgången aldrig godkänns utan en ny genomgång (jobbet ger raden en ny version).
+  if (p.approve && existing && p.expectedVersion == null) return fail("conflict", CONFLICT);
   if (!existing) {
     // En bedömning skapas bara för en månad som behöver den (samma regel som rapportjobbet, needsAssessment). Deltagarkortet och
     // sidan ber aldrig om en sådan bedömning ("Ingen månadsrapport") – här stoppas en flik som öppnades innan startdatumet
@@ -545,10 +544,11 @@ handleCommand(assessmentSave, { roles: ["coach"] }, async (ctx, p) => {
   const ma: MonthlyAssessment = existing ?? { ...newAssessment({ id: prefillAssessmentId(c.id, p.month), caseId: c.id, month: p.month }), areas: pre?.areas ?? {} };
   const before = { summary: existing?.summary ?? pre?.summary ?? "", overallStatus: existing?.overallStatus ?? pre?.overallStatus ?? null, plan: curPlan ?? pre?.plan ?? null };
   const marks = existing ? (existing.prefill ?? {}) : (pre?.prefill ?? {});
-  // Bara avtalets progressionsområden. Nivån sätts av coachens sparning – AI:s förslag ligger kvar som förslag och skrivs
-  // aldrig i nivån av servern. Ursprunget (auto/coach/ai) kontrolleras: nextLevelSource.
+  // Bara avtalets progressionsområden. Coachens sparning kan aldrig hitta på ett AI-förslag: ursprunget (auto/coach/ai) kontrolleras
+  // (nextLevelSource). AI-utkastet fyller själv i kontrollerade förslag i jobbet (applyAiDraft, Karims beslut 2026-12-02).
   const known = new Set([...cfg.progression.areas, ...cfg.progression.optionalAreas]);
   const areas = withAutoAreas(ma.areas, cfg.progression.areas);
+  const beforeAreas = { ...areas };
   const accepted: string[] = [];
   for (const [k, v] of Object.entries(p.areas ?? {})) {
     if (!known.has(k)) continue;
@@ -557,7 +557,11 @@ handleCommand(assessmentSave, { roles: ["coach"] }, async (ctx, p) => {
     const level = v.level !== undefined ? v.level : cur.level;
     const source = nextLevelSource(cur, level ?? null, claimed);
     if (source === "ai" && levelSourceOf(cur) !== "ai") accepted.push(k);
-    areas[k] = { ...cur, ...defined(rest), ...(source ? { levelSource: source } : {}) };
+    const next: AreaAssessment = { ...cur, ...defined(rest), ...(source ? { levelSource: source } : {}) };
+    // Källorna för observationen (Karims beslut 2026-12-02 d, internt): AI-utkastets när texten är exakt utkastets, annars inga. Servern
+    // sätter dem – skärmen skickar dem aldrig.
+    if ((next.observation ?? "").trim() !== (cur.observation ?? "").trim()) next.observationSources = observationSourcesFor(next);
+    areas[k] = next;
   }
   ma.areas = areas;
   if (p.summary != null) ma.summary = p.summary;
@@ -575,8 +579,14 @@ handleCommand(assessmentSave, { roles: ["coach"] }, async (ctx, p) => {
       })()
     : null;
   // "Ifyllt automatiskt – kontrollera": ett fält som coachen ändrat är inte längre förifyllt.
-  ma.prefill = keptPrefill(marks, before, { summary: ma.summary, overallStatus: ma.overallStatus, plan: nextPlan ?? curPlan ?? pre?.plan ?? null });
-  const counts = approvalCounts(areas, cfg.progression.areas);
+  ma.prefill = keptPrefill(marks, { ...before, areas: beforeAreas }, { summary: ma.summary, overallStatus: ma.overallStatus, plan: nextPlan ?? curPlan ?? pre?.plan ?? null, areas });
+  const counts = approvalCounts(areas, cfg.progression.areas, ma.prefill);
+  // Utan samtycke till AI godkänns aldrig något som AI-utkastet fyllt i och som coachen inte rört – nivåer, observationer,
+  // sammanfattningen eller planens planerade aktiviteter (granskningen av Karims beslut 2026-12-02). arenden.consentSet tar bort det när
+  // samtycket återkallas – det här stoppar det som ändå står kvar, tills coachen ändrat det.
+  if (p.approve && hasAiFilled(ma.prefill) && !aiAllowed(c, await ctx.repo.table("persons").get(c.personId))) {
+    return fail("ai_without_consent", AI_FILLED_WITHOUT_CONSENT);
+  }
   if (p.approve) {
     const missing = missingAreas(areas, cfg.progression.areas, cfg.progression.observationRequiredFromLevel);
     if (missing.length || !ma.overallStatus) {
@@ -614,6 +624,15 @@ handleCommand(assessmentSave, { roles: ["coach"] }, async (ctx, p) => {
   // En loggrad per anteckning: bara id:n och månaden – aldrig texten.
   for (const id of usedNotes) {
     await ctx.audit({ action: "case_note.used_in_summary", entity: "case_note", entityId: id, contractId: c.contractId, details: { caseId: c.id, month: p.month } });
+  }
+  // Uppgiften "Månadsbedömningen … väntar på dig" (det automatiska godkännandet stoppades, Karims beslut 2026-12-03) är klar – sist och
+  // utan att stoppa godkännandet: går den inte att stänga nu stänger rapportjobbet den (finishApproved i ./auto-approve.ts).
+  if (p.approve) {
+    try {
+      await closeHeldTask(ctx, ma.id, "Godkänd av coachen.");
+    } catch {
+      /* rapportjobbet stänger uppgiften */
+    }
   }
   return ok({ assessmentId: ma.id, savedAt: ctx.now(), version: ma.version });
 });

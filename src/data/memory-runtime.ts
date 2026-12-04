@@ -12,7 +12,11 @@
 // slut (organisationens klockslag) – före rapportutkasten, med samma golv: nyinläst testdata får ingen automatisk närvaro.
 // Månadens fakturakörning (src/features/ekonomi/ensure-runs.ts) skapas i samma steg som rapportutkasten, med samma golv – som
 // jobbet i testmiljön och produktionen. Likaså de förifyllda månadsbedömningarna och AI-utkasten till dem
-// (src/features/coach/ensure-assessments.ts, Karims beslut 2026-10-22) – AI-jobbet körs direkt med den simulerade AI:n.
+// (src/features/coach/ensure-assessments.ts, Karims beslut 2026-10-22) – AI-jobbet körs direkt med den simulerade AI:n. Det
+// automatiska godkännandet av månadsbedömningarna (src/features/coach/auto-approve.ts, Karims beslut 2026-12-03) körs efter dem och
+// dessutom en gång per dag när dagen byts (avtalets arbetsdag är ingen vecko- eller månadsgräns) och när en bedömning som klarade
+// kontrollen har stått oförändrad länge nog (recheckAt – AUTO_APPROVE_STABLE_MINUTES efter den första körningen som såg den) – med samma
+// golv.
 import { execute, isSilentCommand } from "@/api/handlers";
 import { executeViewAs } from "@/api/view-as";
 import type { Ctx } from "@/api/server";
@@ -26,6 +30,7 @@ import { createMemoryAttachments } from "@/features/_shared/attachment-port";
 import { createMemoryAudio } from "@/features/_shared/audio-port";
 import { createSimulatedFortnox } from "@/features/_shared/fortnox-port";
 import { isParticipantRecipient, MESSAGING_OFF, memoryDeliveryStatus, type MessagingStatus } from "@/features/_shared/messaging-port";
+import { ensureAutoApprovals } from "@/features/coach/auto-approve";
 import { ensureMonthlyAssessments } from "@/features/coach/ensure-assessments";
 import { ensureBillingRuns } from "@/features/ekonomi/ensure-runs";
 import { ensureReports, type ReportScheduleState } from "@/features/rapporter/ensure";
@@ -156,7 +161,21 @@ export function createMemoryRuntime(opts: {
   // Nivåaktiviteternas tillfällen och målgruppernas inbjudningar (Karims beslut 2026-10-22): en gång per dag, första gången när
   // dagen byts efter inläsningen – testdatat har redan tillfällena 14 dagar framåt och sina inbjudningar (samma golv som rapporterna).
   let groupsCheckedDay: string = opts.clock.now().slice(0, 10);
+  // Det automatiska godkännandet av månadsbedömningarna (Karims beslut 2026-12-03): när dagen byts, oavsett klockslag (dagen börjar
+  // kl. 00.00) – och vid vecko- och månadsgränserna efter förifyllnaden. Golvet gör att nyinläst testdata inte ändras.
+  let approveCheckedDay: string = opts.clock.now().slice(0, 10);
+  // En bedömning klarade kontrollen men har inte stått oförändrad länge nog: steget körs igen från den tiden (som jobbet var tionde minut).
+  let approveRecheckAt: string | null = null;
   let ensuring: Promise<void> | null = null;
+  /** Det automatiska godkännandet (Karims beslut 2026-12-03) – och när steget ska köras igen för det som väntar. */
+  async function runAutoApprovals(now: string): Promise<void> {
+    try {
+      approveRecheckAt = (await ensureAutoApprovals(ctxFor(SYSTEM_ACTOR), { floor: reportState.floor })).recheckAt;
+    } catch (e) {
+      console.error("automatiskt godkännande: kunde inte göras", e instanceof Error ? e.name : typeof e);
+    }
+    approveCheckedDay = now.slice(0, 10);
+  }
   const orgRows = () => (system as unknown as { table(n: "org_settings"): { list(): Promise<Tables["org_settings"][]> } }).table("org_settings").list();
   async function ensureScheduledReports(): Promise<void> {
     while (ensuring) await ensuring;
@@ -165,7 +184,8 @@ export function createMemoryRuntime(opts: {
     const attendanceDue = attendanceNext === null || attendanceNext <= now;
     // Tillfällena och inbjudningarna bara dagtid (isSystemSendTime – som jobbet): på natten väntar steget till efter 08.00.
     const groupsDue = now.slice(0, 10) !== groupsCheckedDay && isSystemSendTime(now);
-    if (!reportsDue && !attendanceDue && !groupsDue) return;
+    const approveDue = now.slice(0, 10) !== approveCheckedDay || (approveRecheckAt != null && approveRecheckAt <= now);
+    if (!reportsDue && !attendanceDue && !groupsDue && !approveDue) return;
     ensuring = (async () => {
       if (attendanceDue) {
         try {
@@ -220,6 +240,8 @@ export function createMemoryRuntime(opts: {
         } catch (e) {
           console.error("månadsbedömningar: kunde inte skapas", e instanceof Error ? e.name : typeof e);
         }
+        // Det automatiska godkännandet efter förifyllnaden (samma golv).
+        await runAutoApprovals(now);
         // Månadens fakturakörning när månaden är slut (samma golv: testdatat har sina körningar).
         try {
           await ensureBillingRuns(ctxFor(SYSTEM_ACTOR), { floor: reportState.floor });
@@ -240,6 +262,8 @@ export function createMemoryRuntime(opts: {
         }
         checkedAt = now;
       }
+      // En ny dag utan vecko- eller månadsgräns: det automatiska godkännandet för sig (samma steg som jobbet var tionde minut).
+      if (approveDue && !reportsDue) await runAutoApprovals(now);
     })();
     try {
       await ensuring;
@@ -292,5 +316,6 @@ export function createMemoryRuntime(opts: {
   }
 
   // ctxFor: en hanterares Ctx för en aktör – för tester av delade hjälpare som inte är kommandon (t.ex. notifyParticipant).
-  return { store, run, clock: opts.clock, raw: () => store.raw(), ai, audio, attachments, ensureScheduledReports, selfRegister: selfRegisterMemory, ctxFor };
+  // fortnox: den simulerade porten – testerna läser vad den tagit emot (raderna per artikel och bilagan, Karims beslut 2026-12-03).
+  return { store, run, clock: opts.clock, raw: () => store.raw(), ai, audio, attachments, fortnox, ensureScheduledReports, selfRegister: selfRegisterMemory, ctxFor };
 }

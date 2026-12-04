@@ -5,6 +5,7 @@ import { handleQuery, type Ctx } from "@/api/server";
 import { hidesCommercial, visibleNotifications } from "@/api/tester-access";
 import { loadDb } from "@/api/load";
 import { alerts, type AlertItem } from "@/core/alerts";
+import { heldTaskReasons, isAutoApproved } from "@/core/auto-approve";
 import { progressStepLabel } from "@/core/bonus";
 import { attendanceStats, repeatedAbsence, unregistered } from "@/core/attendance";
 import { phaseSince, stuck } from "@/core/cases";
@@ -32,6 +33,7 @@ import { ACTIVITY_TYPES, GOALS, OBSTACLES, TRACKS } from "@/data/seed/constants"
 import { orgSettingsFor } from "../_shared/context";
 import { ordersToReceive } from "../_shared/intake";
 import { aiOff, internalNoteIds, RECORDING_BLOCK_TEXT, recordingBlock } from "../_shared/ai-port";
+import { draftNeedsReview } from "../_shared/auto-approve-holds";
 import { recordingOffered } from "../_shared/ai-types";
 import { aiRunError, type MonthlyDraftOutput } from "../_shared/voice-jobs";
 import { loadPrefill } from "../_shared/monthly-prefill";
@@ -284,6 +286,15 @@ handleQuery(minVecka, { roles: ["coach"] }, async (ctx): Promise<MinVeckaView> =
   // testare. Bara läsning via ctx.repo (policyn för bonus_claims).
   const bonusModelOf = (contractId: string) => bonusModel(envs.find((e) => e.contractId === contractId)?.cfg);
   const suggested = hidesCommercial(ctx.actor) || !ids.length ? [] : await ctx.repo.table("bonus_claims").list({ caseId: { in: ids }, status: "suggested" });
+  // Månadsbedömningar som inte godkändes automatiskt (Karims beslut 2026-12-03): uppgifterna till mig – läst via ctx.repo (policyn för
+  // tasks: mottagaren). Texten har bara månaden och orsakerna; namnet kommer från ärendet som coachen redan ser.
+  const heldTasks = (await ctx.repo.table("tasks").list({ kind: "assessment_held", status: "open", toId: me })).sort(by("createdAt"));
+  const held: MinVeckaView["held"] = [];
+  for (const t of heldTasks) {
+    const c = t.caseIds.length === 1 ? caseById.get(t.caseIds[0]) : undefined;
+    if (!c || !t.month) continue;
+    held.push({ taskId: t.id, ...row(c), month: t.month, reasons: heldTaskReasons(t.text, t.month) });
+  }
   return {
     now,
     autoPresentAt: auto.autoPresent ? auto.autoPresentAt : null,
@@ -324,6 +335,7 @@ handleQuery(minVecka, { roles: ["coach"] }, async (ctx): Promise<MinVeckaView> =
       checkInId: ci.id, ...row(caseById.get(ci.caseId) as Case), heldAt: ci.heldAt, inputMethod: ci.inputMethod,
       audioDeletedAt: ci.ai?.audioDeletedAt ?? null, rawTranscriptDeleteBy: ci.ai?.rawTranscriptDeleteBy ?? null,
     })),
+    held,
     monthly: {
       month: pm, dueAt: monthDue ?? `${monthEnd(addMonths(pm, 1))}T23:59`, dueNote: monthDueNote(main.cfg),
       done: assessments.length - maOpen.length, total: assessments.length,
@@ -522,8 +534,9 @@ handleQuery(casePicker, { roles: ["coach"] }, async (ctx, p) => {
       const ma = assessmentFor(db, c.id, month);
       rows.push({
         ...base,
+        // Godkänd automatiskt den 3:e arbetsdagen (Karims beslut 2026-12-03) – text och ikon, bara internt.
         badge: ma?.status === "approved"
-          ? { tone: "blue", icon: "check", text: "Godkänd" }
+          ? { tone: "blue", icon: "check", text: isAutoApproved(ma) ? "Godkänd automatiskt" : "Godkänd" }
           : !ma || hasPrefill(ma) ? { tone: "outline", icon: "edit", text: "Ifylld automatiskt – gå igenom" } : { tone: "outline", icon: "edit", text: "Utkast" },
         note: null,
       });
@@ -664,8 +677,14 @@ handleQuery(assessmentPage, { roles: ["coach"] }, async (ctx, p) => {
   const db = await loadDb(ctx.repo, ["monthly_assessments", "monthly_plans", "check_ins", "activities", "attendance", "outcome_events", "reports"], {
     monthly_assessments: byCase, monthly_plans: byCase, check_ins: byCase, activities: byCase, attendance: byCase, outcome_events: byCase, reports: { caseId: c.id, kind: "monthly", month },
   });
+  // Lagrad text visas som den är – koden skriver aldrig om den (samordnarens beslut 2026-12-03).
   const ma = assessmentFor(db, c.id, month);
   const plan = planOf(db, c.id, month);
+  // Ett AI-utkast som hänvisar till underlaget märks "kontrollera": märkt när det skrevs (needsReview) eller – för utkast från före
+  // märkningen – samma kontroll nu (hasSourceRefs, bara läsning).
+  // Samma regel som kontrollen före det automatiska godkännandet (draftNeedsReview i src/features/_shared/auto-approve-holds.ts).
+  // Med källornas dagar (månadens godkända mötesrapporter och anteckningar, reviewSources nedan) – som kontrollen i jobbet.
+  const review = (text: string, flagged?: boolean) => draftNeedsReview({ text, needsReview: flagged }, month, reviewSources);
   // En månad som inte behöver någon månadsbedömning (för få inskrivna dagar – samma regel som rapportjobbet, coachens sparning
   // och AI-utkastet, needsAssessment) och inte har någon: sidan visar talen i stället för formuläret och AI-knappen.
   const need = monthReportNeed(c, month, env.cfg.reportSchedule?.monthly?.minEnrolledDays);
@@ -679,6 +698,8 @@ handleQuery(assessmentPage, { roles: ["coach"] }, async (ctx, p) => {
   const mStart = `${month}-01`;
   const mEnd = monthEnd(month);
   const cis = checkInsOf(db, c.id).filter((x) => x.status === "approved" && x.heldAt >= mStart && x.heldAt <= `${mEnd}T23:59`).sort(by("heldAt"));
+  const monthNoteRows = await monthNotes(ctx, c.id, month);
+  const reviewSources = { checkIns: cis, notes: monthNoteRows.map((n) => ({ date: n.occurredOn })) };
   const att = attendanceStats(db, c.id, mStart, mEnd, env);
   const events = eventsOf(db, c.id).filter((e) => e.occurredOn >= mStart && e.occurredOn <= mEnd);
   const rep = db.reports[0] ?? null;
@@ -690,6 +711,9 @@ handleQuery(assessmentPage, { roles: ["coach"] }, async (ctx, p) => {
     .filter((r) => goalOf.get(r.goalId)?.areaKey === key && !!r.achievedOn)
     .sort((a, b) => ((a.achievedOn ?? "") < (b.achievedOn ?? "") ? -1 : 1))
     .map((r) => ({ label: goalOf.get(r.goalId)?.label ?? "", achievedOn: r.achievedOn as LocalDate, auto: r.source === "auto" }));
+  const aiDraft = aiOk ? await latestMonthlyDraft(ctx, c.id, month, cis.map((x) => x.approvedAt ?? "").sort().pop() ?? null, reviewSources) : null;
+  // Sammanfattningens utkast i raden har ingen egen märkning: märkt i körningen (needsReview) när texten är körningens, annars kontrollen.
+  const summaryReview = (text: string) => review(text, aiDraft?.summary?.text.trim() === text.trim() && aiDraft.summary.needsReview);
   return {
     kind: "ok" as const,
     now: env.now,
@@ -703,26 +727,37 @@ handleQuery(assessmentPage, { roles: ["coach"] }, async (ctx, p) => {
     progressionRule: { clearFromLevel: prog.clearFromLevel, anyFromLevel: prog.anyFromLevel, ...progressionRuleText(env.cfg) },
     areas: prog.areas.map((key) => {
       const a = areaRows[key];
-      const obs = aiOk && a?.aiObservationDraft ? { text: a.aiObservationDraft.text, sources: [...(a.aiObservationDraft.sources ?? [])], noEvidence: !!a.aiObservationDraft.noEvidence } : null;
-      // AI:s nivåförslag visas bara med belägg (citat, källa, dag) – ett förslag utan belägg (äldre utkast) visas inte.
-      const ev = aiOk && !obs?.noEvidence && a?.aiLevelSuggestion != null && a.aiLevelEvidence ? a.aiLevelEvidence : null;
+      // Utkastet som det skrevs – texten ändras aldrig. needsReview: texten hänvisar till underlaget (inte ifylld, "kontrollera").
+      const d = a?.aiObservationDraft;
+      const obs = aiOk && d
+        ? { text: d.text, sources: [...(d.sources ?? [])], noEvidence: !!d.noEvidence, needsReview: !d.noEvidence && review(d.text, d.needsReview) }
+        : null;
+      // AI:s nivåförslag visas bara med belägg (citat, källa, dag) – ett förslag utan belägg (äldre utkast) visas inte. En nivå som
+      // kommer från AI (ifylld eller godtagen) visar sitt citat också när det senaste utkastet till observationen saknar belägg.
+      const levelIsAi = levelSourceOf(a) === "ai" && a?.level != null && a.level === a.aiLevelSuggestion;
+      const ev = aiOk && (!obs?.noEvidence || levelIsAi) && a?.aiLevelSuggestion != null && a.aiLevelEvidence ? a.aiLevelEvidence : null;
       return {
         key, label: prog.areaLabels[key] ?? key, level: (a?.level ?? null) as ProgressLevel | null, observation: a?.observation ?? "", nextStep: a?.nextStep ?? "",
         levelSource: levelSourceOf(a),
         aiLevelSuggestion: ev ? ((a?.aiLevelSuggestion ?? null) as ProgressLevel | null) : null,
         aiLevelEvidence: ev ? { quote: ev.quote, source: ev.source, date: ev.date } : null,
         aiObservationDraft: obs,
+        // Källorna för AI:s text i observationen (internt) – bara så länge texten står kvar.
+        observationSources: a?.observationSources?.length && (a.observation ?? "").trim() ? [...a.observationSources] : null,
         achievedGoals: achievedIn(key),
       };
     }),
     assessment: ma
       ? {
           status: ma.status, decidedAt: ma.decidedAt, summary: ma.summary ?? "", aiSummaryDraft: aiOk ? ma.aiSummaryDraft : null, overallStatus: ma.overallStatus, version: ma.version,
+          autoApproved: isAutoApproved(ma),
+          aiSummaryDraftNeedsReview: aiOk && !!ma.aiSummaryDraft?.trim() && summaryReview(ma.aiSummaryDraft),
           saved: true, prefill: marks, overallFrom: marks.overallStatus?.heldAt ?? null,
         }
       : pre
         ? {
-            status: "draft" as const, decidedAt: null, summary: pre.summary, aiSummaryDraft: null, overallStatus: pre.overallStatus, version: null, saved: false,
+            status: "draft" as const, decidedAt: null, summary: pre.summary, aiSummaryDraft: null, aiSummaryDraftNeedsReview: false, overallStatus: pre.overallStatus, version: null, saved: false,
+            autoApproved: false,
             prefill: marks, overallFrom: marks.overallStatus?.heldAt ?? null,
           }
         : null,
@@ -740,9 +775,9 @@ handleQuery(assessmentPage, { roles: ["coach"] }, async (ctx, p) => {
     dueAt: due,
     dueNote: monthDueNote(env.cfg),
     goals: [...(GOALS[Math.min(5, c.phase)] ?? [])],
-    aiDraft: aiOk ? await latestMonthlyDraft(ctx, c.id, month, cis.map((x) => x.approvedAt ?? "").sort().pop() ?? null) : null,
+    aiDraft,
     aiOff: aiOff(ctx),
-    notes: await monthNotes(ctx, c.id, month),
+    notes: monthNoteRows,
     // Övrig avvikelse (Karims beslut 2026-11-25): samma låsning som sparningen (coach.deviationSave med månad).
     otherDeviation: {
       description: (await ctx.repo.table("deviations").get(otherDeviationId(c.id, month)))?.description ?? null,
@@ -770,12 +805,14 @@ async function monthNotes(ctx: Ctx, caseId: string, month: MonthKey): Promise<{ 
  * Senaste AI-utkastet för månaden (coach.monthlyDraft) – körningen i ai_runs (inputRef = månaden). lastApprovedAt: när den senast
  * godkända mötesrapporten i månaden godkändes – är den senare än utkastet saknas den i utkastet (newerCheckIn).
  */
-async function latestMonthlyDraft(ctx: Ctx, caseId: string, month: MonthKey, lastApprovedAt: LocalDateTime | null) {
+async function latestMonthlyDraft(ctx: Ctx, caseId: string, month: MonthKey, lastApprovedAt: LocalDateTime | null, sources: Parameters<typeof draftNeedsReview>[2]) {
   const runs = (await ctx.repo.table("ai_runs").list({ caseId, kind: "monthly_draft" })).filter((r) => r.inputRef === month);
   const run = runs.sort(by("createdAt")).pop();
   if (!run) return null;
   const out = run.status === "succeeded" ? (run.output as MonthlyDraftOutput | null) : null;
-  const draft = (d: MonthlyDraftOutput["plan"] | undefined) => (d ? { text: d.text, sources: [...d.sources], noEvidence: d.noEvidence } : null);
+  // Utkastet som det skrevs – texten ändras aldrig. needsReview: märkt när det skrevs, eller samma kontroll nu för ett äldre utkast.
+  const draft = (d: MonthlyDraftOutput["plan"] | undefined) =>
+    d ? { text: d.text, sources: [...d.sources], noEvidence: d.noEvidence, needsReview: draftNeedsReview(d, month, sources) } : null;
   return {
     aiRunId: run.id, status: run.status, error: aiRunError(run)?.text ?? null, createdAt: run.createdAt, plan: draft(out?.plan), summary: draft(out?.summary),
     newerCheckIn: run.status === "succeeded" && !!lastApprovedAt && lastApprovedAt > run.createdAt,

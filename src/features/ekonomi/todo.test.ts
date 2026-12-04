@@ -22,16 +22,18 @@ const lars = (): Actor => listPersonas(rt.raw()).find((x) => x.actor.userId === 
 const q = <D extends QueryDef<any, any>>(def: D, input: ParamsOf<D>, actor: Actor) => rt.run("query", def.key, input, actor) as Promise<ResultOf<D>>;
 
 describe("invoiceTodos – en rad per faktura", () => {
-  it("testdatat: januarifakturan, den returnerade tilläggsfakturan, januaris bonusfaktura och uppgiften – sorterade på sista tid", async () => {
+  it("testdatat: januarifakturan, den returnerade tilläggsfakturan och uppgiften – sorterade på sista tid", async () => {
     const v = await q(ekoStart, {}, lars());
     const rows = invoiceTodos(v, DEMO_START);
-    expect(rows.map((r) => r.title)).toEqual(["Faktura januari 2027", "Tilläggsfaktura 2 · december 2026", "Bonusfaktura januari 2027", "Uppgift från Johan Berg"]);
-    const [jan, dec, bonus, task] = rows;
+    // Bonusstegen står på januarifakturan (Karims beslut 2026-12-03) – ingen egen bonusfaktura.
+    expect(rows.map((r) => r.title)).toEqual(["Faktura januari 2027", "Tilläggsfaktura 2 · december 2026", "Uppgift från Johan Berg"]);
+    const [jan, dec, task] = rows;
     // Januari: sista dag i Fortnox, referensen saknas och tre veckor utan närvaro – knappen fyller i referensen (stoppar fakturan).
     expect(jan.dueAt).toBe(v.current?.due);
     expect(jan.notes[0]).toMatch(/^Beställarreferens saknas/);
     expect(jan.notes[1]).toBe("4 veckor utan närvaro att godkänna: BOT-26-0157 v. 3, BOT-26-0159 v. 2, BOT-27-0031 v. 4, BOT-27-0043 v. 4.");
-    expect(jan.notes[2]).toMatch(/^125 rader · 357 veckor · 512 932 kr exkl\. moms · stoppad/);
+    // Bonusstegen står på samma faktura som veckorna (Karims beslut 2026-12-03).
+    expect(jan.notes[2]).toMatch(/^129 rader · 357 veckor · 4 bonussteg · 528 932 kr exkl\. moms · stoppad/);
     expect(jan.action).toMatchObject({ kind: "ref", invoiceId: jan.invoiceId });
     // December: returnerad, spärrad referens och preskriptionsrisken för båda ärendena på fakturan – en rad.
     expect(dec.dueAt).toBe("2027-02-06");
@@ -39,7 +41,16 @@ describe("invoiceTodos – en rad per faktura", () => {
     expect(dec.notes.some((n) => n.startsWith("Returnerad av kommunen"))).toBe(true);
     expect(dec.action).toMatchObject({ kind: "ref", invoiceId: dec.invoiceId });
     expect(task.action).toMatchObject({ kind: "task" });
-    // Bonusfakturan (Karims beslut 2026-11-04): ingen tidsgräns, antal bonussteg och beloppet – knappen öppnar bonusfakturan.
+  });
+
+  it("med en egen bonusfaktura (beslutet 2026-11-04, separateInvoice true och invoiceOn approved): en rad för bonusfakturan", async () => {
+    const k = rt.raw().get("contracts", "c-bot")!;
+    const cfg = structuredClone(k.config);
+    cfg.bonus = { ...cfg.bonus!, separateInvoice: true, invoiceOn: "approved" };
+    rt.store.updateRow("contracts", k.id, { config: cfg });
+    const v = await q(ekoStart, {}, lars());
+    const bonus = invoiceTodos(v, DEMO_START).find((r) => r.title === "Bonusfaktura januari 2027")!;
+    // Ingen tidsgräns, antal bonussteg och beloppet – knappen öppnar bonusfakturan.
     expect(bonus.dueAt).toBeNull();
     expect(bonus.notes[0]).toMatch(/^2 bonussteg godkända av kommunen · 8[\u00a0 ]000[\u00a0 ]kr exkl\. moms · /);
     expect(bonus.action).toEqual({ kind: "bonus", month: "2027-01" });

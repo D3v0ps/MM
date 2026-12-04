@@ -17,7 +17,7 @@ Punkt 1 är planerad i SPEC §8. Botkyrka har godkänt inspelning av avstämning
 - **Samtycke först.** Deltagarens samtycke registreras innan något spelas in och kan återkallas. Den manuella vägen är lika bra och ett nej får inga följder.
 - **Aldrig för skyddade personuppgifter.**
 - **Ljud raderas direkt efter transkriberingen** (senast efter 24 timmar vid fel). Råtranskriptet raderas när dokumentationen godkänts, senast efter 30 dagar.
-- **AI föreslår – människan bedömer.** Nivåer, samlad status, avslutsorsak och resultat sätts aldrig av AI.
+- **AI föreslår – människan bedömer** (i månadsbedömningen sedan Karims beslut 2026-12-02: AI fyller i text och kontrollerad nivå 1–3, människan godkänner – CLAUDE.md punkt 5). Samlad status, avslutsorsak och resultat sätts aldrig av AI.
 - **Rapporter byggs bara av godkända uppgifter**, aldrig direkt från ett transkript. En "färdig rapport" betyder alltså att AI skriver ett utkast från godkänd dokumentation och att coachen läser och godkänner det, gärna med ett klick.
 - **Bara Sverige/EU.** Leverantören har personuppgiftsbiträdesavtal, tränar inte på datan och lagrar den inte.
 

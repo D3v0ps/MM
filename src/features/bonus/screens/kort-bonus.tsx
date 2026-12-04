@@ -36,7 +36,6 @@ export function StepItemList({ items, onPick }: { items: readonly StepItemView[]
             <span>
               <b className="font-bold">{it.label}</b>
               {`: ${itemText(it)}`}
-              {it.missingActivity && <span className="block">{` ${it.missingActivity}`}</span>}
             </span>
           </>
         );
@@ -118,13 +117,24 @@ function BonusCardContent({ v }: { v: Extract<BonusCardView, { on: true }> }) {
               <BonusStatusBadge status={s.status} text={s.statusText} icon={s.icon} />
               {s.claimId && (
                 <Button kind={s.status === "suggested" && v.canAct ? "secondary" : "ghost"} iconRight="arrow-right" to={bonusPath(s.claimId)}>
-                  {s.status === "suggested" && v.canAct ? "Granska och skicka" : "Visa"}
+                  {s.status === "suggested" && v.canAct ? (v.autoSubmit ? "Granska" : "Granska och skicka") : "Visa"}
                   <span className="sr-only"> steg {s.step}</span>
                 </Button>
               )}
               {s.canCreate && <CreateButton caseId={v.caseId} step={s.step} />}
             </span>
             <StepItemList items={s.items} onPick={v.canTick ? (it) => it.key && setPicking(it.key) : undefined} />
+            {/* Det som saknas utanför punkterna: bedömningen före och efter i steg 1. */}
+            {s.missing.length > 0 && (
+              <ul className="m-0 flex list-none flex-col gap-1 p-0 text-body" data-testid="steg-saknas">
+                {s.missing.map((t) => (
+                  <li key={t} className="flex items-start gap-1.5">
+                    <Icon name="circle" size="sm" className="mt-0.5 flex-none" />
+                    <span>{t}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
             {s.history.length > 0 && (
               <span className="text-body text-text-muted">
                 Tidigare: {s.history.map((h) => `${h.statusText.toLowerCase()}${h.at ? ` ${fmtDate(h.at)}` : ""}`).join(", ")}
