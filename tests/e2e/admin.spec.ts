@@ -480,8 +480,9 @@ test("revisionslogg: läsbara värden, filter, export och markering", async ({ p
   // (Karims beslut 2026-11-04): 21 rader – 44 poster. Plus testdatats delmål (Karims beslut 2026-11-11): startlistan, två
   // automatiska Tränar och sju uppnådda – 54 poster. Plus decemberutskicket i Puls & kvalitetsmätningen (Karims beslut
   // 2026-11-25): det första mejlet och påminnelsen – 56 poster. Plus delmålet för teknisk kompetensutveckling som räknas mot steg 2
-  // (Karims beslut 2026-12-01) – 57 poster.
-  await expect(main(page)).toContainText("Poster (57)");
+  // (Karims beslut 2026-12-01) – 57 poster. Plus decembers automatiskt godkända månadsbedömning för BOT-26-0145 (Karims beslut
+  // 2026-12-03) – 58 poster.
+  await expect(main(page)).toContainText("Poster (58)");
 
   // Exporten loggas och innehåller åtgärdskoden
   let csv = "";

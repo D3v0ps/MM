@@ -26,7 +26,13 @@ export const ACTION_LABEL: Record<string, string> = {
   "check_in.saved": "Sparade avstämning", "check_in.approved": "Godkände avstämning", "deviation.created": "Skapade avvikelse", "deviation.saved": "Sparade avvikelse", "deviation.removed": "Tog bort avvikelse i ett utkast till mötesrapport", "deviation.customer_called": "Kallade kommunen till uppföljning",
   "deviation.auto_created": "Skapade avvikelse automatiskt (ogiltig frånvaro)",
   "assessment.saved": "Sparade månadsbedömning", "assessment.approved": "Godkände månadsbedömning",
-  "assessment.prefilled": "Fyllde i månadsbedömningen automatiskt", "assessment.ai_accepted": "Godtog AI-förslag till progressionsnivå", "intake.saved": "Sparade kartläggning", "intake.approved": "Godkände kartläggning",
+  "assessment.prefilled": "Fyllde i månadsbedömningen automatiskt", "assessment.ai_accepted": "Godtog AI-förslag till progressionsnivå",
+  "assessment.ai_applied": "Fyllde i månadsbedömningen från AI-utkastet", "assessment.ai_apply_conflict": "Fyllde inte i AI-utkastet – bedömningen sparades samtidigt",
+  "assessment.ai_redraft": "Gjorde om AI-utkasten för månaden", "assessment.ai_needs_review": "Fyllde inte i AI-utkast som hänvisar till underlaget", "assessment.ai_reverted": "Tog bort AI-utkastets ifyllda uppgifter – samtycket till AI saknas",
+  // Månadsbedömningen godkänns automatiskt den 3:e arbetsdagen (Karims beslut 2026-12-03) – en regel i appen, inte AI.
+  "assessment.auto_approved": "Godkände månadsbedömningen automatiskt (avtalets arbetsdag)",
+  "assessment.auto_approve_seen": "Månadsbedömningen klarade kontrollen – godkänns automatiskt om den står orörd en timme",
+  "assessment.auto_approve_held": "Godkände inte månadsbedömningen automatiskt – uppgift till huvudcoachen", "intake.saved": "Sparade kartläggning", "intake.approved": "Godkände kartläggning",
   "check_in.discarded": "Tog bort utkast till mötesrapport", "intake.discarded": "Tog bort utkast till kartläggning",
   "event.added": "Registrerade händelse", "result.verified": "Verifierade resultat", "message.sent": "Skickade meddelande", "alert.acknowledged": "Kvitterade flagga",
   "consent.given": "Registrerade samtycke", "consent.declined": "Registrerade nej till samtycke", "consent.revoked": "Återkallade samtycke",
@@ -165,6 +171,8 @@ const DETAIL_KEY: Record<string, string> = {
   // Spår B (Karims beslut 2026-10-22): byt yrkesområde och automatisk månadsbedömning – koder, id:n och antal.
   fromArea: "Från yrkesområde", toArea: "Till yrkesområde", effectiveMonth: "Fakturan från", previousEffectiveMonth: "Fakturan från tidigare", changeId: "Byte", noteId: "Anteckning med motivering",
   aiQueued: "AI-utkast beställda", reviewed: "Genomgången", autoAreas: "Automatiska områden", coachAreas: "Coachens val", aiAccepted: "Godtagna AI-förslag",
+  // AI-utkastet ifyllt (Karims beslut 2026-12-02) och det automatiska godkännandet (Karims beslut 2026-12-03): antal, dagen och orsakernas koder.
+  aiLevels: "Nivåer från AI", aiObservations: "Observationer från AI", workingDay: "Arbetsdag i månaden efter", reasons: "Orsaker", reportId: "Rapport",
   // Ändra startdatum (Karims beslut 2026-10-29): datum, id:n och antal – aldrig motiveringen.
   seq: "Ändringens nummer", removedActivityIds: "Borttagna tillfällen", removedAutoAttendanceIds: "Borttagen automatisk närvaro",
   keptActivityIds: "Tillfällen som låg kvar", droppedMonths: "Månader utan månadsrapport", removedReportIds: "Borttagna rapportutkast",
@@ -227,6 +235,12 @@ const VALUE_BY_KEY: Record<string, Record<string, string>> = {
   evidenceKind: { activity: "tillfälle", check_in: "mötesrapport", case_note: "anteckning" },
   direction: { up: "upp", down: "ned" },
   stepItems: STEP_ITEM_LABEL,
+  // Varför månadsbedömningen inte godkändes automatiskt (Karims beslut 2026-12-03, HOLD_REASONS i src/core/auto-approve.ts).
+  reasons: {
+    overall_status: "samlad status saknas", incomplete: "ett område saknar observation", ai_without_consent: "AI-text utan samtycke till AI",
+    source_refs: "texten hänvisar till underlaget", needs_review: "AI-text märkt kontrollera",
+    evidence: "AI-nivå utan citat i underlaget", pnr: "personnummer i texten", sensitive: "känsliga ord i texten",
+  },
   mimeType: {
     "application/pdf": "PDF", "application/msword": "Word", "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "Word",
     "image/jpeg": "bild (JPEG)", "image/png": "bild (PNG)", "image/heic": "bild (HEIC)",

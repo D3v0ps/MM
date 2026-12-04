@@ -625,14 +625,18 @@ describe("coach.checkinSave (checkin.save)", () => {
 describe("coach.assessmentSave (assessment.save)", () => {
   const AREAS = ["narvaro_rutiner", "yrkesfardigheter", "arbetskapacitet", "sjalvstandighet", "digital_sjalvstandighet", "instruktioner", "arbetsgivarkontakter", "beredskap", "sprak_kommunikation", "ovrigt"];
   const all = (level: 0 | 1 | 2 | 3, observation = "") => Object.fromEntries(AREAS.map((k) => [k, { level, observation, nextStep: "" }]));
+  // Godkännandet gäller versionen som coachen gick igenom (expectedVersion krävs när raden finns).
+  const version = () => rows("monthly_assessments").find((m) => m.caseId === "case-260143" && m.month === "2027-01")!.version;
 
   it("nivå ≥ 1 utan observation → incomplete med missing", async () => {
-    const res = await run(assessmentSave, { caseId: "case-260143", month: "2027-01", areas: { ...all(0), yrkesfardigheter: { level: 2, observation: " " } }, overallStatus: "green", approve: true, reviewed: true }, amira());
+    // Utan versionen nekas godkännandet.
+    expect(await run(assessmentSave, { caseId: "case-260143", month: "2027-01", areas: all(0), overallStatus: "green", approve: true, reviewed: true }, amira())).toMatchObject({ ok: false, error: "conflict" });
+    const res = await run(assessmentSave, { caseId: "case-260143", month: "2027-01", areas: { ...all(0), yrkesfardigheter: { level: 2, observation: " " } }, overallStatus: "green", approve: true, reviewed: true, expectedVersion: version() }, amira());
     expect(res).toMatchObject({ ok: false, error: "incomplete", missing: ["yrkesfardigheter"], message: "Bedömningen kan inte godkännas: 1 område saknar uppgifter." });
     // Samlad status är ifylld från mötesrapporten i testdatat (Karims beslut 2026-10-22) – töms här för att pröva kontrollen.
     const ma0 = rows("monthly_assessments").find((m) => m.caseId === "case-260143" && m.month === "2027-01")!;
     rt.store.updateRow("monthly_assessments", ma0.id, { overallStatus: null });
-    const noStatus = await run(assessmentSave, { caseId: "case-260143", month: "2027-01", areas: all(0), overallStatus: null, approve: true, reviewed: true }, amira());
+    const noStatus = await run(assessmentSave, { caseId: "case-260143", month: "2027-01", areas: all(0), overallStatus: null, approve: true, reviewed: true, expectedVersion: version() }, amira());
     expect(noStatus).toMatchObject({ ok: false, error: "incomplete", missing: [] });
     expect(rows("monthly_assessments").find((m) => m.caseId === "case-260143" && m.month === "2027-01")!.status).toBe("draft");
   });
@@ -642,6 +646,7 @@ describe("coach.assessmentSave (assessment.save)", () => {
     const dormant = { plannedEmployerContact: plan0.plannedEmployerContact, plannedAdaptation: plan0.plannedAdaptation, nextCustomerMeeting: plan0.nextCustomerMeeting };
     const res = await run(assessmentSave, {
       caseId: "case-260143", month: "2027-01", areas: all(1, "Kom i tid till samtliga tillfällen under månaden."), summary: "Sammanfattning", overallStatus: "green", approve: true, reviewed: true,
+      expectedVersion: version(),
       // En flik från före Karims beslut 2026-12-02 skickar de borttagna fälten: de tas emot men sparas inte.
       plan: { goal1: "Mål 1", plannedEmployerContact: "Studiebesök", plannedAdaptation: "Bildstöd", nextCustomerMeeting: "2027-03-01" },
     }, amira());

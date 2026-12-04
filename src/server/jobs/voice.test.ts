@@ -64,8 +64,10 @@ function setup(ai: AiPort = createSimulatedAi()) {
 }
 
 describe("röstjobben i jobbkörningen", () => {
-  it("alla röstjobb är registrerade bredvid send_message, rapportutkasten, timjobben för bilagor och inloggning, mejlinläsningen, den automatiska närvaron, Puls & kvalitetsmätningen och födelseåren", () => {
-    expect(Object.keys(JOB_HANDLERS).sort()).toEqual(["send_message", "report_schedule", "attachments_retention", "auth_cleanup", "inbox_import", "auto_attendance", "pulse_campaign", "birth_year_backfill", ...VOICE_JOB_KINDS].sort());
+  it("alla röstjobb är registrerade bredvid send_message, rapportutkasten, timjobben för bilagor och inloggning, mejlinläsningen, den automatiska närvaron, Puls & kvalitetsmätningen, födelseåren och AI-utkasten på nytt", () => {
+    expect(Object.keys(JOB_HANDLERS).sort()).toEqual(
+      ["send_message", "report_schedule", "attachments_retention", "auth_cleanup", "inbox_import", "auto_attendance", "pulse_campaign", "birth_year_backfill", "redraft_monthly", ...VOICE_JOB_KINDS].sort(),
+    );
   });
 
   it("ett köat transkriberingsjobb körs och blir klart", async () => {

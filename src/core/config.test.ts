@@ -43,6 +43,7 @@ import {
   progressionFlags,
   progressionRuleText,
   reportFromLevel,
+  autoApproveOf,
   progressionScaleLabel,
   pulseCampaigns,
   pulseScale,
@@ -146,13 +147,15 @@ describe("avtalskonfigurationen – samma värden som den gamla prototypen", () 
     expect(billFromPlannedStart).toBe(true);
     expect(areaChangeFrom).toBe("change_month");
     expect({ ...billingRest, invoicePer: "case_and_month", collectiveInvoiceAllowed: false }).toStrictEqual(protoBilling);
-    const { clearFromLevel, anyFromLevel, goalsAchievedAtStart, reportFromLevel: monthlyReportFrom, ...prog } = progression;
+    const { clearFromLevel, anyFromLevel, goalsAchievedAtStart, reportFromLevel: monthlyReportFrom, autoApprove, ...prog } = progression;
     const { statDefinition, ...protoProg } = protoProgression as { statDefinition: { clear: string; any: string } };
     expect(prog).toStrictEqual(protoProg);
     // Delmålen vid start (Karims beslut 2026-12-02) finns inte i prototypen: testdatats individuella plan, CV och personligt brev.
     expect(goalsAchievedAtStart).toEqual(["pg-c-bot-10", "pg-c-bot-20", "pg-c-bot-21"]);
     // Månadsrapportens avsnitt 4 bara från nivå 3 (Karims beslut 2026-12-02, "Bara nivå 3") finns inte i prototypen.
     expect(monthlyReportFrom).toBe(3);
+    // Det automatiska godkännandet den 3:e arbetsdagen (Karims beslut 2026-12-03) finns inte i prototypen.
+    expect(autoApprove).toEqual({ workingDay: 3 });
     // Samma gränser som prototypens text ("minst ett område på nivå >= 2" / ">= 1").
     expect(statDefinition).toStrictEqual({ clear: "minst ett område på nivå >= 2", any: "minst ett område på nivå >= 1" });
     expect([clearFromLevel, anyFromLevel]).toEqual([2, 1]);
@@ -636,6 +639,23 @@ describe("tydlig och någon progression (beslut 2026-10-01)", () => {
     expect(reportFromLevel({})).toBeNull();
     // Kommunens version av avtalet har gränsen kvar – den är ingen intern uppgift.
     expect(customerSafeConfig(BOTKYRKA_CONFIG).progression.reportFromLevel).toBe(3);
+  });
+  it("det automatiska godkännandet (Karims beslut 2026-12-03, progression.autoApprove): arbetsdag 1–10, valfritt – saknas = avstängt", () => {
+    const parse = (patch: Record<string, unknown>) => OperationalConfigSchema.safeParse(withProg(patch));
+    expect(autoApproveOf(BOTKYRKA_CONFIG)).toEqual({ workingDay: 3 });
+    for (const d of [1, 3, 10]) expect([d, parse({ autoApprove: { workingDay: d } }).success]).toEqual([d, true]);
+    for (const d of [0, 11, 2.5, "3", null]) expect([d, parse({ autoApprove: { workingDay: d } }).success]).toEqual([d, false]);
+    // Okända nycklar och fel form stoppas (strikt).
+    expect(parse({ autoApprove: { workingDay: 3, time: "09:00" } }).success).toBe(false);
+    expect(parse({ autoApprove: 3 }).success).toBe(false);
+    expect(parse({ autoApprove: {} }).success).toBe(false);
+    // Produktionens avtal före den manuella filen: validerar, och regeln är avstängd.
+    const { autoApprove: _a, ...without } = BOTKYRKA_CONFIG.progression;
+    void _a;
+    expect(OperationalConfigSchema.safeParse({ ...BOTKYRKA_CONFIG, progression: without }).success).toBe(true);
+    expect(autoApproveOf(OperationalConfigSchema.parse({ ...BOTKYRKA_CONFIG, progression: without }))).toBeNull();
+    expect(autoApproveOf({})).toBeNull();
+    expect(autoApproveOf(null)).toBeNull();
   });
 });
 
