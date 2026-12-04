@@ -71,11 +71,15 @@ test("Puls & kvalitetsmätning: sex frågor, svaret sparas och länken kan bara 
   await expect(btn(page, "Nästa")).toBeDisabled();
   await choose(page, "Ja");
   await btn(page, "Nästa").click();
-  await page.locator("#pulse-text").fill("Jag vill prata om min praktik.");
+  // Fråga 6 (Karims beslut 2026-12-04): bara frågan – inget om personnummer och ingen hjälptext. Ett personnummer i texten tas
+  // bort när svaret sparas, utan besked till deltagaren.
+  await expect(phone(page).locator("label[for='pulse-text']")).toHaveText("Vill du skriva något?");
+  expect(await text(page)).not.toMatch(/personnummer/i);
+  await page.locator("#pulse-text").fill("Jag vill prata om min praktik. Mitt nummer är 850101-1234.");
   await btn(page, "Skicka svar").click();
   await expect(phone(page)).toContainText("Tack för dina svar!");
   await expect(phone(page)).toContainText("Någon från Miljonbemanning hör av sig till dig.");
-  expect(await text(page)).not.toMatch(/Du kan stänga sidan nu/);
+  expect(await text(page)).not.toMatch(/Du kan stänga sidan nu|borttaget|personnummer/i);
 
   // Länken kan bara användas en gång
   await page.reload();
@@ -95,6 +99,8 @@ test("Puls & kvalitetsmätning: sex frågor, svaret sparas och länken kan bara 
   await expect(main(page)).toContainText("Svar i Puls & kvalitetsmätningen");
   await expect(main(page)).toContainText("Deltagare (engångslänk)");
   await expect(main(page)).toContainText("Språk: svenska · Vill bli kontaktad: Ja");
+  await expect(main(page)).toContainText("Personnummer borttaget ur texten: Ja");
+  expect(await text(page)).not.toMatch(/850101/);
   await switchTo(page, info, "/ledning", { userId: "u-karin", role: "chef" });
   await expect(main(page)).toContainText("Ett svar 1 feb 2027 gav 2 av 6 på frågan om kontakten med coachen.");
   await switchTo(page, info, "/min-vecka", { userId: "u-sara", role: "samordnare" });

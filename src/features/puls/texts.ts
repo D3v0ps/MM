@@ -2,9 +2,11 @@
 //
 // SURVEY: enkäten (v2) – sex frågor som Kammarkollegiets nöjdhetsmätning: fyra på skalan 1–max (avtalets pulse.scaleMax,
 // Botkyrka 6), Ja/Nej på kontakt och en fri text. Decemberutskicket är bara på svenska – sidan visar inget språkval.
-// PT: den äldre pulsmätningens texter (v1, fem frågor) på svenska, engelska, arabiska och somaliska – exakt den gamla prototypens
-// (prototyp/src/views/admin.js, PT). Översättningarna väntar på granskning av en människa (SPEC §7.10) och visas inte för
-// deltagare nu. De ligger kvar tills enkäten översätts och granskas.
+// PT: den äldre pulsmätningens texter (v1, fem frågor) på svenska, engelska, arabiska och somaliska – den gamla prototypens
+// (prototyp/src/views/admin.js, PT), utom den fria textens etikett: sedan Karims beslut 2026-12-04 ("skriv inget med
+// personnummer") står personnummer inte i någon fråga, etikett eller hjälptext, och hjälptexten (textHelp) är borttagen.
+// Översättningarna väntar på granskning av en människa (SPEC §7.10) och visas inte för deltagare nu. De ligger kvar tills
+// enkäten översätts och granskas.
 
 /** En fråga på skalan: frågan, ändpunkternas ord (1 och max) och den korta etiketten i ledningsvyn. */
 export type ScaleQuestion = { key: "q1" | "q2" | "q3" | "q4"; text: string; low: string; high: string; short: string };
@@ -28,12 +30,12 @@ export const SURVEY = {
     { key: "q3", text: "Har aktiviteterna varit till nytta för dig?", low: "Inte alls", high: "Ja, mycket", short: "Nytta av aktiviteterna" },
     { key: "q4", text: "Har insatsen hjälpt dig att komma närmare arbete eller studier?", low: "Inte alls", high: "Ja, mycket", short: "Närmare arbete eller studier" },
   ] as const satisfies readonly ScaleQuestion[],
-  // Fråga 5 och 6: den äldre enkätens fråga om kontakt och fria text. Fråga 6 har uppmaningen om personnummer i etiketten i
-  // stället för en hjälptext under fältet (Karims designregel 2026-11-11: inga hjälptexter, gör om etiketten).
+  // Fråga 5 och 6: den äldre enkätens fråga om kontakt och fria text. Fråga 6 nämner inte personnummer (Karims beslut
+  // 2026-12-04: "skriv inget med personnummer") – det som ser ut som ett personnummer tas bort när svaret sparas (handlers.ts).
   q5: "Vill du att någon kontaktar dig?",
   yes: "Ja",
   no: "Nej",
-  q6: "Vill du skriva något? Skriv inte ditt personnummer.",
+  q6: "Vill du skriva något?",
   thanks: "Tack för dina svar!",
   thanksContact: "Någon från Miljonbemanning hör av sig till dig.",
   used: "Länken är redan använd",
@@ -70,7 +72,6 @@ export type PulseTexts = {
   yes: string;
   no: string;
   textLabel: string;
-  textHelp: string;
   scale: string[];
   thanks: string;
   thanksContact: string;
@@ -114,8 +115,7 @@ export const PT: Record<PulseLang, PulseTexts> = {
     q5: "Vill du att någon kontaktar dig?",
     yes: "Ja",
     no: "Nej",
-    textLabel: "Vill du skriva något? (frivilligt)",
-    textHelp: "Skriv inte ditt personnummer.",
+    textLabel: "Vill du skriva något?",
     scale: [
       "Mycket dåligt",
       "Dåligt",
@@ -163,8 +163,7 @@ export const PT: Record<PulseLang, PulseTexts> = {
     q5: "Would you like someone to contact you?",
     yes: "Yes",
     no: "No",
-    textLabel: "Do you want to write something? (optional)",
-    textHelp: "Do not write your personal identity number.",
+    textLabel: "Would you like to write something?",
     scale: [
       "Very bad",
       "Bad",
@@ -212,8 +211,7 @@ export const PT: Record<PulseLang, PulseTexts> = {
     q5: "هل تريد أن يتواصل معك أحد؟",
     yes: "نعم",
     no: "لا",
-    textLabel: "هل تريد أن تكتب شيئًا؟ (اختياري)",
-    textHelp: "لا تكتب رقمك الشخصي.",
+    textLabel: "هل تريد أن تكتب شيئًا؟",
     scale: [
       "سيئ جدًا",
       "سيئ",
@@ -261,8 +259,7 @@ export const PT: Record<PulseLang, PulseTexts> = {
     q5: "Ma rabtaa in qof kula soo xiriiro?",
     yes: "Haa",
     no: "Maya",
-    textLabel: "Ma rabtaa inaad wax qorto? (ikhtiyaari)",
-    textHelp: "Ha qorin lambarkaaga shakhsiga.",
+    textLabel: "Ma rabtaa inaad wax qorto?",
     scale: [
       "Aad u xun",
       "Xun",

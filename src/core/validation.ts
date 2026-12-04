@@ -107,9 +107,14 @@ export function hasValidPnr(s: string | null | undefined): boolean {
 
 /** Ersättningen för ett personnummer i text som tvättas (underlaget till AI, beslut 4 2026-10-09). */
 export const PNR_SCRUBBED = "[personnummer borttaget]";
+/**
+ * Ersättningen i deltagarens fria text i Puls & kvalitetsmätningen (Karims beslut 2026-12-04: "skriv inget med personnummer") –
+ * texten säger inte vad som togs bort.
+ */
+export const PNR_REMOVED = "[borttaget]";
 
 /** Ett varv av tvätten: personnumren byts, resten av texten är orörd (ingen normalisering av det som inte är personnummer). */
-function scrubOnce(s: string): string {
+function scrubOnce(s: string, replacement: string): string {
   // Normalisera tecken för tecken och kom ihåg varifrån varje normaliserat tecken kommer (start och slut i originalet).
   let norm = "";
   const from: number[] = [];
@@ -130,7 +135,7 @@ function scrubOnce(s: string): string {
     const start = Math.max(from[m.index], last);
     const end = to[m.index + m[0].length - 1];
     if (end <= start) continue;
-    out += s.slice(last, start) + PNR_SCRUBBED;
+    out += s.slice(last, start) + replacement;
     last = end;
   }
   return out + s.slice(last);
@@ -140,13 +145,14 @@ function scrubOnce(s: string): string {
  * Tvätta bort allt som ser ut som ett personnummer (samma mönster som looksLikePnr, efter samma normalisering). Används för
  * coachernas anteckningar innan de blir underlag till AI-utkastet – efteråt gäller looksLikePnr(text) === false. Bara
  * personnumren byts: resten av texten är orörd (normaliseringen görs bara för att hitta dem – "…" blir aldrig "...", så
- * texten blir inte längre än anteckningen var utan personnummer).
+ * texten blir inte längre än anteckningen var utan personnummer). replacement: det som står i stället – standard PNR_SCRUBBED,
+ * deltagarens fria text i Puls & kvalitetsmätningen PNR_REMOVED.
  */
-export function scrubPnr(s: string): string {
+export function scrubPnr(s: string, replacement: string = PNR_SCRUBBED): string {
   let out = s;
-  for (let round = 0; round < 3 && looksLikePnr(out); round++) out = scrubOnce(out);
+  for (let round = 0; round < 3 && looksLikePnr(out); round++) out = scrubOnce(out, replacement);
   // Säkerhetsnätet (tecken som bara bildar ett personnummer när hela texten normaliseras): hela texten normaliserad.
-  return looksLikePnr(out) ? pnrNormalize(out).replace(new RegExp(PNR_PATTERN.source, "g"), PNR_SCRUBBED) : out;
+  return looksLikePnr(out) ? pnrNormalize(out).replace(new RegExp(PNR_PATTERN.source, "g"), replacement) : out;
 }
 
 export { emailValid } from "./email";

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { BOTKYRKA_CONFIG } from "./config";
 import { cfgWith } from "./test-data";
 import {
-  buyerRefError, buyerRefValid, emailValid, hasValidPnr, looksLikePnr, luhn, normalizePnr, pnrFormatValid, pnrLast4, pnrValid, PNR_SCRUBBED, poNumberError, poNumberFormatText, poNumberValid, scrubPnr,
+  buyerRefError, buyerRefValid, emailValid, hasValidPnr, looksLikePnr, luhn, normalizePnr, pnrFormatValid, pnrLast4, pnrValid, PNR_REMOVED, PNR_SCRUBBED, poNumberError, poNumberFormatText, poNumberValid, scrubPnr,
 } from "./validation";
 
 const cfg = BOTKYRKA_CONFIG;
@@ -106,6 +106,32 @@ describe("personnummer", () => {
     expect(scrubPnr("Sa\u2026 850101\u20131234\u2026 och \uff18\uff15\uff10\uff11\uff10\uff11\uff0d\uff11\uff12\uff13\uff14 \u2026")).toBe(`Sa\u2026 ${PNR_SCRUBBED}\u2026 och ${PNR_SCRUBBED} \u2026`);
     const long = "Pratade om CV\u2026 ".repeat(200).slice(0, 2000);
     expect(scrubPnr(long)).toHaveLength(2000);
+  });
+
+  // Deltagarens fria text i Puls & kvalitetsmätningen (Karims beslut 2026-12-04): samma tvätt, ersättningen "[borttaget]".
+  it("scrubPnr med PNR_REMOVED: alla format, giltig och ogiltig kontrollsiffra, med - eller + – texten runt omkring är orörd", () => {
+    expect(PNR_REMOVED).toBe("[borttaget]");
+    const cases: [string, string][] = [
+      ["Mitt nummer är 121212-1212.", "Mitt nummer är [borttaget]."], // ÅÅMMDD-NNNN, giltig kontrollsiffra
+      ["Mitt nummer är 19121212-1212.", "Mitt nummer är [borttaget]."], // ÅÅÅÅMMDD-NNNN
+      ["Mitt nummer är 1212121212.", "Mitt nummer är [borttaget]."], // ÅÅMMDDNNNN
+      ["Mitt nummer är 191212121212.", "Mitt nummer är [borttaget]."], // ÅÅÅÅMMDDNNNN
+      ["Mitt nummer är 19900101-1234.", "Mitt nummer är [borttaget]."], // fel kontrollsiffra
+      ["Mitt nummer är 900101-1234.", "Mitt nummer är [borttaget]."],
+      ["Min pappa: 121212+1212", "Min pappa: [borttaget]"], // + (fyllt 100)
+      ["Mitt nummer: 850101\u20131234", "Mitt nummer: [borttaget]"], // tankstreck från Word
+      ["850101-1234 och 19850101-1234", "[borttaget] och [borttaget]"], // två i samma text
+    ];
+    for (const [input, out] of cases) {
+      expect(scrubPnr(input, PNR_REMOVED), input).toBe(out);
+      expect(looksLikePnr(scrubPnr(input, PNR_REMOVED)), input).toBe(false);
+    }
+    // Text utan personnummer är oförändrad: ärendenummer, datum, telefonnummer med mellanslag, korta tal.
+    for (const t of ["Jag vill prata om min praktik.", "BOT-26-0143 · Ring 070-123 45 67 · 2027-02-01 kl. 10", "Jag har varit här i 12 veckor.", ""]) {
+      expect(scrubPnr(t, PNR_REMOVED), t).toBe(t);
+    }
+    // Standardersättningen (underlaget till AI) är oförändrad.
+    expect(scrubPnr("Nummer 850101-1234")).toBe(`Nummer ${PNR_SCRUBBED}`);
   });
 
   it("hasValidPnr (platsen i texten till deltagaren, granskningen 2026-11-11): datum och kontrollsiffra – inte telefon- eller organisationsnummer", () => {

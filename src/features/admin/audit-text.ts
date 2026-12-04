@@ -154,6 +154,8 @@ const DETAIL_KEY: Record<string, string> = {
   fileKind: "Slag av fil",
   // Puls & kvalitetsmätningens utskick (Karims beslut 2026-11-25): bara nyckeln och antalen.
   key: "Utskick", invites: "Nya länkar", mails: "Mejl i kön", reminders: "Påminnelser", requeued: "Lagda i kön igen",
+  // Svaret (Karims beslut 2026-12-04): bara att något som såg ut som ett personnummer togs bort ur den fria texten – aldrig texten.
+  pnrMasked: "Personnummer borttaget ur texten",
   // Första mötet (beslut 7, 2026-10-08): ombokning räknar om slutdatumet och ger en ny orderbekräftelse.
   rebooked: "Ombokat", plannedEnd: "Planerat slut", plannedWeeks: "Planerade veckor",
   // Efter att deltagaren inte kom (Karims beslut 2026-11-27): bara mötet flyttades – orderbekräftelsen står kvar.
