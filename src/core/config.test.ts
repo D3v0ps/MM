@@ -4,8 +4,10 @@ import {
   AI_PROVIDER_LABEL,
   BOTKYRKA_CONFIG,
   bonusBillingModel,
+  bonusAutoSubmit, bonusInvoiceOn,
   bonusModel,
   bonusStepLabel,
+  step1EvidenceOf,
   ageGroupsOf,
   campaignAt,
   customerSafeConfig,
@@ -136,7 +138,9 @@ describe("avtalskonfigurationen – samma värden som den gamla prototypen", () 
     void protoOrderWeeks;
     expect(rest).toStrictEqual(protoRest);
     expect(protoBonus).toStrictEqual({ enabled: false, model: "ATT_FASTSTÄLLA enligt incitamentsmodellen", separateInvoice: true });
-    expect(bonus.separateInvoice).toBe(true);
+    // Karims beslut 2026-12-03: progressionen står på månadens faktura och faktureras när anspråket skickas.
+    expect(bonus.separateInvoice).toBe(false);
+    expect(bonus.invoiceOn).toBe("submitted");
     // Fakturera från planerat startdatum (Karims beslut 2026-11-25) och byte av yrkesområde från bytesmånaden (Karims beslut
     // 2026-12-02) finns inte i prototypen.
     const { billFromPlannedStart, areaChangeFrom, ...billingRest } = billing;
@@ -421,6 +425,40 @@ describe("bonus – incitamentsmodellen (Karims beslut 2026-11-04)", () => {
     expect(() => parseContractConfig(withBonus({ ...b, step3EventKinds: ["finns_inte"] }))).toThrow();
     expect(() => parseContractConfig(withBonus({ ...b, attendanceMinPercent: 120 }))).toThrow();
     expect(() => parseContractConfig(withBonus({ ...b, extra: 1 }))).toThrow();
+  });
+  it("Karims beslut 2026-12-03: invoiceOn, step1Evidence och autoSubmit – standard som före beslutet", () => {
+    const b = BOTKYRKA_CONFIG.bonus;
+    const m = bonusModel(BOTKYRKA_CONFIG)!;
+    expect(bonusInvoiceOn(m)).toBe("submitted");
+    expect(step1EvidenceOf(m)).toEqual({ intakeApproved: true, minApprovedMonthly: 1 });
+    expect(bonusAutoSubmit(m)).toBe(true);
+    // Utan nycklarna: som före beslutet – coachen skickar.
+    const { invoiceOn: _i, step1Evidence: _s, autoSubmit: _a, ...old } = b;
+    void _i;
+    void _s;
+    void _a;
+    const before = bonusModel(parseContractConfig(withBonus(old)))!;
+    expect(bonusInvoiceOn(before)).toBe("approved");
+    expect(step1EvidenceOf(before)).toEqual({ intakeApproved: false, minApprovedMonthly: 2 });
+    expect(bonusAutoSubmit(before)).toBe(false);
+    expect(bonusAutoSubmit(bonusModel(parseContractConfig(withBonus({ ...b, autoSubmit: false })))!)).toBe(false);
+    expect(() => parseContractConfig(withBonus({ ...b, autoSubmit: "ja" }))).toThrow();
+    expect(() => parseContractConfig(withBonus({ ...b, invoiceOn: "decided" }))).toThrow();
+    expect(() => parseContractConfig(withBonus({ ...b, step1Evidence: { intakeApproved: false, minApprovedMonthly: 0 } }))).toThrow(/före och efter/);
+    expect(() => parseContractConfig(withBonus({ ...b, step1Evidence: { intakeApproved: true } }))).toThrow();
+  });
+  it("G2 (\"Nej, delmålet räcker\"): aktiviteternas nycklar läses inte – ett avtal som fortfarande har dem fungerar tills den manuella filen tagit bort dem", () => {
+    const b = BOTKYRKA_CONFIG.bonus;
+    expect(b).not.toHaveProperty("stepItemActivities");
+    expect(b).not.toHaveProperty("eventActivities");
+    // Produktionen efter driftsättningen och före filen: kopplingen från 2026-12-02 och samordnarens standard står kvar.
+    const legacy = {
+      ...b,
+      stepItemActivities: { individuell_plan: ["Kartläggning och individuell planering"], branschintroduktion: ["Yrkesförberedande träning"] },
+      eventActivities: { praktik_startad: ["Praktik/APL"] },
+    };
+    const m = bonusModel(parseContractConfig(withBonus(legacy)));
+    expect(m?.speedWeeks).toBe(10);
   });
   it("kommunens version av avtalet saknar taket men har reglerna – bonusModel fungerar, faktureringen inte", () => {
     const safe = customerSafeConfig(BOTKYRKA_CONFIG);

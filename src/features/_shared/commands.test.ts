@@ -846,8 +846,15 @@ describe("ekonomi", () => {
     });
     const lines = rows("invoice_lines").filter((l) => l.invoiceDraftId === JAN);
     expect(lines).toHaveLength(lineCount);
-    expect(new Set(lines.map((l) => l.caseId)).size).toBe(lineCount);
-    expect(lines.every((l) => /^BOT-\d{2}-\d{4} · v\. /.test(l.description) && l.isoWeeks.length === l.quantity && l.note.includes("Upparbetat"))).toBe(true);
+    // En rad per ärende för veckorna, och en rad per skickat bonussteg på samma faktura (Karims beslut 2026-12-03).
+    const weekLines = lines.filter((l) => !l.bonusClaimId);
+    const bonusLines = lines.filter((l) => l.bonusClaimId);
+    expect(new Set(weekLines.map((l) => l.caseId)).size).toBe(weekLines.length);
+    expect(weekLines.every((l) => /^BOT-\d{2}-\d{4} · v\. /.test(l.description) && l.isoWeeks.length === l.quantity && l.note.includes("Upparbetat"))).toBe(true);
+    expect(bonusLines.map((l) => [l.id, l.quantity, l.isoWeeks.length]).sort()).toEqual([
+      [`${JAN}:case-260008:steg3`, 1, 0], [`${JAN}:case-260008:steg5`, 1, 0], [`${JAN}:case-260027:steg3`, 1, 0], [`${JAN}:case-260027:steg5`, 1, 0],
+    ]);
+    expect(bonusLines.every((l) => /^BOT-\d{2}-\d{4} · Bonussteg \d · /.test(l.description) && l.note.startsWith("Bonussteg "))).toBe(true);
     expect(rows("audit_log").pop()).toMatchObject({ action: "billing.fortnox_created", details: { created: 0, skippedAlreadyCreated: 1 } });
     expect(rows("fortnox_runs").filter((r) => r.month === "2027-01").map((r) => [r.created, r.skipped])).toEqual([[1, 0], [0, 1]]);
     // Historiska månader som redan är fakturerade skapas inte igen

@@ -4,6 +4,7 @@
 import { expect } from "vitest";
 import { BOTKYRKA_CONFIG, reportFromLevel } from "@/core/config";
 import type { MonthlyPlan } from "@/data/schema";
+import { ACTIVITY_TYPES } from "@/data/seed/constants";
 import { parseLevel } from "../facts";
 import { PLAN_LABELS_BEFORE_2026_12_02, type FinalModel, type Kv, type MonthlyModel } from "../model";
 import { dFull } from "../report-helpers";
@@ -52,9 +53,25 @@ export function withPrototypeProgression<M extends Pick<MonthlyModel, "caseId" |
   return { ...m, progression: rest };
 }
 
+/** Aktivitetstyperna som den här beslutsrundan lade till (Karims beslut 2026-12-02: aktiviteterna speglar progressionen). */
+export const ACTIVITY_TYPES_ADDED_2026_12_02 = ["Branschkännedom", "Teknisk kompetensutveckling"] as const;
+
+/**
+ * Avsnitt 3 Genomförda aktiviteter listar alla mötesrapportens aktivitetstyper – sedan Karims beslut 2026-12-02 också Branschkännedom
+ * och Teknisk kompetensutveckling, sist. Kontrollerar att listan är exakt ACTIVITY_TYPES med de två sist, och tar bort dem (prototypen
+ * hade nio). De ikryssade (done) jämförs med facit som förut.
+ */
+export function withPrototypeActivities<M extends Pick<MonthlyModel | FinalModel, "caseId" | "activities">>(m: M): M {
+  expect(m.activities.types, `${m.caseId}: aktivitetstyperna`).toEqual([...ACTIVITY_TYPES]);
+  expect(m.activities.types.slice(-ACTIVITY_TYPES_ADDED_2026_12_02.length), `${m.caseId}: de nya typerna sist`).toEqual([...ACTIVITY_TYPES_ADDED_2026_12_02]);
+  const added: readonly string[] = ACTIVITY_TYPES_ADDED_2026_12_02;
+  return { ...m, activities: { ...m.activities, types: m.activities.types.filter((t) => !added.includes(t)) } };
+}
+
 /** Månads- eller slutrapportens modell som prototypen byggde den (alla avvikelser från Karims beslut 2026-12-02). */
 export function asPrototypeDocument(m: MonthlyModel | FinalModel, plans: readonly MonthlyPlan[]): unknown {
-  return m.kind === "monthly" ? withPrototypeDocText(withPrototypeProgression(withPrototypePlan(m, plans))) : withPrototypeDocText(m);
+  const doc = withPrototypeActivities(m);
+  return doc.kind === "monthly" ? withPrototypeDocText(withPrototypeProgression(withPrototypePlan(doc, plans))) : withPrototypeDocText(doc);
 }
 
 /** Modellen som den frystes i en ögonblicksbild före Karims beslut 2026-12-02 (för tester av levererade rapporter). */

@@ -21,8 +21,9 @@ import { createSeed, DEMO_START } from "@/data/seed";
 import type { TableName, Tables } from "@/data/schema";
 import { detailText } from "@/features/admin/audit-text";
 import { bonusCard } from "@/features/bonus/api";
-import { assessmentPage, checkinSave, type CheckInData } from "@/features/coach/api";
-import { missingActivityText } from "@/core/step-activities";
+import { assessmentPage } from "@/features/coach/api";
+import { GOAL_VERIFICATION } from "@/core/bonus";
+import { bonusSubmittedText, ensureBonusClaims } from "@/features/bonus/ensure";
 import { kommunCase, kommunCaseList, kommunStart } from "@/features/kommun/api";
 import { caseChangeStart, caseHistory, caseStart } from "@/features/arenden/api";
 import { ensureStartGoals, START_GOALS_DEFERRED, START_GOALS_DONE, START_GOALS_PENDING, syncStartGoals } from "@/features/_shared/progress-goals";
@@ -382,66 +383,41 @@ describe("Startdatum efter i dag: steget väntar till startdatumet", () => {
   });
 });
 
-describe("Progression och resultat: delmålen vid start räknas när aktiviteten är ikryssad – bara ett förslag, aldrig skickat eller fakturerat", () => {
-  /** Allt som rör fakturering och utskick – oförändrat av starten. */
+describe("Progression och resultat: delmålen vid start räknas direkt – ingen aktivitet krävs (Karims beslut 2026-12-03, G2)", () => {
+  /** Allt som rör fakturering – oförändrat av starten. */
   const billing = () => JSON.stringify([rows("invoice_drafts"), rows("invoice_lines"), rows("billing_runs"), rows("billing_week_approvals"), rows("invoice_credits")]);
-  /**
-   * Aktiviteter före progressionsersättning (Karims beslut 2026-12-02): en punkt räknas först när en av punktens aktiviteter är
-   * ikryssad i en godkänd mötesrapport – också när delmålen sattes vid start.
-   */
-  const approveMeeting = async (caseId: string, activitiesDone: string[]) => {
-    const data: CheckInData = {
-      heldOn: "2027-02-01", durationMin: 45, mode: "fysiskt", goalStatus: "yes", nextGoal: "Skicka två ansökningar", phase: 1, activitiesDone,
-      employerContacts: { count: "0", types: [] }, overallStatus: "green", obstacles: [], note: "Första mötet: planen och CV:t gicks igenom.",
-    };
-    const res = await cmd(checkinSave, { caseId, data, approve: true }, amira());
-    expect(res.ok, res.message ?? res.error).toBe(true);
-  };
 
-  it("testdatats avtal: individuell plan och ansökningshandlingar (två delmål) är uppfyllda när aktiviteterna är ikryssade – inget förslag till steg 1 än", async () => {
+  it("testdatats avtal: individuell plan och ansökningshandlingar (två delmål) är uppfyllda från start – inget anspråk för steg 1 än", async () => {
     const before = billing();
     const caseId = await startMaria();
-    const step1 = async () => {
-      const v = await q(bonusCard, { caseId }, amira());
-      if (!v.on) throw new Error("ingen Progression och resultat");
-      return v.steps.find((s) => s.step === 1)!.items;
-    };
-    // Delmålen är uppnådda från start, men ingen godkänd mötesrapport har aktiviteterna: punkterna räknas inte än.
-    expect((await step1()).map((x) => [x.label, x.fulfilled, x.missingActivity])).toEqual([
-      ["Genomförd individuell plan", false, missingActivityText(["Kartläggning och individuell planering"])],
-      ["Förbättrade ansökningshandlingar", false, missingActivityText(["CV och ansökningar"])],
-      ["Genomförd branschintroduktion", false, null], ["Aktivt deltagande i arbetsgivarnära aktivitet", false, null],
-    ]);
-    await approveMeeting(caseId, ["Kartläggning och individuell planering", "CV och ansökningar"]);
-    expect((await step1()).map((x) => [x.label, x.fulfilled])).toEqual([
+    const v = await q(bonusCard, { caseId }, amira());
+    if (!v.on) throw new Error("ingen Progression och resultat");
+    const step1 = v.steps.find((s) => s.step === 1)!.items;
+    expect(step1.map((x) => [x.label, x.fulfilled])).toEqual([
       ["Genomförd individuell plan", true], ["Förbättrade ansökningshandlingar", true], ["Genomförd branschintroduktion", false], ["Aktivt deltagande i arbetsgivarnära aktivitet", false],
     ]);
-    expect((await step1()).find((x) => x.label === "Förbättrade ansökningshandlingar")).toMatchObject({ need: 2, goals: ["Har ett uppdaterat CV", "Har ett personligt brev"] });
-    // Steg 1 kräver också närvaron och två godkända månadsbedömningar: inget förslag, inget skickat, inget fakturerat.
+    expect(step1.find((x) => x.label === "Förbättrade ansökningshandlingar")).toMatchObject({ need: 2, goals: ["Har ett uppdaterat CV", "Har ett personligt brev"] });
+    // Steg 1 kräver också närvaron, kartläggningen och en månadsbedömning: inget anspråk, inget skickat, inget fakturerat.
+    await ensureBonusClaims(system(), { floor: null, caseIds: [caseId] });
     expect(rows("bonus_claims").filter((k) => k.caseId === caseId)).toEqual([]);
     expect(billing()).toBe(before);
   });
 
-  it("ett delmål vid start som räknas mot steg 2 ger exakt ett förslag när aktiviteten är ikryssad – status suggested, aldrig skickat, inget belopp och ingen faktura", async () => {
+  it("ett delmål vid start som räknas mot steg 2 ger ett anspråk som skickas automatiskt med \"Delmål registrerat av coachen\", mejlet har bara ärendenumret", async () => {
     setAtStart([...AT_START, G(22)]); // Påbörjat praktik eller arbetsträning – punkten praktik i steg 2
-    const before = billing();
     const caseId = await startMaria();
-    // Utan Praktik/APL i en godkänd mötesrapport: inget förslag.
-    expect(rows("bonus_claims").filter((k) => k.caseId === caseId)).toEqual([]);
-    await approveMeeting(caseId, ["Praktik/APL"]);
+    // Startsteget prövar ärendet direkt (eller jobbet vid nästa körning) – samma resultat.
+    await ensureBonusClaims(system(), { floor: null, caseIds: [caseId] });
     const claims = rows("bonus_claims").filter((k) => k.caseId === caseId);
     expect(claims).toHaveLength(1);
-    expect(claims[0]).toMatchObject({
-      step: 2, status: "suggested", source: "auto", reachedOn: "2027-02-01", submittedAt: null, submittedBy: null, customerDecision: null, decidedAt: null, amountOre: null,
-      invoiceDraftId: null, snapshot: null, createdBy: "system",
-    });
-    expect(rows("bonus_claim_decisions").filter((d) => d.claimId === claims[0].id)).toEqual([]);
-    // Inget till kommunen om förslaget: inget mejl om underlag att besluta om och ingen notis (skickas först när coachen skickar).
-    expect(rows("outbound_messages").filter((m) => m.template === "bonusansprak" || /progression och resultat/i.test(`${m.subject ?? ""} ${m.body}`))).toEqual([]);
-    expect(billing()).toBe(before);
-    // Steget igen ger inget nytt förslag.
+    expect(claims[0]).toMatchObject({ step: 2, status: "submitted", source: "auto", submittedBy: "system", verificationKind: GOAL_VERIFICATION, amountOre: null, createdBy: "system" });
+    const caseNumber = rt.raw().get("cases", caseId)!.caseNumber;
+    expect(rows("outbound_messages").filter((m) => m.caseId === caseId && m.template === "bonusansprak").map((m) => m.body)).toEqual([bonusSubmittedText(caseNumber)]);
+    // Steget igen ger inget nytt anspråk och inget nytt mejl.
     await syncStartGoals(system(), caseId, { start: true });
+    await ensureBonusClaims(system(), { floor: null, caseIds: [caseId] });
     expect(rows("bonus_claims").filter((k) => k.caseId === caseId)).toHaveLength(1);
+    expect(rows("outbound_messages").filter((m) => m.caseId === caseId && m.template === "bonusansprak")).toHaveLength(1);
   });
 });
 

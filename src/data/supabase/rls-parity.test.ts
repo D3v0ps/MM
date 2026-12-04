@@ -2483,6 +2483,89 @@ describe("fakturan per avtal och månad (0023): frysta rader – samma regler i 
   });
 });
 
+describe("bonusstegen på månadens faktura (0056, Karims beslut 2026-12-03): debitering och kreditering – samma regler i RLS, triggern och policy.ts", () => {
+  const lars = () => findPersona("u-lars");
+  const open = () => data.invoice_drafts.find((d) => d.id === "inv-c-bot-2027-01-avtal")!;
+  const paid = () => data.invoice_drafts.find((d) => d.month === "2026-11" && d.kind === "periodic")!;
+  const claim = (id: string) => data.bonus_claims.find((k) => k.id === id)!;
+  const bonusLine = (draftId: string, id: string, quantity: number, rowId = `${draftId}:${claim(id).caseId}:${id}:${quantity}`): Tables["invoice_lines"] => ({
+    id: rowId, invoiceDraftId: draftId, caseId: claim(id).caseId, priceItemId: "pi-bonus-1", quantity, unitPriceOre: 150000, vatRate: 25, description: "BOT · Bonussteg",
+    isoWeeks: [], zeroAttendanceWeeks: [], note: "", bonusClaimId: id,
+  });
+  /** policy.ts med en extra rad i minnet – samma rad som before skriver i databasen (förbi triggern, som när raden frystes). */
+  const rawWith = (extra: Tables["invoice_lines"]): RawAccess<Tables> => ({
+    ...raw,
+    get: ((t: TableName, id: string) => (t === "invoice_lines" && id === extra.id ? extra : raw.get(t, id))) as RawAccess<Tables>["get"],
+    all: ((t: TableName) => (t === "invoice_lines" ? [...raw.all("invoice_lines"), extra] : raw.all(t))) as RawAccess<Tables>["all"],
+  });
+  const withFrozen = (row: Tables["invoice_lines"]) => async (tx: Tx) => {
+    await tx.exec("set local session_replication_role = replica");
+    await tx.exec(insertSql("invoice_lines", row));
+    await tx.exec("set local session_replication_role = origin");
+  };
+  const asLars = <T,>(fn: (tx: Tx) => Promise<T>, before?: (tx: Tx) => Promise<void>) => asUser(db, authOf("u-lars"), fn, before ? { before } : {});
+  const CLAIMS = ["bc-1", "bc-2", "bc-3", "bc-4", "bc-5", "bc-6"];
+
+  it("bonusraderna (med belopp) på månadens faktura läses som veckoraderna – aldrig av coachen, samordnaren eller kommunen", async () => {
+    const row = bonusLine(paid().id, "bc-2", 1, "frozen-read-bc-2");
+    const readers: Record<string, boolean> = {};
+    const expected: Record<string, boolean> = {};
+    for (const userId of ["u-lars", "u-amira", "u-sara", "k-maria"]) {
+      expected[userId] = canReadRow("invoice_lines", row, actorOf(findPersona(userId)), rawWith(row));
+      readers[userId] = await asUser(db, authOf(userId), async (tx) =>
+        (await tx.query<{ n: number }>("select count(*)::int as n from public.invoice_lines where id = $1", [row.id])).rows[0].n === 1, { before: withFrozen(row) });
+    }
+    expect(expected).toEqual({ "u-lars": true, "u-amira": false, "u-sara": false, "k-maria": false });
+    expect(readers).toEqual(expected);
+  });
+
+  it("debitering: ett skickat eller godkänt anspråk – aldrig ett förslag, ett återtaget eller ett avslaget; antal 0 nekas", async () => {
+    const actor = actorOf(lars());
+    const expected = Object.fromEntries(CLAIMS.map((id) => [id, canWriteRow("invoice_lines", bonusLine(open().id, id, 1), actor, raw)]));
+    // bc-1 förslag, bc-2 skickat, bc-3 godkänt, bc-4 återtaget, bc-5 avslaget, bc-6 skickat.
+    expect(expected).toEqual({ "bc-1": false, "bc-2": true, "bc-3": true, "bc-4": false, "bc-5": false, "bc-6": true });
+    const got = await asLars(async (tx) => {
+      const out: Record<string, boolean> = {};
+      for (const id of CLAIMS) out[id] = allowed(await attempt(tx, insertSql("invoice_lines", bonusLine(open().id, id, 1))));
+      return out;
+    });
+    expect(got).toEqual(expected);
+    expect(canWriteRow("invoice_lines", bonusLine(open().id, "bc-2", 0), actor, raw)).toBe(false);
+    expect(await asLars(async (tx) => allowed(await attempt(tx, insertSql("invoice_lines", bonusLine(open().id, "bc-2", 0)))))).toBe(false);
+  });
+
+  it("kreditering: ett avslaget eller återtaget anspråk som är debiterat på en skapad faktura – aldrig utan debitering eller för ett skickat", async () => {
+    const actor = actorOf(lars());
+    for (const id of ["bc-4", "bc-5", "bc-6"]) {
+      const credit = bonusLine(open().id, id, -1);
+      const charge = bonusLine(paid().id, id, 1, `frozen-${id}`);
+      const expected = { without: canWriteRow("invoice_lines", credit, actor, raw), with: canWriteRow("invoice_lines", credit, actor, rawWith(charge)) };
+      expect(expected, id).toEqual({ without: false, with: id !== "bc-6" });
+      const got = {
+        without: await asLars(async (tx) => allowed(await attempt(tx, insertSql("invoice_lines", credit)))),
+        with: await asLars(async (tx) => allowed(await attempt(tx, insertSql("invoice_lines", credit))), withFrozen(charge)),
+      };
+      expect(got, id).toEqual(expected);
+    }
+  });
+
+  it("en returnerad faktura görs om med samma bonusrad – läget prövas inte igen; ett nytt tecken prövas", async () => {
+    const actor = actorOf(lars());
+    const returned = data.invoice_drafts.find((d) => d.status === "returned")!;
+    const charge = bonusLine(returned.id, "bc-5", 1, "frozen-returned-bc-5");
+    const expected = {
+      same: canWriteRow("invoice_lines", { ...charge, note: "Görs om" }, actor, rawWith(charge)),
+      flipped: canWriteRow("invoice_lines", { ...charge, quantity: -1 }, actor, rawWith(charge)),
+    };
+    expect(expected).toEqual({ same: true, flipped: false });
+    const got = await asLars(async (tx) => ({
+      same: allowed(await attempt(tx, "update public.invoice_lines set note = 'Görs om' where id = $1", [charge.id])),
+      flipped: allowed(await attempt(tx, "update public.invoice_lines set quantity = -1 where id = $1", [charge.id])),
+    }), withFrozen(charge));
+    expect(got).toEqual(expected);
+  });
+});
+
 describe("pulslänken: ett svar per länk (0016)", () => {
   const answered = data.pulse_responses[0];
   const open = data.pulse_invites.find((i) => i.id === "pi-demo")!;
@@ -3746,7 +3829,7 @@ describe("ändra startdatum (0038): läsning och skrivning – samma regler i RL
   const draft = (month: string, status: Tables["invoice_drafts"]["status"], groupingKey = "avtal"): Tables["invoice_drafts"] => ({
     id: `inv-c-bot-${month}-${groupingKey}-x`, billingRunId: null, contractId: "c-bot", month, kind: "periodic", caseId: null, groupingKey, buyerReference: null,
     purchaseOrderNumber: null, invoicedObject: "332026110", accruedOre: null, remainingOre: null, status, approvedBy: null, approvedAt: null, manualInvoiceNo: null,
-    fortnoxDocumentNumber: null, fortnoxIdempotencyKey: null, fortnoxCreatedAt: null, syncedAt: null,
+    fortnoxDocumentNumber: null, fortnoxIdempotencyKey: null, fortnoxCreatedAt: null, syncedAt: null, registeredExternally: false,
   });
   const sqlFor = (template: string, id: string) => template.replace("{id}", id);
   // Testklockan startar om på 09.12 (som när seeden lästes in), i Stockholms tid – som blocket för byt yrkesområde.
@@ -4345,15 +4428,70 @@ describe("bonusanspråk och kommunens beslut (0039): läsning, övergångar och 
     expect({ pg: await pgDecide(blank, "u-sara"), mem: memDecide(blank, "u-sara") }).toEqual({ pg: false, mem: false });
   });
 
-  it("fakturaraden: en bonusrad bara på en bonusfaktura och för ett godkänt anspråk – också för servern", async () => {
-    const periodic = data.invoice_drafts.find((d) => d.kind === "periodic" && d.status === "paid")!;
+  it("fakturaraden (0056, Karims beslut 2026-12-03): en bonusrad på månadens faktura eller en bonusfaktura för ett skickat eller godkänt anspråk – aldrig ett förslag, antal 0 eller en rad utan anspråk på en bonusfaktura – också för servern", async () => {
+    // Januaris öppna faktura (underlag) – ekonomen skriver rader på den; decembers bonusfaktura är skapad (bara servern skriver där).
+    const open = data.invoice_drafts.find((d) => d.id === "inv-c-bot-2027-01-avtal")!;
     const bonusDraft = data.invoice_drafts.find((d) => d.kind === "bonus")!;
     const base = data.invoice_lines.find((l) => l.invoiceDraftId === bonusDraft.id)!;
-    const line = (id: string, patch: Partial<Tables["invoice_lines"]>) => insertSql("invoice_lines", { ...base, id, ...patch } as unknown as Record<string, unknown>);
-    const service = (sql: string) => asUser(db, null, (tx) => attempt(tx, sql), { role: "service_role" });
-    expect(await service(line("il-t-1", { invoiceDraftId: periodic.id }))).toMatchObject({ ok: false, code: "23514" });
-    expect(await service(line("il-t-2", { bonusClaimId: "bc-6", caseId: claim("bc-6").caseId }))).toMatchObject({ ok: false, code: "23514" });
-    expect(await service(line("il-t-3", { bonusClaimId: null }))).toMatchObject({ ok: false, code: "23514" });
+    const row = (id: string, patch: Partial<Tables["invoice_lines"]>): Tables["invoice_lines"] => ({ ...base, id, ...patch });
+    const onOpen: Record<string, Tables["invoice_lines"]> = {
+      // Det godkända anspråket på månadens (periodiska) faktura – före 0056 bara på en bonusfaktura.
+      approved: row("il-t-1", { invoiceDraftId: open.id }),
+      // Ett skickat anspråk – före 0056 bara godkända.
+      submitted: row("il-t-2", { invoiceDraftId: open.id, bonusClaimId: "bc-6", caseId: claim("bc-6").caseId }),
+      suggested: row("il-t-3", { invoiceDraftId: open.id, bonusClaimId: "bc-1", caseId: claim("bc-1").caseId }),
+      zero: row("il-t-4", { invoiceDraftId: open.id, quantity: 0 }),
+    };
+    const wantOpen = { approved: true, submitted: true, suggested: false, zero: false };
+    // policy.ts och RLS + triggern för ekonomen: samma svar.
+    const lars = actorOf(findPersona("u-lars"));
+    expect(Object.fromEntries(Object.entries(onOpen).map(([k, r]) => [k, canWriteRow("invoice_lines", r, lars, raw)]))).toEqual(wantOpen);
+    const asLars: Record<string, boolean> = {};
+    for (const [k, r] of Object.entries(onOpen)) asLars[k] = allowed(await asPersona(findPersona("u-lars"), (tx) => attempt(tx, insertSql("invoice_lines", r as unknown as Record<string, unknown>))));
+    expect(asLars).toEqual(wantOpen);
+    // Triggern gäller också servern (service role), på båda fakturorna.
+    const service = async (r: Tables["invoice_lines"]) => asUser(db, null, (tx) => attempt(tx, insertSql("invoice_lines", r as unknown as Record<string, unknown>)), { role: "service_role" });
+    const all: Record<string, Tables["invoice_lines"]> = {
+      ...onOpen,
+      submittedOnBonus: row("il-t-5", { bonusClaimId: "bc-6", caseId: claim("bc-6").caseId }),
+      noClaimOnBonus: row("il-t-6", { bonusClaimId: null }),
+    };
+    const got: Record<string, boolean> = {};
+    for (const [k, r] of Object.entries(all)) {
+      const res = await service(r);
+      if (!res.ok) expect(res, k).toMatchObject({ code: "23514" });
+      got[k] = res.ok;
+    }
+    expect(got).toEqual({ ...wantOpen, submittedOnBonus: true, noClaimOnBonus: false });
+  });
+
+  it("en faktura som registrerats från Fortnox (0056, Karims beslut 2026-12-03 I): ett förslag får debiteras där – aldrig ett avslaget; märkningen ändras aldrig – samma i RLS, triggern och policy.ts", async () => {
+    const open = data.invoice_drafts.find((d) => d.id === "inv-c-bot-2027-01-avtal")!;
+    const ext: Tables["invoice_drafts"] = { ...open, id: "inv-c-bot-2027-01-extern", groupingKey: "avtal-tillagg-9", registeredExternally: true, status: "draft" };
+    const bonusDraft = data.invoice_drafts.find((d) => d.kind === "bonus")!;
+    const base = data.invoice_lines.find((l) => l.invoiceDraftId === bonusDraft.id)!;
+    const rejected = data.bonus_claims.find((k) => k.status === "rejected")!;
+    const rows: Record<string, Tables["invoice_lines"]> = {
+      suggested: { ...base, id: "il-ext-1", invoiceDraftId: ext.id, bonusClaimId: "bc-1", caseId: claim("bc-1").caseId },
+      rejected: { ...base, id: "il-ext-2", invoiceDraftId: ext.id, bonusClaimId: rejected.id, caseId: rejected.caseId },
+      suggestedOnOrdinary: { ...base, id: "il-ext-3", invoiceDraftId: open.id, bonusClaimId: "bc-1", caseId: claim("bc-1").caseId },
+    };
+    const want = { suggested: true, rejected: false, suggestedOnOrdinary: false };
+    const lars = actorOf(findPersona("u-lars"));
+    const mem = memWith({ invoice_drafts: [ext] });
+    expect(Object.fromEntries(Object.entries(rows).map(([k, r]) => [k, canWriteRow("invoice_lines", r, lars, mem.raw())]))).toEqual(want);
+    const insertExt = async (tx: Tx) => {
+      await tx.exec(insertSql("invoice_drafts", ext as unknown as Record<string, unknown>));
+    };
+    const pg: Record<string, boolean> = {};
+    for (const [k, r] of Object.entries(rows)) {
+      pg[k] = allowed(await asUser(db, authOf("u-lars"), (tx) => attempt(tx, insertSql("invoice_lines", r as unknown as Record<string, unknown>)), { before: insertExt }));
+    }
+    expect(pg).toEqual(want);
+    // Märkningen ändras aldrig – en vanlig faktura blir inte registrerad (policy.ts guard och triggern, också för servern).
+    expect(await memOk(system(memWith()).table("invoice_drafts").update(open.id, { registeredExternally: true }))).toBe(false);
+    const flip = await asUser(db, null, (tx) => attempt(tx, `update public.invoice_drafts set registered_externally = true where id = '${open.id}'`), { role: "service_role" });
+    expect(flip.ok).toBe(false);
   });
 
   // ---- Granskningsrunda 2: genvägen för testdata, flaggan, rättigheterna, underlaget och minnets vy och spärrar.

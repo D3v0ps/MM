@@ -158,8 +158,7 @@ const WRITES: Record<string, string[]> = {
   // SMS att skicka (Karims beslut 2026-11-11): raden i utskicksloggen och samordnarens uppgift att ringa deltagaren.
   "coach.smsMarkSent": ["outbound_messages", "tasks", AUDIT_CASE, AUDIT],
   "coach.attendanceSetAll": ["attendance", "reports", "outbound_messages", "case_progress_goals", "deviations", AUDIT_CASE, AUDIT],
-  // bonus_claims: en godkänd mötesrapport prövar Progression och resultat direkt (ensureBonusClaims, Karims beslut 2026-12-02).
-  "coach.checkinSave": ["check_ins", "cases", "ai_field_decisions", "ai_runs", "deviations", "tasks", "monthly_assessments", "monthly_plans", "bonus_claims", AUDIT_CASE, AUDIT],
+  "coach.checkinSave": ["check_ins", "cases", "ai_field_decisions", "ai_runs", "deviations", "tasks", "monthly_assessments", "monthly_plans", AUDIT_CASE, AUDIT],
   // Avbryt → Ta bort utkastet (Karims beslut 2026-12-02, 0055).
   "coach.checkinDiscard": ["check_ins", "ai_runs", AUDIT_CASE, AUDIT], "coach.intakeDiscard": ["intake_assessments", AUDIT_CASE, AUDIT],
   "coach.deviationSave": ["deviations", "tasks", AUDIT_CASE, AUDIT], "coach.deviationCallCustomer": ["deviations", "messages", "outbound_messages", AUDIT_CASE, AUDIT],
@@ -172,6 +171,8 @@ const WRITES: Record<string, string[]> = {
   "ekonomi.billingExport": [AUDIT], "ekonomi.billingExportXlsx": [AUDIT], "ekonomi.invoiceSetBuyerRef": ["invoice_drafts", AUDIT], "ekonomi.invoiceSetPo": ["invoice_drafts", AUDIT],
   "ekonomi.fortnoxSync": ["fortnox_runs", "invoice_drafts", AUDIT], "ekonomi.reissue": ["invoice_credits", "invoice_drafts", AUDIT],
   "ekonomi.taskDone": ["tasks", AUDIT], "ekonomi.askCoordinator": ["tasks", AUDIT], "ekonomi.closeRun": ["billing_runs", AUDIT],
+  // Karims beslut 2026-12-03: specifikationen (H2, loggas som export.billing) och en faktura från Fortnox (I).
+  "ekonomi.specification": [AUDIT], "ekonomi.billingRegisterExternal": ["invoice_drafts", "invoice_lines", AUDIT],
   "inkorg.emailSetStatus": ["inbound_emails", AUDIT_CASE, AUDIT], "inkorg.emailApplySupplement": ["cases", "inbound_emails", AUDIT_CASE, AUDIT],
   "inkorg.correct": ["cases", "inbound_emails", AUDIT_CASE, AUDIT],
   "inkorg.taskDone": ["tasks", AUDIT], "inkorg.revealPnr": [AUDIT_CASE, AUDIT],
@@ -229,7 +230,8 @@ const WRITES: Record<string, string[]> = {
   ],
   // Bonusstegen (Karims beslut 2026-11-04): anspråket, kommunens beslut (som ändrar anspråket i samma transaktion), mejlet till
   // handläggaren och notisen till huvudcoachen.
-  "bonus.skapa": ["bonus_claims", AUDIT_CASE, AUDIT], "bonus.spara": ["bonus_claims", AUDIT_CASE, AUDIT],
+  // Med bonus.autoSubmit (Karims beslut 2026-12-03) skickar systemet anspråket direkt när inget saknas – mejlet till handläggaren.
+  "bonus.skapa": ["bonus_claims", "outbound_messages", AUDIT_CASE, AUDIT], "bonus.spara": ["bonus_claims", "outbound_messages", AUDIT_CASE, AUDIT],
   "bonus.skicka": ["bonus_claims", "outbound_messages", AUDIT_CASE, AUDIT], "bonus.aterta": ["bonus_claims", AUDIT_CASE, AUDIT],
   "bonus.besluta": ["bonus_claim_decisions", "bonus_claims", "user_notifications", AUDIT_CASE, AUDIT],
   "bonus.registreraMejl": ["bonus_claim_decisions", "bonus_claims", "user_notifications", AUDIT_CASE, AUDIT], "bonus.underlag": [AUDIT_CASE, AUDIT],
@@ -238,7 +240,7 @@ const WRITES: Record<string, string[]> = {
   // Delmålen (Karims beslut 2026-11-11): katalogen (loggen utan ärende) och lägena i ärendet – Uppnått kan ge ett förslag om
   // Progression och resultat (bonus_claims, prövat direkt för ärendet).
   "delmal.ny": ["progress_goals", AUDIT], "delmal.andra": ["progress_goals", AUDIT], "delmal.flytta": ["progress_goals", AUDIT], "delmal.aktiv": ["progress_goals", AUDIT],
-  "delmal.uppnatt": ["case_progress_goals", "bonus_claims", AUDIT_CASE, AUDIT], "delmal.angra": ["case_progress_goals", AUDIT_CASE, AUDIT],
+  "delmal.uppnatt": ["case_progress_goals", "bonus_claims", "outbound_messages", AUDIT_CASE, AUDIT], "delmal.angra": ["case_progress_goals", AUDIT_CASE, AUDIT],
 };
 
 /** Vilka loggrader en fråga som läser audit_log bryr sig om (se taggarna ovan). Nya läsare av loggen måste klassas här. */

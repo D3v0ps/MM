@@ -21,6 +21,7 @@
 import type { Ctx } from "@/api/server";
 import { SYSTEM_ACTOR } from "@/api/roles";
 import { billingRunIdOf, missingBillingRuns } from "@/core/billing";
+import { bonusBillingMonths, bonusOnMonthInvoice } from "@/core/bonus-billing";
 import { isOperational, requireOperational } from "@/core/config";
 import type { LocalDateTime, MonthKey } from "@/core/time";
 import { UniqueError } from "@/data/repo";
@@ -50,7 +51,17 @@ export async function ensureBillingRuns(ctx: Ctx, opts: { floor: LocalDateTime |
     ]);
     // Avtalets konfiguration: veckorna före starten ger också en körning (billing.billFromPlannedStart, Karims beslut 2026-11-25).
     const cfg = requireOperational(contract.config);
-    for (const month of missingBillingRuns(contract, { cases, invoice_drafts: invoiceDrafts, billing_runs: runs }, now, opts.floor, cfg)) {
+    // Bonusstegen på månadens faktura (Karims beslut 2026-12-03): också en månad med bara en debitering eller kreditering får en körning.
+    let bonusMonths: string[] = [];
+    if (bonusOnMonthInvoice(cfg)) {
+      const created = invoiceDrafts.map((d) => d.id);
+      const [claims, lines] = await Promise.all([
+        s.table("bonus_claims").list({ contractId: contract.id }),
+        created.length ? s.table("invoice_lines").list({ invoiceDraftId: { in: created } }) : Promise.resolve([]),
+      ]);
+      bonusMonths = bonusBillingMonths({ bonus_claims: claims, invoice_drafts: invoiceDrafts, invoice_lines: lines }, contract.id, cfg);
+    }
+    for (const month of missingBillingRuns(contract, { cases, invoice_drafts: invoiceDrafts, billing_runs: runs }, now, opts.floor, cfg, bonusMonths)) {
       const row: BillingRun = {
         id: billingRunIdOf(contract.id, month), contractId: contract.id, month, status: "draft", createdBy: SYSTEM_ACTOR.userId, createdAt: now, closedAt: null, closedBy: null,
       };

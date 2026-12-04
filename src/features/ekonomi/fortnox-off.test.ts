@@ -70,7 +70,7 @@ describe("Fortnox av (ctx.fortnox saknas): ingenting skapas, ändras eller logga
     expect(fortnoxOff(offCtx())).toBe(true);
     const base = offCtx();
     const on = liveCtx({ actor: base.actor, now: rt.clock.now(), repo: base.repo, system: base.system, enqueue: async () => undefined, fortnox: createSimulatedFortnox() });
-    expect(on.fortnox).toEqual({ provider: "simulated" });
+    expect(on.fortnox?.provider).toBe("simulated");
     expect(fortnoxOff(on)).toBe(false);
   });
 
@@ -88,7 +88,7 @@ describe("Fortnox av (ctx.fortnox saknas): ingenting skapas, ändras eller logga
     expect(await memCmd(billingSendFortnox, { month: "2027-01", invoiceIds: [JAN] })).toMatchObject({ ok: true, created: [JAN], skipped: [] });
     expect(rt.raw().get("invoice_drafts", JAN)).toMatchObject({ status: "fortnox_created", fortnoxIdempotencyKey: "c-bot:2027-01:avtal" });
     expect(rt.raw().get("invoice_drafts", JAN)?.fortnoxDocumentNumber).toMatch(/^\d{5}$/);
-    expect(rows("invoice_lines").filter((l) => l.invoiceDraftId === JAN)).toHaveLength(125);
+    expect(rows("invoice_lines").filter((l) => l.invoiceDraftId === JAN)).toHaveLength(129); // 125 veckorader och fyra bonussteg (Karims beslut 2026-12-03)
     expect(rows("audit_log").at(-1)).toMatchObject({ action: "billing.fortnox_created", entityId: "2027-01" });
   });
 

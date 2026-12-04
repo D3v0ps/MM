@@ -13,6 +13,7 @@ import { withoutAreaChanges } from "@/data/seed/decisions-2026-10-22";
 import { withoutFirstMeetingDemo } from "@/data/seed/decisions-2026-11-09";
 import { withoutAbsenceDeviationDemo } from "@/data/seed/decisions-2026-11-25";
 import { withoutPulseCampaign } from "@/data/seed/decisions-2026-11-25-puls";
+import { withoutActivityTicks20261203 } from "@/data/seed/decisions-2026-12-03";
 import { ACTIVITY_TYPES } from "@/data/seed/constants";
 import { emptyDb, type Db, type Report } from "@/data/schema";
 import {
@@ -20,7 +21,7 @@ import {
   type FinalModel, type MonthlyModel, type OrderModel, type ReportEnv, type SummaryModel, type WeeklyModel, type WeeklySection,
 } from "./model";
 import { parseDocText } from "./facts";
-import { asPrototypeDocument, beforeDecision } from "./parity/decisions-2026-12-02.test-helper";
+import { ACTIVITY_TYPES_ADDED_2026_12_02, asPrototypeDocument, beforeDecision } from "./parity/decisions-2026-12-02.test-helper";
 import { customerSummaryContent, effStatus, goalSentence, periodText, reportTitle, statusLabel } from "./report-helpers";
 import type { StatTable } from "@/core/statistics";
 
@@ -33,7 +34,11 @@ const facit = JSON.parse(readFileSync(new URL("./parity/facit.json", import.meta
 // görs på testdatat utan dem (som src/core/parity.test.ts).
 // Avvikelsen vid ogiltig frånvaro över 20 % i BOT-26-0030 (Karims beslut 2026-11-25) finns inte heller i den gamla prototypen.
 // Puls & kvalitetsmätningens decemberutskick (Karims beslut 2026-11-25) finns inte i facit – jämförelsen görs utan det.
-const db = withoutAbsenceDeviationDemo(withoutPulseCampaign(withoutFirstMeetingDemo(withoutAreaChanges({ ...emptyDb(), ...(createSeed() as unknown as Partial<Db>) } as Db))));
+// Branschkännedom (Karims beslut 2026-12-02, aktiviteterna speglar progressionen) fanns inte i prototypen: testdatats beslutssteg kryssar
+// i den i BOT-26-0002:s mötesrapporter (decisions-2026-12-03.ts) – jämförelsen görs utan de kryssen.
+const db = withoutActivityTicks20261203(
+  withoutAbsenceDeviationDemo(withoutPulseCampaign(withoutFirstMeetingDemo(withoutAreaChanges({ ...emptyDb(), ...(createSeed() as unknown as Partial<Db>) } as Db)))),
+);
 const contract = db.contracts.find((c) => c.id === "c-bot")!;
 const supplier = db.organizations.find((o) => o.id === contract.supplierId)!;
 const env: ReportEnv = { cfg: requireOperational(contract.config), contract: { id: contract.id, startsOn: contract.startsOn, supplierName: supplier.name }, now: facit.meta.now, activityTypes: ACTIVITY_TYPES };
@@ -743,6 +748,50 @@ describe("månadsrapporten: Karims beslut 2026-12-02", () => {
     expect(model).toEqual(before);
     expect(model.docText.length).toBeGreaterThan(0);
     expect(model.progression?.rows.length).toBe(env.cfg.progression.areas.length);
+  });
+});
+
+describe("avsnitt 3 Genomförda aktiviteter: aktiviteterna speglar progressionen (Karims beslut 2026-12-02)", () => {
+  const dec = rep("rep-16008");
+  /** Ögonblicksbilden med de nio typerna som en rapport frystes med före beslutet. */
+  const frozenWithNine = (r: Report): Report => {
+    const m = J(frozenModel(db, r, env)) as MonthlyModel | FinalModel;
+    const added: readonly string[] = ACTIVITY_TYPES_ADDED_2026_12_02;
+    const old = { ...m, activities: { ...m.activities, types: m.activities.types.filter((t) => !added.includes(t)) } };
+    return { ...r, snapshot: { reportId: r.id, takenAt: "2027-02-01T09:12", deliveredAt: r.deliveredAt, model: old } };
+  };
+
+  it("varje månads- och slutrapport listar mötesrapportens alla aktivitetstyper – Branschkännedom och Teknisk kompetensutveckling sist", () => {
+    const docs = db.reports.filter((r) => r.kind === "monthly" || r.kind === "final");
+    expect(docs.length).toBeGreaterThan(10);
+    for (const r of docs) {
+      const m = reportModel(db, r, env) as MonthlyModel | FinalModel | null;
+      if (!m) continue;
+      expect([r.id, m.activities.types]).toEqual([r.id, [...ACTIVITY_TYPES]]);
+    }
+    expect(ACTIVITY_TYPES.slice(-2)).toEqual([...ACTIVITY_TYPES_ADDED_2026_12_02]);
+  });
+
+  it("en ikryssad Branschkännedom står som genomförd i rapporten", () => {
+    const ci = db.check_ins.find((x) => x.caseId === dec.caseId && x.status === "approved" && x.heldAt.startsWith("2026-12"))!;
+    const ticked: Db = { ...db, check_ins: db.check_ins.map((x) => (x.id === ci.id ? { ...x, activitiesDone: [...x.activitiesDone, "Branschkännedom"] } : x)) };
+    const m = reportModel(ticked, { ...dec, snapshot: null }, env) as MonthlyModel;
+    expect(m.activities.done).toContain("Branschkännedom");
+    expect((reportModel(db, { ...dec, snapshot: null }, env) as MonthlyModel).activities.done).not.toContain("Branschkännedom");
+  });
+
+  it("en levererad rapport som frystes med de nio typerna visas som den levererades och ser inte ut att ha ändrats", () => {
+    for (const r of [dec, db.reports.find((x) => x.kind === "final" && !!x.deliveredAt)!]) {
+      const old = frozenWithNine(r);
+      const m = reportModel(db, old, env) as MonthlyModel | FinalModel;
+      expect(m.activities.types).toHaveLength(ACTIVITY_TYPES.length - ACTIVITY_TYPES_ADDED_2026_12_02.length);
+      expect(m).toEqual(old.snapshot!.model);
+      expect([r.id, driftedSinceDelivery(db, old, env)]).toEqual([r.id, false]);
+      // De ikryssade aktiviteterna jämförs som förut: en mötesrapport som inte längre är godkänd upptäcks.
+      const ci = db.check_ins.find((x) => x.caseId === r.caseId && x.status === "approved" && (r.kind === "final" || x.heldAt.startsWith(r.month!)))!;
+      const fewer: Db = { ...db, check_ins: db.check_ins.map((x) => (x.id === ci.id ? { ...x, status: "draft" as const, approvedAt: "2027-02-01T09:13" } : x)) };
+      expect([r.id, driftedSinceDelivery(fewer, old, env)]).toEqual([r.id, true]);
+    }
   });
 });
 

@@ -55,6 +55,7 @@ import { applyDecisions20261125Puls } from "./decisions-2026-11-25-puls";
 import { applyDecisions20261125Statistik } from "./decisions-2026-11-25-statistik";
 import { applyDecisions20261201 } from "./decisions-2026-12-01";
 import { applyDecisions20261202 } from "./decisions-2026-12-02";
+import { applyDecisions20261203 } from "./decisions-2026-12-03";
 import { applyDecisions20261203Godkannande } from "./decisions-2026-12-03-godkannande";
 import { addCaseNotes } from "./gen-notes";
 import { addSavedReports } from "./gen-saved-reports";
@@ -121,6 +122,9 @@ export function createSeed(): MemoryData<Tables> {
   applyDecisions20261201(db);
   // Kommunens enhetschef (Karims beslut 2026-12-02): en påhittad testperson med rollen, utan egna beställningar.
   applyDecisions20261202(db);
+  // Incitamentsmodellen i faktureringen (Karims beslut 2026-12-03) och Branschkännedom (2026-12-02): förslaget till steg 1 i
+  // BOT-26-0002 har aktiviteten för branschintroduktionen.
+  applyDecisions20261203(db);
   // Månadsbedömningen godkänns automatiskt (Karims beslut 2026-12-03): decembers bedömning för BOT-26-0145 som jobbet godkänner den.
   applyDecisions20261203Godkannande(db);
   return db;

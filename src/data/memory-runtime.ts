@@ -316,5 +316,6 @@ export function createMemoryRuntime(opts: {
   }
 
   // ctxFor: en hanterares Ctx för en aktör – för tester av delade hjälpare som inte är kommandon (t.ex. notifyParticipant).
-  return { store, run, clock: opts.clock, raw: () => store.raw(), ai, audio, attachments, ensureScheduledReports, selfRegister: selfRegisterMemory, ctxFor };
+  // fortnox: den simulerade porten – testerna läser vad den tagit emot (raderna per artikel och bilagan, Karims beslut 2026-12-03).
+  return { store, run, clock: opts.clock, raw: () => store.raw(), ai, audio, attachments, fortnox, ensureScheduledReports, selfRegister: selfRegisterMemory, ctxFor };
 }

@@ -83,6 +83,9 @@ const ACT_KEYWORDS: [string, RegExp][] = [
   ["Intervjuträning", /intervjuträn|övade (på )?intervju/i],
   ["Matchning mot arbetsgivare", /matchning/i],
   ["Vägledning om studier och validering", /vägledning|validering/i],
+  // Karims beslut 2026-12-02: aktiviteterna speglar progressionen.
+  ["Branschkännedom", /branschkännedom|branschintroduktion/i],
+  ["Teknisk kompetensutveckling", /teknisk kompetens/i],
 ];
 const OBST_KEYWORDS: [string, RegExp][] = [
   ["Språk", /språk|svenskan|förstå orden|förstår inte orden/i],

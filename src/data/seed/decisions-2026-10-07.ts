@@ -144,7 +144,7 @@ function invoicesPerMonth(db: Db, invoiceStatus: ProtoInvoiceStatus): void {
         id, billingRunId: run.id, contractId: contract.id, month: run.month, kind: "periodic", caseId: null, groupingKey: key, buyerReference: ref,
         purchaseOrderNumber: null, invoicedObject: contract.contractNumber, accruedOre: null, remainingOre: null, status: g.status, approvedBy: "u-lars",
         approvedAt: run.createdAt, manualInvoiceNo: null, fortnoxDocumentNumber: fortnoxNumber(null, run.month, key),
-        fortnoxIdempotencyKey: fortnoxKeyOf(contract.id, run.month, key), fortnoxCreatedAt: run.createdAt, syncedAt: null,
+        fortnoxIdempotencyKey: fortnoxKeyOf(contract.id, run.month, key), fortnoxCreatedAt: run.createdAt, syncedAt: null, registeredExternally: false,
       });
       for (const l of rows) {
         db.invoice_lines.push({

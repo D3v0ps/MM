@@ -3,6 +3,8 @@
 // tränar delmålet och registrerar Nadias närvaro; deltagarkortet visar Tränar (automatiskt); coachen markerar delmålet uppnått och
 // punkten i steg 1 under Progression och resultat blir uppfylld; kommunen ser inget av det. Karims beslut 2026-12-01: katalogen
 // erbjuder Genomförd teknisk kompetensutveckling i steg 2, och delmålet Genomfört teknisk kompetensutveckling räknas mot den.
+// Karims beslut 2026-12-03 (G2, fråga 43 – "Nej, delmålet räcker"): punkten blir uppfylld av delmålet, utan aktivitet i en
+// mötesrapport.
 // Bara påhittade uppgifter.
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { isDemo, loaded, open, switchPersona } from "./helpers";
@@ -110,7 +112,9 @@ test("Delmål: avtalsansvarig lägger till – coachen tränar det i en gruppakt
   await expect(goal).toContainText("Uppnått 1 feb 2027");
   await expect(btn(goal, `Ångra – ${GOAL}`)).toBeVisible();
   await page.getByRole("tab", { name: /^Progression och resultat/ }).click();
+  // Delmålet räcker (Karims beslut 2026-12-03, G2): punkten är uppfylld utan aktivitet i en mötesrapport.
   await expect(steps.getByTestId("steg-punkter").first()).toContainText(`Genomförd branschintroduktion: Uppfyllt – ${GOAL}`);
+  await expect(steps).not.toContainText("är inte ikryssad i någon godkänd mötesrapport");
   expect(await main(page).innerText()).not.toMatch(/undefined|NaN|\[object Object\]/);
 
   // 4. Kommunen: deltagarens sida i portalen har inga delmål.

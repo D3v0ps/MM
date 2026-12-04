@@ -14,6 +14,7 @@ import type { BillingRunStatus, CaseStatus, InvoiceDisplayStatus, InvoiceStatus 
 import { IdSchema, MonthKeySchema, WeekKeySchema } from "../_shared/schemas";
 export { FORTNOX_OFF_TEXT } from "../_shared/fortnox-port";
 import type { Bucket, CaseMonthStatus, InvoiceSummary, MonthRules, RefInfo, RefRules } from "./model";
+import type { InvoiceSpecification } from "./specification";
 
 /** Fakturans id (inv-<avtal>-<månad>-<grupp>). */
 const InvoiceIdSchema = z.string().trim().min(1).max(200).regex(/^inv-[A-Za-z0-9_.:-]+$/);
@@ -58,6 +59,23 @@ export const billingMarkManual = command("ekonomi.billingMarkManual", z.object({
   invoiceNo: z.string().trim().regex(/^\d{3,10}$/),
 }), { invalidates: [...AFTER] }).returns<Result<object, "not_found" | "created" | "month_open" | "blocked" | "needs_approval" | "empty">>();
 
+/**
+ * Registrera en faktura som skapats för hand i Fortnox (Karims beslut 2026-12-03, I – oktober och november 2026): fakturanumret, Er
+ * referens och fakturans rader – veckorna per ärende och anspråken (förslag eller skickade). Det som registreras räknas som fakturerat
+ * för alltid: veckorna och anspråken faktureras aldrig igen, inte heller när ett anspråk skickas senare. Samordnarens standard (H3):
+ * fakturan är redan skickad, så Er referens får vara en text (t.ex. kommunens kontaktperson) – utan beställarreferens visas
+ * "Beställarreferens saknas" på fakturan för ekonomen. Kontrollen av beställarreferensen gäller som förut varje faktura som appen skapar
+ * eller skickar (CLAUDE.md punkt 11). Veckorna ska vara debiterbara i månaden enligt appen och inte stå på en annan skapad faktura.
+ * Loggas med id:n och antal – aldrig referensen.
+ */
+export const billingRegisterExternal = command("ekonomi.billingRegisterExternal", z.object({
+  month: MonthKeySchema,
+  invoiceNo: z.string().trim().regex(/^\d{1,10}$/),
+  reference: z.string().trim().min(1).max(80),
+  cases: z.array(z.object({ caseId: IdSchema, weeks: z.array(WeekKeySchema).min(1).max(6) })).max(1000),
+  claimIds: z.array(IdSchema).max(500),
+}), { invalidates: [...AFTER] }).returns<Result<{ invoiceId: string; weeks: number; steps: number; buyerReference: boolean }, "month_open" | "empty" | "exists" | "case" | "week" | "claim" | "price" | "reference">>();
+
 /** Logga en export av fakturaunderlaget (prototypens billing.export). Själva filen byggs av skärmen med useDownload(). */
 export const billingExport = command("ekonomi.billingExport", z.object({
   month: MonthKeySchema,
@@ -66,12 +84,37 @@ export const billingExport = command("ekonomi.billingExport", z.object({
 
 /**
  * Fakturaunderlaget som Excel-fil (reservvägen, SPEC §7.15) med fälten som i Fortnox: bladen Faktura (ett block per faktura),
- * Fakturarader (en rad per ärende) och Om underlaget. Bara ekonomen. Loggas som export.billing (format xlsx) innan filen
+ * Fakturarader (en rad per artikel – Karims beslut 2026-12-03), Specifikation (bilagan per ärendenummer) och Om underlaget. Bara ekonomen. Loggas som export.billing (format xlsx) innan filen
  * lämnas ut. content = filen som base64 (RPC svarar med JSON). Inga namn eller personnummer.
  */
 export const billingExportXlsx = command("ekonomi.billingExportXlsx", z.object({
   month: MonthKeySchema,
 }), { invalidates: [...LOG] }).returns<Result<{ filename: string; mime: string; content: string; invoices: number; rows: number }>>();
+
+/**
+ * Specifikationen per ärendenummer för en faktura – bilagan till fakturan i Fortnox (Karims beslut 2026-12-03, H och H2): deltagarveckorna
+ * per ärende (avtalsområde, veckor, antal veckor, à-pris, belopp), progressionen per ärende och steg (antal, belopp) och fakturans rader
+ * per artikel med summa exkl. moms, moms och summa inkl. moms. Skärmen bygger PDF:en (@react-pdf/renderer, ./pdf.tsx). Bara ekonomen.
+ * Loggas som export.billing (format pdf, bara id:n) innan underlaget lämnas ut. Inga namn eller personnummer.
+ */
+export type SpecificationView = {
+  filename: string;
+  /** "Faktura november 2026", "Tilläggsfaktura 2 · november 2026". */
+  title: string;
+  month: MonthKey;
+  contractNumber: string;
+  dnr: string | null;
+  customerName: string;
+  /** Fakturanumret i Fortnox (eller det manuella), null = inte skapad än. */
+  invoiceNo: string | null;
+  buyerReference: string | null;
+  invoiceText: string;
+  spec: InvoiceSpecification;
+};
+export const ekoSpecification = command("ekonomi.specification", z.object({
+  month: MonthKeySchema,
+  invoiceId: InvoiceIdSchema,
+}), { invalidates: [...LOG] }).returns<Result<SpecificationView, "not_found" | "empty">>();
 
 /**
  * Fakturans beställarreferens (beslut 3: Miljonbemanning fyller i den, en per faktura). Formatet (8–10 siffror) och kommunens
@@ -172,9 +215,15 @@ export type LineRow = {
   /** Beställda veckor och upparbetade veckor till och med månaden. */
   orderWeeks: number;
   accruedWeeks: number;
-  /** Bonusfakturans rad: bonussteget och dess namn (saknas på periodiska rader). */
+  /** Radens nyckel i fakturan: veckorna per ärende, bonusstegen per anspråk och kreditering (lineKeyOf i src/core/bonus-billing.ts). */
+  lineKey: string;
+  /**
+   * Bonusraden (Karims beslut 2026-12-03 – månadens faktura, eller bonusfakturan): bonussteget och dess namn. bonusCredit = krediteringen
+   * av ett fakturerat steg som kommunen avslog eller Miljonbemanning återtog (antal −1). Saknas på veckoraderna.
+   */
   bonusStep?: number;
   bonusLabel?: string;
+  bonusCredit?: boolean;
 };
 
 /** Förslag till fakturans beställarreferens (människan bekräftar – fylls aldrig i av sig själv). */
@@ -204,7 +253,12 @@ export type InvoiceView = {
   /** Rader med anmärkning (kräver godkännande eller kontrollera). */
   remarks: number;
   bucket: Bucket;
+  /** Deltagarveckor på fakturan. */
   quantity: number;
+  /** Bonussteg på fakturan (debiteringar minus krediteringar – Karims beslut 2026-12-03). */
+  bonusSteps: number;
+  /** Bonussteg som taket sänkt till 0 kr – ingen rad ("Taket är nått"). */
+  capped: BonusCappedRow[];
   amountOre: number;
   vatOre: number;
   vat: { rate: number; baseOre: number; vatOre: number }[];
@@ -236,7 +290,7 @@ export type RunView = {
    */
   monthOpen: string | null;
   invoices: InvoiceView[];
-  /** Antal rader (ärenden), veckor och belopp för hela månaden. */
+  /** Antal rader (ärenden och bonussteg – Karims beslut 2026-12-03), veckor och belopp för hela månaden. */
   count: number;
   totalOre: number;
   weeks: number;
@@ -248,6 +302,11 @@ export type RunView = {
   fortnox: { connected: boolean };
   priceSpan: string | null;
   refRules: RefRules;
+  /**
+   * Registrera en faktura från Fortnox (Karims beslut 2026-12-03, I): avtalets anspråk som räknas (förslag, skickade och godkända) och
+   * inte står på någon skapad faktura – de kan väljas när fakturan registreras. Bara steget och ärendenumret.
+   */
+  registerClaims: { claimId: string; caseNumber: string; step: number }[];
 };
 export const ekoRun = query("ekonomi.run", z.object({ month: MonthKeySchema.optional() })).returns<RunView>();
 
@@ -289,10 +348,18 @@ export type InvoicePreviewView = {
   invoices: { id: string; title: string; status: InvoiceDisplayStatus }[];
   preview: {
     inv: InvoiceView;
-    /** Radernas anmärkning (Peppol BT-127): upparbetat och återstående, per ärende. */
+    /**
+     * Upparbetat och återstående per ärende – bara i ekonomens interna vy (Karims beslut 2026-12-03, H2: står inte på fakturan eller
+     * specifikationen).
+     */
     notes: Record<string, string>;
     /** Fakturatexten (Peppol BT-22). */
     invoiceText: string;
+    /**
+     * Det som lämnar appen (Karims beslut 2026-12-03, H): fakturans rader per artikel och specifikationen per ärendenummer (bilagan).
+     * null för en äldre bonusfaktura (en rad per bonussteg som förut).
+     */
+    spec: InvoiceSpecification | null;
     invoiceDate: LocalDate;
     dueDate: LocalDate;
     paymentTermsDays: number;
@@ -325,6 +392,24 @@ export type CaseMonthRow = {
   invoiceNo: string | null;
 };
 export type QtyAmount = { qty: number; amountOre: number };
+/**
+ * Ett bonussteg på avtalets faktura för ärendet (Karims beslut 2026-12-03: på månadens faktura med veckorna) – debitering eller
+ * kreditering. Bara ekonomen (belopp).
+ */
+export type CaseBonusRow = {
+  key: string;
+  mk: MonthKey;
+  step: number;
+  label: string;
+  credit: boolean;
+  quantity: number;
+  amountOre: number;
+  /** Fakturans status, "open" när fakturan inte är skapad. */
+  status: CaseMonthStatus;
+  invoiceId: string | null;
+  invoiceTitle: string | null;
+  invoiceNo: string | null;
+};
 
 /** Ärendets fakturaunderlag (prototypens eko.arende). null = ärendet finns inte eller rollen får inte se det. */
 export type CaseBillingView = {
@@ -370,6 +455,8 @@ export type CaseBillingView = {
   returned: QtyAmount;
   pending: QtyAmount;
   months: CaseMonthRow[];
+  /** Ärendets bonussteg på fakturorna, månad för månad (Karims beslut 2026-12-03). Tom utan bonussteg. */
+  bonus: CaseBonusRow[];
   weeks: BillableWeek[];
   /** Måndag innevarande vecka (veckor före den utan registrerad närvaro märks "Närvaro saknas"). */
   thisMonday: LocalDate;
@@ -452,7 +539,7 @@ export type BillingStartView = {
     month: MonthKey;
     status: BillingRunStatus;
     totalOre: number;
-    /** Antal fakturor och rader (ärenden). */
+    /** Antal fakturor och rader (ärenden och bonussteg). */
     invoices: number;
     count: number;
     weeks: number;
@@ -469,7 +556,8 @@ export type BillingStartView = {
      * Körningens fakturor (Min vecka, paket 2: en rad per faktura med alla anmärkningar): fakturans läge (blocked = stoppad,
      * review = att godkänna, ready = godkänd eller skapad), antal rader och veckor och beloppet.
      */
-    invoiceRows: { invoiceId: string; title: string; bucket: "blocked" | "review" | "ready"; lines: number; weeks: number; amountOre: number }[];
+    /** bonusSteps: bonusstegen på fakturan (debiteringar minus krediteringar, Karims beslut 2026-12-03). */
+    invoiceRows: { invoiceId: string; title: string; bucket: "blocked" | "review" | "ready"; lines: number; weeks: number; bonusSteps: number; amountOre: number }[];
   } | null;
   /** Bonusfakturor som inte är skapade än (beslut 2026-11-04): månaden, fakturan, antal bonussteg och beloppet. */
   bonus: { month: MonthKey; invoiceId: string; title: string; bucket: "blocked" | "review" | "ready"; lines: number; amountOre: number }[];

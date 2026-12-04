@@ -1,9 +1,9 @@
 // Punkterna i steg 1–2 kryssas i direkt på kortet Progression och resultat (Karims beslut 2026-11-25). Samma test mot prototypen och
 // appen: coachen öppnar BOT-26-0130 (Mehmet, huvudcoach Amira, inga uppnådda delmål) → Progression och resultat → Förbättrade
 // ansökningshandlingar (med tangentbordet) → kryssar i två delmål → Spara: punkten är uppfylld och fliken Delmål visar båda som
-// Uppnått. Påbörjat praktik eller arbetsträning ger förslaget till steg 2 direkt. Ett kryss som tas bort är Ångra. Chefen läser
-// punkterna utan att kunna kryssa i. Karims beslut 2026-12-01: Genomförd teknisk kompetensutveckling är en punkt i steg 2 –
-// delmålet Genomfört teknisk kompetensutveckling ger förslaget till steg 2.
+// Uppnått. Påbörjat praktik eller arbetsträning räcker för steg 2, som skickas till kommunen automatiskt (Karims beslut 2026-12-03,
+// G och G2). Ett kryss som tas bort är Ångra. Chefen läser punkterna utan att kunna kryssa i. Karims beslut 2026-12-01: Genomförd
+// teknisk kompetensutveckling är en punkt i steg 2 – delmålet Genomfört teknisk kompetensutveckling ger steg 2.
 // Bara påhittade uppgifter.
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { isDemo, open } from "./helpers";
@@ -62,20 +62,16 @@ test("coachen kryssar i två delmål under Förbättrade ansökningshandlingar �
   // 3. Punkten är uppfylld direkt.
   await expect(item(steps, ANS)).toHaveText(`${ANS}: Uppfyllt – ${CV}, ${BREV}`);
 
-  // 4. Påbörjat praktik eller arbetsträning: delmålet är uppnått, men Praktik/APL är inte ikryssad i någon godkänd mötesrapport för
-  // Mehmet – punkten är inte uppfylld och inget förslag skapas (Karims beslut 2026-12-02, aktiviteter före progressionsersättning –
-  // förslaget när mötesrapporten godkänns prövas i tests/e2e/bonus.spec.ts).
+  // 4. Påbörjat praktik eller arbetsträning: delmålet räcker (Karims beslut 2026-12-03, G2 – ingen aktivitet krävs) – punkten är
+  // uppfylld och steg 2 skickas till kommunen automatiskt (G). Punkterna i steg 2 står sedan som de skickades.
   await item(steps, "Praktik eller arbetsträning").click();
   const dlg2 = page.getByRole("dialog", { name: "Praktik eller arbetsträning" });
   await dlg2.getByLabel(PRAKTIK).check();
   await dlg2.getByRole("button", { name: "Spara", exact: true }).click();
   await expect(dlg2).toHaveCount(0);
-  await expect(toasts(page)).toContainText("Praktik eller arbetsträning: sparat.");
-  await expect(toasts(page)).not.toContainText("Ett nytt förslag finns att granska.");
-  await expect(item(steps, "Praktik eller arbetsträning")).toHaveText(
-    `Praktik eller arbetsträning: Inte uppfyllt – ${PRAKTIK} Aktiviteten Praktik/APL är inte ikryssad i någon godkänd mötesrapport.`,
-  );
-  await expect(steps.getByRole("link", { name: /^Granska och skicka\s+steg 2/ })).toHaveCount(0);
+  await expect(toasts(page)).toContainText("Praktik eller arbetsträning: sparat. Steg 2 är skickat till kommunen.");
+  await expect(steps).toContainText("Praktik eller arbetsträning: Uppfyllt");
+  await expect(steps).toContainText("Skickad till kommunen automatiskt");
 
   // 5. Fliken Delmål visar samma: båda uppnådda i dag.
   await page.getByRole("tab", { name: /^Delmål/ }).click();
@@ -123,9 +119,10 @@ test("teknisk kompetens är en punkt i steg 2 (Karims beslut 2026-12-01): coache
   await dlg.getByLabel(TECH_GOAL).check();
   await dlg.getByRole("button", { name: "Spara", exact: true }).click();
   await expect(dlg).toHaveCount(0);
-  await expect(toasts(page)).toContainText(`${TECH}: sparat. Ett nytt förslag finns att granska.`);
-  await expect(item(steps, TECH)).toHaveText(`${TECH}: Uppfyllt – ${TECH_GOAL}`);
-  await expect(steps.getByRole("link", { name: /^Granska och skicka\s+steg 2/ })).toBeVisible();
+  // Karims beslut 2026-12-03 (G): steget skickas till kommunen automatiskt – punkterna står som de skickades.
+  await expect(toasts(page)).toContainText(`${TECH}: sparat. Steg 2 är skickat till kommunen.`);
+  await expect(steps).toContainText(`${TECH}: Uppfyllt`);
+  await expect(steps.getByRole("link", { name: /^Visa\s+steg 2/ })).toBeVisible();
   expect(errors).toEqual([]);
 });
 

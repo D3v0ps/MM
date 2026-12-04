@@ -69,9 +69,14 @@ export const EMPLOYERS: readonly (readonly [string, string, readonly AreaCode[],
   ["emp-11", "Storvreten Hotell & Konferens", ["H"], "Sanna Blom"], ["emp-12", "Tullinge Industri AB", ["K"], "Jonas Rydell"],
 ];
 
-/** Aktivitetstyper i avstämningen (mall 02). */
+/**
+ * Aktivitetstyper i avstämningen (mall 02). Branschkännedom och Teknisk kompetensutveckling (Karims beslut 2026-12-02: "Bransch kännedom
+ * saknas från aktivitet men finns i progression, dem ska spegla varandra") står sist – testdatat och AI-simuleringen väljer typer med
+ * index (gen-coaching.ts, ai-sim.ts). Äldre mötesrapporter behåller sina värden.
+ */
 export const ACTIVITY_TYPES = ["Kartläggning och individuell planering", "Yrkesförberedande träning", "Yrkesspecifika moment", "Studiebesök och arbetsplatsbesök",
-  "Praktik/APL", "CV och ansökningar", "Intervjuträning", "Matchning mot arbetsgivare", "Vägledning om studier och validering"] as const;
+  "Praktik/APL", "CV och ansökningar", "Intervjuträning", "Matchning mot arbetsgivare", "Vägledning om studier och validering", "Branschkännedom",
+  "Teknisk kompetensutveckling"] as const;
 /** Hinder i avstämningen. */
 export const OBSTACLES = ["Språk", "Digital vana", "Praktiska förutsättningar (t.ex. barnomsorg, resor)", "Behov av anpassning", "Motivation", "Annat"] as const;
 /** Exempel på veckomål per fas. */

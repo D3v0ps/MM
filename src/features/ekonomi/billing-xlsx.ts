@@ -2,12 +2,17 @@
 // fakturan för hand eller läsa in filen med en importapp för Fortnox. Ren och isomorf (samma kod i appen, prototypen och
 // testerna) – hanteraren ekonomi.billingExportXlsx samlar månadens fakturor och loggar exporten.
 //
-// Bladen:
+// Bladen (Karims beslut 2026-12-03, H och H2 – "vi vill inte ha 200 rader där varje ärende är specat för sig"):
 //   Faktura         ett block per faktura i månaden (månadens faktura och eventuella tilläggsfakturor): status, Er referens,
 //                   Ert ordernummer, betalningsvillkor, antal rader och veckor, summa exkl. moms, moms per sats och att betala.
-//   Fakturarader    en rad per fakturarad (ett ärende): artikel, benämning, antal veckor, à-pris, moms och radens anmärkning.
-//                   Låst rubrikrad och autofilter.
-//   Om underlaget   avtalet, månaden, när filen exporterades, reglerna och hur filen används i Fortnox.
+//   Fakturarader    en rad per artikel och faktura (./specification.ts articleRows): artikel, benämning ("Deltagarveckor nov 2026 –
+//                   avtalsområde B", "Progression"), antal, enhet, à-pris, moms och belopp – raderna som skrivs in i Fortnox. Låst
+//                   rubrikrad och autofilter.
+//   Specifikation   bilagan per faktura, exakt som PDF:en (invoiceSpecification): deltagarveckorna per ärendenummer (avtalsområde,
+//                   veckor, antal veckor, à-pris, belopp), progressionen per ärendenummer och steg (antal, belopp) och fakturans
+//                   rader med summa exkl. moms, moms och summa inkl. moms. Ingen förklarande text, inget upparbetat eller
+//                   återstående och aldrig ordet bonus.
+//   Om underlaget   avtalet, månaden, när filen exporterades, reglerna och hur filen används i Fortnox (bara för ekonomen).
 //
 // Beloppen räknas i öre (heltal) och delas med 100 en gång per cell – summorna är exakt fakturakörningens. Text skrivs alltid
 // som text (aldrig formel, src/core/export/xlsx.ts). Inga namn eller personnummer: ärendenumret är faktureringsobjekt.
@@ -17,14 +22,16 @@ import { areaName, invoiceStatusLabel } from "@/core/labels";
 import { addMonths, dayOf, fmtDate, fmtDateFull, weekMonday, weeksOfMonth, type LocalDateTime, type MonthKey } from "@/core/time";
 import type { ContractArea } from "@/data/schema";
 import { invoiceText, invoiceTotals, monthLabel, monthRules, periodOf, plural, weekText } from "./model";
+import { articleRows, invoiceSpecification, specInvoiceText } from "./specification";
 
-export const BILLING_XLSX_SHEETS = ["Faktura", "Fakturarader", "Om underlaget"] as const;
+export const BILLING_XLSX_SHEETS = ["Faktura", "Fakturarader", "Specifikation", "Om underlaget"] as const;
 
-/** Rubrikerna på bladet Fakturarader (samma namn som fälten i Fortnox där de finns). */
-export const LINE_COLUMNS = [
-  "Faktura", "Er referens", "Ert ordernummer", "Artikelnummer", "Benämning", "Antal", "Enhet", "À-pris exkl. moms", "Moms %", "Belopp exkl. moms", "Anmärkning",
-  "Anmärkningar för ekonomen",
-] as const;
+/** Rubrikerna på bladet Fakturarader (samma namn som fälten i Fortnox där de finns) – en rad per artikel. */
+export const LINE_COLUMNS = ["Faktura", "Artikelnummer", "Benämning", "Antal", "Enhet", "À-pris exkl. moms", "Moms %", "Belopp exkl. moms"] as const;
+/** Specifikationens tabeller (H2): deltagarveckorna och progressionen per ärendenummer. */
+export const SPEC_WEEK_COLUMNS = ["Ärendenummer", "Avtalsområde", "Veckor", "Antal veckor", "À-pris", "Belopp"] as const;
+export const SPEC_PROGRESSION_COLUMNS = ["Ärendenummer", "Steg", "Antal", "Belopp"] as const;
+export const SPEC_ROW_COLUMNS = ["Benämning", "Antal", "Enhet", "À-pris", "Belopp"] as const;
 const COL = Object.fromEntries(LINE_COLUMNS.map((c, i) => [c, i])) as Record<(typeof LINE_COLUMNS)[number], number>;
 
 /** Enheten på raden: priset gäller per deltagare och vecka. */
@@ -36,11 +43,6 @@ export type BillingXlsxInvoice = {
   inv: MonthInvoice;
   /** "Faktura januari 2027", "Tilläggsfaktura 2 · december 2026". */
   title: string;
-  /**
-   * Radens anmärkning (Peppol BT-127, upparbetat och återstående) per ärende-id – på bonusfakturan per anspråkets id (en rad per
-   * bonussteg). En fryst rad har sin sparade text.
-   */
-  notes: Readonly<Record<string, string>>;
 };
 
 export type BillingXlsxInput = {
@@ -147,9 +149,10 @@ function invoiceSheet(input: BillingXlsxInput): XlsxSheet {
     rows.push(["Kund", `${input.customer.name}${input.customer.orgNr ? ` (org.nr ${input.customer.orgNr})` : ""}`]);
     rows.push(["Kundnummer i Fortnox", input.customerNumber || null]);
     rows.push(["Betalningsvillkor", `${input.paymentTermsDays} dagar`]);
-    rows.push(["Antal rader", inv.lines.length]);
-    if (inv.kind === "bonus") rows.push(["Bonussteg", inv.quantity]);
-    else rows.push(["Veckor", inv.quantity]);
+    rows.push(["Antal rader", inv.kind === "bonus" ? inv.lines.length : articleRows(inv).length]);
+    // Bonusstegen står på månadens faktura med veckorna sedan Karims beslut 2026-12-03 (bonus.separateInvoice false).
+    if (inv.kind !== "bonus") rows.push(["Veckor", inv.quantity]);
+    if (inv.kind === "bonus" || inv.lines.some((l) => l.bonusClaimId)) rows.push(["Bonussteg", inv.bonusSteps]);
     money("Summa exkl. moms", inv.amountOre);
     for (const v of inv.vat) money(`Moms ${v.rate} %`, v.vatOre);
     const t = invoiceTotals(inv);
@@ -157,10 +160,12 @@ function invoiceSheet(input: BillingXlsxInput): XlsxSheet {
     money("Att betala", t.grossRoundedOre);
     rows.push([
       "Fakturatext",
-      invoiceText({
-        contractNumber: input.contract.contractNumber, month: inv.month, lines: inv.lines.length, weeks: inv.quantity, number: inv.number, perContract: input.perContract,
-        ...(inv.kind === "bonus" ? { bonus: { cases: new Set(inv.lines.map((l) => l.caseId)).size } } : {}),
-      }),
+      inv.kind === "bonus"
+        ? invoiceText({
+          contractNumber: input.contract.contractNumber, month: inv.month, lines: inv.lines.length, weeks: 0, number: inv.number, perContract: input.perContract,
+          bonus: { cases: new Set(inv.lines.map((l) => l.caseId)).size },
+        })
+        : specInvoiceText({ contractNumber: input.contract.contractNumber, dnr: input.contract.dnr, month: inv.month, inv }),
     ]);
   }
   if (!rows.length) rows.push([`Inga fakturor för ${monthLabel(input.month).toLowerCase()}.`]);
@@ -169,38 +174,88 @@ function invoiceSheet(input: BillingXlsxInput): XlsxSheet {
 
 function linesSheet(input: BillingXlsxInput): XlsxSheet {
   const rows: XlsxCell[][] = [[...LINE_COLUMNS]];
-  for (const { inv, title, notes } of input.invoices) {
-    for (const l of inv.lines) {
+  for (const { inv, title } of input.invoices) {
+    // Den äldre bonusfakturan (beslutet 2026-11-04) har en rad per bonussteg som förut; månadens faktura en rad per artikel.
+    const lines = inv.kind === "bonus"
+      ? inv.lines.map((l) => ({ articleNo: l.articleNo, text: rowDescription(l, input.areas), quantity: l.quantity, unit: BONUS_LINE_UNIT, unitPriceOre: l.unitPriceOre, vatRate: l.vatRate, amountOre: l.amountOre }))
+      : articleRows(inv);
+    for (const l of lines) {
       const r: XlsxCell[] = new Array(LINE_COLUMNS.length).fill(null);
       r[COL.Faktura] = title;
-      r[COL["Er referens"]] = inv.buyerReference || null;
-      r[COL["Ert ordernummer"]] = inv.purchaseOrderNumber || null;
       r[COL.Artikelnummer] = l.articleNo || null;
-      r[COL.Benämning] = rowDescription(l, input.areas);
+      r[COL.Benämning] = l.text;
       r[COL.Antal] = l.quantity;
-      r[COL.Enhet] = l.bonusClaimId ? BONUS_LINE_UNIT : LINE_UNIT;
+      r[COL.Enhet] = l.unit;
       r[COL["À-pris exkl. moms"]] = oreToKr(l.unitPriceOre);
       r[COL["Moms %"]] = l.vatRate;
       r[COL["Belopp exkl. moms"]] = oreToKr(l.amountOre);
-      r[COL.Anmärkning] = notes[l.bonusClaimId ?? l.caseId] || null;
-      r[COL["Anmärkningar för ekonomen"]] = lineRemarks(l) || null;
       rows.push(r);
     }
   }
   return {
     name: "Fakturarader", header: true, rows, wrapFromRow: 1, moneyColumns: [COL["À-pris exkl. moms"], COL["Belopp exkl. moms"]],
-    widths: [26, 12, 15, 13, 46, 8, 8, 15, 8, 16, 80, 40],
+    widths: [26, 15, 46, 8, 8, 15, 8, 16],
   };
+}
+
+/**
+ * Specifikationen per faktura (bilagan, H2) – samma innehåll som PDF:en. Bara månadens fakturor (inte den äldre bonusfakturan).
+ */
+function specificationSheet(input: BillingXlsxInput): XlsxSheet {
+  const rows: XlsxCell[][] = [];
+  const boldRows: number[] = [];
+  const moneyCells: [number, number][] = [];
+  const bold = (r: XlsxCell[]) => {
+    boldRows.push(rows.length);
+    rows.push(r);
+  };
+  const money = (r: XlsxCell[], cols: number[]) => {
+    for (const c of cols) moneyCells.push([rows.length, c]);
+    rows.push(r);
+  };
+  for (const { inv, title } of input.invoices.filter((x) => x.inv.kind !== "bonus")) {
+    const spec = invoiceSpecification(inv);
+    if (rows.length) rows.push([]);
+    bold([`Specifikation – ${title}`]);
+    rows.push([`Avtal ${input.contract.contractNumber}${input.contract.dnr ? ` (${input.contract.dnr})` : ""}`]);
+    if (spec.weeks.length) {
+      rows.push([]);
+      bold(["Deltagarveckor"]);
+      bold([...SPEC_WEEK_COLUMNS]);
+      for (const w of spec.weeks) money([w.caseNumber, w.areaCode, w.weeks, w.quantity, oreToKr(w.unitPriceOre), oreToKr(w.amountOre)], [4, 5]);
+      boldRows.push(rows.length);
+      money(["Summa", null, null, spec.weeksTotal.quantity, null, oreToKr(spec.weeksTotal.amountOre)], [5]);
+    }
+    if (spec.progression.length) {
+      rows.push([]);
+      bold(["Progression"]);
+      bold([...SPEC_PROGRESSION_COLUMNS]);
+      for (const x of spec.progression) money([x.caseNumber, x.step, x.quantity, oreToKr(x.amountOre)], [3]);
+      boldRows.push(rows.length);
+      money(["Summa", null, spec.progressionTotal.quantity, oreToKr(spec.progressionTotal.amountOre)], [3]);
+    }
+    rows.push([]);
+    bold(["Fakturans rader"]);
+    bold([...SPEC_ROW_COLUMNS]);
+    for (const r of spec.rows) money([r.text, r.quantity, r.unit, oreToKr(r.unitPriceOre), oreToKr(r.amountOre)], [3, 4]);
+    money(["Summa exkl. moms", null, null, null, oreToKr(spec.totalExVatOre)], [4]);
+    for (const v of spec.vat) money([`Moms ${v.rate} %`, null, null, null, oreToKr(v.vatOre)], [4]);
+    boldRows.push(rows.length);
+    money(["Summa inkl. moms", null, null, null, oreToKr(spec.totalIncVatOre)], [4]);
+  }
+  if (!rows.length) rows.push([`Inga fakturor för ${monthLabel(input.month).toLowerCase()}.`]);
+  return { name: "Specifikation", rows, boldRows, moneyCells, widths: [34, 14, 22, 13, 13, 16] };
 }
 
 function aboutSheet(input: BillingXlsxInput): XlsxSheet {
   const { month } = input;
   const rules = monthRules(month);
   const invs = input.invoices.map((x) => x.inv);
-  const lines = invs.reduce((n, x) => n + x.lines.length, 0);
-  // Veckorna bara på de periodiska fakturorna – bonusfakturan har ett bonussteg per rad.
+  const lines = invs.reduce((n, x) => n + (x.kind === "bonus" ? x.lines.length : articleRows(x).length), 0);
+  // Veckorna bara på veckoraderna – bonusstegen har ett steg per rad (månadens faktura eller bonusfakturan).
   const weeks = invs.reduce((n, x) => n + (x.kind === "bonus" ? 0 : x.quantity), 0);
   const bonusInvs = invs.filter((x) => x.kind === "bonus");
+  const bonusOnMonth = invs.some((x) => x.kind !== "bonus" && x.lines.some((l) => l.bonusClaimId));
   const created = invs.filter((x) => x.created).length;
   const rows: XlsxCell[][] = [];
   const boldRows: number[] = [];
@@ -225,16 +280,22 @@ function aboutSheet(input: BillingXlsxInput): XlsxSheet {
   rows.push([
     input.perContract ? "En faktura per avtal och månad" : "En faktura per ärende och månad",
     input.perContract
-      ? "Månadens faktura har en rad per ärende. Ärendenumret är faktureringsobjekt. Veckor som registreras efter att fakturan skapats kommer på en tilläggsfaktura för samma månad."
+      ? "Månadens faktura har en rad per artikel – deltagarveckorna per avtalsområde och progressionen per steg – och specifikationen per ärendenummer som bilaga (fliken Specifikation). Veckor som registreras efter att fakturan skapats kommer på en tilläggsfaktura för samma månad."
       : "Varje ärende har en egen faktura för månaden. Ärendenumret är faktureringsobjekt. Veckor som registreras efter att fakturan skapats kommer på en tilläggsfaktura.",
   ]);
+  if (bonusOnMonth) {
+    rows.push([
+      "Progression på fakturan",
+      "Progressionen enligt incitamentsmodellen står på månadens faktura med deltagarveckorna (Karims beslut 2026-12-03) – en rad per steg (artikel) med antalet steg som skickats till kommunen under månaden (Enhet = st, À-pris = stegets pris i prislistan). Stegen läggs ihop utan avräkning upp till taket per deltagare. Ett fakturerat steg som kommunen avslår eller Miljonbemanning återtar krediteras på nästa faktura (Antal under 0).",
+    ]);
+  }
   if (bonusInvs.length) {
     rows.push([
       "Bonusfaktura",
       "Bonus enligt incitamentsmodellen faktureras på en egen faktura, skild från månadens faktura för deltagarveckorna. En rad per bonussteg som kommunen godkänt under månaden (Antal = 1, Enhet = st, À-pris = bonusstegets pris i prislistan). Stegen läggs ihop utan avräkning upp till taket per deltagare.",
     ]);
   }
-  rows.push(["Belopp", "Kronor exklusive moms, med två decimaler. Antal = veckor och À-pris = pris per deltagare och vecka enligt prislistan. Momsen räknas per momssats på fakturans summa. Summorna är desamma som i fakturakörningen."]);
+  rows.push(["Belopp", "Kronor exklusive moms, med två decimaler. Antal = veckor (eller steg) och À-pris = pris per deltagare och vecka (eller steg) enligt prislistan. Momsen räknas per momssats på fakturans summa. Summorna är desamma som i fakturakörningen."]);
   rows.push(["Personuppgifter", "Filen har bara ärendenummer – inga namn och inga personnummer. Spara den inte utanför ekonomins mappar."]);
 
   heading("Så här gör du i Fortnox");
@@ -243,7 +304,8 @@ function aboutSheet(input: BillingXlsxInput): XlsxSheet {
     `Skapa en kundfaktura till ${input.customer.name} med uppgifterna på fliken Faktura.`,
     "Er referens = beställarreferensen från fliken Faktura. Den krävs – fakturan får inte skapas utan den.",
     "Ert ordernummer lämnas tomt när cellen är tom. Skriv aldrig ärendenumret där – fältet är bara för kommunens eget inköpsordernummer.",
-    "Lägg in en rad per rad på fliken Fakturarader: Artikelnummer, Benämning, Antal, Enhet, À-pris och Moms. Anmärkningen är radens anmärkning (upparbetat och återstående på beställningen).",
+    "Lägg in en rad per rad på fliken Fakturarader: Artikelnummer, Benämning, Antal, Enhet, À-pris och Moms. Fakturatexten står på fliken Faktura.",
+    "Bifoga specifikationen per ärendenummer som PDF (Specifikation (PDF) på fakturan i fakturakörningen – samma innehåll som fliken Specifikation).",
     "Kontrollera att summan exklusive moms och att betala stämmer med fliken Faktura.",
     "Skicka fakturan som e-faktura (Peppol) – inte som e-post eller papper.",
     "Gå tillbaka till fakturakörningen i Miljonmatch och välj Markera som manuellt fakturerad med fakturanumret från Fortnox. Då skapas fakturan inte igen.",
@@ -253,17 +315,13 @@ function aboutSheet(input: BillingXlsxInput): XlsxSheet {
   heading("Kolumnerna på fliken Fakturarader");
   const desc: Record<(typeof LINE_COLUMNS)[number], string> = {
     Faktura: "Fakturan som raden hör till (fliken Faktura).",
-    "Er referens": "Kommunens beställarreferens för fakturan. Tom = saknas – fakturan är stoppad.",
-    "Ert ordernummer": "Kommunens inköpsordernummer. Oftast tomt.",
-    Artikelnummer: "Artikeln i Fortnox för ärendets avtalsområde.",
-    Benämning: "Ärendenummer, veckor och avtalsområde. Inga namn.",
-    Antal: "Antal debiterbara veckor på raden.",
-    Enhet: "Vecka (pris per deltagare och vecka).",
-    "À-pris exkl. moms": "Pris per vecka i kronor enligt prislistan.",
+    Artikelnummer: "Artikeln i Fortnox: avtalsområdets deltagarvecka eller progressionens steg.",
+    Benämning: "\"Deltagarveckor nov 2026 – avtalsområde B\" eller \"Progression\". Ärendena står i specifikationen. Inga namn.",
+    Antal: "Summan av debiterbara veckor (eller antalet steg) på raden.",
+    Enhet: "Vecka (pris per deltagare och vecka) eller st (ett steg).",
+    "À-pris exkl. moms": "Pris i kronor enligt prislistan.",
     "Moms %": "Momssatsen för artikeln.",
     "Belopp exkl. moms": "Antal × à-pris i kronor.",
-    Anmärkning: "Radens anmärkning på fakturan: beställningen i veckor, denna rad, tidigare fakturerat, upparbetat och återstående (Botkyrkas fakturavillkor).",
-    "Anmärkningar för ekonomen": "Kontroller att titta på innan fakturan skapas, t.ex. närvaro saknas, vecka utan närvaro eller exempelpris. Skrivs inte på fakturan.",
   };
   for (const c of LINE_COLUMNS) rows.push([c, desc[c]]);
   return { name: "Om underlaget", rows, boldRows, widths: [30, 100], wrapFromRow: 1 };
@@ -271,7 +329,7 @@ function aboutSheet(input: BillingXlsxInput): XlsxSheet {
 
 /** Bladen i filen (exporteras för testerna). */
 export function billingWorkbook(input: BillingXlsxInput): XlsxSheet[] {
-  return [invoiceSheet(input), linesSheet(input), aboutSheet(input)];
+  return [invoiceSheet(input), linesSheet(input), specificationSheet(input), aboutSheet(input)];
 }
 
 /** Excel-filen med månadens fakturaunderlag. */

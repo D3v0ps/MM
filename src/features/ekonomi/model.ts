@@ -52,6 +52,11 @@ export function weekText(weeks: readonly WeekLike[] | null | undefined, noYear =
 /** Första och sista dagen för veckorna (måndag–söndag). */
 export const periodOf = (weeks: readonly Pick<BillableWeek, "monday">[]): [LocalDate | null, LocalDate | null] =>
   weeks.length ? [weeks[0].monday, addDays(weeks[weeks.length - 1].monday, 6)] : [null, null];
+/** Bonusstegens rader på en faktura: debiteringar och krediteringar (Karims beslut 2026-12-03). */
+export const bonusLinesOf = (lines: readonly { bonusClaimId?: string; bonusCredit?: boolean }[]): { charges: number; credits: number } => ({
+  charges: lines.filter((l) => l.bonusClaimId && !l.bonusCredit).length,
+  credits: lines.filter((l) => l.bonusClaimId && l.bonusCredit).length,
+});
 
 /** Datumet n månader senare – flyttad till src/core/time.ts (beställningens omfattning använder den också). */
 export { addMonthsDate };
@@ -265,15 +270,31 @@ export function invoiceTotals(inv: { amountOre: number; vatOre: number }): { gro
   return { grossOre, roundingOre: grossRoundedOre - grossOre, grossRoundedOre };
 }
 
-/** Fakturatexten (Peppol BT-22): avtalet, månaden, antal ärenden och veckor. Inga namn eller personnummer. */
-export function invoiceText(o: { contractNumber: string; month: MonthKey; lines: number; weeks: number; number: number; perContract: boolean; bonus?: { cases: number } }): string {
+/**
+ * Fakturatexten (Peppol BT-22): avtalet, månaden, antal ärenden och veckor – och bonusstegen när de står på månadens faktura (Karims
+ * beslut 2026-12-03, bonusSteps). Inga namn eller personnummer.
+ */
+export function invoiceText(o: {
+  contractNumber: string; month: MonthKey; lines: number; weeks: number; number: number; perContract: boolean; bonus?: { cases: number };
+  /** Bonusstegen på månadens faktura (Karims beslut 2026-12-03): debiteringar och krediteringar, rader. */
+  bonusLines?: { charges: number; credits: number };
+}): string {
   if (o.bonus) {
     const what = o.number > 1 ? `Tilläggsfaktura ${o.number} för bonus ${monthName(o.month)}` : `Bonus enligt incitamentsmodellen ${monthName(o.month)}`;
     return `${what}, avtal ${o.contractNumber}: ${plural(o.lines, "bonussteg", "bonussteg")} i ${plural(o.bonus.cases, "ärende", "ärenden")}, godkända av kommunen. En rad per bonussteg – ärendenumret är faktureringsobjekt.`;
   }
   const what = o.number > 1 ? `Tilläggsfaktura ${o.number} för ${monthName(o.month)}` : `Fakturaunderlag ${monthName(o.month)}`;
+  const charges = o.bonusLines?.charges ?? 0;
+  const credits = o.bonusLines?.credits ?? 0;
+  const stepParts = [
+    charges ? plural(charges, "bonussteg", "bonussteg") : "",
+    credits ? plural(credits, "kreditering av bonussteg", "krediteringar av bonussteg") : "",
+  ].filter(Boolean).join(" och ");
+  // En faktura med bara bonussteg (en tilläggsfaktura eller en månad med bara en kreditering): inga deltagarveckor att räkna.
+  if (!o.lines && stepParts) return `${what}, avtal ${o.contractNumber}: progression och resultat enligt incitamentsmodellen, ${stepParts}. En rad per bonussteg – ärendenumret är faktureringsobjekt.`;
   const rows = o.perContract ? " En rad per ärende – ärendenumret är faktureringsobjekt." : " Ärendenumret är faktureringsobjekt.";
-  return `${what}, avtal ${o.contractNumber}: ${plural(o.lines, "ärende", "ärenden")}, ${plural(o.weeks, "deltagarvecka", "deltagarveckor")}.${rows}`;
+  const steps = stepParts ? ` Progression och resultat enligt incitamentsmodellen: ${stepParts}, en rad per bonussteg.` : "";
+  return `${what}, avtal ${o.contractNumber}: ${plural(o.lines, "ärende", "ärenden")}, ${plural(o.weeks, "deltagarvecka", "deltagarveckor")}.${rows}${steps}`;
 }
 
 // ---------------------------------------------------------------- Regler för körningen
@@ -305,28 +326,28 @@ const csvCell = (v: unknown): string => {
 };
 const krCsv = (ore: number): string => (ore / 100).toFixed(2).replace(".", ",");
 
-export type CsvLine = Pick<BillingLine, "caseNumber" | "articleNo" | "weeks" | "quantity" | "unitPriceOre" | "amountOre" | "vatRate"> & {
+export type CsvLine = Pick<BillingLine, "caseNumber" | "articleNo" | "weeks" | "quantity" | "unitPriceOre" | "amountOre" | "vatRate" | "lineText"> & {
   invoiceTitle: string;
   invoiceStatus: string;
   buyerReference: string | null;
   purchaseOrderNumber: string;
   areaName: string;
   checkLabels: string[];
-  note: string;
 };
 
 /**
  * Fakturaunderlaget som CSV (semikolon, svenska decimaler): en rad per fakturarad med fakturans huvud först (faktura, status,
- * beställarreferens, inköpsordernummer). Ärendenumret är faktureringsobjekt – inga namn eller personnummer.
+ * beställarreferens, inköpsordernummer). Ärendenumret är faktureringsobjekt – inga namn eller personnummer. Inget upparbetat eller
+ * återstående (Karims beslut 2026-12-03, H2 – står inte på något som lämnar appen).
  */
 export function toCsv(lines: readonly CsvLine[]): string {
   const head = [
     "Faktura", "Fakturans status", "Beställarreferens", "Inköpsordernummer", "Ärendenummer (faktureringsobjekt)", "Avtalsområde", "Artikel", "Veckor", "Antal veckor",
-    "À-pris exkl. moms (kr)", "Belopp exkl. moms (kr)", "Moms (%)", "Radtext", "Anmärkning", "Kontroller",
+    "À-pris exkl. moms (kr)", "Belopp exkl. moms (kr)", "Moms (%)", "Radtext", "Kontroller",
   ];
   const rows = lines.map((x) => [
     x.invoiceTitle, x.invoiceStatus, x.buyerReference || "", x.purchaseOrderNumber || "", x.caseNumber, x.areaName, x.articleNo, x.weeks.map((w) => w.week).join(" "), x.quantity,
-    krCsv(x.unitPriceOre), krCsv(x.amountOre), x.vatRate, `${x.caseNumber} · ${weekText(x.weeks)}`, x.note, x.checkLabels.join(", "),
+    krCsv(x.unitPriceOre), krCsv(x.amountOre), x.vatRate, x.lineText, x.checkLabels.join(", "),
   ]);
   return [head, ...rows].map((r) => r.map(csvCell).join(";")).join("\r\n");
 }

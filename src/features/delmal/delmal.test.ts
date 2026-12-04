@@ -5,6 +5,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ParamsOf, QueryDef, ResultOf } from "@/api/contract";
 import "@/api/handlers";
+import { coachSubmits } from "@/features/bonus/coach-submits.test-helper";
 import type { Actor, Role } from "@/api/roles";
 import { ApiError, type Ctx } from "@/api/server";
 import { SYSTEM_ACTOR } from "@/api/roles";
@@ -30,6 +31,8 @@ let clock: DemoClock;
 beforeEach(() => {
   clock = demoClock(DEMO_START);
   rt = createMemoryRuntime({ data: structuredClone(SEED), clock });
+  // Coachen skickar (avtalet utan bonus.autoSubmit) – det automatiska skickandet prövas i src/features/bonus/auto-skicka.test.ts.
+  coachSubmits(rt);
 });
 const as = (userId: string, role: Role): Actor => {
   const p = listPersonas(rt.raw()).find((x) => x.actor.userId === userId && x.actor.role === role);
@@ -52,17 +55,6 @@ const NADIA = "case-260143";
 const TWO = "case-260002";
 const G = (n: number) => defaultGoalId("c-bot", n);
 const caseRow = (caseId: string, n: number) => rows("case_progress_goals").find((r) => r.caseId === caseId && r.goalId === G(n)) ?? null;
-/**
- * Aktiviteter före progressionsersättning (Karims beslut 2026-12-02): en godkänd mötesrapport med alla avtalets aktiviteter för
- * punkterna ikryssade – så att testerna här prövar delmålen (aktiviteterna prövas i src/core/step-activities.test.ts och
- * src/features/bonus/aktiviteter.test.ts).
- */
-const tickAll = (caseId: string, day = "2027-01-20") => {
-  const cfg = rt.raw().get("contracts", "c-bot")!.config as { bonus?: { stepItemActivities?: Record<string, string[]> } };
-  const activitiesDone = [...new Set(Object.values(cfg.bonus?.stepItemActivities ?? {}).flat())];
-  const base = rows("check_ins").find((x) => x.status === "approved")!;
-  rt.store.insertRow("check_ins", { ...base, id: `ci-alla-${caseId}-${day}`, caseId, heldAt: `${day}T10:00`, activitiesDone, otherObstacle: null });
-};
 /** En gruppaktivitet i dag med Nadia som tränar delmål 21 (personligt brev) och 4 (branschintroduktion). */
 async function groupWithGoals(startsAt = "2027-02-01T08:00", goals = [G(21), G(4)]) {
   const res = await cmd(groupActivityCreate, { name: "CV-verkstad", kind: "yrkesmoment", startsAt, durationMin: 60, location: "Alby", caseIds: [NADIA], progressGoalIds: goals }, amira());
@@ -201,8 +193,6 @@ describe("Progression och resultat: punkterna i steg 1–2 ur de uppnådda delm�
 
   it("ett uppnått delmål som räknas mot steg 2 ger ett förslag direkt (regeln, ingen AI) – en gång; en händelse går före", async () => {
     const ONE = "case-260130"; // Amira, start 11 dec 2026, ingen händelse för steg 2
-    tickAll(ONE);
-    tickAll(NADIA);
     expect(rows("bonus_claims").filter((k) => k.caseId === ONE && k.step === 2)).toEqual([]);
     expect(await cmd(goalAchieve, { caseId: ONE, goalId: G(18), achievedOn: "2027-01-25", evidence: null }, amira())).toMatchObject({ ok: true, suggested: 0 });
     const res = await cmd(goalAchieve, { caseId: ONE, goalId: G(19), achievedOn: "2027-01-26", evidence: null }, amira());
@@ -350,7 +340,6 @@ describe("Karims beslut 2026-11-25: punkterna i steg 1–2 kryssas i på kortet 
     expect(praktik.options?.map((o) => o.label)).toEqual(["Påbörjat praktik eller arbetsträning"]);
     const before = (await card(MEHMET)).steps.find((s) => s.step === 2)!;
     expect(before).toMatchObject({ status: "none", claimId: null, canCreate: false });
-    tickAll(MEHMET);
     expect(await cmd(goalAchieve, { caseId: MEHMET, goalId: G(22), achievedOn: "2027-01-28", evidence: null }, amira())).toMatchObject({ ok: true, suggested: 1 });
     const step2 = (await card(MEHMET)).steps.find((s) => s.step === 2)!;
     expect(step2).toMatchObject({ status: "suggested", statusText: "Förslag att granska", source: "auto", reachedOn: "2027-01-28", canCreate: false });
@@ -409,7 +398,9 @@ describe("delmålen är interna: aldrig i kommunens vyer, rapporter, resultatfil
       "rapporter.dokument": await rt.run("query", "rapporter.dokument", { reportId: "rep-16008" }, as("u-sara", "samordnare")),
       "rapporter.dokument kommun": await rt.run("query", "rapporter.dokument", { reportId: "rep-16008" }, maria()),
       "ekonomi.csv": await rt.run("query", "ekonomi.csv", { month: "2027-02" }, lars()),
-      "ekonomi.run": await rt.run("query", "ekonomi.run", { month: "2027-02" }, lars()),
+      // Utan stegen som kan registreras från Fortnox (registerClaims, Karims beslut 2026-12-03, I): ett förslag som delmålet gör möjligt
+      // står där med bara ärendenumret och steget – det är progressionen, inte delmålet.
+      "ekonomi.run": { ...((await rt.run("query", "ekonomi.run", { month: "2027-02" }, lars())) as Record<string, unknown>), registerClaims: null },
     };
     for (const table of ["resultat", "progression", "handelser", "avslut", "faltbeskrivning"] as const) {
       out[`resultatfil ${table}`] = await rt.run("command", "rapporter.resultatfilExport", { contractId: "c-bot", from: "2026-09", to: "2027-02", format: "csv", table }, johan());
@@ -487,7 +478,6 @@ describe("granskningen 2026-11-16", () => {
     rt.store.insertRow("persons", { ...person, id: "p-test-flytt" });
     rt.store.insertRow("cases", { ...base, id: "case-test-flytt", personId: "p-test-flytt", caseNumber: "BOT-27-9998", startDate: "2027-01-25", firstMeetingAt: "2027-01-25T09:00" });
     // Mötesrapporten på det nya startdatumet – en godkänd mötesrapport före det nya datumet stoppar ändringen (0038).
-    tickAll("case-test-flytt", "2027-01-27");
     const praktik = async () => {
       const card = await q(bonusCard, { caseId: "case-test-flytt" }, amira());
       return card.on ? card.steps.find((s) => s.step === 2)!.items.find((x) => x.label === "Praktik eller arbetsträning")?.fulfilled ?? false : null;
@@ -558,7 +548,6 @@ describe("granskningen 2026-11-16", () => {
     expect(rows("outbound_messages")).toHaveLength(sent);
     // Begränsad testare (Progression och resultat är ett ekonomiskt villkor): förslaget skapas av regeln men beskedet är 0.
     const tester: Actor = { ...amira(), testerId: "t-begransad" };
-    tickAll("case-260130");
     expect(await cmd(goalAchieve, { caseId: "case-260130", goalId: G(19), achievedOn: "2027-01-26", evidence: null }, tester)).toMatchObject({ ok: true, suggested: 0 });
     expect(rows("bonus_claims").filter((k) => k.caseId === "case-260130" && k.step === 2)).toHaveLength(1);
   });
