@@ -9,10 +9,13 @@
 // en härledd flagga (src/core/alerts.ts) som chefen läser ur pulse_responses med sin egen behörighet.
 // Coachen ser aldrig enskilda svar (bara aggregat från avtalets minsta antal).
 // Svaren sparas som v2 (Karims beslut 2026-11-25): sex frågor, skalan ur avtalet (pulseScale) sparad i svaret.
+// Den fria texten (fråga 6) sparas utan personnummer (Karims beslut 2026-12-04): frågan nämner inte personnummer, och det som ser
+// ut som ett personnummer byts mot "[borttaget]" innan texten sparas (pulseFreeText) – svaret stoppas aldrig.
 import { fail, ok } from "@/api/contract";
 import { handleCommand, handleQuery, type Ctx } from "@/api/server";
 import { pulseScale, type PulseScale } from "@/core/config";
 import { dayOf, fmtDate } from "@/core/time";
+import { PNR_REMOVED, scrubPnr } from "@/core/validation";
 import type { PulseInvite } from "@/data/schema";
 import { pulseLink, pulseSubmit, type PulseLinkState } from "./api";
 import { pulseTokenHash } from "./token";
@@ -52,6 +55,18 @@ handleQuery(pulseLink, { roles: ["deltagare"] }, async (ctx, p) => {
 
 const isScore = (v: unknown, max: number): v is number => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= max;
 
+/**
+ * Deltagarens fria text som den sparas (Karims beslut 2026-12-04): högst 500 tecken, och allt som ser ut som ett personnummer
+ * (ÅÅMMDD-NNNN, ÅÅÅÅMMDD-NNNN, med eller utan - eller +, också med fel kontrollsiffra – samma mönster som looksLikePnr) står som
+ * "[borttaget]". Tvätten görs sist, efter att texten kortats, så att ett avkortat nummer aldrig blir kvar. Deltagaren får inget
+ * besked och svaret stoppas inte. Varken texten eller något ur den loggas – bara om något togs bort.
+ */
+export function pulseFreeText(raw: unknown): { text: string; pnrMasked: boolean } {
+  const clipped = String(raw || "").trim().slice(0, 500);
+  const text = scrubPnr(clipped, PNR_REMOVED);
+  return { text, pnrMasked: text !== clipped };
+}
+
 /** Svar via engångslänk. "Ja" på fråga 5 blir en uppgift till samordnaren. */
 handleCommand(pulseSubmit, { roles: ["deltagare"] }, async (ctx, p) => {
   const inv = await inviteFor(ctx, p.token);
@@ -67,6 +82,7 @@ handleCommand(pulseSubmit, { roles: ["deltagare"] }, async (ctx, p) => {
   // ctx.system: ärendets coach och nummer behövs för svaret och uppgiften – inget av det visas för deltagaren.
   const c = await ctx.system.table("cases").get(inv.caseId);
   const contact = a.q5 === "ja";
+  const free = pulseFreeText(p.text);
   const id = ctx.newId("pr");
   // ctx.system: systemsteg, motsvarar en security definer-funktion. Deltagaren har ingen inloggning (databasrollen anon
   // har inga rättigheter alls) – behörigheten är engångslänken, och den är kontrollerad ovan: tokenhashen finns, länken
@@ -76,7 +92,7 @@ handleCommand(pulseSubmit, { roles: ["deltagare"] }, async (ctx, p) => {
     await ctx.system.table("pulse_responses").insert({
       // Skalan sparas i svaret (Karims beslut 2026-11-25), så att en senare ändring i avtalet aldrig tolkar om svaret.
       id, inviteId: inv.id, caseId: inv.caseId, coachId: c?.leadCoachId ?? null, occasion: inv.occasion, language: "sv",
-      answers: { v: 2, max, satisfiedFrom, q1: a.q1, q2: a.q2, q3: a.q3, q4: a.q4, q5: a.q5 }, text: String(p.text || "").trim().slice(0, 500), contactRequested: contact, submittedAt: now,
+      answers: { v: 2, max, satisfiedFrom, q1: a.q1, q2: a.q2, q3: a.q3, q4: a.q4, q5: a.q5 }, text: free.text, contactRequested: contact, submittedAt: now,
     });
   } catch (e) {
     // Ett svar per länk (unik nyckel på invite_id, migration 0016): två samtidiga svar på samma länk – det andra stoppas
@@ -95,6 +111,6 @@ handleCommand(pulseSubmit, { roles: ["deltagare"] }, async (ctx, p) => {
       text: `En deltagare vill bli kontaktad (Puls & kvalitetsmätning ${fmtDate(now)}, ärende ${c ? c.caseNumber : "–"}). Avgör vem som tar kontakten.`,
     });
   }
-  await ctx.audit({ action: "pulse.submitted", entity: "pulse_response", entityId: id, contractId: c?.contractId ?? null, details: { caseId: inv.caseId, language: "sv", contactRequested: contact, version: 2 } });
+  await ctx.audit({ action: "pulse.submitted", entity: "pulse_response", entityId: id, contractId: c?.contractId ?? null, details: { caseId: inv.caseId, language: "sv", contactRequested: contact, version: 2, ...(free.pnrMasked ? { pnrMasked: true } : {}) } });
   return ok({});
 });

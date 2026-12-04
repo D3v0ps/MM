@@ -6,9 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/api/server";
 import { alerts } from "@/core/alerts";
 import { domainEnv } from "@/core/env";
+import { looksLikePnr } from "@/core/validation";
 import { TABLE_NAMES, type Db } from "@/data/schema";
 import { testRuntime } from "../admin/test-runtime";
-import { pulseTokenHash } from "./handlers";
+import { pulseFreeText, pulseTokenHash } from "./handlers";
 import { pulseLink, pulseSubmit } from "./api";
 
 let rt: ReturnType<typeof testRuntime>;
@@ -80,6 +81,43 @@ describe("pulsmätningen", () => {
     // Länken kan bara användas en gång
     expect((await rt.query(pulseLink, {}, deltagare())).state).toBe("used");
     expect(await rt.command(pulseSubmit, { answers: { q1: 5, q2: 5, q3: 5, q4: 5, q5: "nej" }, text: "" }, deltagare())).toMatchObject({ ok: false, error: "used" });
+  });
+
+  // Karims beslut 2026-12-04 ("skriv inget med personnummer"): frågan nämner inte personnummer – det som ser ut som ett
+  // personnummer tas bort ur den fria texten innan den sparas, utan att deltagaren får något besked och utan att svaret stoppas.
+  it("fri text med personnummer: svaret godtas, texten sparas med [borttaget] och loggen har bara att något togs bort", async () => {
+    const raw = "  Ring mig om praktiken. Mitt nummer är 19121212-1212, min sons 0503231234 och fel 900101-1234.  ";
+    const r = await rt.command(pulseSubmit, { answers, text: raw }, deltagare());
+    expect(r).toEqual({ ok: true });
+    const resp = rt.rows("pulse_responses").at(-1)!;
+    expect(resp.text).toBe("Ring mig om praktiken. Mitt nummer är [borttaget], min sons [borttaget] och fel [borttaget].");
+    expect(looksLikePnr(resp.text)).toBe(false);
+    expect(resp).toMatchObject({ inviteId: "pi-demo", contactRequested: true, answers: { v: 2, q1: 4, q5: "ja" } });
+    expect(rt.rows("pulse_invites").find((x) => x.id === "pi-demo")!.usedAt).not.toBeNull();
+    // Revisionsloggen: bara att något togs bort (en boolean) – aldrig texten eller siffrorna.
+    const log = rt.rows("audit_log").at(-1)!;
+    expect(log).toMatchObject({ action: "pulse.submitted", entityId: resp.id, details: { caseId: "case-260143", language: "sv", contactRequested: true, version: 2, pnrMasked: true } });
+    expect(JSON.stringify(log.details)).not.toMatch(/praktik|borttaget|1212|0503|900101/);
+    // Uppgiften till samordnaren har som förut bara ärendenumret.
+    expect(rt.rows("tasks").find((t) => t.kind === "pulse_contact")!.text).not.toMatch(/1212|borttaget|praktik/);
+  });
+
+  it("fri text utan personnummer sparas som den är, och loggen har ingen markering", async () => {
+    expect(await rt.command(pulseSubmit, { answers, text: "Bra coach! Jag har varit här i 12 veckor, ring 070-123 45 67." }, deltagare())).toEqual({ ok: true });
+    expect(rt.rows("pulse_responses").at(-1)!.text).toBe("Bra coach! Jag har varit här i 12 veckor, ring 070-123 45 67.");
+    expect(rt.rows("audit_log").at(-1)!.details).not.toHaveProperty("pnrMasked");
+  });
+
+  it("pulseFreeText: kortas till 500 tecken och tvättas sist – inget avkortat nummer blir kvar", () => {
+    expect(pulseFreeText(undefined)).toEqual({ text: "", pnrMasked: false });
+    expect(pulseFreeText("  hej  ")).toEqual({ text: "hej", pnrMasked: false });
+    // Ett långt nummer som kortas av vid gränsen på 500 tecken (13 siffror blir 12): det som blir kvar tvättas också.
+    const edge = `${"a ".repeat(244)}1985010112345`;
+    const out = pulseFreeText(edge);
+    expect(out.text.length).toBeLessThanOrEqual(500);
+    expect(looksLikePnr(out.text)).toBe(false);
+    const full = pulseFreeText(`${"x".repeat(480)} 19121212-1212`);
+    expect(full).toEqual({ text: `${"x".repeat(480)} [borttaget]`, pnrMasked: true });
   });
 
   it("länken har gått ut efter sista dagen", async () => {
