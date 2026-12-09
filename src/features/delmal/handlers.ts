@@ -10,24 +10,21 @@
 // src/features/_shared/progress-goals.ts, källan auto). Ångra och Markera uppnått fungerar på dem som på alla andra.
 import { fail, ok } from "@/api/contract";
 import { handleCommand, handleQuery, type Ctx } from "@/api/server";
-import { hidesCommercial } from "@/api/tester-access";
 import { isOperational, progressionAreas, type OperationalConfig } from "@/core/config";
-import { achievedOnProblem, caseGoalId, GOAL_STATE_ICON, goalLabelProblem, goalStateText, sameGoalLabel, shownCaseGoals, sortGoals, STEP_ITEM_LABEL, stepOfItem, stepItemsOf } from "@/core/progress-goals";
+import { GOAL_STATE_ICON, goalLabelProblem, goalStateText, sameGoalLabel, shownCaseGoals, sortGoals, STEP_ITEM_LABEL, stepOfItem } from "@/core/progress-goals";
 import { dayOf, fmtDate } from "@/core/time";
 import { uniq } from "@/core/util";
 import { UniqueError } from "@/data/repo";
 import { STEP_ITEMS, type Activity, type ActivityKind, type Case, type CaseNote, type CaseProgressGoal, type CheckIn, type Contract, type ProgressGoal, type StepItem } from "@/data/schema";
-import { ensureBonusClaims } from "../bonus/ensure";
 import { canEditCase } from "../_shared/context";
-import { canSetCaseGoals, goalPickerAreas, GOALS_STARTED } from "../_shared/progress-goals";
+import { achieveGoal, caseAndGoal, proposeAfterGoals } from "../_shared/goal-achieve";
+import { canSetCaseGoals, goalPickerAreas } from "../_shared/progress-goals";
 import {
   CATALOG_ROLES, caseGoals, GOAL_READERS, GOAL_SETTERS, goalAchieve, goalCatalog, goalCreate, goalEvidence, goalMove, goalPicker, goalSetActive, goalUndo, goalUpdate,
   type CaseGoalsView, type GoalPickerArea,
 } from "./api";
 
 const NOT_FOUND = "Delmålet finns inte, eller så har du inte behörighet att ändra det.";
-const CASE_NOT_FOUND = "Ärendet finns inte, eller så har du inte behörighet att se det.";
-const NO_EDIT = "Du kan inte ändra delmålen i det här ärendet.";
 const KIND_LABEL: Record<ActivityKind, string> = { möte: "Coachträff", yrkesmoment: "Yrkesmoment", praktikdag: "Praktikdag", arbetsgivarbesök: "Arbetsgivarbesök", annat: "Annat" };
 
 /** Avtalet och dess driftkonfiguration via behörigheten, eller null. */
@@ -242,83 +239,13 @@ handleQuery(goalEvidence, { roles: GOAL_SETTERS }, async (ctx, p) => {
   return c && (await canEditCase(ctx, c)) ? evidenceOptions(ctx, c) : [];
 });
 
-/** Ärendet och delmålet för Uppnått och Ångra – via behörigheten. */
-async function caseAndGoal(ctx: Ctx, caseId: string, goalId: string): Promise<{ c: Case; g: ProgressGoal; row: CaseProgressGoal | null } | { error: "not_found" | "forbidden"; text: string }> {
-  const c = await ctx.repo.table("cases").get(caseId);
-  if (!c) return { error: "not_found", text: CASE_NOT_FOUND };
-  if (!(await canEditCase(ctx, c))) return { error: "forbidden", text: NO_EDIT };
-  const g = await ctx.repo.table("progress_goals").get(goalId);
-  if (!g || g.contractId !== c.contractId) return { error: "not_found", text: "Delmålet finns inte i ärendets avtal. Ladda om sidan." };
-  const row = await ctx.repo.table("case_progress_goals").first({ caseId: c.id, goalId: g.id });
-  return { c, g, row };
-}
-
 handleCommand(goalAchieve, { roles: GOAL_SETTERS }, async (ctx, p) => {
   const r = await caseAndGoal(ctx, p.caseId, p.goalId);
   if ("error" in r) return fail(r.error, r.text);
-  const { c, g, row } = r;
-  if (!GOALS_STARTED.includes(c.status) || !c.startDate) return fail("wrong_status", "Delmål kan markeras när insatsen har startat.");
-  if (row?.status === "achieved") return fail("already", "Delmålet är redan uppnått. Ladda om sidan.");
-  // Ett nytt läge för ett inaktiverat delmål sätts inte – ett som redan tränas kan fortfarande bli uppnått.
-  if (!g.active && !row) return fail("inactive", "Delmålet är inaktiverat och kan inte markeras.");
-  const dateProblem = achievedOnProblem(p.achievedOn, c.startDate, dayOf(ctx.now()));
-  if (dateProblem) return fail("date", dateProblem);
-  // Underlaget hör till ärendet (samma kontroll som databasen, 0043) – läst via behörigheten.
-  if (p.evidence) {
-    const id = p.evidence.id;
-    const e = p.evidence.kind === "activity" ? await ctx.repo.table("activities").get(id)
-      : p.evidence.kind === "check_in" ? await ctx.repo.table("check_ins").get(id)
-        : await ctx.repo.table("case_notes").get(id);
-    if (!e || e.caseId !== c.id) return fail("evidence", "Underlaget finns inte i ärendet. Ladda om sidan.");
-  }
-  const patch = {
-    status: "achieved" as const, source: "manual" as const, achievedOn: p.achievedOn, evidenceKind: p.evidence?.kind ?? null, evidenceId: p.evidence?.id ?? null,
-    setBy: ctx.actor.userId, setAt: ctx.now(),
-  };
-  const table = ctx.repo.table("case_progress_goals");
-  const ALREADY = "Delmålet är redan uppnått. Ladda om sidan.";
-  // Från Tränar med ett villkor på läget: två som markerar samtidigt går inte båda igenom (den andra får "already").
-  const fromTraining = (id: string) => table.updateIf(id, { status: "training" }, patch);
-  let from: "none" | "training" = row ? "training" : "none";
-  let wasAuto = row?.source === "auto";
-  if (row) {
-    if (!(await fromTraining(row.id))) return fail("already", ALREADY);
-  } else {
-    try {
-      await table.insert({ id: caseGoalId(c.id, g.id), caseId: c.id, contractId: c.contractId, goalId: g.id, ...patch });
-    } catch (e) {
-      // Tränar sattes automatiskt under tiden (närvaron): raden finns – den blir uppnådd.
-      if (!(e instanceof UniqueError) && (e as { code?: unknown } | null)?.code !== "23505") throw e;
-      const again = await table.first({ caseId: c.id, goalId: g.id });
-      if (!again) throw e;
-      from = "training";
-      wasAuto = again.source === "auto";
-      if (!(await fromTraining(again.id))) return fail("already", ALREADY);
-    }
-  }
-  await ctx.audit({
-    action: "case_progress_goal.achieved", entity: "case_progress_goal", entityId: caseGoalId(c.id, g.id), contractId: c.contractId,
-    details: { caseId: c.id, goalId: g.id, achievedOn: p.achievedOn, from, ...(wasAuto ? { wasAuto: true } : {}), ...(p.evidence ? { evidenceKind: p.evidence.kind, evidenceId: p.evidence.id } : {}) },
-  });
-  // Ett delmål som räknas mot steg 1–2 kan göra en punkt uppfylld: förslaget om Progression och resultat prövas direkt för ärendet
-  // (samma regler som jobbet, ingen AI). Med bonus.autoSubmit (Karims beslut 2026-12-03, G) skickar systemet ett förslag som har allt
-  // – sent är stegen som skickades nu. Bästa försök: delmålet är redan sparat.
-  let suggested = 0;
-  let sent: number[] = [];
-  if (g.stepItems.some((it) => stepItemsOf(1).includes(it) || stepItemsOf(2).includes(it))) {
-    try {
-      const r = await ensureBonusClaims(ctx, { floor: null, caseIds: [c.id] });
-      const sentIds = new Set(r.submitted.map((x) => x.id));
-      // Progression och resultat är ett ekonomiskt villkor: en begränsad testare får inget besked om förslagen (samma som bonus.kort).
-      if (!hidesCommercial(ctx.actor)) {
-        suggested = r.created.filter((x) => !sentIds.has(x.id)).length;
-        sent = r.submitted.filter((x) => x.caseId === c.id).map((x) => x.step).sort((a, b) => a - b);
-      }
-    } catch (e) {
-      console.error("delmålen: förslaget om progression och resultat kunde inte prövas", (e as { code?: unknown; name?: unknown } | null)?.code ?? (e as { name?: unknown } | null)?.name ?? "error");
-    }
-  }
-  return ok({ suggested, sent });
+  // Samma kärna som anteckningens Uppnådda delmål (arenden.noteSave, Karims beslut 2026-12-09): src/features/_shared/goal-achieve.ts.
+  const f = await achieveGoal(ctx, r, { achievedOn: p.achievedOn, evidence: p.evidence });
+  if (f) return fail(f.error, f.text);
+  return ok(await proposeAfterGoals(ctx, r.c, [r.g]));
 });
 
 handleCommand(goalUndo, { roles: GOAL_SETTERS }, async (ctx, p) => {

@@ -5682,6 +5682,11 @@ describe("delmål (0043): katalogen, läget per ärende och delmålen på tillf�
     const own = data.activities.find((a) => a.caseId === NADIA)!;
     expect(await ins("u-amira", row("u-amira", { evidenceKind: "activity", evidenceId: foreign.id }))).toEqual(no);
     expect(await ins("u-amira", row("u-amira", { evidenceKind: "activity", evidenceId: own.id }))).toEqual(yes);
+    // Uppnådda delmål i anteckningen (Karims beslut 2026-12-09): underlaget är anteckningen – bara en anteckning i ärendet.
+    const ownNote = data.case_notes.find((n) => n.caseId === NADIA && !n.removedAt)!;
+    const foreignNote = data.case_notes.find((n) => n.caseId !== NADIA)!;
+    expect(await ins("u-amira", row("u-amira", { evidenceKind: "case_note", evidenceId: foreignNote.id }))).toEqual(no);
+    expect(await ins("u-amira", row("u-amira", { evidenceKind: "case_note", evidenceId: ownNote.id }))).toEqual(yes);
     // Formen: Uppnått kräver dagen. Dagen ligger mellan startdatumet och i dag (för inloggade – systemet läser in testdata).
     expect(await ins("u-amira", row("u-amira", { achievedOn: null }))).toEqual(no);
     const nadiaStart = data.cases.find((c) => c.id === NADIA)!.startDate!;

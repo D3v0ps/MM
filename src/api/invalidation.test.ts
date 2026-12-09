@@ -150,7 +150,9 @@ const WRITES: Record<string, string[]> = {
   "arenden.caseSetContact": ["persons", AUDIT_CASE, AUDIT],
   // Kommundelen på deltagarkortet (Karims beslut 2026-11-25).
   "arenden.kommundel": ["cases", AUDIT_CASE, AUDIT],
-  "arenden.messageRead": ["messages"], "arenden.consentSet": ["consents", "cases", AUDIT_CASE, AUDIT], "arenden.noteSave": ["case_notes", AUDIT_CASE, AUDIT],
+  "arenden.messageRead": ["messages"], "arenden.consentSet": ["consents", "cases", AUDIT_CASE, AUDIT],
+  // Uppnådda delmål i anteckningen (Karims beslut 2026-12-09): samma följder som delmal.uppnatt.
+  "arenden.noteSave": ["case_notes", "case_progress_goals", "bonus_claims", "outbound_messages", AUDIT_CASE, AUDIT],
   "arenden.noteRemove": ["case_notes", AUDIT_CASE, AUDIT], "arenden.visaPersonnummer": [AUDIT_CASE, AUDIT],
   // Närvaro på ett tillfälle som tränar delmål ger Tränar automatiskt (Karims beslut 2026-11-11). Ogiltig frånvaro över avtalets
   // gräns ger en avvikelse i ett systemsteg (Karims beslut 2026-11-25).

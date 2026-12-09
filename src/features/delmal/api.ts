@@ -109,8 +109,11 @@ export const caseGoals = query("delmal.arende", z.object({ caseId: IdSchema })).
  */
 export const goalEvidence = query("delmal.underlag", z.object({ caseId: IdSchema })).returns<{ value: string; label: string }[]>();
 
-/** Omräkning efter Uppnått och Ångra: delmålen, Progression och resultat (punkterna och ett nytt förslag), månadsbedömningen och loggen. */
-const CASE_GOAL_WRITES = [DELMAL, BONUS, CARD, "coach.minVecka", "coach.assessmentPage", PORTAL, BILLING, "inkorg.start", NAV, MANADSRAPPORT, ...LOG] as const;
+/**
+ * Omräkning efter Uppnått och Ångra: delmålen, Progression och resultat (punkterna och ett nytt förslag), månadsbedömningen och loggen.
+ * Också anteckningens Uppnådda delmål (arenden.noteSave, Karims beslut 2026-12-09).
+ */
+export const CASE_GOAL_WRITES = [DELMAL, BONUS, CARD, "coach.minVecka", "coach.assessmentPage", PORTAL, BILLING, "inkorg.start", NAV, MANADSRAPPORT, ...LOG] as const;
 export const EvidenceSchema = z.object({ kind: z.enum(PROGRESS_EVIDENCE_KINDS), id: IdSchema });
 export type EvidenceInput = { kind: ProgressEvidenceKind; id: string };
 
@@ -121,6 +124,18 @@ export type EvidenceInput = { kind: ProgressEvidenceKind; id: string };
 export const goalAchieve = command("delmal.uppnatt", z.object({ caseId: IdSchema, goalId: IdSchema, achievedOn: LocalDateSchema, evidence: EvidenceSchema.nullable() }), {
   invalidates: CASE_GOAL_WRITES,
 }).returns<Result<{ suggested: number; sent: number[] }, "not_found" | "forbidden" | "wrong_status" | "date" | "inactive" | "evidence" | "already">>();
+
+/**
+ * Anteckningens Uppnådda delmål (arenden.noteSave, Karims beslut 2026-12-09 – coachen väljer, ingen AI): delmålen som blev uppnådda
+ * (id:n), de som inte kunde markeras med namnet och varför i klartext (anteckningen är ändå sparad), och Progression och resultat
+ * som vid Markera uppnått.
+ */
+export type NoteGoalsOutcome = {
+  achieved: string[];
+  failed: { goalId: string; label: string | null; text: string }[];
+  suggested: number;
+  sent: number[];
+};
 
 /** Ångra Uppnått: tillbaka till Tränar eller till Inte påbörjat (läget tas bort). */
 export const goalUndo = command("delmal.angra", z.object({ caseId: IdSchema, goalId: IdSchema, to: z.enum(["training", "none"]) }), { invalidates: CASE_GOAL_WRITES })
