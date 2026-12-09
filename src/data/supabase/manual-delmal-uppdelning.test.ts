@@ -127,7 +127,7 @@ describe("supabase/manual/2026-12-delmal-uppdelning-botkyrka.sql", () => {
     expect(await untouched(db)).toEqual(untouchedBefore);
   });
 
-  it("punkterna räknas med ett kryss (förslaget, SPEC §13 fråga 55): ett uppnått av 36–41 uppfyller teknisk kompetens (steg 2), 50 och 63 sina punkter i steg 1, de andra ingen punkt", () => {
+  it("punkterna räknas med ett kryss (Karims beslut 2026-12-09, \"Ja, namn och punkter\"): ett uppnått av 36–41 uppfyller teknisk kompetens (steg 2), 50 och 63 sina punkter i steg 1, de andra ingen punkt", () => {
     const goals = first.goals.map(toGoal);
     const model = bonusModel(BOTKYRKA_CONFIG);
     const row = (goalId: string): Pick<CaseProgressGoal, "goalId" | "status" | "achievedOn" | "contractId"> => ({ goalId, status: "achieved", achievedOn: "2027-01-20", contractId: "c-bot" });

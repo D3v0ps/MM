@@ -11,6 +11,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { CommandDef, ParamsOf, QueryDef, ResultOf } from "@/api/contract";
 import { SYSTEM_ACTOR, type Actor, type Role } from "@/api/roles";
 import { AUTO_SUBMITTED_TEXT, GOAL_VERIFICATION } from "@/core/bonus";
+import { goalsAchievedAtStart } from "@/core/config";
 import { defaultGoalId } from "@/core/progress-goals";
 import { listPersonas } from "@/data/actors";
 import type { MemoryData } from "@/data/memory";
@@ -106,6 +107,27 @@ describe("uppdelningen av delmålen (Karims beslut 2026-12-09): \"Räknas, ett k
     expect(submittedLogs(k.id)).toHaveLength(1);
     expect(claim(k.id).snapshot).toEqual(k.snapshot);
     // Månadens faktura (bara ekonomen): steg 2 en gång, i månaden då det skickades – fler kryss ger ingen ny rad.
+    const billing = await q(ekoRun, { month: k.submittedAt!.slice(0, 7) }, as("u-lars", "ekonom"));
+    const caseNumber = rows("cases").find((x) => x.id === ONE)!.caseNumber;
+    expect(billing.invoices.flatMap((x) => x.lines).filter((l) => l.caseNumber === caseNumber && l.bonusStep != null).map((l) => [l.lineKey, l.bonusStep, l.quantity])).toEqual([[k.id, 2, 1]]);
+  });
+  it("Uppnått på startdagen (Karims beslut 2026-12-09, \"Ja, det är OK\"): 36 med startdatumet skickar och fakturerar steg 2 med startdatumet – också när delmålen vid start räknar samma CV-arbete till steg 1", async () => {
+    const start = rows("cases").find((x) => x.id === ONE)!.startDate!;
+    expect(start).toBe("2026-12-11");
+    // Delmålen vid start (Uppnått med startdatumet, som när insatsen startar) – bland dem CV:t, som räknas mot ansökningshandlingarna i steg 1.
+    const atStart = goalsAchievedAtStart(rows("contracts").find((x) => x.id === "c-bot")!.config);
+    expect(atStart).toContain(defaultGoalId("c-bot", 20));
+    for (const goalId of atStart) expect(await run(goalAchieve, { caseId: ONE, goalId, achievedOn: start, evidence: null }, amira()), goalId).toMatchObject({ ok: true });
+    expect(steps(ONE, 2)).toEqual([]);
+    // CV med AI samma dag: steg 2 skickas direkt med startdatumet.
+    expect(await run(goalAchieve, { caseId: ONE, goalId: AI(36), achievedOn: start, evidence: null }, amira())).toMatchObject({ ok: true, suggested: 0, sent: [2] });
+    const [k] = steps(ONE, 2);
+    expect(k).toMatchObject({ status: "submitted", source: "auto", reachedOn: start, verificationKind: GOAL_VERIFICATION, verificationOn: start, submittedBy: SYSTEM_ACTOR.userId });
+    // Delmålen vid start räknas fortfarande mot ansökningshandlingarna i steg 1.
+    const v = await q(bonusCard, { caseId: ONE }, amira());
+    if (!v.on) throw new Error("ingen Progression och resultat");
+    expect(v.steps.find((s) => s.step === 1)!.items.find((x) => x.key === "ansokningshandlingar")).toMatchObject({ fulfilled: true });
+    // Fakturan (bara ekonomen): steg 2 en gång, i månaden då det skickades.
     const billing = await q(ekoRun, { month: k.submittedAt!.slice(0, 7) }, as("u-lars", "ekonom"));
     const caseNumber = rows("cases").find((x) => x.id === ONE)!.caseNumber;
     expect(billing.invoices.flatMap((x) => x.lines).filter((l) => l.caseNumber === caseNumber && l.bonusStep != null).map((l) => [l.lineKey, l.bonusStep, l.quantity])).toEqual([[k.id, 2, 1]]);

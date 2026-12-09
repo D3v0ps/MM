@@ -10,26 +10,29 @@
 --     Samma nummer, id, områden, namn och punkter som SPLIT_PROGRESS_GOALS_2026_12_09 i src/core/progress-goals.ts. Numren börjar
 --     på 29: pg-c-bot-28 ("Sökt en utbildning", Beredskap) lades in för hand i produktionen 2026-12-01 och finns inte i testdatat
 --     (kontrollerat i produktionen 2026-12-09).
---   - Förslaget till punkterna (väntar på Karims ja, SPEC §13 fråga 55): sex räknas mot Genomförd teknisk kompetensutveckling
---     (teknisk_kompetens, steg 2): 36–41, AI-delmålen om CV, personligt brev, jobbsökning, intervju, att kontrollera ett AI-svar och
---     vilka uppgifter som inte ska skrivas in. 50 räknas mot Genomförd branschintroduktion (steg 1) och 63 mot Aktivt deltagande i
---     arbetsgivarnära aktivitet (steg 1). Övriga räknas inte mot någon punkt.
+--   - Punkterna (Karims beslut 2026-12-09, "Ja, namn och punkter" och "Nej, bara 36–41", SPEC §13 fråga 55): sex räknas mot
+--     Genomförd teknisk kompetensutveckling (teknisk_kompetens, steg 2): 36–41, AI-delmålen om CV, personligt brev, jobbsökning,
+--     intervju, att kontrollera ett AI-svar och vilka uppgifter som inte ska skrivas in. 50 räknas mot Genomförd branschintroduktion
+--     (steg 1) och 63 mot Aktivt deltagande i arbetsgivarnära aktivitet (steg 1). Övriga – också 29–35 och 42 – räknas inte mot
+--     någon punkt.
 --   - EN UPPNÅDD AV 36–41 RÄCKER FÖR STEG 2 ("ett kryss räcker"): bonus.stepItemMin ändras inte (teknisk_kompetens saknas där, så
 --     N = 1). Med bonus.autoSubmit skickas steg 2 till kommunen och faktureras när en coach markerar ett av dem uppnått – en gång
---     per ärende. Förslag: alternativen ryms i punkterna och i överenskommelsen med Botkyrka (SPEC §13 fråga 55, öppen).
+--     per ärende. Också ett kryss på startdagen skickar och fakturerar steg 2 samma dag, när delmålen vid start räknar samma
+--     CV-arbete till steg 1 (Karims beslut 2026-12-09, "Ja, det är OK"). Underlaget för teknisk kompetens är som förut kursintyg
+--     eller coachens dokumentation.
 --   - Befintliga delmål ändras aldrig och står kvar aktiva – också pg-c-bot-28. Inga lägen (case_progress_goals), inga delmål på
 --     tillfällen (activity_progress_goals, progress_goal_ids) och ingen avtalskonfiguration ändras. Kommunen ser aldrig delmålen.
 --
--- KÖRS EN GÅNG FÖR HAND i produktionen efter Karims ja till namnen OCH till punkterna (36–41 → teknisk_kompetens,
--- 50 → branschintroduktion, 63 → arbetsgivarnara, alla andra ingen punkt) – aldrig automatiskt. Ingen migration: filen lägger in
--- data i ett befintligt avtal, inte schemat.
+-- KÖRS EN GÅNG FÖR HAND i produktionen efter att koden är mergad och driftsatt – aldrig automatiskt. Karim sa ja till namnen OCH
+-- till punkterna 2026-12-09 (36–41 → teknisk_kompetens, 50 → branschintroduktion, 63 → arbetsgivarnara, alla andra ingen punkt).
+-- Ingen migration: filen lägger in data i ett befintligt avtal, inte schemat.
 --
 -- Ordning (docs/DRIFT.md, "Delmålen delas upp"):
 --   1. Migration 0048 (teknisk kompetens i steg 2) och filen för teknisk kompetens (pg-c-bot-27 räknas mot teknisk_kompetens) är
 --      redan körda i produktionen (kontrollerat i produktionen 2026-12-09). Filen prövar ändå 0048 och vägrar utan den.
 --   2. Koden med den här ändringen är driftsatt (den äldre koden visar inte loggradens text).
 --   3. Läsfrågorna i docs/DRIFT.md: id:na pg-c-bot-29 … 72 är lediga och inga namn krockar.
---   4. Den här filen – först efter Karims ja till namnen och till punkterna.
+--   4. Den här filen – en gång, efter steg 1–3 (Karims ja till namnen och punkterna kom 2026-12-09).
 --
 -- Vad filen gör, i en transaktion:
 --   - Vägrar (ingenting ändras) om 0048 saknas, om det inte finns exakt ett avtal med avtalsnummer 332026110, om avtalets id inte
