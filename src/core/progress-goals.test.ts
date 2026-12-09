@@ -84,7 +84,7 @@ describe("uppdelningen (Karims beslut 2026-12-09)", () => {
     expect(digital.slice(first, first + 8).every((l) => l.startsWith("AI: "))).toBe(true);
     expect(digital.filter((l) => l.startsWith("AI: "))).toHaveLength(8);
   });
-  it("räknas mot punkterna (förslaget, SPEC §13 fråga 54): 36–41 teknisk kompetens, 50 branschintroduktion, 63 arbetsgivarnära – övriga ingen punkt; tröskeln ändras inte", () => {
+  it("räknas mot punkterna (förslaget, SPEC §13 fråga 55): 36–41 teknisk kompetens, 50 branschintroduktion, 63 arbetsgivarnära – övriga ingen punkt; tröskeln ändras inte", () => {
     const by = (item: string) => SPLIT_PROGRESS_GOALS_2026_12_09.filter((g) => (g.stepItems as string[]).includes(item)).map((g) => g.n);
     expect(by("teknisk_kompetens")).toEqual([36, 37, 38, 39, 40, 41]);
     expect(by("branschintroduktion")).toEqual([50]);

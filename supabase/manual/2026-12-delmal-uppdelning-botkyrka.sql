@@ -10,13 +10,13 @@
 --     Samma nummer, id, områden, namn och punkter som SPLIT_PROGRESS_GOALS_2026_12_09 i src/core/progress-goals.ts. Numren börjar
 --     på 29: pg-c-bot-28 ("Sökt en utbildning", Beredskap) lades in för hand i produktionen 2026-12-01 och finns inte i testdatat
 --     (kontrollerat i produktionen 2026-12-09).
---   - Förslaget till punkterna (väntar på Karims ja, SPEC §13 fråga 54): sex räknas mot Genomförd teknisk kompetensutveckling
+--   - Förslaget till punkterna (väntar på Karims ja, SPEC §13 fråga 55): sex räknas mot Genomförd teknisk kompetensutveckling
 --     (teknisk_kompetens, steg 2): 36–41, AI-delmålen om CV, personligt brev, jobbsökning, intervju, att kontrollera ett AI-svar och
 --     vilka uppgifter som inte ska skrivas in. 50 räknas mot Genomförd branschintroduktion (steg 1) och 63 mot Aktivt deltagande i
 --     arbetsgivarnära aktivitet (steg 1). Övriga räknas inte mot någon punkt.
 --   - EN UPPNÅDD AV 36–41 RÄCKER FÖR STEG 2 ("ett kryss räcker"): bonus.stepItemMin ändras inte (teknisk_kompetens saknas där, så
 --     N = 1). Med bonus.autoSubmit skickas steg 2 till kommunen och faktureras när en coach markerar ett av dem uppnått – en gång
---     per ärende. Förslag: alternativen ryms i punkterna och i överenskommelsen med Botkyrka (SPEC §13 fråga 54, öppen).
+--     per ärende. Förslag: alternativen ryms i punkterna och i överenskommelsen med Botkyrka (SPEC §13 fråga 55, öppen).
 --   - Befintliga delmål ändras aldrig och står kvar aktiva – också pg-c-bot-28. Inga lägen (case_progress_goals), inga delmål på
 --     tillfällen (activity_progress_goals, progress_goal_ids) och ingen avtalskonfiguration ändras. Kommunen ser aldrig delmålen.
 --

@@ -115,7 +115,7 @@ test("teknisk kompetens är en punkt i steg 2 (Karims beslut 2026-12-01): coache
   await expect(tech).toHaveAttribute("aria-haspopup", "dialog");
   await tech.click();
   const dlg = page.getByRole("dialog", { name: TECH });
-  // Karims beslut 2026-12-09 (förslaget, SPEC §13 fråga 54): AI-delmålen 36–41 räknas också mot punkten – sju rutor, delmålet
+  // Karims beslut 2026-12-09 (förslaget, SPEC §13 fråga 55): AI-delmålen 36–41 räknas också mot punkten – sju rutor, delmålet
   // för teknisk kompetensutveckling först.
   await expect(dlg.getByTestId("punkt-delmal").locator("[data-punkt-delmal]")).toHaveCount(7);
   await expect(dlg.getByTestId("punkt-delmal").locator("[data-punkt-delmal]").filter({ hasText: "AI: " })).toHaveCount(6);

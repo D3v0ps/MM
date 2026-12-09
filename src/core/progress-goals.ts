@@ -308,7 +308,7 @@ export function defaultProgressGoals(contractId: string, at: LocalDateTime, by =
  * användning som delkompetens, det ska va fler alternativ det ska brytas ner ytterligare. men inte bara teknisk kompetens.").
  * En platt lista i de befintliga områdena – AI-användningen är delmålen med "AI:" först i Digital självständighet. Befintliga delmål
  * ändras aldrig och står kvar aktiva. Räknas mot punkterna ("Räknas, ett kryss räcker" – bonus.stepItemMin ändras inte), enligt
- * förslaget som väntar på Karims ja (SPEC §13 fråga 54): 36–41 mot teknisk_kompetens, 50 mot branschintroduktion, 63 mot
+ * förslaget som väntar på Karims ja (SPEC §13 fråga 55): 36–41 mot teknisk_kompetens, 50 mot branschintroduktion, 63 mot
  * arbetsgivarnara; övriga mot ingen punkt. Numren börjar på 29: produktionen har redan pg-c-bot-28 ("Sökt en utbildning",
  * Beredskap, lagt in för hand 2026-12-01), som inte finns i testdatat. Samma lista, nummer och id (pg-<avtalets id>-29 … 72) i
  * testdatat (src/data/seed/decisions-2026-12-09-delmal.ts) och i produktionen (supabase/manual/2026-12-delmal-uppdelning-botkyrka.sql).
