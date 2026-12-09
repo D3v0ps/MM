@@ -20,15 +20,17 @@ async function settle(page: Page, info: TestInfo) {
   if (!isDemo(info)) await loaded(page);
   await page.waitForTimeout(150);
 }
-/** Nytt möte från deltagarkortets flik Möten utan att nollställa testdatat (efter ett godkänt möte i samma test). */
-async function nextMeeting(page: Page, info: TestInfo) {
-  const to = `/arenden/${NADIA}?flik=avstamningar`;
+/** Navigera utan att nollställa testdatat (prototypen: hash-URL, appen: en ny sidladdning mot samma server). */
+async function go(page: Page, info: TestInfo, to: string) {
   if (isDemo(info)) await page.evaluate((p) => { window.location.hash = p; }, to);
   else await page.goto(to);
+  await expect.poll(() => here(page, info)).toBe(to);
   await settle(page, info);
-  await main(page).getByRole("link", { name: /Nytt möte|Spela in mötet/ }).first().click();
-  await expect.poll(() => here(page, info)).toBe(`/avstamning/${NADIA}`);
-  await settle(page, info);
+}
+/** Ett nytt möte efter ett godkänt möte i samma test: via deltagarkortet, så att mötessidan öppnas på nytt. */
+async function nextMeeting(page: Page, info: TestInfo) {
+  await go(page, info, `/arenden/${NADIA}?flik=avstamningar`);
+  await go(page, info, `/avstamning/${NADIA}`);
   await expect(page.getByRole("heading", { level: 1, name: "Möte" })).toBeVisible();
 }
 /** Den skrivskyddade raden för veckans svar (termen och värdet). */
