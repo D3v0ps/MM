@@ -10,7 +10,7 @@ import { dayOf, isoWeek, type LocalDate, type LocalDateTime, type WeekKey } from
 
 export type WeekGoalRow = Pick<CheckIn, "id" | "heldAt" | "status" | "goalStatus" | "nextGoal">;
 
-/** Den godkända kartläggningens Första veckomål och när kartläggningen godkändes (målet räknas som satt då). */
+/** Den godkända kartläggningens Första veckomål och när kartläggningen godkändes (målet följs upp tidigast dagen efter). */
 export type IntakeGoal = { goal: string; approvedAt: LocalDateTime };
 
 export type WeekGoalState = {
