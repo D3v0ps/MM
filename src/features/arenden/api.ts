@@ -946,7 +946,10 @@ type CaseActivity = { id: string; kind: ActivityKind; startsAt: string; location
 export type CaseOverview = {
   nextMeeting: { startsAt: string; first: boolean; location: string } | null;
   closed: boolean;
-  /** Senaste godkända avstämning (inte för teamet). */
+  /**
+   * Senaste godkända avstämning (inte för teamet). nextGoal = det senaste godkända veckomålet (den senaste godkända mötesrapporten
+   * som har ett nytt veckomål) – veckomålet är valfritt sedan Karims beslut 2026-12-09.
+   */
   latest: { overallStatus: TrafficLight | null; heldAt: string; mode: CheckInMode | null; goalStatus: GoalStatus | null; nextGoal: string; note: string } | null;
   drafts: { count: number; ai: boolean };
   weeksLabel: string;

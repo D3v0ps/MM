@@ -78,7 +78,7 @@ Glömmer du att registrera närvaron? Klockan 18.00 registreras tillfällen som 
 Vem: huvudcoachen.
 
 1. Håll veckans möte med deltagaren. Tryck på **Spela in mötet**, eller välj **Nytt möte utan inspelning** och skriv själv. Datumet är ifyllt. Du behöver inte fylla i någon tid.
-2. Välj **Fas**, skriv **Veckomål** och välj **Samlad status** själv. Tryck på **Godkänn mötesrapporten**.
+2. Välj **Fas** och **Samlad status** själv. Svara på **Veckomål** om frågan finns – den är valfri och kommer högst en gång i veckan. Tryck på **Godkänn mötesrapporten**.
 3. Registrera frånvaro samma dag, före klockan 18.00. Det gör du under **Närvaro** eller i aktiviteten.
 4. Var deltagaren inte där, men raden är **Automatiskt registrerad**? Ändra raden till frånvaro. Den blir då en vanlig registrering.
 5. Veckorapporten går automatiskt till handläggaren när veckan är slut. Har närvaron ändrats efteråt: öppna veckorapporten under **Rapporter**, tryck på **Rätta** och leverera den rättade versionen.

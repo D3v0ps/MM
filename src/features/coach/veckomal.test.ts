@@ -1,0 +1,115 @@
+// Veckomålet i mötesrapporten är valfritt och ställs högst en gång per ISO-vecka (Karims beslut 2026-12-09: "Veckomål - vi behöver
+// inte svara på det varje gång vi har möte. En gång i veckan max. Och den är obligatorisk just nu, den ska inte vara det.").
+// Mot testdatat i minnet (MemoryRuntime, samma hanterare som appen): servern kräver inget veckomål, tomma fält skriver över
+// utkastets gamla värden, mötessidan skickar ärendets godkända mötesrapporter med veckomålet, en godkänd mötesrapport utan
+// uppföljning räcker som progression, och den simulerade AI:n räknar bara mötesrapporter med uppföljning. Bara påhittade uppgifter.
+import { beforeEach, describe, expect, it } from "vitest";
+import type { CommandDef, ParamsOf, QueryDef, ResultOf } from "@/api/contract";
+import type { Actor } from "@/api/roles";
+import { weekProgress } from "@/core/progression";
+import { listPersonas } from "@/data/actors";
+import type { MemoryData } from "@/data/memory";
+import { createMemoryRuntime, demoClock, type MemoryRuntime } from "@/data/memory-runtime";
+import { createSeed, DEMO_START } from "@/data/seed";
+import type { CheckIn, Tables } from "@/data/schema";
+import { approvedCheckIns, type DraftInput } from "@/features/_shared/ai-port";
+import { simulatedDraft } from "@/features/_shared/ai-sim";
+import { caseOverview } from "@/features/arenden/api";
+import { checkInPage, checkinSave, type CheckInData } from "./api";
+import "@/api/handlers";
+
+const SEED: MemoryData<Tables> = createSeed();
+let rt: MemoryRuntime;
+let amira: Actor;
+beforeEach(() => {
+  rt = createMemoryRuntime({ data: structuredClone(SEED), clock: demoClock(DEMO_START) });
+  amira = listPersonas(rt.raw()).find((x) => x.actor.userId === "u-amira" && x.actor.role === "coach")!.actor;
+});
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const run = <D extends CommandDef<any, any>>(def: D, input: ParamsOf<D>) => rt.run("command", def.key, input, amira) as Promise<ResultOf<D>>;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const q = <D extends QueryDef<any, any>>(def: D, input: ParamsOf<D>) => rt.run("query", def.key, input, amira) as Promise<ResultOf<D>>;
+const checkIn = (id: string) => rt.store.rows("check_ins").find((x) => x.id === id)!;
+
+const NADIA = "case-260143";
+const meeting = (p: Partial<CheckInData> = {}): CheckInData => ({
+  heldOn: "2027-02-01", durationMin: 45, mode: "fysiskt", goalStatus: null, nextGoal: "", phase: 3, activitiesDone: ["CV och ansökningar"],
+  employerContacts: { count: "0", types: [] }, overallStatus: "green", obstacles: [], note: "", ...p,
+});
+
+describe("servern kräver inget veckomål", () => {
+  it("Godkänn utan uppföljning och utan nytt veckomål går igenom och sparar null och tom text", async () => {
+    const res = await run(checkinSave, { caseId: NADIA, data: meeting(), approve: true });
+    if (!res.ok) throw new Error(res.error);
+    expect(checkIn(res.checkInId)).toMatchObject({ status: "approved", goalStatus: null, nextGoal: "" });
+    // Revisionsloggen har bara id:n – inget mål och ingen text.
+    const log = rt.store.rows("audit_log").filter((x) => x.entityId === res.checkInId && x.action === "check_in.approved");
+    expect(log).toHaveLength(1);
+    expect(log[0].details).toEqual({ caseId: NADIA, aiUsed: false });
+  });
+
+  it("ett utkast med veckomål töms när fälten skickas tomma (en fråga som inte ställs sparas tom)", async () => {
+    const draft = await run(checkinSave, { caseId: NADIA, data: meeting({ goalStatus: "yes", nextGoal: "Två ansökningar" }) });
+    if (!draft.ok) throw new Error(draft.error);
+    expect(checkIn(draft.checkInId)).toMatchObject({ goalStatus: "yes", nextGoal: "Två ansökningar" });
+    const res = await run(checkinSave, { caseId: NADIA, checkInId: draft.checkInId, expectedVersion: draft.version, data: meeting(), approve: true });
+    if (!res.ok) throw new Error(res.error);
+    expect(checkIn(res.checkInId)).toMatchObject({ status: "approved", goalStatus: null, nextGoal: "" });
+  });
+});
+
+describe("mötessidan", () => {
+  it("skickar ärendets godkända mötesrapporter med veckomålet – inga utkast – och längd och sätt utan mål", async () => {
+    const draft = await run(checkinSave, { caseId: NADIA, data: meeting({ goalStatus: "no", nextGoal: "Utkastets mål" }) });
+    if (!draft.ok) throw new Error(draft.error);
+    const page = await q(checkInPage, { caseId: NADIA });
+    if (page.kind !== "ok") throw new Error("gate");
+    const approved = rt.store.rows("check_ins").filter((x) => x.caseId === NADIA && x.status === "approved");
+    expect(page.weekGoals.map((x) => x.id).sort()).toEqual(approved.map((x) => x.id).sort());
+    expect(page.weekGoals.every((x) => x.status === "approved")).toBe(true);
+    expect(page.weekGoals.some((x) => x.id === draft.checkInId)).toBe(false);
+    expect(Object.keys(page.lastApproved ?? {}).sort()).toEqual(["durationMin", "mode"]);
+  });
+});
+
+describe("deltagarkortet: Senaste möte", () => {
+  it("utan veckomål: dagen, statusen och anteckningen från den senaste rapporten, Nästa mål från den senaste rapporten som har ett mål", async () => {
+    const goalBefore = rt.store.rows("check_ins").filter((x) => x.caseId === NADIA && x.status === "approved" && x.nextGoal.trim()).sort((a, b) => (a.heldAt < b.heldAt ? 1 : -1))[0].nextGoal;
+    const res = await run(checkinSave, { caseId: NADIA, data: meeting({ overallStatus: "yellow", note: "Kort anteckning." }), approve: true });
+    if (!res.ok) throw new Error(res.error);
+    const ov = await q(caseOverview, { caseId: NADIA });
+    expect(ov?.latest).toMatchObject({ heldAt: checkIn(res.checkInId).heldAt, overallStatus: "yellow", goalStatus: null, nextGoal: goalBefore.trim(), note: "Kort anteckning." });
+  });
+});
+
+describe("progression: en godkänd mötesrapport utan uppföljning räcker", () => {
+  it("veckan med en godkänd mötesrapport utan veckomål ger progression – aldrig orsaken 'Mötesrapporten är inte godkänd'", async () => {
+    const res = await run(checkinSave, { caseId: NADIA, data: meeting(), approve: true });
+    if (!res.ok) throw new Error(res.error);
+    const raw = rt.raw();
+    const c = raw.get("cases", NADIA)!;
+    const wp = weekProgress(c, "2027-W05", { check_ins: [...raw.all("check_ins")] });
+    expect(wp).toEqual({ key: "2027-W05", progress: true, reason: "Mötesrapporten är godkänd" });
+  });
+});
+
+describe("den simulerade AI:n räknar bara mötesrapporter med uppföljning", () => {
+  const ci = (id: string, heldAt: string, goalStatus: CheckIn["goalStatus"]): CheckIn => ({
+    id, caseId: "case-1", heldAt, durationMin: 45, mode: "fysiskt", inputMethod: "manual", goalStatus, nextGoal: "", phase: 3, activitiesDone: [],
+    employerContacts: { count: "0", types: [] }, overallStatus: "green", obstacles: [], note: "Tog egna initiativ till arbetsuppgifterna på praktiken i veckan.",
+    status: "approved", approvedBy: "u-amira", approvedAt: heldAt, aiRunId: null, docMinutes: null, ai: null, version: 1,
+  });
+  const input = (cis: CheckIn[]): DraftInput => ({ caseId: "case-1", month: "2027-01", checkIns: approvedCheckIns(cis), attendance: [], notes: [] });
+
+  it("X av Y veckor räknar bara rapporter med svar", () => {
+    const d = simulatedDraft(input([ci("a", "2027-01-05T10:00", "yes"), ci("b", "2027-01-12T10:00", null), ci("c", "2027-01-19T10:00", "no")]), "monthly_area:sjalvstandighet");
+    expect(d.text).toBe("Veckomålet uppnått helt eller delvis 1 av 2 veckor.");
+    expect(d.sourceIds).toEqual(["a", "c"]);
+  });
+
+  it("ingen uppföljning i månaden: framgår inte – aldrig '0 av 0 veckor'", () => {
+    const d = simulatedDraft(input([ci("a", "2027-01-05T10:00", null), ci("b", "2027-01-12T10:00", null)]), "monthly_area:sjalvstandighet");
+    expect(d.text).not.toMatch(/av 0 veckor/);
+    expect(d.noEvidence).toBe(true);
+  });
+});

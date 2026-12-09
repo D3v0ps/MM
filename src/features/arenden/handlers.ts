@@ -1540,7 +1540,13 @@ handleQuery(caseOverview, { roles: CASE_ROLES }, async (ctx, p): Promise<CaseOve
   return {
     nextMeeting,
     closed: c.status === "closed" || c.status === "declined",
-    latest: lc ? { overallStatus: lc.overallStatus, heldAt: lc.heldAt, mode: lc.mode, goalStatus: lc.goalStatus, nextGoal: lc.nextGoal, note: lc.note } : null,
+    // Nästa mål: den senaste godkända mötesrapporten som har ett nytt veckomål – veckomålet är valfritt (Karims beslut 2026-12-09).
+    latest: lc
+      ? {
+        overallStatus: lc.overallStatus, heldAt: lc.heldAt, mode: lc.mode, goalStatus: lc.goalStatus,
+        nextGoal: checkInsOf(db, c.id).find((x) => x.status === "approved" && x.nextGoal.trim())?.nextGoal.trim() ?? "", note: lc.note,
+      }
+      : null,
     drafts: { count: drafts.length, ai: drafts.some((x) => !!x.ai) },
     weeksLabel: w4.label,
     attendance: summary(attendanceStats(db, c.id, w4.from, w4.to, env)),
