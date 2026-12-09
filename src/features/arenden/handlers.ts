@@ -13,7 +13,9 @@ import { buyerRefProblem } from "@/core/billing";
 import { hasContactDetails } from "@/core/contact";
 import { coaches, phaseSince, stuck } from "@/core/cases";
 import { GROUPING_KIND_LABEL, groupingFilterOptions, groupingIdsByCase } from "@/core/groupings";
-import { DISTRICT_NOT_GIVEN, districtLabel, districtOptionGroups, districtsOf, isOperational, isUnset, phaseName, requireOperational, slaRule, WEEK_PLAN_KINDS, type OperationalConfig } from "@/core/config";
+import {
+  DISTRICT_NOT_GIVEN, districtLabel, districtOptionGroups, districtsOf, isOperational, isUnset, phaseName, requireOperational, slaRule, telavoxSmsOn, WEEK_PLAN_KINDS, type OperationalConfig,
+} from "@/core/config";
 import {
   activitiesOf, assessmentFor, assessmentsOf, attendanceFor, byId, checkInsOf, consentOf, deviationsOf, eventsOf, groupedBy, historyOf, intakeOf, latestCheckIn,
   messagesOf, placementsOf, reportsOf,
@@ -78,6 +80,8 @@ import { ACTIVITY_REMOVED, logActivityRemoved } from "../_shared/activity-log";
 import { closeActivityTasks } from "../_shared/participant-notify";
 import "./attachment-handlers";
 import "./contact-handlers";
+// Kontaktlistan (Karims beslut 2026-12-09).
+import "./kontaktlista-handlers";
 // Ändra kommundel på deltagarkortet (Karims beslut 2026-11-25).
 import "./district-handlers";
 import { participantFilesFor } from "./participant-file-handlers";
@@ -90,7 +94,7 @@ import {
   caseUpdate, consentSet, messageRead, messageSend,
   CUSTOMER_PATCH_FIELDS, type CasePatch,
   caseAttendance, caseCard, caseCheckIns, caseDeviations, caseEvents, caseHistory, caseIntake, caseList, caseMessages, caseMonthBasis, caseNoteRemove, caseNoteSave, caseNotes,
-  caseOverview, casePlacements, caseReports, caseRevealPnr, caseTimeline, caseTimelineText, CONTACT_EDITORS, DISTRICT_EDITOR_ROLES, TEAM_TABS,
+  caseOverview, casePlacements, caseReports, caseRevealPnr, caseTimeline, caseTimelineText, CONTACT_EDITORS, CONTACT_LIST_ROLES, DISTRICT_EDITOR_ROLES, TEAM_TABS,
   type AttendanceSummary, type CaseAttendance, type CaseMonthBasis, type CaseMonthOption, type CaseTimeline, type CaseAttendanceWeek, type CaseCard, type CaseCardResult, type CaseDeviations, type CaseEvents,
   type CaseFlag, type CaseHistory, type CaseHistoryItem, type CaseIntake, type CaseListModel, type CaseListRow, type CaseMessageRow, type CaseOverview, type CasePlacements, type CaseReportRow,
   type CaseNotes, type CaseTab, type TimelineText,
@@ -1240,6 +1244,8 @@ handleQuery(caseList, { roles: CASE_ROLES }, async (ctx): Promise<CaseListModel>
     // Alla avtal i listan – varje ärende filtreras på sitt eget avtals grupperingar (med fler än ett avtal: prefixet efter namnet).
     groupings: groupingFilterOptions(groupings.filter((g) => contracts.some((k) => k.id === g.contractId)), contracts),
     rows,
+    // Kontaktlistan (Karims beslut 2026-12-09): bara samordnare, avtalsansvarig och coach i avtalet – samma regel som kommandona.
+    contactList: main && cfg && (CONTACT_LIST_ROLES as readonly Role[]).includes(role) && ctx.actor.contractIds.includes(main.id) ? { contractId: main.id, telavox: telavoxSmsOn(cfg) } : null,
   };
 });
 

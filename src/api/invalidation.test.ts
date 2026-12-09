@@ -129,6 +129,8 @@ const WRITES: Record<string, string[]> = {
   "arenden.caseCreate": ["persons", "case_counters", "cases", "tasks", "outbound_messages", "case_attachments", "profiles", "user_notifications", AUDIT_CASE, AUDIT],
   "arenden.bilagaStart": ["case_attachments", AUDIT], "arenden.bilagaKlar": ["case_attachments", AUDIT], "arenden.bilagaTaBort": ["case_attachments", AUDIT],
   "arenden.bilagaHamta": [AUDIT],
+  // Kontaktlistan (Karims beslut 2026-12-09): bara revisionsloggen – filen och mottagarna lämnas ut, ingenting sparas.
+  "arenden.kontaktlistaFil": [AUDIT], "arenden.kontaktlistaKopiera": [AUDIT],
   // Filer på deltagarkortet (0037).
   "arenden.deltagarfilStart": ["case_attachments", AUDIT_CASE, AUDIT], "arenden.deltagarfilKlar": ["case_attachments", AUDIT_CASE, AUDIT],
   "arenden.deltagarfilTaBort": ["case_attachments", AUDIT_CASE, AUDIT],
@@ -268,7 +270,7 @@ const AUDIT_READS: Record<string, string[]> = {
  * Tysta loggkommandon som med flit inte räknar om något (beslut D0 1.4): visningen loggas, men skärmen som visar loggen
  * (chefens Historik, revisionsloggen) hämtas om vid nästa sidvisning. Hämtningen av en bilaga (arenden.bilagaHamta) likaså.
  */
-const SILENT_NONE = ["arenden.visaPersonnummer", "arenden.bilagaHamta", "inkorg.revealPnr", "kommun.visaPersonnummer", "rapporter.snapshot", "rapporter.download",
+const SILENT_NONE = ["arenden.visaPersonnummer", "arenden.bilagaHamta", "arenden.kontaktlistaFil", "arenden.kontaktlistaKopiera", "inkorg.revealPnr", "kommun.visaPersonnummer", "rapporter.snapshot", "rapporter.download",
   "rapporter.byggForhandsvisning", "rapporter.byggExport", "rapporter.resultatfilExport", "rost.notesSeen", "session.auditView", "bonus.underlag",
   "rapporter.manadsrapportVisad", "rapporter.manadsrapportPdf"];
 

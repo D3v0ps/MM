@@ -747,10 +747,44 @@ export type CaseListModel = {
   /** Filtren Nivå och Tagg (aktiva nivåer och taggar i aktörens avtal – internt, aldrig för kommunen). Fler avtal: prefixet efter namnet. */
   groupings: { levels: { id: string; name: string }[]; tags: { id: string; name: string }[] };
   rows: CaseListRow[];
+  /** Kontaktlistan (Karims beslut 2026-12-09): avtalet och om det har SMS via Telavox. null för roller utan kontaktlistan. */
+  contactList: { contractId: string; telavox: boolean } | null;
 };
 export const caseList = query("arenden.lista", z.object({})).returns<CaseListModel>();
 /** Listans urval för coach och handledare: egna (huvudcoach eller i teamet) eller alla ärenden i avtalet (beslut 2026-10-09). */
 export const CASE_LIST_SCOPES = ["mina", "alla"] as const;
+
+// ---------------------------------------------------------------- Kontaktlistan (Karims beslut 2026-12-09)
+/**
+ * Deltagarnas kontaktuppgifter som Excel-fil eller som mottagare att kopiera (fältet Dold kopia): samordnare, avtalsansvarig och
+ * coach – aldrig kommunen, ekonomen, chefen eller systemadministratören. Bara bekräftade, pågående och pausade insatser.
+ * Varje uttag loggas (bara antal, koder och id:n) innan svaret, och filen sparas aldrig på servern.
+ */
+export const CONTACT_LIST_ROLES = ["samordnare", "avtalsansvarig", "coach"] as const;
+/** Vilka insatser: pågående och pausade, bekräftade som inte har startat, eller alla tre. Aldrig mottagna, avslutade eller avböjda. */
+export const CONTACT_SELECTIONS = ["pagaende", "bekraftade", "alla"] as const;
+export type ContactSelection = (typeof CONTACT_SELECTIONS)[number];
+const ContactListFilter = z.strictObject({
+  contractId: IdSchema.optional(),
+  selection: z.enum(CONTACT_SELECTIONS),
+  /** Yrkesområdet (avtalsområdets kod). */
+  areaCode: z.string().min(1).max(20).optional(),
+  leadCoachId: IdSchema.optional(),
+  /** Mina = huvudcoach eller i teamet, som listans val. */
+  scope: z.enum(CASE_LIST_SCOPES),
+});
+export type ContactListFilterInput = z.infer<typeof ContactListFilter>;
+type ContactListError = "forbidden" | "empty";
+/** Antalen efter ett uttag (skärmens statusrad). */
+export type ContactListCounts = { rows: number; missingEmail: number; missingPhone: number; missingMobile: number; duplicatePhone: number };
+/** Excel-filen (base64) – byggs i minnet och lämnas ut direkt. */
+export const caseContactsFile = command("arenden.kontaktlistaFil", ContactListFilter, { invalidates: "none" }).returns<
+  Result<{ filename: string; mime: string; content: string; counts: ContactListCounts }, ContactListError>
+>();
+/** Mottagarna med semikolon för fältet Dold kopia: e-post, eller SMS via Telavox när avtalet har det. */
+export const caseContactsCopy = command("arenden.kontaktlistaKopiera", ContactListFilter.extend({ recipients: z.enum(["email", "telavox"]) }), { invalidates: "none" }).returns<
+  Result<{ text: string; recipients: number; missing: number; duplicates: number }, ContactListError | "telavox_off">
+>();
 
 // ---------------------------------------------------------------- Deltagarkortet (/arenden/:caseId)
 /**
