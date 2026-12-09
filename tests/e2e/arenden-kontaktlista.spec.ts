@@ -28,11 +28,18 @@ async function denyClipboard(page: Page) {
   });
 }
 
-/** Bladets celler som text, rad för rad (inlineStr). */
+/** Bladets celler som text, rad för rad, på sin kolumn (A = 0). Tomma celler skrivs inte i filen och blir "". */
 function sheetCells(xml: string): string[][] {
   const decode = (s: string) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
-  return [...xml.matchAll(/<row\b[^>]*>(.*?)<\/row>/g)].map((r) => [...r[1].matchAll(/<c\b[^>]*>(.*?)<\/c>/g)].map((c) => decode((c[1].match(/<t[^>]*>(.*?)<\/t>/) ?? c[1].match(/<v>(.*?)<\/v>/) ?? ["", ""])[1])));
+  return [...xml.matchAll(/<row\b[^>]*>(.*?)<\/row>/g)].map((r) => {
+    const cells: string[] = [];
+    for (const c of r[1].matchAll(/<c r="([A-Z])\d+"[^>]*>(.*?)<\/c>/g)) cells[c[1].charCodeAt(0) - 65] = decode((c[2].match(/<t[^>]*>(.*?)<\/t>/) ?? c[2].match(/<v>(.*?)<\/v>/) ?? ["", ""])[1]);
+    return Array.from(cells, (x) => x ?? "");
+  });
 }
+/** Kolumnen Telefonnummer: svenskt nummer som "070-123 45 67" eller utländskt i E.164 ("+47…"). */
+const PHONE_COLUMN = 4;
+const PHONE = /^(0\d{1,3}-[\d ]+|\+\d{7,15})$/;
 
 test("1. chefen har ingen kontaktlista – listan visas i läsläge utan knappen", async ({ page }, info) => {
   const errors = await open(page, info, "/arenden", KARIN);
@@ -67,13 +74,15 @@ test("2. coachen hämtar Excel-filen och kopierar mottagarna – utan urklipp st
   const rows = sheetCells(xml);
   expect(rows[0]).toEqual(["Ärendenummer", "Förnamn", "Efternamn", "E-post", "Telefonnummer", "Yrkesområde", "Kontaktväg"]);
   expect(rows.length).toBeGreaterThan(1);
-  // Inga personnummer i någon cell, och ingen cell som Excel läser som en formel.
+  // Inga personnummer i någon cell, och ingen cell som Excel läser som en formel. Telefonnumret står bara som ett tolkat nummer
+  // (ett utländskt i E.164 börjar med +, men är text – aldrig en formel).
   for (const row of rows.slice(1)) {
     expect(row[0]).toMatch(/^BOT-\d{2}-\d{4}$/);
-    for (const cell of row) {
+    row.forEach((cell, i) => {
+      if (i === PHONE_COLUMN && cell) return expect(cell, `${row[0]}: telefonnummer`).toMatch(PHONE);
       expect(cell, `${row[0]}: personnummer`).not.toMatch(PNR);
       expect(cell, `${row[0]}: formel`).not.toMatch(/^[=+@]/);
-    }
+    });
   }
   await expect(d).toContainText(`${rows.length - 1} deltagare.`);
 
