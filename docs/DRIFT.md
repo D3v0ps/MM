@@ -1298,7 +1298,7 @@ Kontaktlistan på Ärenden kan ge mottagarna för SMS via Telavox: ett mejl frå
 2. **Botkyrka ska godkänna underbiträdet** – Telavox står i förteckningen (`/admin/integrationer`, *Underbiträden*: "Telavox (SMS via e-post)", status *Vald*). Ta med att mejlet ligger kvar i Microsoft 365 – förteckningen säger i dag om Microsoft "bara brevlådan avrop@" (SPEC §13 fråga 54).
 3. **Test-SMS** till ditt eget nummer (avsnittet "Kontaktlistan och SMS via Telavox" överst) – först därefter slås nyckeln på med den manuella filen.
 
-Texten följer samma regel som meddelandena till deltagaren: bara tid, plats och Miljonbemannings telefonnummer – aldrig namn, personnummer, ärendenummer eller vad insatsen gäller – och mottagarna står alltid under Dold kopia. Kallelsen, inbjudan, ändrad och inställd aktivitet och veckans tider skickas fortfarande från SMS att skicka, aldrig via kontaktlistan. Testmiljön och prototypen visar aldrig SMS via Telavox: testdatats avtal har inte nyckeln, och testdatats telefonnummer är slumpade och kan tillhöra riktiga personer.
+Texten följer samma regel som meddelandena till deltagaren: bara tid, plats och Miljonbemannings telefonnummer – aldrig namn, personnummer, ärendenummer eller vad insatsen gäller – och mottagarna står alltid under Dold kopia. Kallelsen, inbjudan, ändrad och inställd aktivitet och veckans tider skickas fortfarande från SMS att skicka, aldrig via kontaktlistan. Testmiljön och prototypen har aldrig kolumnen, valet eller mottagarna SMS via Telavox, och revisionsloggen nämner inte Telavox: testdatats avtal har inte nyckeln, och testdatats telefonnummer är slumpade och kan tillhöra riktiga personer.
 
 **Felsökning**
 

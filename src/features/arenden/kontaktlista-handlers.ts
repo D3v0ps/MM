@@ -103,12 +103,13 @@ handleCommand(caseContactsFile, { roles: ROLES, silent: true }, async (ctx, p) =
   const bytes = await buildXlsx([sheet], { date: ctx.now() });
   const cfg = requireOperational(sel.contract.config);
   const filename = contactListFilename(cfg.casePrefix, dayOf(ctx.now()));
-  // Logga innan filen lämnas ut.
+  // Logga innan filen lämnas ut. Telavox och antalen för mobilnummer bara när avtalet har nyckeln – utan den nämner loggen
+  // aldrig Telavox (testmiljön och produktionen före Botkyrkas godkännande).
   await ctx.audit({
     action: "export.participant_contacts", entity: "contract", entityId: sel.contract.id, contractId: sel.contract.id,
     details: {
-      format: "xlsx", ...filterDetails(p), telavox: sel.telavox, rows: counts.rows, missingEmail: counts.missingEmail, missingPhone: counts.missingPhone,
-      ...(sel.telavox ? { missingMobile: counts.missingMobile, duplicatePhone: counts.duplicatePhone } : {}), caseIds: sel.rows.map((r) => r.caseId),
+      format: "xlsx", ...filterDetails(p), rows: counts.rows, missingEmail: counts.missingEmail, missingPhone: counts.missingPhone,
+      ...(sel.telavox ? { telavox: true, missingMobile: counts.missingMobile, duplicatePhone: counts.duplicatePhone } : {}), caseIds: sel.rows.map((r) => r.caseId),
     },
   });
   return ok({ filename, mime: XLSX_MIME, content: bytesToBase64(bytes), counts });

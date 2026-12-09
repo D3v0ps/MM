@@ -275,6 +275,24 @@ describe("revisionsloggen", () => {
     expect(shown).not.toMatch(/pagaende|missingEmail|duplicatePhone|telavoxSms/);
   });
 
+  it("utan Telavox i avtalet nämner loggen aldrig Telavox – ingen flagga och inga antal för mobilnummer (också med nyckeln false)", async () => {
+    const lookups = { userName: () => null, caseNumber: () => null, kpiLabel: () => null, templateLabel: (k: string) => k };
+    for (const setup of [() => undefined, () => withTelavox(false)]) {
+      rt = createMemoryRuntime({ data: structuredClone(SEED), clock: demoClock(DEMO_START) });
+      setup();
+      expect((await runFile({}, sara())).ok).toBe(true);
+      expect((await runCopy({ recipients: "email" }, amira())).ok).toBe(true);
+      const rows = logs();
+      expect(rows.map((l) => l.action)).toEqual(["export.participant_contacts", "export.participant_contacts_copied"]);
+      for (const l of rows) {
+        for (const k of ["telavox", "missingMobile", "duplicatePhone"]) expect(l.details, `${l.action}: ${k}`).not.toHaveProperty(k);
+        expect(JSON.stringify(l.details)).not.toMatch(/telavox/i);
+        expect(detailText(l, lookups), l.action).not.toMatch(/telavox/i);
+      }
+      expect(Object.keys(rows[0].details).sort()).toEqual(["caseIds", "format", "missingEmail", "missingPhone", "rows", "scope", "selection"].sort());
+    }
+  });
+
   it("empty lämnar ingenting ut och loggar ingenting – inte heller när ingen har en adress att kopiera", async () => {
     for (const c of cases()) rt.store.updateRow("persons", c.personId, { email: "" });
     expect(await runCopy({ recipients: "email" }, sara())).toMatchObject({ ok: false, error: "empty" });
