@@ -757,6 +757,33 @@ Kontroll efteråt (i SQL Editor):
 
 **Återställning:** `drop trigger if exists reports_customer_summary_guard on public.reports; drop function if exists mm.guard_customer_summary();` – appen fungerar med och utan triggern.
 
+### Delmålen delas upp (Karims beslut 2026-12-09) – ingen migration: 0048 och koden FÖRE den manuella filen
+
+SPEC beslutet 2026-12-09: 44 nya delmål, `pg-c-bot-28 … 71`, i Botkyrkaavtalets katalog – också AI-användning som delkompetens i Digital självständighet (namnen börjar med "AI:"). 35–40 räknas mot **Genomförd teknisk kompetensutveckling** (steg 2), 49 mot **Genomförd branschintroduktion** och 62 mot **Aktivt deltagande i arbetsgivarnära aktivitet** (steg 1); övriga mot ingen punkt. "Räknas, ett kryss räcker": `bonus.stepItemMin` ändras inte. Befintliga delmål, lägen, tillfällen och avtalskonfigurationen rörs inte. **Inte applicerad än – väntar på Karims ja till namnen.** Ordning: **0048 → koden → läsfrågorna → den manuella filen → märk om tillfällena**.
+
+**Pengarna:** med `bonus.autoSubmit` (fakturafilen, "Incitamentsmodellen i faktureringen") skickas steg 2 till kommunen och faktureras så snart en coach markerar ett av 35–40 uppnått – en gång per ärende. Kör därför inte filen förrän Karim har sagt ja till namnen.
+
+1. **Migration 0048** är applicerad (avsnittet "Teknisk kompetens i steg 2" ovan). Filen vägrar annars – databasen tar inte emot punkten `teknisk_kompetens` utan den.
+2. **Koden** med punkten `teknisk_kompetens` och den här ändringen är driftsatt. Den äldre koden känner inte punkten och visar loggraden som kod. Koden ändrar ingenting i produktionen förrän filen körts – den lägger bara till texten för loggraden.
+3. **Läsfrågorna** i *SQL Editor* (bara läsning, inga personuppgifter – bara id:n, områden, namn i katalogen och antal):
+   - Id:na är lediga – ska vara tom: `select id from public.progress_goals where id ~ '^pg-c-bot-(2[89]|[3-6][0-9]|7[01])$';`
+   - Katalogen i dag: `select id, area_key, sort_order, label, active, step_items from public.progress_goals where contract_id = (select id from public.contracts where contract_number = '332026110') order by area_key, sort_order;` – jämför namnen med listan i `SPLIT_PROGRESS_GOALS_2026_12_09` (`src/core/progress-goals.ts`). Har ett delmål lagts till i appen med samma namn i samma område vägrar filen; fråga Karim.
+   - 0048: `select pg_get_constraintdef(oid) like '%teknisk_kompetens%' from pg_constraint where conname = 'progress_goals_step_items_check';` svarar `true`.
+   - Avtalets id: `select id from public.contracts where contract_number = '332026110';` svarar `c-bot`.
+4. **`supabase/manual/2026-12-delmal-uppdelning-botkyrka.sql`** – körs en gång för hand i produktionen efter Karims ja, aldrig automatiskt. En transaktion med `lock_timeout = '5s'` och `statement_timeout = '60s'`. Vägrar (ingenting ändras) utan 0048, utan exakt ett avtal med avtalsnummer 332026110, när avtalets id inte är `c-bot`, när ett av områdena saknas bland avtalets progressionsområden, när något av id:na `pg-c-bot-28 … 71` redan finns (i vilket avtal som helst) och när ett av namnen redan finns i samma område (utan skillnad på stora och små bokstäver och blanksteg). Lägger annars in alla 44 – sist i sitt område i listans ordning (områdets högsta ordning + 10, + 20 …), aktiva, `created_by = 'system'` – och skriver en rad `progress_goal.catalog_extended` i revisionsloggen med `{"count": 44, "decision": "2026-12-09"}` – aldrig namnen. **En andra körning vägrar** ("Delmålen … finns redan") och ändrar ingenting. Prövas i `src/data/supabase/manual-delmal-uppdelning.test.ts`.
+   - **Stoppar filen** – ändra ingenting för hand och kör inte om den. Felet säger vilket id eller namn som krockar; fråga Karim.
+   - **Får satsen inte sitt lås inom 5 sekunder** avbryts körningen med **55P03** – kör filen igen.
+5. **Märk om tillfällena:** de nya delmålen får Tränar först när avtalsansvarig, samordnaren eller coacherna valt dem under **Tränar delmål** på återkommande aktiviteter, gruppaktiviteter och deltagarens egna tillfällen (högst 20 per tillfälle – servern stoppar fler, rutan i appen räknar inte).
+
+Kontroll efteråt (i SQL Editor):
+
+- `select count(*) from public.progress_goals where id ~ '^pg-c-bot-(2[89]|[3-6][0-9]|7[01])$' and active;` svarar 44.
+- `select id, step_items from public.progress_goals where step_items <> '{}' and id ~ '^pg-c-bot-(2[89]|[3-6][0-9]|7[01])$' order by id;` ger åtta rader: 35–40 `{teknisk_kompetens}`, 49 `{branschintroduktion}`, 62 `{arbetsgivarnara}`.
+- `select action, details from public.audit_log where id like 'log-delmal-2026-12-09-%';` ger en rad med `{"count": 44, "decision": "2026-12-09"}`.
+- Prova i appen: som avtalsansvarig visar **Avtalet → Delmål** de nya delmålen sist i varje område, AI-delmålen efter varandra i Digital självständighet. Som coach öppnar **Progression och resultat → Genomförd teknisk kompetensutveckling** en dialog med sju delmål (27 och 35–40). Kommunen ser ingen skillnad.
+
+**Återställning** (tar aldrig bort något): inaktivera de nya delmålen i en egen transaktion med SQL:en sist i den manuella filen (en rad `progress_goal.deactivated` per delmål). Det som redan är uppnått står kvar och räknas fortfarande mot punkterna (SPEC beslutet 2026-11-11); skickade och fakturerade steg ändras aldrig. Koden behöver inte återställas.
+
 ### Så läggs kollegor till (ingen SQL)
 
 1. Logga in som systemadministratör (Karim eller Ali) → **Användare och roller** (`/admin/anvandare`) → **Lägg till kollega**.

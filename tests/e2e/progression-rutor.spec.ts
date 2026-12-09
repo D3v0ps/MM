@@ -3,7 +3,8 @@
 // ansökningshandlingar (med tangentbordet) → kryssar i två delmål → Spara: punkten är uppfylld och fliken Delmål visar båda som
 // Uppnått. Påbörjat praktik eller arbetsträning räcker för steg 2, som skickas till kommunen automatiskt (Karims beslut 2026-12-03,
 // G och G2). Ett kryss som tas bort är Ångra. Chefen läser punkterna utan att kunna kryssa i. Karims beslut 2026-12-01: Genomförd
-// teknisk kompetensutveckling är en punkt i steg 2 – delmålet Genomfört teknisk kompetensutveckling ger steg 2.
+// teknisk kompetensutveckling är en punkt i steg 2 – delmålet Genomfört teknisk kompetensutveckling ger steg 2. Karims beslut
+// 2026-12-09: punktens dialog har också AI-delmålen (ett kryss räcker).
 // Bara påhittade uppgifter.
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { isDemo, open } from "./helpers";
@@ -114,7 +115,9 @@ test("teknisk kompetens är en punkt i steg 2 (Karims beslut 2026-12-01): coache
   await expect(tech).toHaveAttribute("aria-haspopup", "dialog");
   await tech.click();
   const dlg = page.getByRole("dialog", { name: TECH });
-  await expect(dlg.getByTestId("punkt-delmal").locator("[data-punkt-delmal]")).toHaveCount(1);
+  // Karims beslut 2026-12-09: AI-delmålen 35–40 räknas också mot punkten – sju rutor, delmålet för teknisk kompetensutveckling först.
+  await expect(dlg.getByTestId("punkt-delmal").locator("[data-punkt-delmal]")).toHaveCount(7);
+  await expect(dlg.getByTestId("punkt-delmal").locator("[data-punkt-delmal]").filter({ hasText: "AI: " })).toHaveCount(6);
   await expect(dlg.getByTestId("punkt-delmal").locator("[data-punkt-delmal]").filter({ hasText: TECH_GOAL })).toContainText("Inte påbörjat");
   await dlg.getByLabel(TECH_GOAL).check();
   await dlg.getByRole("button", { name: "Spara", exact: true }).click();

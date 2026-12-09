@@ -302,6 +302,79 @@ export function defaultProgressGoals(contractId: string, at: LocalDateTime, by =
   });
 }
 
+// ---------------------------------------------------------------- Uppdelningen (Karims beslut 2026-12-09)
+/**
+ * De 44 delmålen som delar upp progressionsområdena (Karims beslut 2026-12-09: "Dela upp teknisk kompetens, vi ska ha lite AI
+ * användning som delkompetens, det ska va fler alternativ det ska brytas ner ytterligare. men inte bara teknisk kompetens.").
+ * En platt lista i de befintliga områdena – AI-användningen är delmålen med "AI:" först i Digital självständighet. Befintliga delmål
+ * ändras aldrig och står kvar aktiva. Räknas mot punkterna ("Räknas, ett kryss räcker" – bonus.stepItemMin ändras inte): 35–40 mot
+ * teknisk_kompetens, 49 mot branschintroduktion, 62 mot arbetsgivarnara; övriga mot ingen punkt. Samma lista, nummer och id
+ * (pg-<avtalets id>-28 … 71) i testdatat (src/data/seed/decisions-2026-12-09-delmal.ts) och i produktionen
+ * (supabase/manual/2026-12-delmal-uppdelning-botkyrka.sql).
+ */
+export const SPLIT_PROGRESS_GOALS_2026_12_09: readonly DefaultGoal[] = [
+  { n: 28, areaKey: "digital_sjalvstandighet", label: "Loggar in med BankID eller annan e-legitimation", stepItems: [] },
+  { n: 29, areaKey: "digital_sjalvstandighet", label: "Sparar, hittar och bifogar en fil", stepItems: [] },
+  { n: 30, areaKey: "digital_sjalvstandighet", label: "Skriver och sparar ett dokument i ett ordbehandlingsprogram", stepItems: [] },
+  { n: 31, areaKey: "digital_sjalvstandighet", label: "Deltar i ett videomöte med ljud och bild", stepItems: [] },
+  { n: 32, areaKey: "digital_sjalvstandighet", label: "Fyller i ett digitalt ansökningsformulär", stepItems: [] },
+  { n: 33, areaKey: "digital_sjalvstandighet", label: "Bevakar jobbannonser med en sparad sökning", stepItems: [] },
+  { n: 34, areaKey: "digital_sjalvstandighet", label: "AI: Förklarar vad en AI-tjänst kan och inte kan göra", stepItems: [] },
+  { n: 35, areaKey: "digital_sjalvstandighet", label: "AI: Förbättrar sitt CV med hjälp av AI", stepItems: ["teknisk_kompetens"] },
+  { n: 36, areaKey: "digital_sjalvstandighet", label: "AI: Skriver eller förbättrar ett personligt brev med hjälp av AI", stepItems: ["teknisk_kompetens"] },
+  { n: 37, areaKey: "digital_sjalvstandighet", label: "AI: Söker och jämför jobb med hjälp av AI", stepItems: ["teknisk_kompetens"] },
+  { n: 38, areaKey: "digital_sjalvstandighet", label: "AI: Förbereder en intervju med AI", stepItems: ["teknisk_kompetens"] },
+  { n: 39, areaKey: "digital_sjalvstandighet", label: "AI: Kontrollerar ett AI-svar mot en annan källa", stepItems: ["teknisk_kompetens"] },
+  { n: 40, areaKey: "digital_sjalvstandighet", label: "AI: Vet vilka uppgifter som inte ska skrivas in i en AI-tjänst", stepItems: ["teknisk_kompetens"] },
+  { n: 41, areaKey: "digital_sjalvstandighet", label: "AI: Låter AI förklara eller översätta en text", stepItems: [] },
+  { n: 42, areaKey: "narvaro_rutiner", label: "Kommer i tid en hel vecka", stepItems: [] },
+  { n: 43, areaKey: "narvaro_rutiner", label: "Planerar sin resa till aktiviteten själv", stepItems: [] },
+  { n: 44, areaKey: "narvaro_rutiner", label: "Meddelar sen ankomst innan tillfället börjar", stepItems: [] },
+  { n: 45, areaKey: "narvaro_rutiner", label: "Använder kalender eller mobil för att komma ihåg tider", stepItems: [] },
+  { n: 46, areaKey: "yrkesfardigheter", label: "Använder arbetskläder och skyddsutrustning rätt", stepItems: [] },
+  { n: 47, areaKey: "yrkesfardigheter", label: "Följer säkerhetsreglerna i yrkesmomentet", stepItems: [] },
+  { n: 48, areaKey: "yrkesfardigheter", label: "Använder yrkets vanligaste verktyg eller maskiner rätt", stepItems: [] },
+  { n: 49, areaKey: "yrkesfardigheter", label: "Gjort ett studiebesök på en arbetsplats i yrket", stepItems: ["branschintroduktion"] },
+  { n: 50, areaKey: "arbetskapacitet", label: "Klarar två tillfällen i veckan", stepItems: [] },
+  { n: 51, areaKey: "arbetskapacitet", label: "Klarar fyra timmar i följd", stepItems: [] },
+  { n: 52, areaKey: "arbetskapacitet", label: "Klarar en hel arbetsdag på praktik eller i yrkesmoment", stepItems: [] },
+  { n: 53, areaKey: "sjalvstandighet", label: "Tar själv kontakt med coachen vid frågor", stepItems: [] },
+  { n: 54, areaKey: "sjalvstandighet", label: "Gör klart en uppgift mellan två möten", stepItems: [] },
+  { n: 55, areaKey: "sjalvstandighet", label: "Hittar själv information om ett yrke eller en utbildning", stepItems: [] },
+  { n: 56, areaKey: "instruktioner", label: "Ställer en fråga när en instruktion är otydlig", stepItems: [] },
+  { n: 57, areaKey: "instruktioner", label: "Återberättar en instruktion med egna ord", stepItems: [] },
+  { n: 58, areaKey: "instruktioner", label: "Följer en instruktion med bilder eller symboler", stepItems: [] },
+  { n: 59, areaKey: "arbetsgivarkontakter", label: "Har en lista med arbetsgivare att kontakta", stepItems: [] },
+  { n: 60, areaKey: "arbetsgivarkontakter", label: "Ringt en arbetsgivare om ett jobb", stepItems: [] },
+  { n: 61, areaKey: "arbetsgivarkontakter", label: "Skickat en spontanansökan", stepItems: [] },
+  { n: 62, areaKey: "arbetsgivarkontakter", label: "Deltagit i en rekryteringsträff eller jobbmässa", stepItems: ["arbetsgivarnara"] },
+  { n: 63, areaKey: "arbetsgivarkontakter", label: "Har en digital jobbprofil", stepItems: [] },
+  { n: 64, areaKey: "beredskap", label: "Har valt två eller tre yrken att söka", stepItems: [] },
+  { n: 65, areaKey: "beredskap", label: "Har referenser klara", stepItems: [] },
+  { n: 66, areaKey: "beredskap", label: "Sökt fem jobb under en månad", stepItems: [] },
+  { n: 67, areaKey: "beredskap", label: "Har en plan för resor till praktik eller arbete", stepItems: [] },
+  { n: 68, areaKey: "sprak_kommunikation", label: "Förstår och använder yrkets vanligaste ord", stepItems: [] },
+  { n: 69, areaKey: "sprak_kommunikation", label: "Läser och förstår en jobbannons", stepItems: [] },
+  { n: 70, areaKey: "sprak_kommunikation", label: "Genomför ett kort telefonsamtal på svenska", stepItems: [] },
+  { n: 71, areaKey: "sprak_kommunikation", label: "Berättar om sina erfarenheter på svenska", stepItems: [] },
+];
+/**
+ * Uppdelningens delmål som rader i ett avtal: sist i sitt område, i listans ordning – områdets högsta ordning i katalogen (existing,
+ * avtalets delmål) + 10, + 20 … Samma regel som den manuella filen, som räknar med produktionens katalog när den körs.
+ */
+export function splitProgressGoals(contractId: string, existing: readonly Pick<ProgressGoal, "contractId" | "areaKey" | "sortOrder">[], at: LocalDateTime, by = "system"): ProgressGoal[] {
+  const last = new Map<string, number>();
+  for (const g of existing) if (g.contractId === contractId) last.set(g.areaKey, Math.max(last.get(g.areaKey) ?? 0, g.sortOrder));
+  return SPLIT_PROGRESS_GOALS_2026_12_09.map((g) => {
+    const sortOrder = (last.get(g.areaKey) ?? 0) + 10;
+    last.set(g.areaKey, sortOrder);
+    return {
+      id: defaultGoalId(contractId, g.n), contractId, areaKey: g.areaKey, label: g.label, sortOrder, active: true, stepItems: [...g.stepItems], createdBy: by, createdAt: at,
+      updatedBy: null, updatedAt: null,
+    };
+  });
+}
+
 /** Katalogen i ordning: områdets ordning, sedan sortOrder och namnet. */
 export function sortGoals<T extends Pick<ProgressGoal, "areaKey" | "sortOrder" | "label" | "id">>(goals: readonly T[], areaOrder: readonly string[]): T[] {
   const pos = (k: string) => { const i = areaOrder.indexOf(k); return i < 0 ? areaOrder.length : i; };

@@ -437,9 +437,16 @@ describe("katalogen – avtalsansvarig och systemadministratören", () => {
     const cat = await q(goalCatalog, {}, johan());
     expect(cat?.canEdit).toBe(true);
     expect(cat?.areas.map((a) => [a.key, a.goals.length])).toEqual([
-      // Digital självständighet: startlistans fyra och teknisk kompetensutveckling (Karims beslut 2026-12-01, seed/decisions-2026-12-01.ts).
-      ["narvaro_rutiner", 3], ["yrkesfardigheter", 3], ["arbetskapacitet", 2], ["sjalvstandighet", 2], ["digital_sjalvstandighet", 5], ["instruktioner", 2],
-      ["arbetsgivarkontakter", 3], ["beredskap", 4], ["sprak_kommunikation", 2], ["ovrigt", 0],
+      // Startlistan, teknisk kompetensutveckling i Digital självständighet (Karims beslut 2026-12-01, seed/decisions-2026-12-01.ts) och
+      // uppdelningens 44 (Karims beslut 2026-12-09, seed/decisions-2026-12-09-delmal.ts) – Övrig relevant progression har inga.
+      ["narvaro_rutiner", 3 + 4], ["yrkesfardigheter", 3 + 4], ["arbetskapacitet", 2 + 3], ["sjalvstandighet", 2 + 3], ["digital_sjalvstandighet", 5 + 14], ["instruktioner", 2 + 3],
+      ["arbetsgivarkontakter", 3 + 5], ["beredskap", 4 + 4], ["sprak_kommunikation", 2 + 4], ["ovrigt", 0],
+    ]);
+    // Uppdelningen står sist i sitt område i listans ordning – AI-delmålen efter varandra i Digital självständighet.
+    const digital = cat?.areas.find((a) => a.key === "digital_sjalvstandighet")?.goals.map((x) => x.id);
+    expect(digital).toEqual([11, 12, 13, 14, 27, ...Array.from({ length: 14 }, (_, i) => 28 + i)].map(G));
+    expect(cat?.areas.find((a) => a.key === "digital_sjalvstandighet")?.goals.filter((x) => x.label.startsWith("AI: ")).map((x) => [x.id, x.stepItems])).toEqual([
+      [G(34), []], ...[35, 36, 37, 38, 39, 40].map((n) => [G(n), ["teknisk_kompetens"]]), [G(41), []],
     ]);
     // Punkterna att välja: steg 1 och steg 2 i modellens ordning – teknisk kompetens sist i steg 2 (Karims beslut 2026-12-01).
     expect(cat?.stepItems.map((x) => `${x.step} ${x.label}`)).toEqual([
@@ -455,7 +462,7 @@ describe("katalogen – avtalsansvarig och systemadministratören", () => {
     expect(await cmd(goalCreate, { contractId: "c-bot", areaKey: "halsa_funktionellt", label: "X", stepItems: [] }, johan())).toMatchObject({ ok: false, error: "area" });
     expect(await cmd(goalUpdate, { id: g.id, label: "Har B-körkort", stepItems: [] }, robin())).toMatchObject({ ok: true, changed: true });
     expect(await cmd(goalMove, { id: G(2), direction: "up" }, johan())).toMatchObject({ ok: true, moved: true });
-    expect(rows("progress_goals").filter((x) => x.areaKey === "narvaro_rutiner").sort((a, b) => a.sortOrder - b.sortOrder).map((x) => x.id)).toEqual([G(2), G(1), G(3)]);
+    expect(rows("progress_goals").filter((x) => x.areaKey === "narvaro_rutiner").sort((a, b) => a.sortOrder - b.sortOrder).map((x) => x.id)).toEqual([G(2), G(1), G(3), G(42), G(43), G(44), G(45)]);
     expect(await cmd(goalSetActive, { id: G(1), active: false }, johan())).toMatchObject({ ok: true, changed: true });
     // Ett inaktiverat delmål kan inte väljas på ett nytt tillfälle.
     expect(await cmd(groupActivityCreate, { name: "X", kind: "annat", startsAt: "2027-02-03T10:00", durationMin: 60, location: "Alby", caseIds: [], progressGoalIds: [G(1)] }, amira()))

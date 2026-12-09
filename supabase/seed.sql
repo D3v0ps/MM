@@ -1914,7 +1914,7 @@ insert into public.grouping_members (id, contract_id, case_id, grouping_id, kind
   ('gm-case-270035-niva-1', 'c-bot', 'case-270035', 'grp-c-bot-niva-1', 'level', 'level', '2027-01-29T15:30', 'u-erik', null, null),
   ('gm-case-270036-niva-2', 'c-bot', 'case-270036', 'grp-c-bot-niva-2', 'level', 'level', '2027-01-26T15:30', 'u-erik', null, null);
 
--- progress_goals (26)
+-- progress_goals (70)
 insert into public.progress_goals (id, contract_id, area_key, label, sort_order, active, step_items, created_by, created_at, updated_by, updated_at) values
   ('pg-c-bot-01', 'c-bot', 'narvaro_rutiner', 'Kommer i tid tre veckor i rad', 10, true, '{}'::text[], 'system', '2026-11-11T18:00', null, null),
   ('pg-c-bot-02', 'c-bot', 'narvaro_rutiner', 'Meddelar frånvaro innan tillfället', 20, true, '{}'::text[], 'system', '2026-11-11T18:00', null, null),
@@ -1941,7 +1941,51 @@ insert into public.progress_goals (id, contract_id, area_key, label, sort_order,
   ('pg-c-bot-23', 'c-bot', 'beredskap', 'Antagen till utbildningsförberedande aktivitet eller jobbspår', 40, true, array['jobbspar', 'utbildning']::text[], 'system', '2026-11-11T18:00', null, null),
   ('pg-c-bot-24', 'c-bot', 'sprak_kommunikation', 'Presenterar sig själv för en arbetsgivare', 10, true, '{}'::text[], 'system', '2026-11-11T18:00', null, null),
   ('pg-c-bot-25', 'c-bot', 'sprak_kommunikation', 'Skriver ett kort mejl på svenska', 20, true, '{}'::text[], 'system', '2026-11-11T18:00', null, null),
-  ('pg-c-bot-27', 'c-bot', 'digital_sjalvstandighet', 'Genomfört teknisk kompetensutveckling', 50, true, array['teknisk_kompetens']::text[], 'system', '2026-12-01T09:00', 'system', '2026-12-01T12:00');
+  ('pg-c-bot-27', 'c-bot', 'digital_sjalvstandighet', 'Genomfört teknisk kompetensutveckling', 50, true, array['teknisk_kompetens']::text[], 'system', '2026-12-01T09:00', 'system', '2026-12-01T12:00'),
+  ('pg-c-bot-28', 'c-bot', 'digital_sjalvstandighet', 'Loggar in med BankID eller annan e-legitimation', 60, true, '{}'::text[], 'system', '2026-12-09T18:00', null, null),
+  ('pg-c-bot-29', 'c-bot', 'digital_sjalvstandighet', 'Sparar, hittar och bifogar en fil', 70, true, '{}'::text[], 'system', '2026-12-09T18:00', null, null),
+  ('pg-c-bot-30', 'c-bot', 'digital_sjalvstandighet', 'Skriver och sparar ett dokument i ett ordbehandlingsprogram', 80, true, '{}'::text[], 'system', '2026-12-09T18:00', null, null),
+  ('pg-c-bot-31', 'c-bot', 'digital_sjalvstandighet', 'Deltar i ett videomöte med ljud och bild', 90, true, '{}'::text[], 'system', '2026-12-09T18:00', null, null),
+  ('pg-c-bot-32', 'c-bot', 'digital_sjalvstandighet', 'Fyller i ett digitalt ansökningsformulär', 100, true, '{}'::text[], 'system', '2026-12-09T18:00', null, null),
+  ('pg-c-bot-33', 'c-bot', 'digital_sjalvstandighet', 'Bevakar jobbannonser med en sparad sökning', 110, true, '{}'::text[], 'system', '2026-12-09T18:00', null, null),
+  ('pg-c-bot-34', 'c-bot', 'digital_sjalvstandighet', 'AI: Förklarar vad en AI-tjänst kan och inte kan göra', 120, true, '{}'::text[], 'system', '2026-12-09T18:00', null, null),
+  ('pg-c-bot-35', 'c-bot', 'digital_sjalvstandighet', 'AI: Förbättrar sitt CV med hjälp av AI', 130, true, array['teknisk_kompetens']::text[], 'system', '2026-12-09T18:00', null, null),
+  ('pg-c-bot-36', 'c-bot', 'digital_sjalvstandighet', 'AI: Skriver eller förbättrar ett personligt brev med hjälp av AI', 140, true, array['teknisk_kompetens']::text[], 'system', '2026-12-09T18:00', null, null),
+  ('pg-c-bot-37', 'c-bot', 'digital_sjalvstandighet', 'AI: Söker och jämför jobb med hjälp av AI', 150, true, array['teknisk_kompetens']::text[], 'system', '2026-12-09T18:00', null, null),
+  ('pg-c-bot-38', 'c-bot', 'digital_sjalvstandighet', 'AI: Förbereder en intervju med AI', 160, true, array['teknisk_kompetens']::text[], 'system', '2026-12-09T18:00', null, null),
+  ('pg-c-bot-39', 'c-bot', 'digital_sjalvstandighet', 'AI: Kontrollerar ett AI-svar mot en annan källa', 170, true, array['teknisk_kompetens']::text[], 'system', '2026-12-09T18:00', null, null),
+  ('pg-c-bot-40', 'c-bot', 'digital_sjalvstandighet', 'AI: Vet vilka uppgifter som inte ska skrivas in i en AI-tjänst', 180, true, array['teknisk_kompetens']::text[], 'system', '2026-12-09T18:00', null, null),
+  ('pg-c-bot-41', 'c-bot', 'digital_sjalvstandighet', 'AI: Låter AI förklara eller översätta en text', 190, true, '{}'::text[], 'system', '2026-12-09T18:00', null, null),
+  ('pg-c-bot-42', 'c-bot', 'narvaro_rutiner', 'Kommer i tid en hel vecka', 40, true, '{}'::text[], 'system', '2026-12-09T18:00', null, null),
+  ('pg-c-bot-43', 'c-bot', 'narvaro_rutiner', 'Planerar sin resa till aktiviteten själv', 50, true, '{}'::text[], 'system', '2026-12-09T18:00', null, null),
+  ('pg-c-bot-44', 'c-bot', 'narvaro_rutiner', 'Meddelar sen ankomst innan tillfället börjar', 60, true, '{}'::text[], 'system', '2026-12-09T18:00', null, null),
+  ('pg-c-bot-45', 'c-bot', 'narvaro_rutiner', 'Använder kalender eller mobil för att komma ihåg tider', 70, true, '{}'::text[], 'system', '2026-12-09T18:00', null, null),
+  ('pg-c-bot-46', 'c-bot', 'yrkesfardigheter', 'Använder arbetskläder och skyddsutrustning rätt', 40, true, '{}'::text[], 'system', '2026-12-09T18:00', null, null),
+  ('pg-c-bot-47', 'c-bot', 'yrkesfardigheter', 'Följer säkerhetsreglerna i yrkesmomentet', 50, true, '{}'::text[], 'system', '2026-12-09T18:00', null, null),
+  ('pg-c-bot-48', 'c-bot', 'yrkesfardigheter', 'Använder yrkets vanligaste verktyg eller maskiner rätt', 60, true, '{}'::text[], 'system', '2026-12-09T18:00', null, null),
+  ('pg-c-bot-49', 'c-bot', 'yrkesfardigheter', 'Gjort ett studiebesök på en arbetsplats i yrket', 70, true, array['branschintroduktion']::text[], 'system', '2026-12-09T18:00', null, null),
+  ('pg-c-bot-50', 'c-bot', 'arbetskapacitet', 'Klarar två tillfällen i veckan', 30, true, '{}'::text[], 'system', '2026-12-09T18:00', null, null),
+  ('pg-c-bot-51', 'c-bot', 'arbetskapacitet', 'Klarar fyra timmar i följd', 40, true, '{}'::text[], 'system', '2026-12-09T18:00', null, null),
+  ('pg-c-bot-52', 'c-bot', 'arbetskapacitet', 'Klarar en hel arbetsdag på praktik eller i yrkesmoment', 50, true, '{}'::text[], 'system', '2026-12-09T18:00', null, null),
+  ('pg-c-bot-53', 'c-bot', 'sjalvstandighet', 'Tar själv kontakt med coachen vid frågor', 30, true, '{}'::text[], 'system', '2026-12-09T18:00', null, null),
+  ('pg-c-bot-54', 'c-bot', 'sjalvstandighet', 'Gör klart en uppgift mellan två möten', 40, true, '{}'::text[], 'system', '2026-12-09T18:00', null, null),
+  ('pg-c-bot-55', 'c-bot', 'sjalvstandighet', 'Hittar själv information om ett yrke eller en utbildning', 50, true, '{}'::text[], 'system', '2026-12-09T18:00', null, null),
+  ('pg-c-bot-56', 'c-bot', 'instruktioner', 'Ställer en fråga när en instruktion är otydlig', 30, true, '{}'::text[], 'system', '2026-12-09T18:00', null, null),
+  ('pg-c-bot-57', 'c-bot', 'instruktioner', 'Återberättar en instruktion med egna ord', 40, true, '{}'::text[], 'system', '2026-12-09T18:00', null, null),
+  ('pg-c-bot-58', 'c-bot', 'instruktioner', 'Följer en instruktion med bilder eller symboler', 50, true, '{}'::text[], 'system', '2026-12-09T18:00', null, null),
+  ('pg-c-bot-59', 'c-bot', 'arbetsgivarkontakter', 'Har en lista med arbetsgivare att kontakta', 40, true, '{}'::text[], 'system', '2026-12-09T18:00', null, null),
+  ('pg-c-bot-60', 'c-bot', 'arbetsgivarkontakter', 'Ringt en arbetsgivare om ett jobb', 50, true, '{}'::text[], 'system', '2026-12-09T18:00', null, null),
+  ('pg-c-bot-61', 'c-bot', 'arbetsgivarkontakter', 'Skickat en spontanansökan', 60, true, '{}'::text[], 'system', '2026-12-09T18:00', null, null),
+  ('pg-c-bot-62', 'c-bot', 'arbetsgivarkontakter', 'Deltagit i en rekryteringsträff eller jobbmässa', 70, true, array['arbetsgivarnara']::text[], 'system', '2026-12-09T18:00', null, null),
+  ('pg-c-bot-63', 'c-bot', 'arbetsgivarkontakter', 'Har en digital jobbprofil', 80, true, '{}'::text[], 'system', '2026-12-09T18:00', null, null),
+  ('pg-c-bot-64', 'c-bot', 'beredskap', 'Har valt två eller tre yrken att söka', 50, true, '{}'::text[], 'system', '2026-12-09T18:00', null, null),
+  ('pg-c-bot-65', 'c-bot', 'beredskap', 'Har referenser klara', 60, true, '{}'::text[], 'system', '2026-12-09T18:00', null, null),
+  ('pg-c-bot-66', 'c-bot', 'beredskap', 'Sökt fem jobb under en månad', 70, true, '{}'::text[], 'system', '2026-12-09T18:00', null, null),
+  ('pg-c-bot-67', 'c-bot', 'beredskap', 'Har en plan för resor till praktik eller arbete', 80, true, '{}'::text[], 'system', '2026-12-09T18:00', null, null),
+  ('pg-c-bot-68', 'c-bot', 'sprak_kommunikation', 'Förstår och använder yrkets vanligaste ord', 30, true, '{}'::text[], 'system', '2026-12-09T18:00', null, null),
+  ('pg-c-bot-69', 'c-bot', 'sprak_kommunikation', 'Läser och förstår en jobbannons', 40, true, '{}'::text[], 'system', '2026-12-09T18:00', null, null),
+  ('pg-c-bot-70', 'c-bot', 'sprak_kommunikation', 'Genomför ett kort telefonsamtal på svenska', 50, true, '{}'::text[], 'system', '2026-12-09T18:00', null, null),
+  ('pg-c-bot-71', 'c-bot', 'sprak_kommunikation', 'Berättar om sina erfarenheter på svenska', 60, true, '{}'::text[], 'system', '2026-12-09T18:00', null, null);
 
 -- intake_assessments (225)
 insert into public.intake_assessments (id, case_id, work_experience, education, language_notes, digital_skills, driving_licence, work_goals, chosen_track, adaptations, first_week_goal, status, approved_by, approved_at, version) values
@@ -15334,7 +15378,7 @@ insert into public.ai_runs (id, case_id, kind, provider, model, input_ref, statu
 
 -- ai_field_decisions (0)
 
--- audit_log (55)
+-- audit_log (56)
 insert into public.audit_log (id, occurred_at, actor_id, action, entity, entity_id, contract_id, details) values
   ('log-17284', '2027-01-29T10:05', 'system', 'email.received', 'inbound_email', 'em-106', 'c-bot', '{"parseMethod":"template"}'::jsonb),
   ('log-17285', '2027-01-29T10:07', 'system', 'case.created', 'case', 'case-270048', 'c-bot', '{"number":"BOT-27-0048","source":"email"}'::jsonb),
@@ -15390,7 +15434,8 @@ insert into public.audit_log (id, occurred_at, actor_id, action, entity, entity_
   ('log-puls-2026-12-invite', '2026-12-14T09:00', 'system', 'pulse.campaign_sent', 'contract', 'c-bot', 'c-bot', '{"key":"2026-12","invites":82,"mails":81,"reminders":0,"requeued":0}'::jsonb),
   ('log-puls-2026-12-reminder', '2026-12-21T09:00', 'system', 'pulse.campaign_sent', 'contract', 'c-bot', 'c-bot', '{"key":"2026-12","invites":0,"mails":48,"reminders":48,"requeued":0}'::jsonb),
   ('log-pg-c-bot-27-steg2', '2026-12-01T12:00', 'system', 'progress_goal.updated', 'progress_goal', 'pg-c-bot-27', 'c-bot', '{"fields":["stepItems"],"stepItems":["teknisk_kompetens"],"decision":"2026-12-01"}'::jsonb),
-  ('log-auto-approved-ma-16018', '2027-01-07T01:10', 'system', 'assessment.auto_approved', 'monthly_assessment', 'ma-16018', 'c-bot', '{"caseId":"case-260145","caseIds":["case-260145"],"month":"2026-12","version":1,"reportId":null,"workingDay":3,"automatic":true,"autoAreas":0,"coachAreas":10,"aiAccepted":0,"aiLevels":0,"aiObservations":0}'::jsonb);
+  ('log-auto-approved-ma-16018', '2027-01-07T01:10', 'system', 'assessment.auto_approved', 'monthly_assessment', 'ma-16018', 'c-bot', '{"caseId":"case-260145","caseIds":["case-260145"],"month":"2026-12","version":1,"reportId":null,"workingDay":3,"automatic":true,"autoAreas":0,"coachAreas":10,"aiAccepted":0,"aiLevels":0,"aiObservations":0}'::jsonb),
+  ('log-delmal-uppdelning', '2026-12-09T18:00', 'system', 'progress_goal.catalog_extended', 'contract', 'c-bot', 'c-bot', '{"count":44,"decision":"2026-12-09"}'::jsonb);
 
 -- org_settings (1)
 insert into public.org_settings (id, organization_id, settings, updated_at, updated_by) values
