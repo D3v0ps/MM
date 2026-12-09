@@ -32,6 +32,11 @@ const q = <D extends QueryDef<any, any>>(def: D, input: ParamsOf<D>) => rt.run("
 const checkIn = (id: string) => rt.store.rows("check_ins").find((x) => x.id === id)!;
 
 const NADIA = "case-260143";
+/** BOT-27-0031: kartläggningen godkänd 30 januari 2027, ingen godkänd mötesrapport i testdatat. */
+const JAN = "case-270031";
+/** BOT-27-0012: kartläggningen är ett utkast i testdatat. */
+const AMAL = "case-270012";
+const INTAKE_GOAL = "Slutföra kartläggningen och välja yrkesspår";
 const meeting = (p: Partial<CheckInData> = {}): CheckInData => ({
   heldOn: "2027-02-01", durationMin: 45, mode: "fysiskt", goalStatus: null, nextGoal: "", phase: 3, activitiesDone: ["CV och ansökningar"],
   employerContacts: { count: "0", types: [] }, overallStatus: "green", obstacles: [], note: "", ...p,
@@ -70,15 +75,44 @@ describe("mötessidan", () => {
     expect(page.weekGoals.some((x) => x.id === draft.checkInId)).toBe(false);
     expect(Object.keys(page.lastApproved ?? {}).sort()).toEqual(["durationMin", "mode"]);
   });
+
+  it("skickar den godkända kartläggningens Första veckomål – inte ett utkast", async () => {
+    const ia = rt.store.rows("intake_assessments").find((x) => x.caseId === JAN)!;
+    expect(ia).toMatchObject({ status: "approved", firstWeekGoal: INTAKE_GOAL });
+    const page = await q(checkInPage, { caseId: JAN });
+    if (page.kind !== "ok") throw new Error("gate");
+    expect(page.weekGoals).toEqual([]);
+    expect(page.intakeGoal).toEqual({ goal: INTAKE_GOAL, approvedAt: ia.approvedAt });
+    const draft = await q(checkInPage, { caseId: AMAL });
+    if (draft.kind !== "ok") throw new Error("gate");
+    expect(rt.store.rows("intake_assessments").find((x) => x.caseId === AMAL)?.status).toBe("draft");
+    expect(draft.intakeGoal).toBeNull();
+  });
 });
 
 describe("deltagarkortet: Senaste möte", () => {
-  it("utan veckomål: dagen, statusen och anteckningen från den senaste rapporten, Nästa mål från den senaste rapporten som har ett mål", async () => {
+  it("utan veckomål: dagen, statusen och anteckningen från den senaste rapporten, Nästa mål = det senaste målet som inte följts upp", async () => {
     const goalBefore = rt.store.rows("check_ins").filter((x) => x.caseId === NADIA && x.status === "approved" && x.nextGoal.trim()).sort((a, b) => (a.heldAt < b.heldAt ? 1 : -1))[0].nextGoal;
     const res = await run(checkinSave, { caseId: NADIA, data: meeting({ overallStatus: "yellow", note: "Kort anteckning." }), approve: true });
     if (!res.ok) throw new Error(res.error);
     const ov = await q(caseOverview, { caseId: NADIA });
     expect(ov?.latest).toMatchObject({ heldAt: checkIn(res.checkInId).heldAt, overallStatus: "yellow", goalStatus: null, nextGoal: goalBefore.trim(), note: "Kort anteckning." });
+  });
+
+  it("ett mål som följts upp utan nytt mål visas inte som Nästa mål", async () => {
+    const res = await run(checkinSave, { caseId: NADIA, data: meeting({ goalStatus: "yes" }), approve: true });
+    if (!res.ok) throw new Error(res.error);
+    const ov = await q(caseOverview, { caseId: NADIA });
+    expect(ov?.latest).toMatchObject({ heldAt: checkIn(res.checkInId).heldAt, goalStatus: "yes", nextGoal: "" });
+  });
+
+  it("kartläggningens Första veckomål är Nästa mål tills en mötesrapport har följt upp det", async () => {
+    const first = await run(checkinSave, { caseId: JAN, data: meeting(), approve: true });
+    if (!first.ok) throw new Error(first.error);
+    expect((await q(caseOverview, { caseId: JAN }))?.latest).toMatchObject({ goalStatus: null, nextGoal: INTAKE_GOAL });
+    const second = await run(checkinSave, { caseId: JAN, data: meeting({ goalStatus: "partly" }), approve: true });
+    if (!second.ok) throw new Error(second.error);
+    expect((await q(caseOverview, { caseId: JAN }))?.latest).toMatchObject({ goalStatus: "partly", nextGoal: "" });
   });
 });
 

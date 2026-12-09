@@ -1,5 +1,6 @@
 // Mötet (Karims beslut 2026-12-02): Hinder – Annat öppnar rutan Annat hinder; Avbryt under mötesformulären (mötesrapporten och
-// kartläggningen) sparar det osparade och frågar Behåll utkastet / Ta bort utkastet. Samma test mot prototypen och appen.
+// kartläggningen) sparar det osparade och frågar Behåll utkastet / Ta bort utkastet. Veckomålet (Karims beslut 2026-12-09) är
+// valfritt och frågas högst en gång per ISO-vecka. Samma test mot prototypen och appen.
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { isDemo, leaveWarnings, loaded, open } from "./helpers";
 
@@ -19,6 +20,26 @@ async function settle(page: Page, info: TestInfo) {
   if (!isDemo(info)) await loaded(page);
   await page.waitForTimeout(150);
 }
+/** Nytt möte från deltagarkortets flik Möten utan att nollställa testdatat (efter ett godkänt möte i samma test). */
+async function nextMeeting(page: Page, info: TestInfo) {
+  const to = `/arenden/${NADIA}?flik=avstamningar`;
+  if (isDemo(info)) await page.evaluate((p) => { window.location.hash = p; }, to);
+  else await page.goto(to);
+  await settle(page, info);
+  await main(page).getByRole("link", { name: /Nytt möte|Spela in mötet/ }).first().click();
+  await expect.poll(() => here(page, info)).toBe(`/avstamning/${NADIA}`);
+  await settle(page, info);
+  await expect(page.getByRole("heading", { level: 1, name: "Möte" })).toBeVisible();
+}
+/** Den skrivskyddade raden för veckans svar (termen och värdet). */
+const kvValue = (page: Page, term: string) => page.locator("dt", { hasText: new RegExp(`^${term}$`) }).first().locator("xpath=following-sibling::dd[1]");
+async function approveGreen(page: Page) {
+  await btn(group(page, "Antal arbetsgivarkontakter"), "0").click();
+  await group(page, "Samlad status").getByRole("button", { name: /Grön/ }).click();
+  await btn(page, "Godkänn mötesrapporten").click();
+  await expect(page.getByRole("heading", { level: 1, name: "Mötesrapporten är godkänd" })).toBeVisible();
+}
+
 /** Nytt möte från deltagarkortets flik Möten – en vanlig navigering i appen, så att Avbryt går tillbaka dit. */
 async function newMeetingFromCard(page: Page, info: TestInfo) {
   const errors = await open(page, info, `/arenden/${NADIA}?flik=avstamningar`, AMIRA);
@@ -58,6 +79,29 @@ test("Hinder – Annat: rutan Annat hinder visas när Annat väljs och töms nä
   await settle(page, info);
   // Hindren i den ordning de valdes.
   await expect(main(page)).toContainText("Annat: Barnomsorgen saknas på onsdagar, Språk");
+  expect(errors).toEqual([]);
+});
+
+test("Veckomålet: ett möte utan svar godkänns, nästa möte samma vecka frågar igen, och efter ett svar står veckans svar skrivskyddat", async ({ page }, info) => {
+  const errors = await open(page, info, `/avstamning/${NADIA}`, AMIRA);
+  // 1. Måndag 1 februari (v. 5): båda frågorna visas, men mötesrapporten godkänns utan svar på veckomålet.
+  const question = await page.locator("#ci-goal").getAttribute("aria-label");
+  expect(question).toMatch(/^Nådde deltagaren målet ”[^”]+”\?$/);
+  await expect(page.locator("#ci-nextgoal")).toBeVisible();
+  await approveGreen(page);
+  // 2. Ett andra möte samma vecka: ingen rapport i veckan har svarat – samma fråga om samma mål och Nytt veckomål igen.
+  await nextMeeting(page, info);
+  await expect(page.locator("#ci-goal")).toHaveAttribute("aria-label", question!);
+  await expect(page.getByText("Veckomål uppnått", { exact: true })).toHaveCount(0);
+  await btn(page.locator("#ci-goal"), "Ja").click();
+  await page.locator("#ci-nextgoal").fill("Skicka två ansökningar");
+  await approveGreen(page);
+  // 3. Ett tredje möte samma vecka: veckan har svaren – inga frågor, svaren står skrivskyddat.
+  await nextMeeting(page, info);
+  await expect(page.locator("#ci-goal")).toHaveCount(0);
+  await expect(page.locator("#ci-nextgoal")).toHaveCount(0);
+  await expect(kvValue(page, "Veckomål uppnått")).toHaveText("Ja");
+  await expect(kvValue(page, "Veckomål")).toHaveText("Skicka två ansökningar");
   expect(errors).toEqual([]);
 });
 

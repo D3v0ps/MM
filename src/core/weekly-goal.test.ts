@@ -1,13 +1,13 @@
 // Veckomålet i mötesrapporten (Karims beslut 2026-12-09): valfritt och högst en gång per ISO-vecka, var fråga för sig.
 import { describe, expect, it } from "vitest";
 import { mkCheckIn } from "./test-data";
-import { weekGoalState } from "./weekly-goal";
+import { currentGoal, intakeGoalOf, weekGoalState, type IntakeGoal } from "./weekly-goal";
 
 const ci = (id: string, heldAt: string, goalStatus: "yes" | "partly" | "no" | null, nextGoal: string, status: "approved" | "draft" = "approved") =>
   mkCheckIn({ id, caseId: "c1", heldAt, goalStatus, nextGoal, status });
 
 describe("veckomålet i mötesrapporten", () => {
-  it("ingen godkänd mötesrapport: ingen uppföljning (inget mål att följa upp) och Nytt veckomål ställs", () => {
+  it("ingen godkänd mötesrapport och ingen godkänd kartläggning: ingen uppföljning (inget mål att följa upp) och Nytt veckomål ställs", () => {
     expect(weekGoalState([], "2027-02-01")).toEqual({ week: "2027-W05", followUp: { ask: false, goal: null, answered: null }, newGoal: { ask: true, answered: null } });
   });
 
@@ -97,5 +97,113 @@ describe("veckomålet i mötesrapporten", () => {
     const rows = [ci("a", "2027-01-25T10:00", "yes", "   ")];
     expect(weekGoalState(rows, "2027-02-01").followUp).toEqual({ ask: false, goal: null, answered: null });
     expect(weekGoalState(rows, "2027-01-28").newGoal).toEqual({ ask: true, answered: null });
+  });
+});
+
+describe("en mötesrapport i efterhand med ett nytt mål mellan ett mål och dess uppföljning (granskningen 2026-12-09)", () => {
+  it("tar över uppföljningen: det tidigare målet räknas som uppföljt och målet i efterhand frågas inte", () => {
+    // R1 sätter G1 den 4 januari. R3 den 18 januari svarar Ja – skärmen frågade då om G1. Mötet den 11 januari skrivs i efterhand
+    // med målet G2. En uppföljning hör till det senaste målet före dess dag, så R3:s svar gäller nu G2 – ingen fråga den 25 januari.
+    const rows = [
+      ci("r1", "2027-01-04T10:00", null, "Skicka tre ansökningar"),
+      ci("r3", "2027-01-18T10:00", "yes", ""),
+      ci("r2", "2027-01-11T10:00", null, "Ringa två arbetsgivare"),
+    ];
+    expect(weekGoalState(rows, "2027-01-25").followUp).toEqual({ ask: false, goal: null, answered: null });
+    expect(currentGoal(rows)).toBe("");
+  });
+});
+
+describe("kartläggningens Första veckomål följs upp som ett mål bland de andra", () => {
+  const INTAKE: IntakeGoal = { goal: "Slutföra kartläggningen och välja yrkesspår", approvedAt: "2027-01-26T15:30" };
+
+  it("första mötet efter kartläggningens dag frågar om Första veckomål – också utan godkänd mötesrapport", () => {
+    expect(weekGoalState([], "2027-02-01", null, INTAKE)).toEqual({
+      week: "2027-W05", followUp: { ask: true, goal: "Slutföra kartläggningen och välja yrkesspår", answered: null }, newGoal: { ask: true, answered: null },
+    });
+  });
+
+  it("inte på kartläggningens egen dag (samma dagregel som för mötesrapporterna)", () => {
+    expect(weekGoalState([], "2027-01-26", null, INTAKE).followUp).toEqual({ ask: false, goal: null, answered: null });
+    expect(weekGoalState([], "2027-01-27", null, INTAKE).followUp).toEqual({ ask: true, goal: "Slutföra kartläggningen och välja yrkesspår", answered: null });
+  });
+
+  it("räknas inte som veckans nya mål: Nytt veckomål ställs i kartläggningens vecka", () => {
+    expect(weekGoalState([], "2027-01-28", null, INTAKE)).toMatchObject({ week: "2027-W04", newGoal: { ask: true, answered: null } });
+    expect(weekGoalState([], "2027-01-26", null, INTAKE).newGoal).toEqual({ ask: true, answered: null });
+  });
+
+  it("frågas inte igen när en mötesrapport har svarat – men står kvar efter ett möte utan svar", () => {
+    const answered = [ci("a", "2027-02-01T10:00", "partly", "")];
+    expect(weekGoalState(answered, "2027-02-08", null, INTAKE).followUp).toEqual({ ask: false, goal: null, answered: null });
+    expect(currentGoal(answered, INTAKE)).toBe("");
+    const unanswered = [ci("a", "2027-02-01T10:00", null, "")];
+    expect(weekGoalState(unanswered, "2027-02-08", null, INTAKE).followUp).toEqual({ ask: true, goal: "Slutföra kartläggningen och välja yrkesspår", answered: null });
+    expect(currentGoal(unanswered, INTAKE)).toBe("Slutföra kartläggningen och välja yrkesspår");
+  });
+
+  it("ett senare mål i en mötesrapport tar över", () => {
+    const rows = [ci("a", "2027-02-01T10:00", null, "Ringa två arbetsgivare")];
+    expect(weekGoalState(rows, "2027-02-08", null, INTAKE).followUp).toEqual({ ask: true, goal: "Ringa två arbetsgivare", answered: null });
+    expect(currentGoal(rows, INTAKE)).toBe("Ringa två arbetsgivare");
+  });
+
+  it("målet räknas som satt när kartläggningen godkändes: ett mål i en tidigare mötesrapport ersätts av Första veckomål", () => {
+    // Första mötet den 25 januari satte ett mål, kartläggningen godkändes dagen efter – Första veckomål är det senaste målet.
+    const rows = [ci("a", "2027-01-25T10:00", "yes", "Skapa konto på Platsbanken")];
+    expect(weekGoalState(rows, "2027-02-01", null, INTAKE).followUp).toEqual({ ask: true, goal: "Slutföra kartläggningen och välja yrkesspår", answered: null });
+    expect(currentGoal(rows, INTAKE)).toBe("Slutföra kartläggningen och välja yrkesspår");
+  });
+
+  it("bara en godkänd kartläggning med godkännandetid och ett mål räknas", () => {
+    const ia = { status: "approved" as const, approvedAt: "2027-01-26T15:30", firstWeekGoal: "  Slutföra kartläggningen och välja yrkesspår " };
+    expect(intakeGoalOf(ia)).toEqual(INTAKE);
+    expect(intakeGoalOf({ ...ia, status: "draft" })).toBeNull();
+    expect(intakeGoalOf({ ...ia, approvedAt: null })).toBeNull();
+    expect(intakeGoalOf({ ...ia, firstWeekGoal: "   " })).toBeNull();
+    expect(intakeGoalOf(null)).toBeNull();
+    expect(weekGoalState([], "2027-02-01", null, { ...INTAKE, goal: "  " }).followUp).toEqual({ ask: false, goal: null, answered: null });
+  });
+});
+
+describe("deltagarkortets Nästa mål (currentGoal)", () => {
+  it("ett mål som följts upp på en senare dag visas inte – inte heller när uppföljningen saknar nytt mål", () => {
+    const rows = [ci("a", "2027-01-25T10:00", null, "Skicka tre ansökningar"), ci("b", "2027-02-01T10:00", "yes", "")];
+    expect(currentGoal(rows)).toBe("");
+  });
+
+  it("en andra rapport utan mål och utan uppföljning: veckans mål står kvar", () => {
+    const rows = [ci("a", "2027-02-01T10:00", null, "Skicka tre ansökningar"), ci("b", "2027-02-04T10:00", null, "")];
+    expect(currentGoal(rows)).toBe("Skicka tre ansökningar");
+  });
+
+  it("en uppföljning samma dag som målet gäller målet före dagen – målet står kvar", () => {
+    const rows = [ci("a", "2027-01-18T10:00", null, "Skicka tre ansökningar"), ci("b", "2027-01-25T08:00", null, "Ringa två arbetsgivare"), ci("c", "2027-01-25T14:00", "yes", "")];
+    expect(currentGoal(rows)).toBe("Ringa två arbetsgivare");
+  });
+
+  it("bara godkända mötesrapporter räknas", () => {
+    expect(currentGoal([ci("a", "2027-02-01T10:00", null, "Utkastets mål", "draft")])).toBe("");
+    expect(currentGoal([])).toBe("");
+  });
+
+  it("samma mål som nästa mötes uppföljningsfråga i en ny vecka", () => {
+    const I: IntakeGoal = { goal: "Slutföra kartläggningen och välja yrkesspår", approvedAt: "2027-01-12T15:30" };
+    const scenarios: (readonly ReturnType<typeof ci>[])[] = [
+      [],
+      [ci("a", "2027-01-25T10:00", "yes", "Skicka tre ansökningar")],
+      [ci("a", "2027-01-18T10:00", null, "Skicka tre ansökningar"), ci("b", "2027-01-25T10:00", "yes", "")],
+      [ci("a", "2027-01-18T10:00", null, "Skicka tre ansökningar"), ci("b", "2027-01-25T08:00", null, "Ringa två arbetsgivare"), ci("c", "2027-01-25T14:00", "yes", "")],
+      [ci("a", "2027-01-04T10:00", null, "G1"), ci("c", "2027-01-18T10:00", "yes", ""), ci("b", "2027-01-11T10:00", null, "G2")],
+      [ci("a", "2027-01-11T10:00", null, ""), ci("b", "2027-01-14T10:00", "no", "")],
+      [ci("a", "2027-01-11T10:00", null, "G1", "draft")],
+      [ci("a", "2027-01-08T10:00", null, "Före kartläggningen")],
+    ];
+    for (const rows of scenarios) {
+      for (const intake of [null, I]) {
+        const ask = weekGoalState(rows, "2027-02-08", null, intake).followUp;
+        expect(currentGoal(rows, intake)).toBe(ask.ask ? ask.goal : "");
+      }
+    }
   });
 });

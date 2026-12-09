@@ -719,6 +719,11 @@ export type CheckInPage = Gated<{
    * vilka frågor om veckomålet som ställs (Karims beslut 2026-12-09: valfritt, högst en gång per ISO-vecka, var fråga för sig).
    */
   weekGoals: { id: string; heldAt: LocalDateTime; status: "approved"; goalStatus: GoalStatus | null; nextGoal: string }[];
+  /**
+   * Den godkända kartläggningens Första veckomål (intakeGoalOf i src/core/weekly-goal.ts) – följs upp på första mötet efter
+   * kartläggningens dag som ett mål bland de andra. null när kartläggningen saknas, är ett utkast eller har ett tomt mål.
+   */
+  intakeGoal: { goal: string; approvedAt: LocalDateTime } | null;
   /** Dagens coachträff (förifyllning av datum och tid). */
   todayMeetingAt: LocalDateTime | null;
   watch: { streak: number; reason: string; weekKey: WeekKey } | null;

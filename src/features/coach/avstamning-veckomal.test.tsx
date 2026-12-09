@@ -36,6 +36,9 @@ const NADIA = "case-260143";
 const MEHMET = "case-260130";
 /** Mehmets mötesrapport från AI att granska (fredag 29 januari 2027, v. 4). */
 const MEHMET_AI = "ci-11916";
+/** BOT-27-0031: kartläggningen godkänd 30 januari 2027, ingen godkänd mötesrapport i testdatat. */
+const JAN = "case-270031";
+const INTAKE_QUESTION = "Nådde deltagaren målet ”Slutföra kartläggningen och välja yrkesspår”?";
 
 let rt: MemoryRuntime;
 let actor: Actor;
@@ -186,5 +189,48 @@ describe("AI-förslag för en fråga som inte ställs", () => {
     const fields = decidedFields(aiRunId);
     expect(fields).not.toContain("goalStatus");
     expect(fields).not.toContain("nextGoal");
+  });
+});
+
+describe("kartläggningens Första veckomål följs upp på första mötet efter kartläggningen", () => {
+  it("frågan har målet ur kartläggningen; svaret sparas och står skrivskyddat på nästa möte samma vecka", async () => {
+    show(JAN);
+    await ready();
+    expect(document.getElementById("ci-goal")?.getAttribute("aria-label")).toBe(INTAKE_QUESTION);
+    expect(document.getElementById("ci-nextgoal")).not.toBeNull();
+    press(document.getElementById("ci-goal") as HTMLElement, "Ja");
+    press(group("Antal arbetsgivarkontakter"), "0");
+    press(group("Samlad status"), /Grön/);
+    approve();
+    await approvedDone();
+    expect(checkIns(JAN).filter((x) => x.status === "approved")).toEqual([expect.objectContaining({ goalStatus: "yes", nextGoal: "" })]);
+    cleanup();
+    show(JAN);
+    await ready();
+    expect(document.getElementById("ci-goal")).toBeNull();
+    expect(screen.getByText("Veckomål uppnått", { selector: "dt" }).nextElementSibling?.textContent).toBe("Ja");
+    // Kartläggningens mål är inget svar på veckans Nytt veckomål.
+    expect(document.getElementById("ci-nextgoal")).not.toBeNull();
+  });
+
+  it("AI-förslaget för veckomål uppnått gäller frågan om Första veckomål, tas ställning till och loggas", async () => {
+    // Utan godkänd mötesrapport före AI-utkastet (29 januari) är kartläggningens mål (godkänd 12 december) det som följs upp.
+    for (const x of checkIns(MEHMET).filter((x) => x.status === "approved")) rt.store.removeRow("check_ins", x.id);
+    const aiRunId = checkIns(MEHMET).find((x) => x.id === MEHMET_AI)!.aiRunId;
+    show(MEHMET, MEHMET_AI);
+    await ready();
+    expect(document.getElementById("ci-goal")?.getAttribute("aria-label")).toBe(INTAKE_QUESTION);
+    expect(screen.getByRole("group", { name: "AI-förslag för veckomål uppnått" })).toBeTruthy();
+    for (const g of screen.getAllByRole("group", { name: /^AI-förslag för / })) {
+      const accept = within(g).queryByRole("button", { name: "Acceptera" });
+      if (accept && accept.getAttribute("aria-pressed") !== "true") fireEvent.click(accept);
+    }
+    press(group("Samlad status"), /Grön/);
+    approve();
+    await approvedDone();
+    const saved = checkIns(MEHMET).find((x) => x.id === MEHMET_AI)!;
+    expect(saved.status).toBe("approved");
+    expect(saved.goalStatus).not.toBeNull();
+    expect(decidedFields(aiRunId)).toContain("goalStatus");
   });
 });

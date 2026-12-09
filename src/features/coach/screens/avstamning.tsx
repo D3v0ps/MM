@@ -316,8 +316,9 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
   const unopenedDraft = !ciId && !!draftElsewhere && !draftElsewhere.ai;
   // Veckomålet (Karims beslut 2026-12-09): båda frågorna är valfria och ställs högst en gång per ISO-vecka, var fråga för sig –
   // veckan räknas ur mötets dag (inte dagens datum). En fråga som inte ställs har inget AI-förslag att ta ställning till, inget
-  // beslut i ai_field_decisions (ingen människa har sett förslaget) och sparas tom.
-  const wg = weekGoalState(v.weekGoals, form.date || today, ciId);
+  // beslut i ai_field_decisions (ingen människa har sett förslaget) och sparas tom. Kartläggningens Första veckomål följs upp på
+  // första mötet efter kartläggningens dag, som ett mål bland de andra.
+  const wg = weekGoalState(v.weekGoals, form.date || today, ciId, v.intakeGoal);
   const askFollowUp = wg.followUp.ask;
   const askNewGoal = wg.newGoal.ask;
 

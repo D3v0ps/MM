@@ -947,8 +947,10 @@ export type CaseOverview = {
   nextMeeting: { startsAt: string; first: boolean; location: string } | null;
   closed: boolean;
   /**
-   * Senaste godkända avstämning (inte för teamet). nextGoal = det senaste godkända veckomålet (den senaste godkända mötesrapporten
-   * som har ett nytt veckomål) – veckomålet är valfritt sedan Karims beslut 2026-12-09.
+   * Senaste godkända avstämning (inte för teamet). nextGoal = det senaste veckomålet – i en godkänd mötesrapport eller den godkända
+   * kartläggningens Första veckomål – så länge ingen godkänd mötesrapport på en senare dag har följt upp det, annars tomt
+   * (currentGoal i src/core/weekly-goal.ts, samma regel som mötets uppföljningsfråga). Veckomålet är valfritt sedan Karims
+   * beslut 2026-12-09.
    */
   latest: { overallStatus: TrafficLight | null; heldAt: string; mode: CheckInMode | null; goalStatus: GoalStatus | null; nextGoal: string; note: string } | null;
   drafts: { count: number; ai: boolean };
