@@ -1,35 +1,40 @@
 -- Delmålen delas upp i Botkyrkaavtalet (Karims beslut 2026-12-09, SPEC beslutet 2026-12-09 och beslutet 2026-11-11 om delmål).
 --
 -- "Dela upp teknisk kompetens, vi ska ha lite AI användning som delkompetens, det ska va fler alternativ det ska brytas ner
--- ytterligare. men inte bara teknisk kompetens." På frågan om de nya delmålen ska räknas mot punkterna: "Räknas, ett kryss räcker".
+-- ytterligare. men inte bara teknisk kompetens." På frågan "… Ska de nya delmålen räknas mot punkterna i Progression och resultat?
+-- Om ett kryss räcker skickas steg 2 till kommunen och faktureras automatiskt så fort ett av dem kryssas." svarade han: "Räknas, ett
+-- kryss räcker".
 --
 -- FÖRST – VAD ÄNDRAS?
---   - 44 nya delmål, pg-c-bot-28 … pg-c-bot-71, läggs in i katalogen (public.progress_goals) i avtalet med avtalsnummer 332026110.
---     Samma nummer, id, områden, namn och punkter som SPLIT_PROGRESS_GOALS_2026_12_09 i src/core/progress-goals.ts.
---   - Sex av dem räknas mot Genomförd teknisk kompetensutveckling (teknisk_kompetens, steg 2): 35–40, AI-delmålen om CV,
---     personligt brev, jobbsökning, intervju, att kontrollera ett AI-svar och vilka uppgifter som inte ska skrivas in.
---     49 räknas mot Genomförd branschintroduktion (steg 1) och 62 mot Aktivt deltagande i arbetsgivarnära aktivitet (steg 1).
---     Övriga räknas inte mot någon punkt.
---   - EN UPPNÅDD AV 35–40 RÄCKER FÖR STEG 2 ("ett kryss räcker"): bonus.stepItemMin ändras inte (teknisk_kompetens saknas där, så
+--   - 44 nya delmål, pg-c-bot-29 … pg-c-bot-72, läggs in i katalogen (public.progress_goals) i avtalet med avtalsnummer 332026110.
+--     Samma nummer, id, områden, namn och punkter som SPLIT_PROGRESS_GOALS_2026_12_09 i src/core/progress-goals.ts. Numren börjar
+--     på 29: pg-c-bot-28 ("Sökt en utbildning", Beredskap) lades in för hand i produktionen 2026-12-01 och finns inte i testdatat
+--     (kontrollerat i produktionen 2026-12-09).
+--   - Förslaget till punkterna (väntar på Karims ja, SPEC §13 fråga 54): sex räknas mot Genomförd teknisk kompetensutveckling
+--     (teknisk_kompetens, steg 2): 36–41, AI-delmålen om CV, personligt brev, jobbsökning, intervju, att kontrollera ett AI-svar och
+--     vilka uppgifter som inte ska skrivas in. 50 räknas mot Genomförd branschintroduktion (steg 1) och 63 mot Aktivt deltagande i
+--     arbetsgivarnära aktivitet (steg 1). Övriga räknas inte mot någon punkt.
+--   - EN UPPNÅDD AV 36–41 RÄCKER FÖR STEG 2 ("ett kryss räcker"): bonus.stepItemMin ändras inte (teknisk_kompetens saknas där, så
 --     N = 1). Med bonus.autoSubmit skickas steg 2 till kommunen och faktureras när en coach markerar ett av dem uppnått – en gång
---     per ärende. Karim står för att alternativen ryms i punkterna (SPEC §13 fråga 54).
---   - Befintliga delmål ändras aldrig och står kvar aktiva. Inga lägen (case_progress_goals), inga delmål på tillfällen
---     (activity_progress_goals, progress_goal_ids) och ingen avtalskonfiguration ändras. Kommunen ser aldrig delmålen.
+--     per ärende. Förslag: alternativen ryms i punkterna och i överenskommelsen med Botkyrka (SPEC §13 fråga 54, öppen).
+--   - Befintliga delmål ändras aldrig och står kvar aktiva – också pg-c-bot-28. Inga lägen (case_progress_goals), inga delmål på
+--     tillfällen (activity_progress_goals, progress_goal_ids) och ingen avtalskonfiguration ändras. Kommunen ser aldrig delmålen.
 --
--- KÖRS EN GÅNG FÖR HAND i produktionen efter Karims ja till namnen – aldrig automatiskt. Ingen migration: filen lägger in data i ett
--- befintligt avtal, inte schemat.
+-- KÖRS EN GÅNG FÖR HAND i produktionen efter Karims ja till namnen OCH till punkterna (36–41 → teknisk_kompetens,
+-- 50 → branschintroduktion, 63 → arbetsgivarnara, alla andra ingen punkt) – aldrig automatiskt. Ingen migration: filen lägger in
+-- data i ett befintligt avtal, inte schemat.
 --
 -- Ordning (docs/DRIFT.md, "Delmålen delas upp"):
---   1. Migration 0048 (teknisk kompetens i steg 2) är applicerad – annars nekar databasen punkten. Filen vägrar annars.
---   2. Koden med punkten teknisk_kompetens och med den här ändringen är driftsatt (den äldre koden känner inte punkten och visar
---      inte loggradens text).
---   3. Läsfrågorna i docs/DRIFT.md: id:na pg-c-bot-28 … 71 är lediga och inga namn krockar.
---   4. Den här filen.
+--   1. Migration 0048 (teknisk kompetens i steg 2) och filen för teknisk kompetens (pg-c-bot-27 räknas mot teknisk_kompetens) är
+--      redan körda i produktionen (kontrollerat i produktionen 2026-12-09). Filen prövar ändå 0048 och vägrar utan den.
+--   2. Koden med den här ändringen är driftsatt (den äldre koden visar inte loggradens text).
+--   3. Läsfrågorna i docs/DRIFT.md: id:na pg-c-bot-29 … 72 är lediga och inga namn krockar.
+--   4. Den här filen – först efter Karims ja till namnen och till punkterna.
 --
 -- Vad filen gör, i en transaktion:
 --   - Vägrar (ingenting ändras) om 0048 saknas, om det inte finns exakt ett avtal med avtalsnummer 332026110, om avtalets id inte
 --     är c-bot (id-serien pg-c-bot-NN hör till det avtalet), om något av de nya områdena inte finns bland avtalets
---     progressionsområden, om något av id:na pg-c-bot-28 … 71 redan finns (i vilket avtal som helst – triggern i 0043 skyddar inte
+--     progressionsområden, om något av id:na pg-c-bot-29 … 72 redan finns (i vilket avtal som helst – triggern i 0043 skyddar inte
 --     en körning i SQL Editor) eller om ett av de nya namnen redan finns i samma område (utan skillnad på stora och små bokstäver
 --     och blanksteg). Då stoppar körningen med ett fel: ändra ingenting för hand, fråga Karim.
 --   - Lägger in alla 44 – eller inget. Ordningen: sist i sitt område, i listans ordning (områdets högsta ordning + 10, + 20 …).
@@ -37,23 +42,23 @@
 --   - Skriver en rad i revisionsloggen (progress_goal.catalog_extended) – bara antalet och beslutets datum, aldrig namnen.
 -- En andra körning vägrar (id:na finns redan) och ändrar ingenting.
 --
--- Kontroll efteråt:
+-- Kontroll efteråt (mönstret ^pg-c-bot-(29|[3-6][0-9]|7[0-2])$ är exakt 29 … 72 – aldrig produktionens pg-c-bot-28):
 --   select id, area_key, sort_order, label, active, step_items from public.progress_goals
---    where id ~ '^pg-c-bot-(2[89]|[3-6][0-9]|7[01])$' order by area_key, sort_order;                         -- 44 rader
---   select id, step_items from public.progress_goals where step_items <> '{}' and id ~ '^pg-c-bot-(2[89]|[3-6][0-9]|7[01])$' order by id;
---     -- 35–40 {teknisk_kompetens}, 49 {branschintroduktion}, 62 {arbetsgivarnara} – 8 rader
+--    where id ~ '^pg-c-bot-(29|[3-6][0-9]|7[0-2])$' order by area_key, sort_order;                            -- 44 rader
+--   select id, step_items from public.progress_goals where step_items <> '{}' and id ~ '^pg-c-bot-(29|[3-6][0-9]|7[0-2])$' order by id;
+--     -- 36–41 {teknisk_kompetens}, 50 {branschintroduktion}, 63 {arbetsgivarnara} – 8 rader
 --   select action, details from public.audit_log where id like 'log-delmal-2026-12-09-%';               -- en rad, {"count": 44, …}
 --
 -- Återställning – tar aldrig bort något: inaktivera de nya delmålen i en egen transaktion, med en rad i revisionsloggen per delmål.
 -- Det som redan är uppnått står kvar och räknas fortfarande mot punkterna; skickade och fakturerade steg ändras aldrig.
+-- pg-c-bot-28 och de andra befintliga delmålen rörs inte.
 --   with upd as (
 --     update public.progress_goals set active = false, updated_by = 'system', updated_at = now()
---      where id ~ '^pg-c-bot-(2[89]|[3-6][0-9]|7[01])$' and active returning id, contract_id
+--      where id ~ '^pg-c-bot-(29|[3-6][0-9]|7[0-2])$' and active returning id, contract_id
 --   )
 --   insert into public.audit_log (id, occurred_at, actor_id, action, entity, entity_id, contract_id, details)
 --   select 'log-delmal-2026-12-09-aterstall-' || upd.id || '-' || to_char(now() at time zone 'UTC', 'YYYYMMDD"T"HH24MISSUS'), now(), 'system',
 --          'progress_goal.deactivated', 'progress_goal', upd.id, upd.contract_id, jsonb_build_object('decision', '2026-12-09') from upd;
-
 begin;
 
 set local lock_timeout = '5s';
@@ -62,50 +67,50 @@ set local statement_timeout = '60s';
 -- De nya delmålen: nummer, område, namn och punkterna i steg 1–2 (samma som SPLIT_PROGRESS_GOALS_2026_12_09).
 create temporary table delmal_2026_12_09 (n integer primary key, area_key text not null, label text not null, step_items text[] not null) on commit drop;
 insert into delmal_2026_12_09 (n, area_key, label, step_items) values
-  (28, 'digital_sjalvstandighet', 'Loggar in med BankID eller annan e-legitimation', '{}'),
-  (29, 'digital_sjalvstandighet', 'Sparar, hittar och bifogar en fil', '{}'),
-  (30, 'digital_sjalvstandighet', 'Skriver och sparar ett dokument i ett ordbehandlingsprogram', '{}'),
-  (31, 'digital_sjalvstandighet', 'Deltar i ett videomöte med ljud och bild', '{}'),
-  (32, 'digital_sjalvstandighet', 'Fyller i ett digitalt ansökningsformulär', '{}'),
-  (33, 'digital_sjalvstandighet', 'Bevakar jobbannonser med en sparad sökning', '{}'),
-  (34, 'digital_sjalvstandighet', 'AI: Förklarar vad en AI-tjänst kan och inte kan göra', '{}'),
-  (35, 'digital_sjalvstandighet', 'AI: Förbättrar sitt CV med hjälp av AI', '{teknisk_kompetens}'),
-  (36, 'digital_sjalvstandighet', 'AI: Skriver eller förbättrar ett personligt brev med hjälp av AI', '{teknisk_kompetens}'),
-  (37, 'digital_sjalvstandighet', 'AI: Söker och jämför jobb med hjälp av AI', '{teknisk_kompetens}'),
-  (38, 'digital_sjalvstandighet', 'AI: Förbereder en intervju med AI', '{teknisk_kompetens}'),
-  (39, 'digital_sjalvstandighet', 'AI: Kontrollerar ett AI-svar mot en annan källa', '{teknisk_kompetens}'),
-  (40, 'digital_sjalvstandighet', 'AI: Vet vilka uppgifter som inte ska skrivas in i en AI-tjänst', '{teknisk_kompetens}'),
-  (41, 'digital_sjalvstandighet', 'AI: Låter AI förklara eller översätta en text', '{}'),
-  (42, 'narvaro_rutiner', 'Kommer i tid en hel vecka', '{}'),
-  (43, 'narvaro_rutiner', 'Planerar sin resa till aktiviteten själv', '{}'),
-  (44, 'narvaro_rutiner', 'Meddelar sen ankomst innan tillfället börjar', '{}'),
-  (45, 'narvaro_rutiner', 'Använder kalender eller mobil för att komma ihåg tider', '{}'),
-  (46, 'yrkesfardigheter', 'Använder arbetskläder och skyddsutrustning rätt', '{}'),
-  (47, 'yrkesfardigheter', 'Följer säkerhetsreglerna i yrkesmomentet', '{}'),
-  (48, 'yrkesfardigheter', 'Använder yrkets vanligaste verktyg eller maskiner rätt', '{}'),
-  (49, 'yrkesfardigheter', 'Gjort ett studiebesök på en arbetsplats i yrket', '{branschintroduktion}'),
-  (50, 'arbetskapacitet', 'Klarar två tillfällen i veckan', '{}'),
-  (51, 'arbetskapacitet', 'Klarar fyra timmar i följd', '{}'),
-  (52, 'arbetskapacitet', 'Klarar en hel arbetsdag på praktik eller i yrkesmoment', '{}'),
-  (53, 'sjalvstandighet', 'Tar själv kontakt med coachen vid frågor', '{}'),
-  (54, 'sjalvstandighet', 'Gör klart en uppgift mellan två möten', '{}'),
-  (55, 'sjalvstandighet', 'Hittar själv information om ett yrke eller en utbildning', '{}'),
-  (56, 'instruktioner', 'Ställer en fråga när en instruktion är otydlig', '{}'),
-  (57, 'instruktioner', 'Återberättar en instruktion med egna ord', '{}'),
-  (58, 'instruktioner', 'Följer en instruktion med bilder eller symboler', '{}'),
-  (59, 'arbetsgivarkontakter', 'Har en lista med arbetsgivare att kontakta', '{}'),
-  (60, 'arbetsgivarkontakter', 'Ringt en arbetsgivare om ett jobb', '{}'),
-  (61, 'arbetsgivarkontakter', 'Skickat en spontanansökan', '{}'),
-  (62, 'arbetsgivarkontakter', 'Deltagit i en rekryteringsträff eller jobbmässa', '{arbetsgivarnara}'),
-  (63, 'arbetsgivarkontakter', 'Har en digital jobbprofil', '{}'),
-  (64, 'beredskap', 'Har valt två eller tre yrken att söka', '{}'),
-  (65, 'beredskap', 'Har referenser klara', '{}'),
-  (66, 'beredskap', 'Sökt fem jobb under en månad', '{}'),
-  (67, 'beredskap', 'Har en plan för resor till praktik eller arbete', '{}'),
-  (68, 'sprak_kommunikation', 'Förstår och använder yrkets vanligaste ord', '{}'),
-  (69, 'sprak_kommunikation', 'Läser och förstår en jobbannons', '{}'),
-  (70, 'sprak_kommunikation', 'Genomför ett kort telefonsamtal på svenska', '{}'),
-  (71, 'sprak_kommunikation', 'Berättar om sina erfarenheter på svenska', '{}');
+  (29, 'digital_sjalvstandighet', 'Loggar in med BankID eller annan e-legitimation', '{}'),
+  (30, 'digital_sjalvstandighet', 'Sparar, hittar och bifogar en fil', '{}'),
+  (31, 'digital_sjalvstandighet', 'Skriver och sparar ett dokument i ett ordbehandlingsprogram', '{}'),
+  (32, 'digital_sjalvstandighet', 'Deltar i ett videomöte med ljud och bild', '{}'),
+  (33, 'digital_sjalvstandighet', 'Fyller i ett digitalt ansökningsformulär', '{}'),
+  (34, 'digital_sjalvstandighet', 'Bevakar jobbannonser med en sparad sökning', '{}'),
+  (35, 'digital_sjalvstandighet', 'AI: Förklarar vad en AI-tjänst kan och inte kan göra', '{}'),
+  (36, 'digital_sjalvstandighet', 'AI: Förbättrar sitt CV med hjälp av AI', '{teknisk_kompetens}'),
+  (37, 'digital_sjalvstandighet', 'AI: Skriver eller förbättrar ett personligt brev med hjälp av AI', '{teknisk_kompetens}'),
+  (38, 'digital_sjalvstandighet', 'AI: Söker och jämför jobb med hjälp av AI', '{teknisk_kompetens}'),
+  (39, 'digital_sjalvstandighet', 'AI: Förbereder en intervju med AI', '{teknisk_kompetens}'),
+  (40, 'digital_sjalvstandighet', 'AI: Kontrollerar ett AI-svar mot en annan källa', '{teknisk_kompetens}'),
+  (41, 'digital_sjalvstandighet', 'AI: Vet vilka uppgifter som inte ska skrivas in i en AI-tjänst', '{teknisk_kompetens}'),
+  (42, 'digital_sjalvstandighet', 'AI: Låter AI förklara eller översätta en text', '{}'),
+  (43, 'narvaro_rutiner', 'Kommer i tid en hel vecka', '{}'),
+  (44, 'narvaro_rutiner', 'Planerar sin resa till aktiviteten själv', '{}'),
+  (45, 'narvaro_rutiner', 'Meddelar sen ankomst innan tillfället börjar', '{}'),
+  (46, 'narvaro_rutiner', 'Använder kalender eller mobil för att komma ihåg tider', '{}'),
+  (47, 'yrkesfardigheter', 'Använder arbetskläder och skyddsutrustning rätt', '{}'),
+  (48, 'yrkesfardigheter', 'Följer säkerhetsreglerna i yrkesmomentet', '{}'),
+  (49, 'yrkesfardigheter', 'Använder yrkets vanligaste verktyg eller maskiner rätt', '{}'),
+  (50, 'yrkesfardigheter', 'Gjort ett studiebesök på en arbetsplats i yrket', '{branschintroduktion}'),
+  (51, 'arbetskapacitet', 'Klarar två tillfällen i veckan', '{}'),
+  (52, 'arbetskapacitet', 'Klarar fyra timmar i följd', '{}'),
+  (53, 'arbetskapacitet', 'Klarar en hel arbetsdag på praktik eller i yrkesmoment', '{}'),
+  (54, 'sjalvstandighet', 'Tar själv kontakt med coachen vid frågor', '{}'),
+  (55, 'sjalvstandighet', 'Gör klart en uppgift mellan två möten', '{}'),
+  (56, 'sjalvstandighet', 'Hittar själv information om ett yrke eller en utbildning', '{}'),
+  (57, 'instruktioner', 'Ställer en fråga när en instruktion är otydlig', '{}'),
+  (58, 'instruktioner', 'Återberättar en instruktion med egna ord', '{}'),
+  (59, 'instruktioner', 'Följer en instruktion med bilder eller symboler', '{}'),
+  (60, 'arbetsgivarkontakter', 'Har en lista med arbetsgivare att kontakta', '{}'),
+  (61, 'arbetsgivarkontakter', 'Ringt en arbetsgivare om ett jobb', '{}'),
+  (62, 'arbetsgivarkontakter', 'Skickat en spontanansökan', '{}'),
+  (63, 'arbetsgivarkontakter', 'Deltagit i en rekryteringsträff eller jobbmässa', '{arbetsgivarnara}'),
+  (64, 'arbetsgivarkontakter', 'Har en digital jobbprofil', '{}'),
+  (65, 'beredskap', 'Har valt två eller tre yrken att söka', '{}'),
+  (66, 'beredskap', 'Har referenser klara', '{}'),
+  (67, 'beredskap', 'Sökt fem jobb under en månad', '{}'),
+  (68, 'beredskap', 'Har en plan för resor till praktik eller arbete', '{}'),
+  (69, 'sprak_kommunikation', 'Förstår och använder yrkets vanligaste ord', '{}'),
+  (70, 'sprak_kommunikation', 'Läser och förstår en jobbannons', '{}'),
+  (71, 'sprak_kommunikation', 'Genomför ett kort telefonsamtal på svenska', '{}'),
+  (72, 'sprak_kommunikation', 'Berättar om sina erfarenheter på svenska', '{}');
 
 do $$
 declare
@@ -127,7 +132,7 @@ begin
   end if;
   select id into v_contract from public.contracts where contract_number = '332026110';
   if v_contract <> 'c-bot' then
-    raise exception 'Avtalet med avtalsnummer 332026110 har inte id c-bot – id:na pg-c-bot-28 … 71 hör inte till det. Ingenting ändras.';
+    raise exception 'Avtalet med avtalsnummer 332026110 har inte id c-bot – id:na pg-c-bot-29 … 72 hör inte till det. Ingenting ändras.';
   end if;
   select string_agg(d.area_key, ', ' order by d.area_key) into v_area
     from (select distinct area_key from delmal_2026_12_09) d

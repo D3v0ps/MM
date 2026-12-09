@@ -5574,7 +5574,7 @@ describe("delmål (0043): katalogen, läget per ärende och delmålen på tillf�
     const startlist = Array.from({ length: 25 }, (_, i) => G(i + 1));
     expect(data.progress_goals.filter((g) => startlist.includes(g.id)).map((g) => g.contractId)).toEqual(startlist.map(() => "c-bot"));
     // Karims beslut 2026-12-01 (seed/decisions-2026-12-01.ts): pg-c-bot-27 räknas mot teknisk_kompetens i steg 2. Karims beslut
-    // 2026-12-09 (seed/decisions-2026-12-09-delmal.ts): de 44 nya delmålen 28–71 – inga andra delmål.
+    // 2026-12-09 (seed/decisions-2026-12-09-delmal.ts): de 44 nya delmålen 29–72 – inga andra delmål.
     expect(data.progress_goals.filter((g) => g.contractId === "c-bot" && !startlist.includes(g.id)).map((g) => [g.id, g.areaKey, g.stepItems])).toEqual([
       ["pg-c-bot-27", "digital_sjalvstandighet", ["teknisk_kompetens"]],
       ...SPLIT_PROGRESS_GOALS_2026_12_09.map((g) => [G(g.n), g.areaKey, g.stepItems]),

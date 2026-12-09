@@ -5,7 +5,9 @@
 // tillfällenas delmål, serierna och avtalskonfigurationen), att punkterna räknas med ett kryss (samma regler som appen), att
 // revisionsloggen bara får antalet, och att filen vägrar (stoppar med ett fel, ingenting ändras) en andra gång, när ett id redan
 // finns, vid en namnkrock i området, utan 0048, utan exakt ett avtal, när avtalets id inte är c-bot och när ett område saknas.
-// Bara påhittade uppgifter.
+// Också på en katalog som produktionens 2026-12-09 (pg-c-bot-01 … 28, med 28 "Sökt en utbildning" sist i Beredskap och 27 mot
+// teknisk kompetens): filen går igenom med id:na 29 … 72, och återställningen och mönstren för id:na (filen och docs/DRIFT.md)
+// rör aldrig pg-c-bot-28. Bara påhittade uppgifter.
 // Kör: npx vitest run src/data/supabase/manual-delmal-uppdelning.test.ts
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
@@ -20,6 +22,14 @@ const sql = () => readFileSync(FILE, "utf8");
 const IDS = SPLIT_PROGRESS_GOALS_2026_12_09.map((g) => defaultGoalId("c-bot", g.n));
 const idList = IDS.map((x) => `'${x}'`).join(", ");
 const LOGS = "select id, action, entity, entity_id, contract_id, actor_id, details from public.audit_log where id like 'log-delmal-2026-12-09-%' order by id";
+/** Återställningen i filens kommentar (Återställning), utan kommentarstecknen – så som den körs i SQL Editor. */
+function restoreSql(): string {
+  const lines = sql().split("\n");
+  const from = lines.findIndex((l) => l.startsWith("--   with upd as ("));
+  const to = lines.findIndex((l, i) => i > from && l.endsWith("from upd;"));
+  if (from < 0 || to < 0) throw new Error("hittar inte återställningen i filen");
+  return lines.slice(from, to + 1).map((l) => l.replace(/^--   /, "")).join("\n");
+}
 
 type GoalRow = { id: string; contract_id: string; area_key: string; label: string; sort_order: number; active: boolean; step_items: string[]; created_by: string; updated_by: string | null; updated_at: string | null };
 const GOAL_COLS = "id, contract_id, area_key, label, sort_order, active, step_items, created_by, updated_by, updated_at";
@@ -94,9 +104,9 @@ describe("supabase/manual/2026-12-delmal-uppdelning-botkyrka.sql", () => {
     expect(first.goals).toEqual(expected);
     // Efter produktionens egna delmål: pg-c-bot-26 (30) i Självständighet och delmålet från appen (70, inaktiverat) i Beredskap.
     const sortOf = (n: number) => first.goals.find((g) => g.id === defaultGoalId("c-bot", n))!.sort_order;
-    expect([53, 54, 55].map(sortOf)).toEqual([40, 50, 60]);
-    expect([64, 65, 66, 67].map(sortOf)).toEqual([80, 90, 100, 110]);
-    expect([28, 41].map(sortOf)).toEqual([60, 190]);
+    expect([54, 55, 56].map(sortOf)).toEqual([40, 50, 60]);
+    expect([65, 66, 67, 68].map(sortOf)).toEqual([80, 90, 100, 110]);
+    expect([29, 42].map(sortOf)).toEqual([60, 190]);
     for (const area of new Set(SPLIT_PROGRESS_GOALS_2026_12_09.map((g) => g.areaKey))) {
       const max = Math.max(0, ...existingBefore.filter((g) => g.area_key === area).map((g) => g.sort_order));
       const mine = SPLIT_PROGRESS_GOALS_2026_12_09.filter((g) => g.areaKey === area).map((g) => sortOf(g.n));
@@ -117,20 +127,20 @@ describe("supabase/manual/2026-12-delmal-uppdelning-botkyrka.sql", () => {
     expect(await untouched(db)).toEqual(untouchedBefore);
   });
 
-  it("punkterna räknas med ett kryss: ett uppnått av 35–40 uppfyller teknisk kompetens (steg 2), 49 och 62 sina punkter i steg 1, de andra ingen punkt", () => {
+  it("punkterna räknas med ett kryss (förslaget, SPEC §13 fråga 54): ett uppnått av 36–41 uppfyller teknisk kompetens (steg 2), 50 och 63 sina punkter i steg 1, de andra ingen punkt", () => {
     const goals = first.goals.map(toGoal);
     const model = bonusModel(BOTKYRKA_CONFIG);
     const row = (goalId: string): Pick<CaseProgressGoal, "goalId" | "status" | "achievedOn" | "contractId"> => ({ goalId, status: "achieved", achievedOn: "2027-01-20", contractId: "c-bot" });
     const fulfilled = (step: number, n: number) => stepItemStatuses(step, goals, [row(defaultGoalId("c-bot", n))], model).filter((x) => x.fulfilled).map((x) => x.item);
-    for (const n of [35, 36, 37, 38, 39, 40]) {
+    for (const n of [36, 37, 38, 39, 40, 41]) {
       expect(fulfilled(2, n), String(n)).toEqual(["teknisk_kompetens"]);
       expect(step2ReachedOn(stepItemStatuses(2, goals, [row(defaultGoalId("c-bot", n))], model)), String(n)).toBe("2027-01-20");
     }
-    expect(fulfilled(1, 49)).toEqual(["branschintroduktion"]);
-    expect(fulfilled(1, 62)).toEqual(["arbetsgivarnara"]);
+    expect(fulfilled(1, 50)).toEqual(["branschintroduktion"]);
+    expect(fulfilled(1, 63)).toEqual(["arbetsgivarnara"]);
     // Steg 1 kräver fortfarande alla fyra punkterna.
-    expect(step1ItemsMet(stepItemStatuses(1, goals, [row(defaultGoalId("c-bot", 49)), row(defaultGoalId("c-bot", 62))], model))).toBe(false);
-    for (const g of SPLIT_PROGRESS_GOALS_2026_12_09.filter((x) => ![35, 36, 37, 38, 39, 40, 49, 62].includes(x.n))) {
+    expect(step1ItemsMet(stepItemStatuses(1, goals, [row(defaultGoalId("c-bot", 50)), row(defaultGoalId("c-bot", 63))], model))).toBe(false);
+    for (const g of SPLIT_PROGRESS_GOALS_2026_12_09.filter((x) => ![36, 37, 38, 39, 40, 41, 50, 63].includes(x.n))) {
       expect([...fulfilled(1, g.n), ...fulfilled(2, g.n)], String(g.n)).toEqual([]);
     }
   });
@@ -152,6 +162,53 @@ describe("supabase/manual/2026-12-delmal-uppdelning-botkyrka.sql", () => {
     expect(await untouched(db)).toEqual(was);
   });
 
+  it("som produktionen 2026-12-09: katalogen pg-c-bot-01 … 28 med 27 mot teknisk kompetens och 28 \"Sökt en utbildning\" sist i Beredskap – filen går igenom, de nya står efter 50 i Beredskap, 28 rörs inte och en andra körning vägrar", async () => {
+    const prod = await databaseFromSnapshot(plain);
+    // Produktionens delmål utanför testdatat (kontrollerat i produktionen 2026-12-09), inlagda för hand.
+    await prod.exec(`
+      insert into public.progress_goals (id, contract_id, area_key, label, sort_order, active, step_items, created_by, created_at)
+        values ('pg-c-bot-26', 'c-bot', 'sjalvstandighet', 'Genomförd individuell plan', 30, true, '{individuell_plan}', 'system', '2026-12-02T09:00'),
+               ('pg-c-bot-28', 'c-bot', 'beredskap', 'Sökt en utbildning', 50, true, '{}', 'system', '2026-12-01T10:00');
+    `);
+    const catalog = (await prod.query<GoalRow>(`select ${GOAL_COLS} from public.progress_goals where contract_id = 'c-bot' order by id`)).rows;
+    expect(catalog.map((g) => g.id)).toEqual(Array.from({ length: 28 }, (_, i) => defaultGoalId("c-bot", i + 1)));
+    expect(catalog.every((g) => g.active)).toBe(true);
+    expect(catalog.find((g) => g.id === "pg-c-bot-27")).toMatchObject({ area_key: "digital_sjalvstandighet", sort_order: 50, step_items: ["teknisk_kompetens"] });
+    expect(catalog.filter((g) => g.area_key === "beredskap").map((g) => g.sort_order)).toEqual([10, 20, 30, 40, 50]);
+    const was = await untouched(prod);
+
+    await prod.exec(sql());
+    const after = await state(prod);
+    expect(after.goals).toEqual(splitProgressGoals("c-bot", catalog.map(toGoal), "", "system").map(asRow).sort((a, b) => (a.id < b.id ? -1 : 1)));
+    expect(after.goals.filter((g) => g.area_key === "beredskap").map((g) => [g.id, g.sort_order])).toEqual([
+      ["pg-c-bot-65", 60], ["pg-c-bot-66", 70], ["pg-c-bot-67", 80], ["pg-c-bot-68", 90],
+    ]);
+    expect(after.logs.map((l) => l.details)).toEqual([{ count: 44, decision: "2026-12-09" }]);
+    // pg-c-bot-26, 27 och 28 och allt annat är orört.
+    expect(await untouched(prod)).toEqual(was);
+
+    // En andra körning vägrar – id:na börjar på 29, aldrig produktionens 28.
+    await expect(prod.exec(sql())).rejects.toThrow(/Delmålen pg-c-bot-29, pg-c-bot-30, .* finns redan/);
+    await prod.exec("rollback");
+    expect(await state(prod)).toEqual(after);
+    expect(await untouched(prod)).toEqual(was);
+
+    // Återställningen i filens kommentar inaktiverar bara 29 … 72 – aldrig pg-c-bot-28 eller något annat befintligt delmål.
+    await prod.exec(restoreSql());
+    const goals = (await prod.query<{ id: string; active: boolean }>("select id, active from public.progress_goals where contract_id = 'c-bot' order by id")).rows;
+    expect(goals.filter((g) => !g.active).map((g) => g.id)).toEqual(IDS.slice().sort());
+    expect(goals.find((g) => g.id === "pg-c-bot-28")).toEqual({ id: "pg-c-bot-28", active: true });
+    await prod.close();
+  }, 180_000);
+
+  it("mönstren för id:na i filen och i docs/DRIFT.md träffar exakt de 44 nya – aldrig produktionens pg-c-bot-28", () => {
+    const texts = [sql(), readFileSync(`${process.cwd()}/docs/DRIFT.md`, "utf8").split("### Delmålen delas upp")[1].split("\n### ")[0]];
+    const patterns = texts.flatMap((t) => [...t.matchAll(/'(\^pg-c-bot-[^']*\$)'/g)].map((m) => m[1]));
+    expect(patterns.length).toBeGreaterThanOrEqual(6);
+    const candidates = Array.from({ length: 99 }, (_, i) => defaultGoalId("c-bot", i + 1));
+    for (const p of patterns) expect(candidates.filter((id) => new RegExp(p).test(id)), p).toEqual(IDS.slice().sort());
+  });
+
   it("vägrar när ett av id:na redan finns – i ett annat område, med ett annat namn eller i ett annat avtal – ingenting ändras", async () => {
     for (const how of ["annat område", "annat namn", "annat avtal"] as const) {
       const other = await databaseFromSnapshot(before);
@@ -160,15 +217,15 @@ describe("supabase/manual/2026-12-delmal-uppdelning-botkyrka.sql", () => {
           insert into public.contracts (id, supplier_id, customer_id, name, contract_number, dnr, starts_on, ends_on, case_prefix, data_role, config, status)
             select 'c-ny', supplier_id, customer_id, 'Nytt kommunavtal (påhittat)', '000000000', null, starts_on, ends_on, 'NYK', data_role, config, 'draft' from public.contracts where id = 'c-bot';
           insert into public.progress_goals (id, contract_id, area_key, label, sort_order, active, step_items, created_by, created_at)
-            values ('pg-c-bot-50', 'c-ny', 'arbetskapacitet', 'Klarar två tillfällen i veckan', 10, true, '{}', 'system', now());
+            values ('pg-c-bot-51', 'c-ny', 'arbetskapacitet', 'Klarar två tillfällen i veckan', 10, true, '{}', 'system', now());
         `);
       } else {
         const [area, label] = how === "annat område" ? ["ovrigt", "Klarar två tillfällen i veckan"] : ["arbetskapacitet", "Klarar en halv dag"];
         await other.exec(`insert into public.progress_goals (id, contract_id, area_key, label, sort_order, active, step_items, created_by, created_at)
-          values ('pg-c-bot-50', 'c-bot', '${area}', '${label}', 99, true, '{}', 'u-johan', now())`);
+          values ('pg-c-bot-51', 'c-bot', '${area}', '${label}', 99, true, '{}', 'u-johan', now())`);
       }
       const was = (await other.query(`select ${GOAL_COLS} from public.progress_goals order by id`)).rows;
-      await expect(other.exec(sql()), how).rejects.toThrow(/Delmålen pg-c-bot-50 finns redan/);
+      await expect(other.exec(sql()), how).rejects.toThrow(/Delmålen pg-c-bot-51 finns redan/);
       await other.exec("rollback");
       expect((await other.query(`select ${GOAL_COLS} from public.progress_goals order by id`)).rows, how).toEqual(was);
       expect((await other.query(LOGS)).rows, how).toEqual([]);

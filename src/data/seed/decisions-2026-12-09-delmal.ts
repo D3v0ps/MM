@@ -2,10 +2,11 @@
 // Prototypens tillstånd, generatorerna, startlistan och delmålet för teknisk kompetensutveckling ändras inte, så slumpen och
 // ordningen ligger kvar.
 //
-//   Katalogen   de 44 nya delmålen pg-c-bot-28 … 71 (SPLIT_PROGRESS_GOALS_2026_12_09 i src/core/progress-goals.ts – samma nummer,
+//   Katalogen   de 44 nya delmålen pg-c-bot-29 … 72 (SPLIT_PROGRESS_GOALS_2026_12_09 i src/core/progress-goals.ts – samma nummer,
 //               id, områden, namn och punkter som supabase/manual/2026-12-delmal-uppdelning-botkyrka.sql), sist i sitt område i
 //               listans ordning, inlagda av systemet 9 december. Befintliga delmål rörs inte. Inga ärenden har dem och inga
-//               tillfällen eller återkommande aktiviteter tränar dem – de märks om i appen.
+//               tillfällen eller återkommande aktiviteter tränar dem – de märks om i appen. Numret 28 är produktionens (ett
+//               delmål i Beredskap, lagt in för hand 2026-12-01) och finns inte i testdatat.
 // Revisionsloggen: en rad för katalogen (samma som den manuella filen) – bara antalet och beslutets datum, aldrig namnen.
 import { SYSTEM_ACTOR } from "@/api/roles";
 import { splitProgressGoals } from "@/core/progress-goals";

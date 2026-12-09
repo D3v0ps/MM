@@ -32,7 +32,7 @@
 //   decisions-2026-12-02.ts  Karims beslut 2026-12-02: testpersonen Kommunens enhetschef (Sanna Holm, påhittad)
 //   decisions-2026-12-03-godkannande.ts  Karims beslut 2026-12-03: en månadsbedömning (BOT-26-0145, december 2026) godkänd automatiskt den 3:e
 //                    arbetsdagen
-//   decisions-2026-12-09-delmal.ts  Karims beslut 2026-12-09: delmålen delas upp – 44 nya delmål (pg-c-bot-28 … 71), också AI-användning
+//   decisions-2026-12-09-delmal.ts  Karims beslut 2026-12-09: delmålen delas upp – 44 nya delmål (pg-c-bot-29 … 72), också AI-användning
 import type { MemoryData } from "../memory";
 import type { Tables } from "../schema";
 import { NOW } from "./constants";

@@ -89,14 +89,14 @@ describe("uppdelningen av delmålen (Karims beslut 2026-12-09): \"Räknas, ett k
   const steps = (caseId: string, step: number) => rows("bonus_claims").filter((x) => x.caseId === caseId && x.step === step);
   it("ett uppnått AI-delmål skickar steg 2 till kommunen en gång – fler delmål under punkten och jobbet ger aldrig ett andra anspråk eller mejl", async () => {
     expect(steps(ONE, 2)).toEqual([]);
-    expect(await run(goalAchieve, { caseId: ONE, goalId: AI(35), achievedOn: "2027-01-20", evidence: null }, amira())).toMatchObject({ ok: true, suggested: 0, sent: [2] });
+    expect(await run(goalAchieve, { caseId: ONE, goalId: AI(36), achievedOn: "2027-01-20", evidence: null }, amira())).toMatchObject({ ok: true, suggested: 0, sent: [2] });
     const [k] = steps(ONE, 2);
     expect(k).toMatchObject({ status: "submitted", source: "auto", outcomeEventId: null, reachedOn: "2027-01-20", verificationKind: GOAL_VERIFICATION, submittedBy: SYSTEM_ACTOR.userId });
     // Kommunen får punkten – aldrig delmålet.
     expect(k.snapshot).toMatchObject({ items: [{ label: POINT, fulfilled: true }] });
-    expect(JSON.stringify(k.snapshot)).not.toMatch(/AI: |CV med hjälp av AI|pg-c-bot-35/);
+    expect(JSON.stringify(k.snapshot)).not.toMatch(/AI: |CV med hjälp av AI|pg-c-bot-36/);
     // Fler delmål under punkten (också ett tidigare datum) och jobbet: samma anspråk, ett mejl, en inskickning.
-    for (const [n, on] of [[36, "2027-01-22"], [40, "2027-01-18"], [27, "2027-01-25"]] as const) {
+    for (const [n, on] of [[37, "2027-01-22"], [41, "2027-01-18"], [27, "2027-01-25"]] as const) {
       expect(await run(goalAchieve, { caseId: ONE, goalId: AI(n), achievedOn: on, evidence: null }, amira()), String(n)).toMatchObject({ ok: true, suggested: 0, sent: [] });
     }
     await job();
@@ -110,17 +110,17 @@ describe("uppdelningen av delmålen (Karims beslut 2026-12-09): \"Räknas, ett k
     const caseNumber = rows("cases").find((x) => x.id === ONE)!.caseNumber;
     expect(billing.invoices.flatMap((x) => x.lines).filter((l) => l.caseNumber === caseNumber && l.bonusStep != null).map((l) => [l.lineKey, l.bonusStep, l.quantity])).toEqual([[k.id, 2, 1]]);
   });
-  it("34 och 41 (AI-delmål utan punkt) och de andra nya delmålen utan punkt ger inget anspråk", async () => {
-    for (const n of [28, 34, 41, 42, 63, 71]) {
+  it("35 och 42 (AI-delmål utan punkt) och de andra nya delmålen utan punkt ger inget anspråk", async () => {
+    for (const n of [29, 35, 42, 43, 64, 72]) {
       expect(await run(goalAchieve, { caseId: ONE, goalId: AI(n), achievedOn: "2027-01-20", evidence: null }, amira()), String(n)).toMatchObject({ ok: true, suggested: 0, sent: [] });
     }
     await job();
     expect(steps(ONE, 2)).toEqual([]);
     expect(mails(ONE)).toEqual([]);
   });
-  it("49 och 62 räknas mot sina punkter i steg 1 men ger inget steg 1 ensamma – närvaron, bedömningarna och de andra punkterna krävs fortfarande", async () => {
+  it("50 och 63 räknas mot sina punkter i steg 1 men ger inget steg 1 ensamma – närvaron, bedömningarna och de andra punkterna krävs fortfarande", async () => {
     const before = steps(ONE, 1).length;
-    for (const n of [49, 62]) expect(await run(goalAchieve, { caseId: ONE, goalId: AI(n), achievedOn: "2027-01-20", evidence: null }, amira()), String(n)).toMatchObject({ ok: true });
+    for (const n of [50, 63]) expect(await run(goalAchieve, { caseId: ONE, goalId: AI(n), achievedOn: "2027-01-20", evidence: null }, amira()), String(n)).toMatchObject({ ok: true });
     await job();
     expect(steps(ONE, 1)).toHaveLength(before);
     expect(steps(ONE, 2)).toEqual([]);
