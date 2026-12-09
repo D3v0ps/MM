@@ -380,10 +380,10 @@ export function NoteDialog({ card, note, onClose, presetKind }: { card: TabProps
   };
   const submit = async () => {
     if (!check() || !kind) return;
-    // Bara delmål som fortfarande går att välja (listan kan ha ändrats medan dialogen var öppen).
-    const chosen = goalIds.filter((id) => goalAreas.some((a) => a.goals.some((g) => g.id === id)));
+    // Allt som valts skickas – också ett delmål som hunnit bli uppnått eller inaktiverat medan dialogen var öppen: servern prövar
+    // varje delmål och kvittensen säger i klartext varför det inte markerades (inget val försvinner i tysthet).
     const res = await save
-      .run({ caseId: card.caseId, noteId: note?.id, occurredOn: date, kind, audience: team ? "team" : audience, body: body.trim(), ...(chosen.length ? { achievedGoalIds: chosen } : {}) })
+      .run({ caseId: card.caseId, noteId: note?.id, occurredOn: date, kind, audience: team ? "team" : audience, body: body.trim(), ...(goalIds.length ? { achievedGoalIds: goalIds } : {}) })
       .catch(() => null);
     if (!res) {
       toast("Anteckningen kunde inte sparas.", "error");
