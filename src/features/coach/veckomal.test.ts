@@ -15,7 +15,9 @@ import type { CheckIn, Tables } from "@/data/schema";
 import { approvedCheckIns, type DraftInput } from "@/features/_shared/ai-port";
 import { simulatedDraft } from "@/features/_shared/ai-sim";
 import { caseOverview } from "@/features/arenden/api";
-import { checkInPage, checkinSave, type CheckInData } from "./api";
+import { caseLevelSet } from "@/features/grupper/api";
+import { weekGoalState } from "@/core/weekly-goal";
+import { checkInPage, checkinSave, intakeSave, type CheckInData } from "./api";
 import "@/api/handlers";
 
 const SEED: MemoryData<Tables> = createSeed();
@@ -34,7 +36,7 @@ const checkIn = (id: string) => rt.store.rows("check_ins").find((x) => x.id === 
 const NADIA = "case-260143";
 /** BOT-27-0031: kartläggningen godkänd 30 januari 2027, ingen godkänd mötesrapport i testdatat. */
 const JAN = "case-270031";
-/** BOT-27-0012: kartläggningen är ett utkast i testdatat. */
+/** BOT-27-0012: kartläggningen är ett utkast i testdatat; mötesrapporterna 18 och 25 januari satte båda målet "Ta fram underlag till CV". */
 const AMAL = "case-270012";
 const INTAKE_GOAL = "Slutföra kartläggningen och välja yrkesspår";
 const meeting = (p: Partial<CheckInData> = {}): CheckInData => ({
@@ -113,6 +115,19 @@ describe("deltagarkortet: Senaste möte", () => {
     const second = await run(checkinSave, { caseId: JAN, data: meeting({ goalStatus: "partly" }), approve: true });
     if (!second.ok) throw new Error(second.error);
     expect((await q(caseOverview, { caseId: JAN }))?.latest).toMatchObject({ goalStatus: "partly", nextGoal: "" });
+  });
+
+  it("en kartläggning som godkänns efter mötesrapporter med mål tar inte över – kortet och nästa vecka gäller mötesrapportens mål", async () => {
+    const reportGoal = rt.store.rows("check_ins").filter((x) => x.caseId === AMAL && x.status === "approved" && x.nextGoal.trim()).sort((a, b) => (a.heldAt < b.heldAt ? 1 : -1))[0].nextGoal.trim();
+    expect(reportGoal).toBe("Ta fram underlag till CV");
+    if (!(await run(caseLevelSet, { caseId: AMAL, levelId: "grp-c-bot-niva-1", fromLevelId: null })).ok) throw new Error("nivå");
+    const ia = await run(intakeSave, { caseId: AMAL, data: { chosenTrack: "Individuellt spår", firstWeekGoal: INTAKE_GOAL }, approve: true });
+    if (!ia.ok) throw new Error(ia.error);
+    const page = await q(checkInPage, { caseId: AMAL });
+    if (page.kind !== "ok") throw new Error("gate");
+    expect(page.intakeGoal).toMatchObject({ goal: INTAKE_GOAL });
+    expect(weekGoalState(page.weekGoals, "2027-02-08", null, page.intakeGoal).followUp).toEqual({ ask: true, goal: reportGoal, answered: null });
+    expect((await q(caseOverview, { caseId: AMAL }))?.latest).toMatchObject({ nextGoal: reportGoal });
   });
 });
 

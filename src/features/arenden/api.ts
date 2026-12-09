@@ -947,8 +947,8 @@ export type CaseOverview = {
   nextMeeting: { startsAt: string; first: boolean; location: string } | null;
   closed: boolean;
   /**
-   * Senaste godkända avstämning (inte för teamet). nextGoal = det senaste veckomålet – i en godkänd mötesrapport eller den godkända
-   * kartläggningens Första veckomål – så länge ingen godkänd mötesrapport på en senare dag har följt upp det, annars tomt
+   * Senaste godkända avstämning (inte för teamet). nextGoal = det senaste veckomålet i en godkänd mötesrapport – finns inget, den
+   * godkända kartläggningens Första veckomål – så länge ingen godkänd mötesrapport på en senare dag har följt upp det, annars tomt
    * (currentGoal i src/core/weekly-goal.ts, samma regel som mötets uppföljningsfråga). Veckomålet är valfritt sedan Karims
    * beslut 2026-12-09.
    */

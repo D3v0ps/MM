@@ -1541,8 +1541,9 @@ handleQuery(caseOverview, { roles: CASE_ROLES }, async (ctx, p): Promise<CaseOve
   return {
     nextMeeting,
     closed: c.status === "closed" || c.status === "declined",
-    // Nästa mål: det senaste veckomålet som ingen godkänd mötesrapport på en senare dag har följt upp – samma regel som mötets
-    // uppföljningsfråga (currentGoal, src/core/weekly-goal.ts; veckomålet är valfritt sedan Karims beslut 2026-12-09).
+    // Nästa mål: det senaste veckomålet (finns inget i en mötesrapport, kartläggningens Första veckomål) som ingen godkänd
+    // mötesrapport på en senare dag har följt upp – samma regel som mötets uppföljningsfråga (currentGoal,
+    // src/core/weekly-goal.ts; veckomålet är valfritt sedan Karims beslut 2026-12-09).
     latest: lc
       ? {
         overallStatus: lc.overallStatus, heldAt: lc.heldAt, mode: lc.mode, goalStatus: lc.goalStatus,

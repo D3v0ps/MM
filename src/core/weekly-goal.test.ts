@@ -114,7 +114,7 @@ describe("en mötesrapport i efterhand med ett nytt mål mellan ett mål och des
   });
 });
 
-describe("kartläggningens Första veckomål följs upp som ett mål bland de andra", () => {
+describe("kartläggningens Första veckomål följs upp bara när ingen mötesrapport har satt ett mål (en reserv)", () => {
   const INTAKE: IntakeGoal = { goal: "Slutföra kartläggningen och välja yrkesspår", approvedAt: "2027-01-26T15:30" };
 
   it("första mötet efter kartläggningens dag frågar om Första veckomål – också utan godkänd mötesrapport", () => {
@@ -148,9 +148,36 @@ describe("kartläggningens Första veckomål följs upp som ett mål bland de an
     expect(currentGoal(rows, INTAKE)).toBe("Ringa två arbetsgivare");
   });
 
-  it("målet räknas som satt när kartläggningen godkändes: ett mål i en tidigare mötesrapport ersätts av Första veckomål", () => {
-    // Första mötet den 25 januari satte ett mål, kartläggningen godkändes dagen efter – Första veckomål är det senaste målet.
+  it("ett mål i en mötesrapport före kartläggningens godkännande står kvar – Första veckomål tar aldrig över", () => {
+    // Första mötet den 25 januari satte ett mål, kartläggningen godkändes dagen efter – mötesrapportens mål följs upp.
     const rows = [ci("a", "2027-01-25T10:00", "yes", "Skapa konto på Platsbanken")];
+    expect(weekGoalState(rows, "2027-02-01", null, INTAKE).followUp).toEqual({ ask: true, goal: "Skapa konto på Platsbanken", answered: null });
+    expect(currentGoal(rows, INTAKE)).toBe("Skapa konto på Platsbanken");
+  });
+
+  it("en kartläggning som godkänns sent ändrar inte frågan: mötet den 8 februari frågar om målet från den 25 januari", () => {
+    // Mötesrapporter den 18 och 25 januari satte mål; utkastet till kartläggning godkänns den 1 februari.
+    const late: IntakeGoal = { goal: "Slutföra kartläggningen och välja yrkesspår", approvedAt: "2027-02-01T09:00" };
+    const rows = [ci("a", "2027-01-18T10:00", null, "Skicka tre ansökningar"), ci("b", "2027-01-25T10:00", "yes", "Ta fram underlag till CV")];
+    expect(weekGoalState(rows, "2027-02-08", null, late).followUp).toEqual({ ask: true, goal: "Ta fram underlag till CV", answered: null });
+    expect(currentGoal(rows, late)).toBe("Ta fram underlag till CV");
+    // Följs målet upp utan nytt mål kommer Första veckomål inte tillbaka – varken som fråga eller som Nästa mål.
+    const followed = [...rows, ci("c", "2027-02-08T10:00", "partly", "")];
+    expect(weekGoalState(followed, "2027-02-15", null, late).followUp).toEqual({ ask: false, goal: null, answered: null });
+    expect(currentGoal(followed, late)).toBe("");
+  });
+
+  it("samma dag som en mötesrapport med mål: klockslagen avgör inte – mötesrapportens mål följs upp", () => {
+    const rows = [ci("a", "2027-01-26T10:00", null, "Skapa konto på Platsbanken")];
+    for (const approvedAt of ["2027-01-26T08:00", "2027-01-26T15:30"]) {
+      const intake: IntakeGoal = { goal: "Slutföra kartläggningen och välja yrkesspår", approvedAt };
+      expect(weekGoalState(rows, "2027-02-01", null, intake).followUp).toEqual({ ask: true, goal: "Skapa konto på Platsbanken", answered: null });
+      expect(currentGoal(rows, intake)).toBe("Skapa konto på Platsbanken");
+    }
+  });
+
+  it("en mötesrapport före kartläggningen utan mål: Första veckomål följs upp på första mötet efter kartläggningens dag", () => {
+    const rows = [ci("a", "2027-01-25T10:00", "no", "")];
     expect(weekGoalState(rows, "2027-02-01", null, INTAKE).followUp).toEqual({ ask: true, goal: "Slutföra kartläggningen och välja yrkesspår", answered: null });
     expect(currentGoal(rows, INTAKE)).toBe("Slutföra kartläggningen och välja yrkesspår");
   });

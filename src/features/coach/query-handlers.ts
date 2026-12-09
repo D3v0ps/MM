@@ -604,8 +604,8 @@ handleQuery(checkInPage, { roles: ["coach"] }, async (ctx, p) => {
     drafts: checkInsOf(db, c.id).filter((x) => x.status === "draft").map((x) => ({ id: x.id, heldAt: x.heldAt, ai: !!x.ai })),
     lastApproved: last ? { durationMin: last.durationMin, mode: last.mode } : null,
     weekGoals: checkInsOf(db, c.id).filter((x) => x.status === "approved").map((x) => ({ id: x.id, heldAt: x.heldAt, status: "approved" as const, goalStatus: x.goalStatus, nextGoal: x.nextGoal })),
-    // Kartläggningens Första veckomål följs upp som ett mål bland de andra – bara en godkänd kartläggning (samma läsregel som
-    // mötesrapporterna: intake_assessments_select = check_ins_select, notesRead i policy.ts).
+    // Kartläggningens Första veckomål följs upp när ingen mötesrapport har satt ett mål – bara en godkänd kartläggning (samma
+    // läsregel som mötesrapporterna: intake_assessments_select = check_ins_select, notesRead i policy.ts).
     intakeGoal: intakeGoalOf(intakeOf(db, c.id)),
     todayMeetingAt: meeting?.startsAt ?? null,
     watch: watch ? { streak: watch.streak, reason: watch.weeks[watch.weeks.length - 1].reason, weekKey: watch.lastWeek } : null,

@@ -2,8 +2,9 @@
 // gång i veckan max. Och den är obligatorisk just nu, den ska inte vara det."). Båda frågorna – uppföljningen ("Nådde deltagaren
 // målet …?") och Nytt veckomål – är valfria och ställs högst en gång per ISO-vecka, var fråga för sig. Veckan räknas ur mötets
 // dag, inte ur dagens datum. Bara godkända mötesrapporter räknas – aldrig den öppna rapporten och aldrig ett utkast. Den godkända
-// kartläggningens Första veckomål är ett mål som alla andra: det följs upp på första mötet efter kartläggningens dag, men det är
-// inget svar på veckans fråga Nytt veckomål. Deltagarkortets Nästa mål räknas med samma regler (currentGoal).
+// kartläggningens Första veckomål är en reserv: det följs upp bara när ingen godkänd mötesrapport före mötets dag har satt ett mål,
+// och först dagen efter kartläggningens godkännande. Det är inget svar på veckans fråga Nytt veckomål. Deltagarkortets Nästa mål
+// räknas med samma regler (currentGoal).
 import type { CheckIn, GoalStatus, IntakeAssessment } from "@/data/schema";
 import { dayOf, isoWeek, type LocalDate, type LocalDateTime, type WeekKey } from "./time";
 
@@ -15,8 +16,8 @@ export type IntakeGoal = { goal: string; approvedAt: LocalDateTime };
 export type WeekGoalState = {
   week: WeekKey;
   /**
-   * Uppföljningen. ask = frågan ställs om målet goal: det senaste nya målet före mötets dag – i en godkänd mötesrapport eller den
-   * godkända kartläggningens Första veckomål – som ingen senare godkänd mötesrapport har följt upp, när ingen godkänd
+   * Uppföljningen. ask = frågan ställs om målet goal: det senaste nya målet i en godkänd mötesrapport före mötets dag – finns
+   * inget, den godkända kartläggningens Första veckomål – som ingen senare godkänd mötesrapport har följt upp, när ingen godkänd
    * mötesrapport i veckan redan har en uppföljning. answered = veckans svar (visas skrivskyddat). Inget mål att följa upp och
    * inget svar i veckan: ingen fråga och ingen rad.
    */
@@ -41,18 +42,22 @@ export function intakeGoalOf(ia: Pick<IntakeAssessment, "status" | "approvedAt" 
 }
 
 /**
- * Målen och uppföljningarna. goalBefore(dag) = målet som en uppföljning den dagen gäller: det senaste nya målet före dagen (en
- * rapport i efterhand får den veckans mål, inte ett senare). followed(mål) = en godkänd mötesrapport med uppföljning som enligt
- * samma regel gällde målet – också med två rapporter samma dag. Kartläggningens mål ligger bland målen på sin godkännandetid.
+ * Målen och uppföljningarna. goalBefore(dag) = målet som en uppföljning den dagen gäller: det senaste nya målet i en godkänd
+ * mötesrapport före dagen (en rapport i efterhand får den veckans mål, inte ett senare). Kartläggningens mål är bara en reserv:
+ * det gäller när ingen godkänd mötesrapport före dagen har satt ett mål och kartläggningen godkändes före dagen – aldrig över ett
+ * mål i en mötesrapport, hur sent kartläggningen än godkändes. latest = målet som nästa möte i en ny vecka gäller. followed(mål) =
+ * en godkänd mötesrapport med uppföljning som enligt samma regel gällde målet – också med två rapporter samma dag.
  */
 function goalsOf(rows: readonly WeekGoalRow[], openId: string | null, intake: IntakeGoal | null) {
   const approved = rows.filter((x) => x.status === "approved" && x.id !== openId).sort(byHeld);
-  const intakeRow: WeekGoalRow[] =
-    intake && intake.goal.trim() ? [{ id: INTAKE_ROW, heldAt: intake.approvedAt, status: "approved", goalStatus: null, nextGoal: intake.goal }] : [];
-  const goalRows = [...approved.filter(hasGoal), ...intakeRow].sort(byHeld);
-  const goalBefore = (d: LocalDate) => lastOf(goalRows.filter((x) => dayOf(x.heldAt) < d));
+  const reportGoals = approved.filter(hasGoal);
+  const intakeRow: WeekGoalRow | null =
+    intake && intake.goal.trim() ? { id: INTAKE_ROW, heldAt: intake.approvedAt, status: "approved", goalStatus: null, nextGoal: intake.goal } : null;
+  const goalBefore = (d: LocalDate): WeekGoalRow | null =>
+    lastOf(reportGoals.filter((x) => dayOf(x.heldAt) < d)) ?? (intakeRow && dayOf(intakeRow.heldAt) < d ? intakeRow : null);
+  const latest = lastOf(reportGoals) ?? intakeRow;
   const followed = (g: WeekGoalRow) => approved.some((x) => x.goalStatus != null && goalBefore(dayOf(x.heldAt))?.id === g.id);
-  return { approved, goalRows, goalBefore, followed };
+  return { approved, latest, goalBefore, followed };
 }
 
 /**
@@ -73,12 +78,11 @@ export function weekGoalState(rows: readonly WeekGoalRow[], day: LocalDate, open
 }
 
 /**
- * Deltagarkortets Nästa mål: det senaste målet (i en godkänd mötesrapport eller kartläggningens Första veckomål) så länge ingen
- * godkänd mötesrapport på en senare dag har följt upp det – annars tomt. Samma regel som uppföljningsfrågan: det är målet som
+ * Deltagarkortets Nästa mål: det senaste målet i en godkänd mötesrapport – finns inget, kartläggningens Första veckomål – så länge
+ * ingen godkänd mötesrapport på en senare dag har följt upp det, annars tomt. Samma regel som uppföljningsfrågan: det är målet som
  * nästa möte i en ny vecka frågar om.
  */
 export function currentGoal(rows: readonly WeekGoalRow[], intake: IntakeGoal | null = null): string {
-  const { goalRows, followed } = goalsOf(rows, null, intake);
-  const g = lastOf(goalRows);
-  return g && !followed(g) ? g.nextGoal.trim() : "";
+  const { latest, followed } = goalsOf(rows, null, intake);
+  return latest && !followed(latest) ? latest.nextGoal.trim() : "";
 }
