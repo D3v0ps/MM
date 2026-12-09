@@ -25,7 +25,7 @@ const lastOf = <T,>(xs: readonly T[]): T | null => (xs.length ? xs[xs.length - 1
 
 /**
  * Vilka frågor om veckomålet som ställs i mötesrapporten för mötet på dagen day. openId = rapporten som är öppen (räknas aldrig,
- * inte heller om den skulle vara godkänd). En uppföljning hör till det senaste nya mål som sattes före den.
+ * inte heller om den skulle vara godkänd). En uppföljning hör till det senaste nya mål som sattes före dess dag.
  */
 export function weekGoalState(rows: readonly WeekGoalRow[], day: LocalDate, openId: string | null = null): WeekGoalState {
   const approved = rows.filter((x) => x.status === "approved" && x.id !== openId).sort(byHeld);
@@ -35,12 +35,13 @@ export function weekGoalState(rows: readonly WeekGoalRow[], day: LocalDate, open
   const weekGoal = lastOf(inWeek.filter(hasGoal));
   const newGoal: WeekGoalState["newGoal"] = weekGoal ? { ask: false, answered: weekGoal.nextGoal.trim() } : { ask: true, answered: null };
   if (weekFollowUp) return { week, followUp: { ask: false, goal: null, answered: weekFollowUp.goalStatus }, newGoal };
-  // Målet att följa upp: det senaste godkända nya målet före mötets dag (en rapport i efterhand får den veckans mål, inte ett senare).
-  const goalRow = lastOf(approved.filter((x) => dayOf(x.heldAt) < day && hasGoal(x)));
+  // Målet som frågan gäller en viss dag: det senaste godkända nya målet före dagen (en rapport i efterhand får den veckans mål,
+  // inte ett senare). Samma regel avgör vilket mål en tidigare uppföljning gällde – också med två rapporter samma dag.
+  const goalBefore = (d: LocalDate) => lastOf(approved.filter((x) => dayOf(x.heldAt) < d && hasGoal(x)));
+  const goalRow = goalBefore(day);
   if (!goalRow) return { week, followUp: { ask: false, goal: null, answered: null }, newGoal };
-  // Redan uppföljt: en senare godkänd rapport med uppföljning innan nästa nya mål sattes (uppföljningen hör till det målet).
-  const nextGoalRow = approved.find((x) => x.heldAt > goalRow.heldAt && hasGoal(x)) ?? null;
-  const followed = approved.some((x) => x.heldAt > goalRow.heldAt && x.goalStatus != null && (!nextGoalRow || x.heldAt <= nextGoalRow.heldAt));
+  // Redan uppföljt: en godkänd rapport med uppföljning som enligt samma regel gällde det här målet.
+  const followed = approved.some((x) => x.goalStatus != null && goalBefore(dayOf(x.heldAt))?.id === goalRow.id);
   if (followed) return { week, followUp: { ask: false, goal: null, answered: null }, newGoal };
   return { week, followUp: { ask: true, goal: goalRow.nextGoal.trim(), answered: null }, newGoal };
 }

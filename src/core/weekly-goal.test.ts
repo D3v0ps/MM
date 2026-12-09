@@ -32,7 +32,7 @@ describe("veckomålet i mötesrapporten", () => {
     expect(s.newGoal).toEqual({ ask: true, answered: null });
   });
 
-  it("var fråga för sig: ett nytt mål på måndagen stoppar inte uppföljningen av förra veckans mål på torsdagen", () => {
+  it("var fråga för sig: ett nytt mål på måndagen stoppar inte uppföljningen på torsdagen – den gäller det senaste målet före mötets dag", () => {
     const rows = [ci("a", "2027-01-25T10:00", "yes", "Skicka tre ansökningar"), ci("b", "2027-02-01T10:00", null, "Ringa två arbetsgivare")];
     const s = weekGoalState(rows, "2027-02-04");
     expect(s.newGoal).toEqual({ ask: false, answered: "Ringa två arbetsgivare" });
@@ -79,6 +79,18 @@ describe("veckomålet i mötesrapporten", () => {
     // Har målet redan följts upp senare (den 25 januari, innan nästa mål sattes) frågas det inte igen.
     const followed = [rows[0], ci("c", "2027-01-25T10:00", "partly", "Gå på en rekryteringsträff")];
     expect(weekGoalState(followed, "2027-01-19").followUp).toEqual({ ask: false, goal: null, answered: null });
+  });
+
+  it("två mötesrapporter samma dag: uppföljningen på eftermiddagen hör till målet före dagen – morgonens mål frågas nästa gång", () => {
+    const rows = [
+      ci("a", "2027-01-18T10:00", null, "Skicka tre ansökningar"),
+      ci("b", "2027-01-25T08:00", null, "Ringa två arbetsgivare"),
+    ];
+    // Andra mötet samma dag frågar om målet före dagen (den 18 januari), inte om morgonens mål.
+    expect(weekGoalState(rows, "2027-01-25").followUp).toEqual({ ask: true, goal: "Skicka tre ansökningar", answered: null });
+    const answered = [...rows, ci("c", "2027-01-25T14:00", "yes", "")];
+    // Uppföljningen den 25 januari gällde målet från den 18 januari – morgonens mål är inte uppföljt och frågas nästa vecka.
+    expect(weekGoalState(answered, "2027-02-01").followUp).toEqual({ ask: true, goal: "Ringa två arbetsgivare", answered: null });
   });
 
   it("tomt eller blankt mål räknas inte som ett mål", () => {
