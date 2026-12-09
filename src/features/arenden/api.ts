@@ -1207,11 +1207,14 @@ export const caseNoteSave = command("arenden.noteSave", z.object({
   invalidates: ["aktiviteter.visa", ...CASE_GOAL_WRITES],
 }).returns<Result<{ noteId: string; goals: NoteGoalsOutcome | null }, "not_found" | "forbidden" | "not_author" | "locked" | "pnr" | "date">>();
 
-/** Ta bort (dölja) en anteckning: författaren, eller samordnare och avtalsansvarig i avtalet. Inget raderas på riktigt. */
+/**
+ * Ta bort (dölja) en anteckning: författaren, eller samordnare och avtalsansvarig i avtalet. Inget raderas på riktigt. DELMAL:
+ * fliken Delmål visar anteckningen som underlag för ett uppnått delmål ("Anteckning 29 jan 2027") – en borttagen visas inte.
+ */
 export const caseNoteRemove = command("arenden.noteRemove", z.object({
   caseId: IdSchema,
   noteId: IdSchema,
-}), { invalidates: ["arenden.kortTidslinje", "arenden.kortAnteckningar", "arenden.kortOversikt", "arenden.kortManad", "arenden.kortHistorik", "coach.assessmentPage", "aktiviteter.visa", ...LOG] }).returns<Result<object, "not_found" | "forbidden" | "not_author" | "locked">>();
+}), { invalidates: ["arenden.kortTidslinje", "arenden.kortAnteckningar", "arenden.kortOversikt", "arenden.kortManad", "arenden.kortHistorik", "coach.assessmentPage", "aktiviteter.visa", DELMAL, ...LOG] }).returns<Result<object, "not_found" | "forbidden" | "not_author" | "locked">>();
 
 // ---------------------------------------------------------------- Flik: Månadsunderlag (?flik=manad)
 /** Det som saknas innan månadsrapporten kan godkännas – bara antal, aldrig text (monthlyGaps i rapporter/model.ts). */

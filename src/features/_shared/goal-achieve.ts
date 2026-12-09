@@ -121,6 +121,17 @@ const errorCode = (e: unknown): string => {
   return typeof x?.code === "string" && x.code ? x.code : typeof x?.name === "string" && x.name ? x.name : "error";
 };
 
+/** Står delmålet som Uppnått med anteckningen som underlag? Efter ett fel i achieveGoal – false också när läsningen misslyckas. */
+async function achievedByNote(ctx: Ctx, c: Case, g: ProgressGoal, noteId: string): Promise<boolean> {
+  try {
+    const now = await ctx.repo.table("case_progress_goals").first({ caseId: c.id, goalId: g.id });
+    return now?.status === "achieved" && now.evidenceKind === "case_note" && now.evidenceId === noteId;
+  } catch (e) {
+    console.error("delmålen: läget kunde inte läsas efter ett fel", errorCode(e));
+    return false;
+  }
+}
+
 /** Beskedet i anteckningen – kortare än på fliken Delmål (där står "Ladda om sidan."). */
 const NOTE_TEXT: Record<AchieveFail["error"], string | null> = {
   wrong_status: "Delmål kan markeras när insatsen har startat.",
@@ -173,7 +184,12 @@ export async function achieveGoalsFromNote(ctx: Ctx, c: Case, note: { id: string
       } catch (e) {
         // Databasen nekade raden (till exempel ett delmål som inaktiverats under tiden) – de andra delmålen prövas ändå.
         console.error("delmålen: ett delmål i anteckningen kunde inte markeras", errorCode(e));
-        out.failed.push({ goalId: g.id, label: g.label, text: NOT_SAVED });
+        // Felet kan ha kommit efter att raden sparats (till exempel loggraden): står delmålet nu som Uppnått med anteckningen som
+        // underlag är det uppnått – och räknas med i förslaget. Läsningen har ett eget försök, så att de andra delmålen prövas.
+        if (await achievedByNote(ctx, c, g, note.id)) {
+          out.achieved.push(g.id);
+          achieved.push(g);
+        } else out.failed.push({ goalId: g.id, label: g.label, text: NOT_SAVED });
       }
     }
     const b = await proposeAfterGoals(ctx, c, achieved);

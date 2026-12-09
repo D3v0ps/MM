@@ -757,6 +757,13 @@ Kontroll efteråt (i SQL Editor):
 
 **Återställning:** `drop trigger if exists reports_customer_summary_guard on public.reports; drop function if exists mm.guard_customer_summary();` – appen fungerar med och utan triggern.
 
+### Uppnådda delmål i anteckningen (Karims beslut 2026-12-09) – ingen migration, bara koden
+
+SPEC beslutsblocket 2026-12-09: **Skriv anteckning** på deltagarkortet har valet **Uppnådda delmål**. Samma kommando sparar anteckningen och markerar delmålen med samma kärna och behörighet som Markera uppnått – anteckningen som underlag, anteckningens dag som datum – och Progression och resultat prövas och skickas som i dag (`bonus.autoSubmit`). Ingen migration, ingen konfiguration och ingen SQL: databasen tar redan emot en anteckning som underlag (`case_progress_goals.evidence_kind = 'case_note'`, 0043). Ingen AI.
+
+- Prova i testmiljön (påhittade testdata), aldrig i produktionen – ett delmål som räknas mot steg 1–2 skickar progressionen till kommunen. Som coach: ett pågående ärende → **Skriv anteckning** → **Välj delmål** under **Uppnådda delmål** → kryssa i ett delmål och spara. Fliken **Delmål** visar delmålet som Uppnått med "Anteckning <datum>" som underlag. Ett datum före insatsens start med valda delmål stoppas i dialogen med felet vid **Datum**.
+- Återställning: driftsätt den förra versionen av koden. Delmål som redan markerats från en anteckning står kvar som vanliga uppnådda delmål med anteckningen som underlag.
+
 ### Så läggs kollegor till (ingen SQL)
 
 1. Logga in som systemadministratör (Karim eller Ali) → **Användare och roller** (`/admin/anvandare`) → **Lägg till kollega**.

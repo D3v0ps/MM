@@ -441,7 +441,9 @@ Skriver du en anteckning om något som deltagaren har klarat? Markera delmålet 
 2. Tryck på **Välj delmål** under **Uppnådda delmål** och kryssa i dem.
 3. Tryck på **Spara anteckningen**.
 
-Delmålen blir uppnådda med anteckningens datum, och anteckningen blir underlaget. Kunde ett delmål inte markeras sparas anteckningen ändå, och kvittensen säger vilket delmål och varför. Valet finns när insatsen har startat.
+Delmålen blir uppnådda med anteckningens datum, och anteckningen blir underlaget. Datumet kan inte vara före insatsens startdatum när du har valt delmål. Då står felet vid **Datum** och inget sparas – ändra datumet eller ta bort kryssen. Kunde ett delmål inte markeras sparas anteckningen ändå, och kvittensen säger vilket delmål och varför. Valet finns när insatsen har startat.
+
+Tar du bort anteckningen står delmålet kvar som uppnått. Vill du ändra det trycker du på **Ångra** på fliken **Delmål**.
 
 Delmålen sätts på tillfällena med **Tränar delmål**: i Ny aktivitet, i en återkommande aktivitet och i deltagarens egna tillfällen (**Lägg till aktivitet** och **Ändra tid**). Coachen, samordnaren och avtalsansvarig markerar uppnått. Avtalsansvarig bestämmer vilka delmål som finns.
 

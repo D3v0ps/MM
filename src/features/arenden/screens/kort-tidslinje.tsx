@@ -9,6 +9,7 @@ import { useCommand, useQuery } from "@/shell/backend";
 import { useNav } from "@/shell/nav";
 import { useSession } from "@/shell/session";
 import { CASE_NOTE_AUDIENCE_LABEL, CASE_NOTE_KIND_LABEL, obstaclesLabel } from "@/core/labels";
+import { achievedOnProblem } from "@/core/progress-goals";
 import { dayOf, fmtDateTime, MONTHS } from "@/core/time";
 import { looksLikePnr } from "@/core/validation";
 import { CASE_NOTE_KINDS, CASE_NOTE_MAX, type CaseNoteAudience, type CaseNoteKind } from "@/data/schema";
@@ -326,13 +327,28 @@ const AUDIENCE_TEXT: Record<CaseNoteAudience, string> = { full: CASE_NOTE_AUDIEN
 
 /**
  * Uppnådda delmål att välja i en ny anteckning (Karims beslut 2026-12-09): bara när den som skriver får markera delmål (canEdit –
- * samma som Markera uppnått, insatsen har startat) och bara aktiva delmål som inte redan är uppnådda i ärendet.
+ * samma som Markera uppnått, insatsen har startat) och startdatumet inte är efter i dag (anteckningen kan inte ha ett senare datum,
+ * så inget delmål skulle kunna markeras). Delmål som inte redan är uppnådda i ärendet – ett inaktiverat bara när det redan tränas
+ * (samma villkor som Markera uppnått på fliken Delmål). active: true – valet visar annars inte ett inaktiverat delmål.
  */
 export function achievableGoals(v: CaseGoalsView | undefined): GoalPickerArea[] {
   if (!v?.on || !v.canEdit) return [];
+  if (v.minDate && v.minDate > v.today) return [];
   return v.areas
-    .map((a) => ({ key: a.key, label: a.label, goals: a.goals.filter((g) => !g.inactive && g.state !== "achieved").map((g) => ({ id: g.goalId, label: g.label, active: true })) }))
+    .map((a) => ({
+      key: a.key, label: a.label,
+      goals: a.goals.filter((g) => g.state !== "achieved" && !(g.inactive && g.state === "none")).map((g) => ({ id: g.goalId, label: g.label, active: true })),
+    }))
     .filter((a) => a.goals.length);
+}
+
+/**
+ * Datumet när Uppnådda delmål är valda: samma prövning som Markera uppnått (i dag eller tidigare, inte före insatsens start) –
+ * dialogen stoppar innan något sparas och visar felet vid Datum. null = godkänt eller inga delmål valda.
+ */
+export function noteGoalsDateProblem(date: string, goalIds: readonly string[], v: CaseGoalsView | undefined): string | null {
+  if (!goalIds.length || !v?.on) return null;
+  return achievedOnProblem(date, v.minDate, v.today);
 }
 
 /** Kvittensen efter Spara: anteckningen, de uppnådda delmålen och Progression och resultat – och varför ett delmål inte markerades. */
@@ -371,6 +387,11 @@ export function NoteDialog({ card, note, onClose, presetKind }: { card: TabProps
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) e.date = "Välj datum.";
     else if (date > today) e.date = "Datumet kan inte vara senare än i dag.";
     else if (date < minDate) e.date = "Datumet kan inte vara före beställningen.";
+    else {
+      // Valda delmål: anteckningen får vara från beställningen, delmålen först från startdatumet – stoppas här, som i Markera uppnått.
+      const goalsDate = noteGoalsDateProblem(date, goalIds, goalsQ.data);
+      if (goalsDate) e.date = goalsDate;
+    }
     const text = body.trim();
     if (!text) e.body = "Skriv en anteckning.";
     else if (text.length > CASE_NOTE_MAX) e.body = `Anteckningen får vara högst ${CASE_NOTE_MAX} tecken.`;
@@ -463,7 +484,20 @@ export function NoteDialog({ card, note, onClose, presetKind }: { card: TabProps
           {tooLong ? `Anteckningen får vara högst ${CASE_NOTE_MAX} tecken.` : ""}
         </span>
       </Field>
-      {goalAreas.length > 0 && <GoalPicker areas={goalAreas} value={goalIds} onChange={setGoalIds} idPrefix="note" legend="Uppnådda delmål" testId="uppnadda-delmal" />}
+      {goalAreas.length > 0 && (
+        <GoalPicker
+          areas={goalAreas}
+          value={goalIds}
+          onChange={(ids) => {
+            setGoalIds(ids);
+            // Felet vid Datum kan bero på delmålen – prövas igen vid Spara.
+            if (err.date) setErr({ ...err, date: undefined });
+          }}
+          idPrefix="note"
+          legend="Uppnådda delmål"
+          testId="uppnadda-delmal"
+        />
+      )}
       {/* Frågan som etikett och knappen (Karims designregel 2026-11-27) – ingen förklaring. */}
       {eventLink && (
         <div className="flex flex-wrap items-center gap-2">
