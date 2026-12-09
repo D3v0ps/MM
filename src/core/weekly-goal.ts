@@ -2,9 +2,9 @@
 // gång i veckan max. Och den är obligatorisk just nu, den ska inte vara det."). Båda frågorna – uppföljningen ("Nådde deltagaren
 // målet …?") och Nytt veckomål – är valfria och ställs högst en gång per ISO-vecka, var fråga för sig. Veckan räknas ur mötets
 // dag, inte ur dagens datum. Bara godkända mötesrapporter räknas – aldrig den öppna rapporten och aldrig ett utkast. Den godkända
-// kartläggningens Första veckomål är en reserv: det följs upp bara när ingen godkänd mötesrapport före mötets dag har satt ett mål,
-// och först dagen efter kartläggningens godkännande. Det är inget svar på veckans fråga Nytt veckomål. Deltagarkortets Nästa mål
-// räknas med samma regler (currentGoal).
+// kartläggningens Första veckomål är en reserv (Karims beslut 2026-12-09: "Mötesrapportens mål"): det följs upp bara när ingen
+// godkänd mötesrapport före mötets dag har satt ett mål, och först dagen efter kartläggningens godkännande. Det är inget svar på
+// veckans fråga Nytt veckomål. Deltagarkortets Nästa mål räknas med samma regler (currentGoal).
 import type { CheckIn, GoalStatus, IntakeAssessment } from "@/data/schema";
 import { dayOf, isoWeek, type LocalDate, type LocalDateTime, type WeekKey } from "./time";
 
