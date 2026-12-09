@@ -35,6 +35,19 @@ describe("contactRows", () => {
     expect(JSON.stringify(rows)).not.toMatch(/ring mamma|inte-en-adress/);
   });
 
+  it("en adress med semikolon eller komma kommer aldrig med – den skulle bli två mottagare i Dold kopia", () => {
+    const odd = [
+      src({ caseId: "case-7", caseNumber: "BOT-27-0007", email: "anna;bo@example.invalid" }),
+      src({ caseId: "case-8", caseNumber: "BOT-27-0008", email: "cia,dan@example.invalid" }),
+      src({ caseId: "case-9", caseNumber: "BOT-27-0009", email: " eva@example.invalid " }),
+    ];
+    const rows = contactRows(odd, { telavox: false });
+    expect(rows.map((r) => r.email)).toEqual([null, null, "eva@example.invalid"]);
+    const r = contactRecipients(rows, "email");
+    expect(r).toMatchObject({ text: "eva@example.invalid", recipients: 1, caseIds: ["case-9"], missing: 2 });
+    expect(contactSheet(rows, { telavox: false }).counts.missingEmail).toBe(2);
+  });
+
   it("utan Telavox i avtalet finns ingen adress för SMS via Telavox", () => {
     expect(contactRows(SOURCES, { telavox: false }).every((r) => r.telavox === null)).toBe(true);
   });

@@ -31,7 +31,7 @@ export type ContactRow = {
   caseNumber: string;
   firstName: string;
   lastName: string;
-  /** Giltig e-postadress, annars null. */
+  /** Giltig e-postadress utan semikolon eller komma, annars null. */
   email: string | null;
   /** Svenskt nummer som "070-123 45 67", utländskt i E.164 – null när numret inte går att tolka. */
   phone: string | null;
@@ -40,6 +40,15 @@ export type ContactRow = {
   /** "0701234567@sms.telavox.se" – null utan Telavox i avtalet eller utan svenskt mobilnummer. */
   telavox: string | null;
 };
+
+/**
+ * E-postadressen att använda: giltig (hasEmail) och utan semikolon eller komma – de skiljer mottagarna åt i Outlook, så
+ * "anna;bo@example.invalid" skulle bli två mottagare i Dold kopia (en av dem en annan adress). Annars null.
+ */
+function emailCell(raw: string | null): string | null {
+  const s = String(raw ?? "").trim();
+  return hasEmail(s) && !/[;,]/.test(s) ? s : null;
+}
 
 /** Telefonnumret att visa: svenskt med riktnummer och grupper, utländskt i E.164. Aldrig fritext. */
 function phoneCell(raw: string | null): string | null {
@@ -57,7 +66,7 @@ export function contactRows(src: readonly ContactSource[], opts: { telavox: bool
       caseNumber: s.caseNumber,
       firstName: s.firstName.trim(),
       lastName: s.lastName.trim(),
-      email: hasEmail(s.email) ? String(s.email).trim() : null,
+      email: emailCell(s.email),
       phone: phoneCell(s.phone),
       area: s.area,
       contact: s.contact,
