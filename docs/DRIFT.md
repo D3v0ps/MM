@@ -780,7 +780,7 @@ Kontroll efteråt (i SQL Editor):
 - `select count(*) from public.progress_goals where id ~ '^pg-c-bot-(2[89]|[3-6][0-9]|7[01])$' and active;` svarar 44.
 - `select id, step_items from public.progress_goals where step_items <> '{}' and id ~ '^pg-c-bot-(2[89]|[3-6][0-9]|7[01])$' order by id;` ger åtta rader: 35–40 `{teknisk_kompetens}`, 49 `{branschintroduktion}`, 62 `{arbetsgivarnara}`.
 - `select action, details from public.audit_log where id like 'log-delmal-2026-12-09-%';` ger en rad med `{"count": 44, "decision": "2026-12-09"}`.
-- Prova i appen: som avtalsansvarig visar **Avtalet → Delmål** de nya delmålen sist i varje område, AI-delmålen efter varandra i Digital självständighet. Som coach öppnar **Progression och resultat → Genomförd teknisk kompetensutveckling** en dialog med sju delmål (27 och 35–40). Kommunen ser ingen skillnad.
+- Prova i appen: som avtalsansvarig visar **Avtalet → Delmål** de nya delmålen sist i varje område, AI-delmålen efter varandra i Digital självständighet. Som coach öppnar **Progression och resultat → Genomförd teknisk kompetensutveckling** en dialog med sju delmål (27 och 35–40) – sex (35–40) så länge `supabase/manual/2026-12-teknisk-kompetens-botkyrka.sql` inte är körd, eftersom 27 räknas mot punkten först efter den. Kommunen ser ingen skillnad.
 
 **Återställning** (tar aldrig bort något): inaktivera de nya delmålen i en egen transaktion med SQL:en sist i den manuella filen (en rad `progress_goal.deactivated` per delmål). Det som redan är uppnått står kvar och räknas fortfarande mot punkterna (SPEC beslutet 2026-11-11); skickade och fakturerade steg ändras aldrig. Koden behöver inte återställas.
 
