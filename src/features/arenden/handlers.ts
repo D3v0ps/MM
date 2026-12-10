@@ -39,6 +39,7 @@ import {
   WEEKDAYS, type LocalDateTime,
 } from "@/core/time";
 import { by, groupBy, uniq } from "@/core/util";
+import { currentGoal, intakeGoalOf } from "@/core/weekly-goal";
 import { absenceCount, absenceCountText, absenceDeviationMonth, otherDeviationMonth } from "@/core/deviations";
 import { otherDeviationLockFor } from "../_shared/other-deviation";
 import { START_CHANGERS, startChangeBlockedText } from "@/core/start-date";
@@ -1522,7 +1523,7 @@ handleQuery(caseOverview, { roles: CASE_ROLES }, async (ctx, p): Promise<CaseOve
   // Kortet Filer följer med Översikt (inget eget anrop) – bara för samordnare, avtalsansvarig och coach med full åtkomst. Kortet
   // Senaste anteckningar likaså (de tre senaste, samma läsning som fliken Anteckningar – TEAM_TABS har fliken).
   const [db, files, notes] = await Promise.all([
-    loadDb(ctx.repo, ["activities", "attendance", "check_ins", "placements", "employers"], { activities: q, attendance: q, check_ins: q, placements: q }),
+    loadDb(ctx.repo, ["activities", "attendance", "check_ins", "intake_assessments", "placements", "employers"], { activities: q, attendance: q, check_ins: q, intake_assessments: q, placements: q }),
     participantFilesFor(ctx, c, L.access),
     notesView(ctx, L, 3),
   ]);
@@ -1540,7 +1541,15 @@ handleQuery(caseOverview, { roles: CASE_ROLES }, async (ctx, p): Promise<CaseOve
   return {
     nextMeeting,
     closed: c.status === "closed" || c.status === "declined",
-    latest: lc ? { overallStatus: lc.overallStatus, heldAt: lc.heldAt, mode: lc.mode, goalStatus: lc.goalStatus, nextGoal: lc.nextGoal, note: lc.note } : null,
+    // Nästa mål: det senaste veckomålet (finns inget i en mötesrapport, kartläggningens Första veckomål) som ingen godkänd
+    // mötesrapport på en senare dag har följt upp – samma regel som mötets uppföljningsfråga (currentGoal,
+    // src/core/weekly-goal.ts; veckomålet är valfritt sedan Karims beslut 2026-12-09).
+    latest: lc
+      ? {
+        overallStatus: lc.overallStatus, heldAt: lc.heldAt, mode: lc.mode, goalStatus: lc.goalStatus,
+        nextGoal: currentGoal(checkInsOf(db, c.id), intakeGoalOf(intakeOf(db, c.id))), note: lc.note,
+      }
+      : null,
     drafts: { count: drafts.length, ai: drafts.some((x) => !!x.ai) },
     weeksLabel: w4.label,
     attendance: summary(attendanceStats(db, c.id, w4.from, w4.to, env)),

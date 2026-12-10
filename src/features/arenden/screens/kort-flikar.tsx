@@ -91,7 +91,8 @@ export function TabOversikt({ card, setTab }: TabProps) {
                         <Status value={lc.overallStatus} />
                       </div>
                       <div className="text-body text-text-muted">
-                        {cap(fmtWeekday(lc.heldAt))} · {lc.mode ? MODE[lc.mode] || lc.mode : "–"} · veckomål: {(lc.goalStatus && GOAL[lc.goalStatus]) || "Ej angivet"}
+                        {cap(fmtWeekday(lc.heldAt))} · {lc.mode ? MODE[lc.mode] || lc.mode : "–"}
+                        {lc.goalStatus && GOAL[lc.goalStatus] ? ` · veckomål: ${GOAL[lc.goalStatus]}` : ""}
                       </div>
                       {lc.nextGoal && (
                         <div>

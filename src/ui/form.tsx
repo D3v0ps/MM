@@ -264,7 +264,13 @@ type SegBase<V extends string> = {
   /** Ett kommando pågår för gruppen: klick ignoreras (aria-disabled, aria-busy) men fokus stannar kvar – som Button pending. */
   busy?: boolean;
 };
-type SegSingle<V extends string> = SegBase<V> & { multi?: false; value: V | null | undefined; onValueChange: (value: V) => void };
+type SegSingle<V extends string> = SegBase<V> & {
+  multi?: false;
+  value: V | null | undefined;
+  onValueChange: (value: V) => void;
+  /** Valfritt enkelval: ett andra klick på det valda anropar onClear (töm valet). Bara där ett tomt svar är tillåtet – aldrig för obligatoriska val. */
+  onClear?: () => void;
+};
 type SegMulti<V extends string> = SegBase<V> & { multi: true; value: readonly V[] | null | undefined; onValueChange: (value: V[]) => void };
 
 const SEG_TONE = {
@@ -273,7 +279,7 @@ const SEG_TONE = {
   red: "aria-pressed:border-[3px] aria-pressed:border-rod aria-pressed:bg-vit aria-pressed:text-antracit",
 } as const;
 
-/** Knappgrupp för snabba val (ett klick). multi = flerval (value är en lista). Knapparna har aria-pressed. */
+/** Knappgrupp för snabba val (ett klick). multi = flerval (value är en lista), onClear = valfritt enkelval. Knapparna har aria-pressed. */
 export function Seg<V extends string>(props: SegSingle<V> | SegMulti<V>) {
   const f = useContext(FieldContext);
   const { options, ariaLabel, id, className, busy } = props;
@@ -283,7 +289,8 @@ export function Seg<V extends string>(props: SegSingle<V> | SegMulti<V>) {
     if (props.multi) {
       const cur = [...(props.value ?? [])];
       props.onValueChange(cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v]);
-    } else props.onValueChange(v);
+    } else if (props.onClear && props.value === v) props.onClear();
+    else props.onValueChange(v);
   };
   return (
     <div

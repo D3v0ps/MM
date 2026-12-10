@@ -27,3 +27,24 @@ describe("Seg busy", () => {
     expect(onChange).toHaveBeenCalledWith("Närvarande");
   });
 });
+
+describe("Seg onClear (valfritt enkelval, Karims beslut 2026-12-09 om veckomålet)", () => {
+  it("onClear: ett andra klick på det valda tömmer valet; ett annat val byter", () => {
+    const onChange = vi.fn();
+    const onClear = vi.fn();
+    render(<Seg ariaLabel="Veckomål uppnått" value="yes" onValueChange={onChange} onClear={onClear} options={[{ value: "yes", label: "Ja" }, { value: "no", label: "Nej" }]} />);
+    const yes = screen.getByRole("button", { name: "Ja" });
+    expect(yes.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(yes);
+    expect(onClear).toHaveBeenCalledTimes(1);
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Nej" }));
+    expect(onChange).toHaveBeenLastCalledWith("no");
+  });
+  it("utan onClear: ett andra klick på det valda behåller valet (obligatoriska val som samlad status och närvaro)", () => {
+    const onChange = vi.fn();
+    render(<Seg ariaLabel="Samlad status" value="green" onValueChange={onChange} options={[{ value: "green", label: "Grön" }, { value: "red", label: "Röd" }]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Grön" }));
+    expect(onChange).toHaveBeenLastCalledWith("green");
+  });
+});

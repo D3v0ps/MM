@@ -1,5 +1,7 @@
 // Progressionsbevakning och personliga notiser (Miljonbemannings interna regler, org_settings.notifications).
 // Coachen får påminnelse efter en vecka utan progression; efter två veckor i rad eskaleras ärendet till chef/controller.
+// Ingen progression = veckomålet inte uppnått (Nej) eller ingen godkänd mötesrapport. Veckomålet är valfritt (Karims beslut
+// 2026-12-09): en godkänd mötesrapport utan uppföljning räcker som progression den veckan.
 // Varje notis har exakt en mottagare. Eskaleringar räknas bara fram för rollerna i escalateTo – coachen ser dem aldrig.
 import type { AppNotifyChannel } from "./config";
 import type { Role } from "@/api/roles";
@@ -18,7 +20,9 @@ export type WeekProgress = {
 };
 
 /**
- * Progression en viss vecka: godkänd avstämning med veckomålet Ja eller Delvis.
+ * Progression en viss vecka, i den här ordningen: en godkänd mötesrapport med veckomålet Ja eller Delvis; Nej i en godkänd
+ * mötesrapport ger ingen progression (också med en annan godkänd rapport samma vecka); annars räcker en godkänd mötesrapport
+ * (veckomålet är valfritt, Karims beslut 2026-12-09); bara utkast eller inget möte ger ingen progression.
  * Pausad vecka och startveckan räknas inte. null om ärendet inte pågick veckan.
  */
 export function weekProgress(c: Case, weekKey: WeekKey, db: Pick<Db, "check_ins">): WeekProgress | null {
@@ -31,6 +35,7 @@ export function weekProgress(c: Case, weekKey: WeekKey, db: Pick<Db, "check_ins"
   const approved = cis.filter((x) => x.status === "approved");
   if (approved.some((x) => x.goalStatus === "yes" || x.goalStatus === "partly")) return { key: weekKey, progress: true, reason: "Veckomålet uppnått helt eller delvis" };
   if (approved.some((x) => x.goalStatus === "no")) return { key: weekKey, progress: false, reason: "Veckomålet inte uppnått" };
+  if (approved.length) return { key: weekKey, progress: true, reason: "Mötesrapporten är godkänd" };
   if (cis.length) return { key: weekKey, progress: false, reason: "Mötesrapporten är inte godkänd" };
   return { key: weekKey, progress: false, reason: "Inget möte dokumenterat" };
 }
