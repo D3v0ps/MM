@@ -26,6 +26,7 @@ import { addDays, addMonths, addWorkingDays, dayOf, fmtDate, isoWeek, monday, mo
 import { coachCases, leadCoachFirstName } from "../_shared/coach-cases";
 import { by, uniq } from "@/core/util";
 import { weeklyReport } from "@/core/weekly-report";
+import { intakeGoalOf } from "@/core/weekly-goal";
 import type { Case, CheckIn, Contract, MonthlyPrefill, Person, Report } from "@/data/schema";
 // Mall 02:s listor (aktivitetstyper, hinder, veckomål per fas) och yrkesspåren per avtalsområde. Samma listor som den
 // simulerade AI:n använder (src/features/_shared/ai-sim.ts) – flyttas till avtalskonfigurationen när mallarna är fastställda.
@@ -565,8 +566,8 @@ handleQuery(checkInPage, { roles: ["coach"] }, async (ctx, p) => {
   const me = ctx.actor.userId;
   const today = dayOf(env.now);
   const byCase = { caseId: c.id };
-  const db = await loadDb(ctx.repo, ["check_ins", "activities", "attendance", "consents", "case_team", "memberships", "profiles"], {
-    check_ins: byCase, activities: byCase, attendance: byCase, consents: byCase, case_team: byCase, memberships: { contractId: c.contractId },
+  const db = await loadDb(ctx.repo, ["check_ins", "intake_assessments", "activities", "attendance", "consents", "case_team", "memberships", "profiles"], {
+    check_ins: byCase, intake_assessments: byCase, activities: byCase, attendance: byCase, consents: byCase, case_team: byCase, memberships: { contractId: c.contractId },
   });
   const ci0 = p.checkInId ? db.check_ins.find((x) => x.id === p.checkInId) ?? null : null;
   // Utkastets avvikelse har gett kommunen en uppgift: Avbryt visar bara Behåll utkastet (samma regel som coach.checkinDiscard).
@@ -601,7 +602,11 @@ handleQuery(checkInPage, { roles: ["coach"] }, async (ctx, p) => {
     consentLanguage: person && CONSENT_LANGUAGES.includes(person.language) ? person.language : "lättläst svenska",
     checkIn: ci0 ? view(ci0) : null,
     drafts: checkInsOf(db, c.id).filter((x) => x.status === "draft").map((x) => ({ id: x.id, heldAt: x.heldAt, ai: !!x.ai })),
-    lastApproved: last ? { nextGoal: last.nextGoal, durationMin: last.durationMin, mode: last.mode } : null,
+    lastApproved: last ? { durationMin: last.durationMin, mode: last.mode } : null,
+    weekGoals: checkInsOf(db, c.id).filter((x) => x.status === "approved").map((x) => ({ id: x.id, heldAt: x.heldAt, status: "approved" as const, goalStatus: x.goalStatus, nextGoal: x.nextGoal })),
+    // Kartläggningens Första veckomål följs upp när ingen mötesrapport har satt ett mål – bara en godkänd kartläggning (samma
+    // läsregel som mötesrapporterna: intake_assessments_select = check_ins_select, notesRead i policy.ts).
+    intakeGoal: intakeGoalOf(intakeOf(db, c.id)),
     todayMeetingAt: meeting?.startsAt ?? null,
     watch: watch ? { streak: watch.streak, reason: watch.weeks[watch.weeks.length - 1].reason, weekKey: watch.lastWeek } : null,
     repeatedAbsence: rep ? { count: rep.length, withinDays: env.cfg.attendance.repeatedAbsenceRule.withinDays } : null,

@@ -37,6 +37,11 @@ const SUBPROCESSORS: SubprocessorView[] = [
   // Beslut 2026-10-09: 46elks (svenskt bolag, data i EU) för SMS och utringning till deltagare. Biträdesavtal krävs innan riktiga
   // deltagare får SMS, och Botkyrka ska godkänna underbiträdet (docs/DRIFT.md avsnitt 13).
   { id: "sms", name: "46elks (SMS och utringning)", what: "Kallelser och inbjudningar till deltagare – bara tid, plats och telefonnummer", where: "EU (svenskt bolag)", status: "chosen", us: false },
+  // Karims beslut 2026-12-09: kontaktlistans SMS via Telavox – ett mejl från Miljonbemannings Outlook till
+  // <mobilnummer>@sms.telavox.se. Telavox får numret och texten. Väntar på biträdesavtal, Botkyrkas godkännande och ett test-SMS
+  // (docs/DRIFT.md avsnitt 13, SPEC §13 fråga 54). Bolagets hemvist och var uppgifterna sparas är inte kontrollerade (us: false är inte
+  // bekräftat) – kontrolleras i biträdesavtalet.
+  { id: "telavox", name: "Telavox (SMS via e-post)", what: "SMS till deltagare från kontaktlistan – telefonnumret och texten", where: "Ej fastställd", status: "chosen", us: false },
   // SPEC §11 och docs/DRIFT.md avsnitt 4: Resend skickar notiser och inloggningskoder från notis@miljonmatch.se. Ska in i
   // PUB-avtalets förteckning över underbiträden och godkännas av Botkyrka.
   { id: "epost", name: "Resend (e-post)", what: "Notiser och inloggningskoder från notis@miljonmatch.se", where: "EU (Irland, eu-west-1)", status: "chosen", us: true },

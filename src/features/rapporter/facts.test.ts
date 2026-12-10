@@ -115,6 +115,23 @@ describe("bara godkända uppgifter och asOf", () => {
     const draft: Report = { ...dec, id: "rep-utkast", status: "draft", deliveredAt: null };
     expect((reportFacts(changed, draft, env) as MonthlyFacts).events.length).toBe(before.events.length + 1);
   });
+  it("veckomålet är valfritt (Karims beslut 2026-12-09): en godkänd avstämning utan uppföljning räknas som avstämning men i ingen av Ja/Delvis/Nej", () => {
+    const draft: Report = { ...dec, status: "draft", deliveredAt: null };
+    const base = reportFacts(db, draft, env) as MonthlyFacts;
+    const ci = db.check_ins.find((x) => x.caseId === dec.caseId && x.status === "approved" && x.heldAt.startsWith("2026-12") && x.goalStatus)!;
+    const changed: Db = { ...db, check_ins: db.check_ins.map((x) => (x.id === ci.id ? { ...x, goalStatus: null, nextGoal: "" } : x)) };
+    const live = reportFacts(changed, draft, env) as MonthlyFacts;
+    expect(live.checkInsApproved).toBe(base.checkInsApproved);
+    expect(Object.keys(live.goals).sort()).toEqual(["no", "partly", "yes"]);
+    expect(live.goals.yes + live.goals.partly + live.goals.no).toBe(base.goals.yes + base.goals.partly + base.goals.no - 1);
+    expect(live.goals[ci.goalStatus!]).toBe(base.goals[ci.goalStatus!] - 1);
+    // Meningen i avsnitt 3 behåller sin form (den läses tillbaka ur frysta rapporter).
+    expect((reportModel(changed, draft, env) as MonthlyModel).docText).toContain(goalSentence(live.goals));
+    // Ingen uppföljning alls i månaden: "framgår inte", som förut.
+    const none: Db = { ...db, check_ins: db.check_ins.map((x) => (x.caseId === dec.caseId && x.heldAt.startsWith("2026-12") ? { ...x, goalStatus: null } : x)) };
+    expect((reportFacts(none, draft, env) as MonthlyFacts).goals).toEqual({ yes: 0, partly: 0, no: 0 });
+    expect((reportModel(none, draft, env) as MonthlyModel).docText).toContain("Om veckomålet uppnåddes framgår inte av avstämningarna.");
+  });
   it("ett utkast till avstämning räknas inte", () => {
     const f = frozenFacts(db, dec, env) as MonthlyFacts;
     const ci = db.check_ins.find((x) => x.caseId === dec.caseId && x.status === "approved" && x.heldAt.startsWith("2026-12"))!;

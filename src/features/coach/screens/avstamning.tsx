@@ -17,6 +17,7 @@ import { looksLikePnr } from "@/core/validation";
 import { OTHER_OBSTACLE, OTHER_OBSTACLE_MAX } from "@/data/schema";
 import { fmtDuration, pct, plural } from "@/core/format";
 import { addDays, dayOf, fmtDate, fmtDateShort, fmtDateTime, fmtDateTimeLong, fmtWeekday, fmtWeekKey, monday } from "@/core/time";
+import { weekGoalState } from "@/core/weekly-goal";
 import { newEditSession, useAutosave, type AutosaveResult } from "@/shell/autosave";
 import { useCommand, useQuery, useQueryRunner } from "@/shell/backend";
 import { useDraft, useUnsavedGuard } from "@/shell/guard";
@@ -168,7 +169,7 @@ const DEV_ERR: Record<keyof Dev, string> = { description: "devDescription", acti
 const EMPTY_DEV: Dev = { description: "", action: "", ownerId: "", followUpOn: "", needsCustomerDecision: null };
 /** Fältet som felet gäller (länkarna i felsammanfattningen). ai pekar på första förslaget som väntar. */
 const ERROR_FIELD: Record<string, string> = {
-  goalStatus: "ci-goal", nextGoal: "ci-nextgoal", ec: "ci-ec", overallStatus: "ci-status", otherObstacle: "ci-obst-other",
+  ec: "ci-ec", overallStatus: "ci-status", otherObstacle: "ci-obst-other",
   devDescription: "dev-desc", devAction: "dev-action", devOwner: "dev-owner", devFollow: "dev-follow", devCust: "dev-cust",
 };
 const REC_LEAVE = "Inspelningen stoppas och försvinner. Lämna ändå?";
@@ -177,6 +178,9 @@ const ALREADY_APPROVED = "Mötesrapporten är redan godkänd – inget sparas. L
 const CONFLICT_TEXT = "Utkastet har ändrats i en annan flik eller på en annan enhet – ladda om sidan. Inget skrivs över.";
 const DRAFT_GONE_TEXT = "Utkastet är borttaget – inget sparas. Ladda om sidan.";
 const DEV_MISSING: Record<string, string> = { devDescription: "beskrivning", devAction: "åtgärd", devOwner: "ansvarig", devFollow: "uppföljningsdatum", devCust: "om kommunen behöver fatta beslut" };
+
+/** Ställs frågan i formuläret? Veckomålets två frågor bara när veckan inte redan har ett svar (Karims beslut 2026-12-09). */
+const fieldAsked = (f: AiField, followUp: boolean, newGoal: boolean): boolean => (f === "goalStatus" ? followUp : f === "nextGoal" ? newGoal : true);
 
 function sourceOf(ci: CheckInView | null): AiSource {
   if (!ci?.ai) return "recording";
@@ -280,6 +284,9 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
   const [showTranscript, setShowTranscript] = useState(false);
   const [consentInformed, setConsentInformed] = useState(false);
   const [consentLang, setConsentLang] = useState(v.consentLanguage);
+  // "Deltagaren återkallar" pågår (kommandot och frågorna som räknas om): knappen är upptagen och valet av indatasätt låst tills
+  // sidan har bytt till Manuellt – annars skriver det sena svaret över ett val som coachen hunnit göra under väntan.
+  const [revoking, setRevoking] = useState(false);
   // Fel från servern. Valideringsfelen räknas om medan coachen rättar (attempt = senaste försöket: godkänn eller utkast).
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [attempt, setAttempt] = useState<boolean | null>(null);
@@ -310,6 +317,13 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
   // Ett sparat utkast som inte är öppnat (t.ex. efter en omladdning): autosparningen skapar aldrig ett andra utkast –
   // coachen öppnar utkastet, eller sparar det här som ett nytt med "Spara utkast".
   const unopenedDraft = !ciId && !!draftElsewhere && !draftElsewhere.ai;
+  // Veckomålet (Karims beslut 2026-12-09): båda frågorna är valfria och ställs högst en gång per ISO-vecka, var fråga för sig –
+  // veckan räknas ur mötets dag (inte dagens datum). En fråga som inte ställs har inget AI-förslag att ta ställning till, inget
+  // beslut i ai_field_decisions (ingen människa har sett förslaget) och sparas tom. Kartläggningens Första veckomål följs upp när
+  // ingen godkänd mötesrapport före mötets dag har satt ett mål (en reserv, src/core/weekly-goal.ts).
+  const wg = weekGoalState(v.weekGoals, form.date || today, ciId, v.intakeGoal);
+  const askFollowUp = wg.followUp.ask;
+  const askNewGoal = wg.newGoal.ask;
 
   // ---- AI
   const decide = (field: AiField, dec: Clicked) => {
@@ -366,7 +380,7 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
     setSugg(s);
     setDecisions({});
     setAiMeta({ runId: res.runId, audioDeletedAt: res.audioDeletedAt, deleteBy: res.rawTranscriptDeleteBy, transcript: res.transcript });
-    const missing = AI_FIELDS.filter((f) => s[f]?.noEvidence).length;
+    const missing = AI_FIELDS.filter((f) => fieldAsked(f, askFollowUp, askNewGoal) && s[f]?.noEvidence).length;
     toast(
       `${audio ? "Förslagen är klara. Ljudet raderades direkt efter transkriberingen." : "Förslagen är klara. Granska varje förslag."}${missing ? ` ${plural(missing, "fält framgår", "fält framgår")} inte av underlaget – fyll i dem själv.` : ""}`,
     );
@@ -430,12 +444,12 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
     setSugg(s);
     setDecisions({});
     setAiMeta({ runId: result.runId, audioDeletedAt: result.audioDeletedAt, deleteBy: result.rawTranscriptDeleteBy, transcript: result.transcript });
-    const missing = AI_FIELDS.filter((f) => s[f]?.noEvidence).length;
+    const missing = AI_FIELDS.filter((f) => fieldAsked(f, askFollowUp, askNewGoal) && s[f]?.noEvidence).length;
     toast(`Förslagen är klara. Ljudet raderades direkt efter transkriberingen.${missing ? ` ${plural(missing, "fält framgår", "fält framgår")} inte av samtalet – fyll i dem själv.` : ""}`);
   };
   const aiActive = method === "ai" && !!sugg;
   const sOf = (f: AiField) => (sugg ? (sugg[f] as AiFieldSuggestion<unknown> | undefined) : undefined);
-  const pendingAi = aiActive ? AI_FIELDS.filter((f) => sOf(f) && !sOf(f)?.noEvidence && !decisions[f]) : [];
+  const pendingAi = aiActive ? AI_FIELDS.filter((f) => fieldAsked(f, askFollowUp, askNewGoal) && sOf(f) && !sOf(f)?.noEvidence && !decisions[f]) : [];
   /** Jämför fältets nuvarande värde med förslaget (ordning i listor spelar ingen roll). */
   const norm = (val: unknown): unknown =>
     Array.isArray(val)
@@ -466,8 +480,9 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
     durationMin: Number(form.durationMin),
     mode: form.mode,
     inputMethod: aiActive ? SOURCE[source].method : ("manual" as const),
-    goalStatus: form.goalStatus,
-    nextGoal: form.nextGoal.trim(),
+    // En fråga som inte ställs sparas tom (null och tom text) – också ett äldre värde i utkastet.
+    goalStatus: askFollowUp ? form.goalStatus : null,
+    nextGoal: askNewGoal ? form.nextGoal.trim() : "",
     phase: Number(form.phase),
     activitiesDone: form.activitiesDone,
     employerContacts: { count: form.ecCount, types: form.ecCount && form.ecCount !== "0" ? form.ecTypes : [] },
@@ -490,8 +505,6 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
   const validate = (approve: boolean) => {
     const e: Record<string, string> = {};
     if (approve) {
-      if (!form.goalStatus) e.goalStatus = "Välj om veckomålet är uppnått.";
-      if (!form.nextGoal.trim()) e.nextGoal = "Skriv ett nytt veckomål.";
       if (form.ecCount == null) e.ec = "Välj antal arbetsgivarkontakter.";
       if (!form.overallStatus) e.overallStatus = "Välj samlad status.";
       if (pendingAi.length) e.ai = `Ta ställning till alla AI-förslag innan du godkänner: ${pendingAi.map((f) => FIELD_LABEL[f].toLowerCase()).join(", ")}.`;
@@ -513,7 +526,7 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
   const shown: Record<string, string> = attempt === null ? errors : { ...validate(attempt), ...errors };
   // Det som saknas i avvikelsen – ett personnummer i texten är inget som saknas (felet står vid fältet).
   const devMissing = Object.keys(DEV_MISSING).filter((k) => shown[k] && shown[k] !== DEVIATION_PNR_TEXT).map((k) => DEV_MISSING[k]);
-  const summary = Object.entries(shown).map(([k, text]) => ({ id: k === "ai" ? (pendingAi[0] ? FIELD_ID[pendingAi[0]] : "ci-goal") : (ERROR_FIELD[k] ?? "ci-goal"), text }));
+  const summary = Object.entries(shown).map(([k, text]) => ({ id: k === "ai" ? (pendingAi[0] ? FIELD_ID[pendingAi[0]] : "ci-status") : (ERROR_FIELD[k] ?? "ci-status"), text }));
   const changeKey = JSON.stringify([form, dev]);
   const dirty = changeKey !== baseline;
   /** Avvikelsen i anropet (bara vid röd status). */
@@ -608,7 +621,8 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
     }
     // En pågående autosparning får bli klar först, så att godkännandet gäller samma utkast (aldrig två rader).
     await autosave.settle();
-    const decisionsLogged = approve && aiActive ? aiDecisionList() : [];
+    // En fråga som inte ställs (veckomålet, Karims beslut 2026-12-09) loggas aldrig – ingen människa har sett förslaget.
+    const decisionsLogged = approve && aiActive ? aiDecisionList().filter((x) => fieldAsked(x.field, askFollowUp, askNewGoal)) : [];
     const res = await save
       .run({
         caseId: c.caseId,
@@ -677,8 +691,7 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
       control
     );
   const goalSuggestions = (v.options.goalsByPhase[Number(form.phase)] ?? []).filter((x) => x !== form.nextGoal);
-  const prevGoal = last?.nextGoal;
-  const goalQuestion = prevGoal ? `Nådde deltagaren målet ”${prevGoal}”?` : "Nådde deltagaren veckomålet?";
+  const goalQuestion = wg.followUp.ask ? `Nådde deltagaren målet ”${wg.followUp.goal}”?` : "";
   const in7 = addDays(today, 7);
 
   return (
@@ -715,6 +728,7 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
             value={method}
             onValueChange={setMethod}
             options={[{ value: "manual", label: "Manuellt", icon: "edit" }, { value: "ai", label: "Med AI-stöd", icon: "sparkles" }]}
+            busy={revoking}
           />
           {method === "ai" && prot && <Notice tone="critical" title="AI används inte för det här ärendet" />}
           {method === "ai" && !prot && !consentOk && (
@@ -748,8 +762,12 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
                 {!sugg && !proc && (
                   <Button
                     kind="ghost"
+                    pending={revoking}
                     onClick={async () => {
+                      setRevoking(true);
                       const res = await consent.run({ caseId: c.caseId, value: "revoked" }).catch(() => null);
+                      // Låses upp i samma steg som bytet till Manuellt – coachens nästa val görs på det färdiga läget.
+                      setRevoking(false);
                       if (res && res.ok) {
                         toast("Samtycket är återkallat. Dokumentera manuellt.");
                         setMethod("manual");
@@ -832,24 +850,32 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
             )}
           </Section>
 
+          {/* Veckomålet (Karims beslut 2026-12-09): valfritt och högst en gång per ISO-vecka, var fråga för sig. Har veckan redan ett svar i en godkänd mötesrapport visas svaret skrivskyddat i stället för frågan. */}
           <Section>
-            {pair(
-              "goalStatus",
-              // Etiketten är frågan med förra veckans mål (granskningen 2026-12-01) – målet hörs också med skärmläsare i knappgruppen.
-              <Field label={goalQuestion} id="ci-goal" required error={shown.goalStatus}>
-                <Seg id="ci-goal" ariaLabel={goalQuestion} value={form.goalStatus} onValueChange={(x) => setF("goalStatus", x)} options={GOAL_OPTIONS} />
-              </Field>,
-            )}
-            {pair(
-              "nextGoal",
-              <>
-                <Field label="Nytt veckomål" id="ci-nextgoal" required error={shown.nextGoal}>
-                  <Input value={form.nextGoal} onValueChange={(x) => setF("nextGoal", x)} maxLength={140} />
-                </Field>
-                {goalSuggestions.length > 0 && (
-                  <Chips label="Förslag på veckomål" items={goalSuggestions} onPick={(g) => setF("nextGoal", g)} />
-                )}
-              </>,
+            {wg.followUp.ask
+              ? pair(
+                "goalStatus",
+                // Etiketten är frågan med målet som följs upp (granskningen 2026-12-01) – målet hörs också med skärmläsare i knappgruppen.
+                // Valfri: ett andra klick på det valda tömmer valet.
+                <Field label={goalQuestion} id="ci-goal">
+                  <Seg<Goal> id="ci-goal" ariaLabel={goalQuestion} value={form.goalStatus} onValueChange={(x) => setF("goalStatus", x)} onClear={() => setF("goalStatus", null)} options={GOAL_OPTIONS} />
+                </Field>,
+              )
+              : wg.followUp.answered && <Kv items={[["Veckomål uppnått", GOAL_TEXT[wg.followUp.answered]]]} />}
+            {wg.newGoal.ask ? (
+              pair(
+                "nextGoal",
+                <>
+                  <Field label="Nytt veckomål" id="ci-nextgoal">
+                    <Input value={form.nextGoal} onValueChange={(x) => setF("nextGoal", x)} maxLength={140} />
+                  </Field>
+                  {goalSuggestions.length > 0 && (
+                    <Chips label="Förslag på veckomål" items={goalSuggestions} onPick={(g) => setF("nextGoal", g)} />
+                  )}
+                </>,
+              )
+            ) : (
+              <Kv items={[["Veckomål", wg.newGoal.answered]]} />
             )}
           </Section>
 

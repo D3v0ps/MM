@@ -251,7 +251,8 @@ som pekar på något annat än ett fel eller en räknare (id som slutar på `-er
 - **`TextArea`**: `rows?` (3).
 - **`Check`**: kryssruta med etikett, hela raden klickbar (44 px). `checked`, `onCheckedChange`, `disabled?`, `id?`, `invalid?` (felmarkering utan `Field`).
 - **`Seg`**: knappgrupp för snabba val (`aria-pressed`). `options: (V | { value, label, icon?, tone?: "green" | "yellow" | "red", lang?, dir?, disabled? })[]`,
-  `multi` = flerval (`value` är en lista). `ariaLabel?` – inuti ett `Field` namnges gruppen av fältets etikett.
+  `multi` = flerval (`value` är en lista). `ariaLabel?` – inuti ett `Field` namnges gruppen av fältets etikett. `onClear?` = valfritt
+  enkelval: ett andra klick på det valda tömmer valet (bara där ett tomt svar är tillåtet, t.ex. veckomålet – aldrig samlad status eller närvaro).
 - **`ErrorSummary`** (`items`, `title?`, `id?`) och **`focusErrorSummary(id)`** – GOV.UK-mönstret: efter ett misslyckat försök visas sammanfattningen
   överst med länkar till fälten och får fokus (`id` gör den fokuserbar). Används i kartläggningen; mötet visar den vid knapparna.
 

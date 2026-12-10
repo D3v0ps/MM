@@ -40,7 +40,9 @@ export function genMonthly(g: Gen) {
       const srcLabel = (ci: PCheckIn) => `Avstämning ${fmtDateShort(ci.heldAt)}`;
       const late = monthAtt.filter((x) => x.status === "late").length;
       const invalid = monthAtt.filter((x) => x.status === "absent_invalid").length;
-      const goalsMet = monthCis.filter((x) => x.goalStatus === "yes" || x.goalStatus === "partly");
+      // Bara mötesrapporter med uppföljning av veckomålet räknas (valfritt sedan Karims beslut 2026-12-09).
+      const followedUp = monthCis.filter((x) => x.goalStatus != null);
+      const goalsMet = followedUp.filter((x) => x.goalStatus === "yes" || x.goalStatus === "partly");
       const withAct = (t: string) => monthCis.filter((x) => (x.activitiesDone || []).includes(t));
       const allSrc = monthCis.map(srcLabel);
       /** AI-utkast med belägg ur godkända avstämningar och registrerad närvaro. Saknas belägg: "Framgår inte". */
@@ -50,7 +52,7 @@ export function genMonthly(g: Gen) {
         if (key === "arbetsgivarkontakter") return contacts ? { text: `Arbetsgivarkontakt registrerad ${contacts === 1 ? "en vecka" : `${contacts} veckor`} (${uniq(monthCis.flatMap((x) => (x.employerContacts && x.employerContacts.types) || [])).join(", ")}).`, sources: monthCis.filter(hasContact).map(srcLabel) } : { text: "Ingen arbetsgivarkontakt framgår av avstämningarna.", sources: allSrc, noEvidence: true };
         if (key === "yrkesfardigheter" && withAct("Yrkesspecifika moment").length) return { text: `Yrkesspecifika moment genomförda ${withAct("Yrkesspecifika moment").length} av ${monthCis.length} veckor.`, sources: withAct("Yrkesspecifika moment").map(srcLabel) };
         if (key === "beredskap" && withAct("Praktik/APL").length) return { text: `Har genomfört praktik ${withAct("Praktik/APL").length === 1 ? "en vecka" : `${withAct("Praktik/APL").length} veckor`} under månaden.`, sources: withAct("Praktik/APL").map(srcLabel) };
-        if (key === "sjalvstandighet" && monthCis.length) return { text: `Veckomålet uppnått helt eller delvis ${goalsMet.length} av ${monthCis.length} veckor.`, sources: allSrc };
+        if (key === "sjalvstandighet" && followedUp.length) return { text: `Veckomålet uppnått helt eller delvis ${goalsMet.length} av ${followedUp.length} veckor.`, sources: followedUp.map(srcLabel) };
         if (key === "digital_sjalvstandighet" && withAct("CV och ansökningar").length) return { text: `Har arbetat med CV och ansökningar ${withAct("CV och ansökningar").length === 1 ? "en vecka" : `${withAct("CV och ansökningar").length} veckor`}.`, sources: withAct("CV och ansökningar").map(srcLabel) };
         return nf;
       };

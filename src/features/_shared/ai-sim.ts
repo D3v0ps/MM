@@ -348,7 +348,9 @@ function simulatedDraftText(input: DraftInput, templateKey: DraftTemplateKey): D
   const invalid = att.filter((x) => x.status === "absent_invalid").length;
   const hasContact = (x: ApprovedCheckIn) => !!(x.employerContacts && x.employerContacts.count && x.employerContacts.count !== "0");
   const contacts = cis.filter(hasContact);
-  const goalsMet = cis.filter((x) => x.goalStatus === "yes" || x.goalStatus === "partly");
+  // Veckomålet är valfritt (Karims beslut 2026-12-09): bara mötesrapporter med uppföljning räknas (Y i "X av Y veckor").
+  const followedUp = cis.filter((x) => x.goalStatus != null);
+  const goalsMet = followedUp.filter((x) => x.goalStatus === "yes" || x.goalStatus === "partly");
   const withAct = (t: string) => cis.filter((x) => (x.activitiesDone || []).includes(t));
   const from = (text: string, used: ApprovedCheckIn[], extra: string[] = [], noEvidence = false): DraftText => ({
     text, sources: [...extra, ...used.map(srcLabel)], sourceIds: used.map((x) => x.id), noEvidence,
@@ -403,10 +405,10 @@ function simulatedDraftText(input: DraftInput, templateKey: DraftTemplateKey): D
     const used = withAct("Praktik/APL");
     return withLevel(from(`Har genomfört praktik ${weeksText(used.length)} under månaden.`, used), levelFrom(used.length >= 2 ? 2 : 1, used, key));
   }
-  if (key === "sjalvstandighet" && cis.length) {
-    const d = from(`Veckomålet uppnått helt eller delvis ${goalsMet.length} av ${cis.length} veckor.`, cis);
+  if (key === "sjalvstandighet" && followedUp.length) {
+    const d = from(`Veckomålet uppnått helt eller delvis ${goalsMet.length} av ${followedUp.length} veckor.`, followedUp);
     if (!goalsMet.length) return d;
-    return withLevel(d, levelFrom(cis.length >= 2 && goalsMet.length * 4 >= cis.length * 3 ? 2 : 1, goalsMet, key));
+    return withLevel(d, levelFrom(followedUp.length >= 2 && goalsMet.length * 4 >= followedUp.length * 3 ? 2 : 1, goalsMet, key));
   }
   if (key === "digital_sjalvstandighet" && withAct("CV och ansökningar").length) {
     const used = withAct("CV och ansökningar");

@@ -390,6 +390,8 @@ describe("underbiträden, integrationer och bakgrundsjobb", () => {
     expect(card("call").items).toEqual(expect.arrayContaining([["Status", "Inte kopplad"], ["Saknas i Vercel", "ELKS_API_USERNAME, ELKS_API_PASSWORD, MM_CALL_FROM, MM_CALL_AUDIO_URL"]]));
     // Underbiträdet: 46elks är valt och väntar på kommunens godkännande.
     expect(d.dataProtection?.subprocessors.find((x) => x.id === "sms")).toMatchObject({ name: "46elks (SMS och utringning)", status: "chosen", us: false });
+    // Telavox (kontaktlistan, Karims beslut 2026-12-09) väntar på biträdesavtal och Botkyrkas godkännande.
+    expect(d.dataProtection?.subprocessors.find((x) => x.id === "telavox")).toMatchObject({ name: "Telavox (SMS via e-post)", status: "chosen", us: false });
     // Kopplat (supabase-läget med variablerna): inga variabler visas.
     const on = testRuntime(undefined, { messaging: { sms: { connected: true, missing: [] }, call: { connected: false, missing: ["MM_CALL_AUDIO_URL (ska börja med https://)"] } } });
     const k = await on.query(adminIntegrations, {}, on.as("u-robin", "admin"));

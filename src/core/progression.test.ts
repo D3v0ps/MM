@@ -18,6 +18,32 @@ describe("progression per vecka", () => {
     expect(weekProgress(c, "2027-W04", draft)).toEqual({ key: "2027-W04", progress: false, reason: "Mötesrapporten är inte godkänd" });
     expect(weekProgress(c, "2027-W04", testDb())).toEqual({ key: "2027-W04", progress: false, reason: "Inget möte dokumenterat" });
   });
+  it("veckomålet är valfritt (Karims beslut 2026-12-09): en godkänd mötesrapport utan uppföljning räcker – aldrig 'inte godkänd'", () => {
+    const db = testDb({ check_ins: [mkCheckIn({ id: "ci", caseId: "c1", heldAt: "2027-01-26T10:00", goalStatus: null, nextGoal: "" })] });
+    expect(weekProgress(c, "2027-W04", db)).toEqual({ key: "2027-W04", progress: true, reason: "Mötesrapporten är godkänd" });
+    // Ett utkast samma vecka ändrar inget.
+    const withDraft = testDb({ check_ins: [...db.check_ins, mkCheckIn({ id: "ci2", caseId: "c1", heldAt: "2027-01-28T10:00", status: "draft", goalStatus: "no" })] });
+    expect(weekProgress(c, "2027-W04", withDraft)?.progress).toBe(true);
+  });
+  it("ordningen: Ja/Delvis före Nej, Nej före en annan godkänd rapport samma vecka", () => {
+    const rows = (...gs: ("yes" | "partly" | "no" | null)[]) => testDb({ check_ins: gs.map((g, i) => mkCheckIn({ id: `ci${i}`, caseId: "c1", heldAt: `2027-01-2${5 + i}T10:00`, goalStatus: g })) });
+    expect(weekProgress(c, "2027-W04", rows("no", "yes"))?.reason).toBe("Veckomålet uppnått helt eller delvis");
+    expect(weekProgress(c, "2027-W04", rows("no", null))).toEqual({ key: "2027-W04", progress: false, reason: "Veckomålet inte uppnått" });
+    expect(weekProgress(c, "2027-W04", rows(null, "no"))?.progress).toBe(false);
+    expect(weekProgress(c, "2027-W04", rows(null, null))?.reason).toBe("Mötesrapporten är godkänd");
+  });
+  it("veckor med godkänd mötesrapport utan uppföljning bryter raden – ingen påminnelse eller eskalering", () => {
+    const db = testDb({
+      cases: [c],
+      check_ins: [mkCheckIn({ id: "ci3", caseId: "c1", heldAt: "2027-01-19T10:00", goalStatus: null }), mkCheckIn({ id: "ci4", caseId: "c1", heldAt: "2027-01-26T10:00", goalStatus: null })],
+    });
+    expect(noProgressStreak(c, db, env)).toEqual({ streak: 0, weeks: [] });
+    expect(progressionWatch(db, {}, env)).toEqual([]);
+    expect(notificationsFor(db, "u-amira", "coach", env)).toEqual([]);
+    // Nej förra veckan och en godkänd rapport utan uppföljning veckan före: påminnelse bara för Nej-veckan.
+    const no = testDb({ ...db, check_ins: [db.check_ins[0], mkCheckIn({ id: "ci4", caseId: "c1", heldAt: "2027-01-26T10:00", goalStatus: "no" })] });
+    expect(noProgressStreak(c, no, env)).toEqual({ streak: 1, weeks: [{ key: "2027-W04", progress: false, reason: "Veckomålet inte uppnått" }] });
+  });
   it("startveckan och pausade veckor räknas inte; före start inget värde", () => {
     expect(weekProgress(c, "2027-W01", testDb())).toEqual({ key: "2027-W01", progress: null, reason: "Startvecka" });
     expect(weekProgress({ ...c, pausedWeeks: ["2027-W03"] }, "2027-W03", testDb())).toEqual({ key: "2027-W03", progress: null, reason: "Pausad" });

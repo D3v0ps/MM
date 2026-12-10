@@ -283,6 +283,23 @@ Listan börjar med **Alla ärenden i avtalet**. Välj **Mina ärenden** för att
 
 Du kan filtrera listan på **Yrkesområde**, **Nivå** och **Tagg**. Kolumnen **Nivå** visar deltagarens nivå. Samma filter finns i **Närvaro**.
 
+### Kontaktlista
+
+Samordnaren, avtalsansvarig och coachen kan ta ut deltagarnas e-post och telefonnummer. Kommunen och ekonomen kan inte det.
+
+1. Öppna **Ärenden** och tryck på **Hämta kontaktlista**.
+2. Välj **Vilka deltagare**: **Pågående och pausade**, **Bekräftade som inte har startat** eller alla tre. Välj **Yrkesområde**, **Huvudcoach** och – som coach – **Visa** om du bara vill ha några av dem. Valen från listan är redan ifyllda.
+3. Tryck på **Kopiera mottagare**. Adresserna kopieras med semikolon mellan. Klistra in dem i fältet **Dold kopia** – aldrig i **Till** eller **Kopia**, för då ser deltagarna varandras adresser. Gick det inte att kopiera står adresserna markerade i rutan **Mottagare**.
+4. Tryck på **Hämta Excel-fil** för en fil med ärendenummer, namn, e-post, telefonnummer, yrkesområde och kontaktväg.
+
+Bra att veta:
+
+- Varje gång du kopierar eller hämtar loggas det i revisionsloggen.
+- Filen innehåller namn och kontaktuppgifter. Spara den bara där Miljonbemanning får spara personuppgifter. Skicka den inte vidare, och ta bort den när du är klar.
+- Kallelser, inbjudningar, ändrade och inställda aktiviteter och veckans tider skickar du som förut från **SMS att skicka** – aldrig från kontaktlistan.
+- Skriver du till deltagarna: bara tid, plats och vårt telefonnummer. Aldrig namn, personnummer, ärendenummer eller vad insatsen gäller.
+- **SMS via Telavox** finns när avtalet har det. Då har filen en kolumn med adressen för SMS, till exempel 0701234567@sms.telavox.se, och du kan välja **SMS via Telavox** under **Kopiera mottagare för**. Ett mejl till adressen blir ett SMS till numret.
+
 ### Nivå och yrkesområde
 
 Deltagarens grupp är yrkesområdet i beställningen, till exempel **G – Lager och logistik**. Den följer beställningen och väljs inte för hand.
@@ -405,7 +422,7 @@ Har tiderna ändrats efter att du kopierade texten? Då står den nya texten på
 2. Inspelning kräver ett registrerat samtycke. Saknas det visas **Samtycke saknas** – tryck på **Registrera samtycke** innan du spelar in.
 3. Spela in medan ni pratar. När du stoppar laddas ljudet upp, texten skrivs ut och ett utkast till mötesrapport fylls i. Det tar vanligtvis en till två minuter.
 4. Varje förslag visas med citat och tidpunkt ur samtalet. Tryck på **Acceptera**, **Ändra** eller **Avvisa** för varje förslag. Det som inte framgår av samtalet står som **Framgår inte** – fyll i det själv.
-5. Välj **Fas**, kontrollera **Veckomål** och välj **Samlad status** själv. Samlad status föreslås aldrig av AI.
+5. Välj **Fas** och **Samlad status** själv. Samlad status föreslås aldrig av AI. Veckomålet är valfritt och frågas högst en gång i veckan. Har veckan redan ett svar visas svaret i stället för frågan.
 6. Tryck på **Godkänn mötesrapporten**. Ljudet raderas direkt efter transkriberingen, och råtranskriptet när mötesrapporten är godkänd.
 
 Väljer du **Annat** under **Hinder** visas rutan **Annat hinder**. Skriv vad det är – aldrig personnummer. Texten ser bara Miljonbemanning. Den går aldrig till kommunen eller till AI.

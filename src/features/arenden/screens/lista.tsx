@@ -14,6 +14,7 @@ import {
 import { matchesGroupingFilter } from "@/core/groupings";
 import { CASE_LIST_SCOPES, caseList, type CaseListModel, type CaseListRow } from "../api";
 import { AttCell, fd, FlagBadges, pct0 } from "./common";
+import { KontaktlistaDialog } from "./kontaktlista";
 
 const PAGE = 50;
 const READ_ONLY: readonly Role[] = ["chef", "admin"];
@@ -63,6 +64,8 @@ function List({ model, query }: { model: CaseListModel; query: URLSearchParams }
   const patch = useQueryPatch();
   // Smal skärm: filtren ligger under knappen "Filter (n)" – sökfältet först.
   const [filtersOpen, setFiltersOpen] = useState(false);
+  // Kontaktlistan (Karims beslut 2026-12-09) – samordnare, avtalsansvarig och coach.
+  const [contactsOpen, setContactsOpen] = useState(false);
   // Valen ligger i adressen (Tillbaka och omladdning visar samma lista). Söktexten kan vara ett namn: bara i minnet.
   const [q, setQ] = useMemoryState("q", "");
   // Coach och handledare: öppna ärenden som standard (avslutade finns under "Alla statusar"); övriga roller alla.
@@ -150,10 +153,23 @@ function List({ model, query }: { model: CaseListModel; query: URLSearchParams }
       actions={
         <>
           {readOnly && <Badge tone="outline" icon="eye">Läsläge</Badge>}
+          {model.contactList && !readOnly && (
+            <Button icon="users" onClick={() => setContactsOpen(true)}>
+              Hämta kontaktlista
+            </Button>
+          )}
           <PerspectiveLink role="kommun_handlaggare" to="/portal/deltagare" label="Se kommunens lista" />
         </>
       }
     >
+      {contactsOpen && (
+        <KontaktlistaDialog
+          model={model}
+          coachView={role === "coach"}
+          start={{ selection: status === "confirmed" ? "bekraftade" : "pagaende", areaCode: area, leadCoachId: coach, scope: role === "coach" ? scope : "alla" }}
+          onClose={() => setContactsOpen(false)}
+        />
+      )}
       <Card title="Sök och filtrera" icon="filter">
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] items-end gap-x-4 gap-y-3">
           <div className="col-span-full">

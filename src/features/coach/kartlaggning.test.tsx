@@ -110,3 +110,29 @@ describe("kartläggningen efter Byt yrkesområde", () => {
     expect(rt.raw().get("cases", AMAL)).toMatchObject({ primaryAreaCode: "G", vocationalTrack: "" });
   });
 });
+
+describe("kartläggningen godkänns", () => {
+  // E2E-felet 2026-12-09 (coach.spec.ts, Amal, bara under last): rutan "Kartläggningen är godkänd" sätts efter anropet (await),
+  // så React ritar den i en egen uppgift. Fokus flyttades i nästa bildruta (requestAnimationFrame) – kom bildrutan före
+  // renderingen fanns rutan inte än och fokus blev kvar på sidan. Bildrutan körs här direkt efter anropet, före renderingen.
+  it("rutan Kartläggningen är godkänd får fokus också när nästa bildruta kommer före renderingen", async () => {
+    show(AMAL);
+    await ready();
+    fireEvent.click(within(screen.getByRole("group", { name: "Valt yrkesspår" })).getByRole("button", { name: "Individuellt spår" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Nivå" })).getByRole("button", { name: "Nivå 1 – Långt från arbete" }));
+    await waitFor(() => expect(document.querySelector("[data-grouping-status]")?.getAttribute("data-grouping-status")).toBe("saved"), { timeout: 8000 });
+    await waitFor(() => expect(screen.queryByText("Välj nivå innan du godkänner kartläggningen")).toBeNull());
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      queueMicrotask(() => cb(performance.now()));
+      return 0;
+    });
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "Godkänn kartläggningen" }));
+      await screen.findByText("Kartläggningen är godkänd", undefined, { timeout: 8000 });
+      await waitFor(() => expect(document.activeElement?.id).toBe("ia-godkand"));
+    } finally {
+      raf.mockRestore();
+    }
+    expect(rt.raw().all("intake_assessments").find((x) => x.caseId === AMAL)?.status).toBe("approved");
+  });
+});
