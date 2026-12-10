@@ -382,9 +382,10 @@ describe("pulssvar, notiser, revisionslogg och utskick", () => {
     // med delmål och testdatats lägen (Karims beslut 2026-11-11, seed/decisions-2026-11-11-delmal.ts) = 51; plus Puls &
     // kvalitetsmätningens två körningar i december (Karims beslut 2026-11-25, seed/decisions-2026-11-25-puls.ts) = 53; plus delmålet
     // för teknisk kompetensutveckling (Karims beslut 2026-12-01, seed/decisions-2026-12-01.ts) = 54; plus decembers automatiskt
-    // godkända månadsbedömning för BOT-26-0145 (Karims beslut 2026-12-03, seed/decisions-2026-12-03-godkannande.ts) = 55.
-    expect(await count(ROBIN, "audit_log")).toBe(55);
-    expect(await count(KARIN, "audit_log")).toBe(55);
+    // godkända månadsbedömning för BOT-26-0145 (Karims beslut 2026-12-03, seed/decisions-2026-12-03-godkannande.ts) = 55; plus
+    // uppdelningen av delmålen (Karims beslut 2026-12-09, seed/decisions-2026-12-09-delmal.ts – en rad med antalet) = 56.
+    expect(await count(ROBIN, "audit_log")).toBe(56);
+    expect(await count(KARIN, "audit_log")).toBe(56);
     for (const a of [SARA, JOHAN, AMIRA, LARS, MARIA]) expect([a.role, await count(a, "audit_log")]).toEqual([a.role, 0]);
   });
   it("utskick: admin och samordnare", async () => {

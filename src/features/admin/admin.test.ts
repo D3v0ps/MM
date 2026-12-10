@@ -547,8 +547,10 @@ describe("revisionslogg och loggkontroll", () => {
     // seed/decisions-2026-11-11-delmal.ts) = 51. Plus Puls & kvalitetsmätningens två körningar i december (Karims beslut 2026-11-25,
     // seed/decisions-2026-11-25-puls.ts) = 53. Plus delmålet för teknisk kompetensutveckling (Karims beslut 2026-12-01,
     // seed/decisions-2026-12-01.ts) = 54. Plus decembers automatiskt godkända månadsbedömning för BOT-26-0145 (Karims beslut
-    // 2026-12-03, seed/decisions-2026-12-03-godkannande.ts) = 55.
-    expect(d.rows).toHaveLength(55);
+    // 2026-12-03, seed/decisions-2026-12-03-godkannande.ts) = 55. Plus uppdelningen av delmålen – en rad med antalet (Karims beslut
+    // 2026-12-09, seed/decisions-2026-12-09-delmal.ts) = 56.
+    expect(d.rows).toHaveLength(56);
+    expect(d.rows.find((r) => r.action === "progress_goal.catalog_extended")).toMatchObject({ actionLabel: "Lade till nya delmål i katalogen", detailText: expect.stringContaining("Antal: 44") });
     expect([d.views, d.exports, d.byTester]).toEqual([2, 0, 0]);
     const details = d.rows.map((r) => r.detailText).join("\n");
     for (const s of ["Tolkning: Word-mall", "Tolkning: AI", "Period: rullande 6 månader", "Typ: tolka mejl", "Typ: transkribering och utkast"]) {
@@ -595,6 +597,16 @@ describe("revisionslogg och loggkontroll", () => {
     const t = detailText({ action: "progress_goal.updated", entity: "progress_goal", entityId: "pg-c-bot-27", details: { fields: ["stepItems"], stepItems: ["teknisk_kompetens"], decision: "2026-12-01" } }, l, { full: true });
     expect(t).toContain("Genomförd teknisk kompetensutveckling");
     expect(t).not.toContain("teknisk_kompetens");
+  });
+
+  it("revisionsloggen: uppdelningen av delmålen (Karims beslut 2026-12-09) – en rad med antalet, aldrig namnen", () => {
+    const l: AuditLookups = { userName: () => null, caseNumber: () => null, kpiLabel: () => null, templateLabel: (k) => k };
+    // Samma rad som supabase/manual/2026-12-delmal-uppdelning-botkyrka.sql och testdatat skriver.
+    const row = { action: "progress_goal.catalog_extended", entity: "contract", entityId: "c-bot", details: { count: 44, decision: "2026-12-09" } };
+    expect(actionLabel(row.action)).toBe("Lade till nya delmål i katalogen");
+    const t = detailText(row, l, { full: true });
+    expect(t).toContain("Antal: 44");
+    expect(t).not.toMatch(/AI:|pg-c-bot/);
   });
 
   it("revisionsloggen: raderna från den manuella filen för delmålen vid start (Karims beslut 2026-12-02) i klarspråk – bara id:n och datum", () => {

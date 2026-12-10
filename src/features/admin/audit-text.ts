@@ -111,6 +111,8 @@ export const ACTION_LABEL: Record<string, string> = {
   "progress_goal.reordered": "Ändrade ordningen på delmålen", "progress_goal.deactivated": "Inaktiverade delmål", "progress_goal.activated": "Aktiverade delmål",
   "case_progress_goal.training_auto": "Delmål tränas – registrerat automatiskt vid närvaro", "case_progress_goal.achieved": "Markerade delmål som uppnått",
   "case_progress_goal.undone": "Ångrade uppnått delmål", "activity.goals_changed": "Ändrade delmålen för ett tillfälle",
+  // Uppdelningen av delmålen (Karims beslut 2026-12-09, supabase/manual/2026-12-delmal-uppdelning-botkyrka.sql): bara antalet.
+  "progress_goal.catalog_extended": "Lade till nya delmål i katalogen",
   // Delmålen vid start (Karims beslut 2026-12-02): satta, flyttade till ett nytt startdatum, uppskjutna till startdatumet och
   // markerade att göras (Starta insatsen – jobbet gör klart ett avbrutet steg).
   "case_progress_goal.moved": "Flyttade uppnått delmål till startdatumet", "case_progress_goal.start_deferred": "Delmålen vid start väntar på startdatumet",

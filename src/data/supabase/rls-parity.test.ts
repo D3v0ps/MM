@@ -8,6 +8,7 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { SYSTEM_ACTOR } from "@/api/roles";
 import { accessIndex, caseAccessIn } from "@/core/access";
 import { defaultGroupings } from "@/core/groupings";
+import { SPLIT_PROGRESS_GOALS_2026_12_09 } from "@/core/progress-goals";
 import { customerSafeConfig, requireOperational } from "@/core/config";
 import { startChangeLock, startChangeMonths, startChangeReportLock } from "@/core/start-date";
 import { COLUMNS, EXTRA_COLUMNS, quoteIdent, snakeCase, type SqlType } from "../../../scripts/db/columns";
@@ -5569,12 +5570,14 @@ describe("delmål (0043): katalogen, läget per ärende och delmålen på tillf�
   const yes = { pg: true, mem: true };
   const no = { pg: false, mem: false };
 
-  it("testdatat: startlistan (25 delmål), delmålet för teknisk kompetens, Nadias lägen och BOT-26-0002:s uppnådda delmål", () => {
+  it("testdatat: startlistan (25 delmål), delmålet för teknisk kompetens, uppdelningen (44 delmål), Nadias lägen och BOT-26-0002:s uppnådda delmål", () => {
     const startlist = Array.from({ length: 25 }, (_, i) => G(i + 1));
     expect(data.progress_goals.filter((g) => startlist.includes(g.id)).map((g) => g.contractId)).toEqual(startlist.map(() => "c-bot"));
-    // Karims beslut 2026-12-01 (seed/decisions-2026-12-01.ts): pg-c-bot-27 räknas mot teknisk_kompetens i steg 2 – inga andra delmål.
+    // Karims beslut 2026-12-01 (seed/decisions-2026-12-01.ts): pg-c-bot-27 räknas mot teknisk_kompetens i steg 2. Karims beslut
+    // 2026-12-09 (seed/decisions-2026-12-09-delmal.ts): de 44 nya delmålen 29–72 – inga andra delmål.
     expect(data.progress_goals.filter((g) => g.contractId === "c-bot" && !startlist.includes(g.id)).map((g) => [g.id, g.areaKey, g.stepItems])).toEqual([
       ["pg-c-bot-27", "digital_sjalvstandighet", ["teknisk_kompetens"]],
+      ...SPLIT_PROGRESS_GOALS_2026_12_09.map((g) => [G(g.n), g.areaKey, g.stepItems]),
     ]);
     expect(data.case_progress_goals.filter((r) => r.caseId === NADIA).map((r) => [r.goalId, r.status, r.source]).sort()).toEqual([
       [G(3), "training", "auto"], [G(5), "training", "auto"], [G(11), "achieved", "manual"], [G(20), "achieved", "manual"],
@@ -5925,7 +5928,8 @@ describe("delmål (0043): katalogen, läget per ärende och delmålen på tillf�
     expect(res).toMatchObject({
       teknisk: true,
       before: {
-        goals: 26, policies: 10, triggers: 5, ownTags: 2, activityColumns: 0, labelIndex: 1,
+        // 25 i startlistan, pg-c-bot-27 och uppdelningens 44 (Karims beslut 2026-12-09).
+        goals: 70, policies: 10, triggers: 5, ownTags: 2, activityColumns: 0, labelIndex: 1,
         ownGrants: "authenticated:INSERT,authenticated:SELECT,authenticated:UPDATE,service_role:DELETE,service_role:INSERT,service_role:SELECT,service_role:UPDATE",
         grants: "authenticated:DELETE,authenticated:INSERT,authenticated:SELECT,authenticated:UPDATE,service_role:DELETE,service_role:INSERT,service_role:SELECT,service_role:UPDATE",
       },

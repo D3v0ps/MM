@@ -32,6 +32,7 @@
 //   decisions-2026-12-02.ts  Karims beslut 2026-12-02: testpersonen Kommunens enhetschef (Sanna Holm, påhittad)
 //   decisions-2026-12-03-godkannande.ts  Karims beslut 2026-12-03: en månadsbedömning (BOT-26-0145, december 2026) godkänd automatiskt den 3:e
 //                    arbetsdagen
+//   decisions-2026-12-09-delmal.ts  Karims beslut 2026-12-09: delmålen delas upp – 44 nya delmål (pg-c-bot-29 … 72), också AI-användning
 import type { MemoryData } from "../memory";
 import type { Tables } from "../schema";
 import { NOW } from "./constants";
@@ -57,6 +58,7 @@ import { applyDecisions20261201 } from "./decisions-2026-12-01";
 import { applyDecisions20261202 } from "./decisions-2026-12-02";
 import { applyDecisions20261203 } from "./decisions-2026-12-03";
 import { applyDecisions20261203Godkannande } from "./decisions-2026-12-03-godkannande";
+import { applyDecisions20261209Delmal } from "./decisions-2026-12-09-delmal";
 import { addCaseNotes } from "./gen-notes";
 import { addSavedReports } from "./gen-saved-reports";
 import { addVoiceData } from "./gen-voice";
@@ -127,6 +129,9 @@ export function createSeed(): MemoryData<Tables> {
   applyDecisions20261203(db);
   // Månadsbedömningen godkänns automatiskt (Karims beslut 2026-12-03): decembers bedömning för BOT-26-0145 som jobbet godkänner den.
   applyDecisions20261203Godkannande(db);
+  // Delmålen delas upp (Karims beslut 2026-12-09): efter startlistan och delmålet för teknisk kompetensutveckling – 44 nya delmål sist
+  // i sina områden, utan lägen och utan tillfällen som tränar dem.
+  applyDecisions20261209Delmal(db);
   return db;
 }
 
