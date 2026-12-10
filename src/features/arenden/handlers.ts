@@ -38,7 +38,7 @@ import { scopeToContract } from "@/core/scope";
 import { avropDue, finalReportDueAt, firstMeetingDays, firstMeetingDue, isProvisionalDue, slaStatus, type SlaTone } from "@/core/sla";
 import {
   addDays, addMonths, addWorkingDays, billableWeekCount, dayOf, fmtDate, fmtDateShort, fmtDateTime, fmtDateTimeLong, isoWeek, monday, monthKey, monthName,
-  WEEKDAYS, type LocalDateTime,
+  WEEKDAYS, type LocalDate, type LocalDateTime,
 } from "@/core/time";
 import { by, groupBy, uniq } from "@/core/util";
 import { currentGoal, intakeGoalOf } from "@/core/weekly-goal";
@@ -88,7 +88,8 @@ import "./district-handlers";
 import { participantFilesFor } from "./participant-file-handlers";
 import { caseBackground } from "./background";
 import { caseHasGoals, goalTagsCheck, markStartGoalsPending, ownGoalTags, setOwnGoalTags, START_GOALS_DEFERRED, START_GOALS_DONE, START_GOALS_PENDING, startStartGoals } from "../_shared/progress-goals";
-import { GOAL_READERS } from "../delmal/api";
+import { GOAL_READERS, type NoteGoalsOutcome } from "../delmal/api";
+import { achieveGoalsFromNote } from "../_shared/goal-achieve";
 import { addCaseHistory, createOrder, homeDistrictFrom, orderPeriodFrom, SOURCE_TEXT, UNIT_PNR } from "./order";
 import {
   activityAdd, activityRemove, caseAccept, caseAcceptForm, caseBookFirstMeeting, caseChangeCoach, caseClose, caseCreate, caseDecline, caseScheduleChange, caseSetBuyerRef, caseSetTeam, caseStart,
@@ -1757,7 +1758,7 @@ handleCommand(caseNoteSave, { roles: NOTE_WRITERS }, async (ctx, p) => {
     await table.update(cur.id, { occurredOn: p.occurredOn, kind: p.kind, audience, body: p.body, updatedAt: ctx.now() });
     // Revisionsloggen: bara id:n – aldrig texten eller typen.
     await ctx.audit({ action: "case_note.updated", entity: "case_note", entityId: cur.id, contractId: c.contractId, details: { caseId: c.id } });
-    return ok({ noteId: cur.id });
+    return ok({ noteId: cur.id, goals: await noteGoals(ctx, c, cur.id, p) });
   }
   const id = ctx.newId("note");
   await table.insert({
@@ -1765,8 +1766,15 @@ handleCommand(caseNoteSave, { roles: NOTE_WRITERS }, async (ctx, p) => {
     updatedAt: null, removedAt: null, removedBy: null,
   });
   await ctx.audit({ action: "case_note.created", entity: "case_note", entityId: id, contractId: c.contractId, details: { caseId: c.id } });
-  return ok({ noteId: id });
+  return ok({ noteId: id, goals: await noteGoals(ctx, c, id, p) });
 });
+
+/**
+ * Uppnådda delmål i anteckningen (Karims beslut 2026-12-09, utan AI) – efter att anteckningen sparats och loggats: samma kärna och
+ * behörighet som Markera uppnått (src/features/_shared/goal-achieve.ts). Kastar aldrig – anteckningen står kvar. null = inga delmål.
+ */
+const noteGoals = (ctx: Ctx, c: Case, noteId: string, p: { occurredOn: LocalDate; achievedGoalIds?: string[] }): Promise<NoteGoalsOutcome | null> =>
+  p.achievedGoalIds?.length ? achieveGoalsFromNote(ctx, c, { id: noteId, occurredOn: p.occurredOn }, p.achievedGoalIds) : Promise.resolve(null);
 
 handleCommand(caseNoteRemove, { roles: NOTE_WRITERS }, async (ctx, p) => {
   const L = await loadCase(ctx, p.caseId, "tidslinje");

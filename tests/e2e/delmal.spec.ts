@@ -4,7 +4,8 @@
 // punkten i steg 1 under Progression och resultat blir uppfylld; kommunen ser inget av det. Karims beslut 2026-12-01: katalogen
 // erbjuder Genomförd teknisk kompetensutveckling i steg 2, och delmålet Genomfört teknisk kompetensutveckling räknas mot den.
 // Karims beslut 2026-12-03 (G2, fråga 43 – "Nej, delmålet räcker"): punkten blir uppfylld av delmålet, utan aktivitet i en
-// mötesrapport.
+// mötesrapport. Karims beslut 2026-12-09 (steg 0, ingen AI): coachen kryssar i Uppnådda delmål när hen skriver en anteckning – delmålet
+// blir Uppnått med anteckningen som underlag och steg 2 skickas till kommunen automatiskt.
 // Bara påhittade uppgifter.
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { isDemo, loaded, open, switchPersona } from "./helpers";
@@ -123,5 +124,55 @@ test("Delmål: avtalsansvarig lägger till – coachen tränar det i en gruppakt
   const text = await main(page).innerText();
   expect(text).not.toContain(GOAL);
   expect(text).not.toMatch(/Delmål|Tränar|Genomfört branschintroduktion/);
+  expect(errors).toEqual([]);
+});
+
+// Karims beslut 2026-12-09 – Uppnådda delmål i anteckningen (steg 0, ingen AI): "annars blir det dubbel registrering". BOT-26-0130
+// (Mehmet, huvudcoach Amira, beställd 1 dec 2026, start 11 dec 2026) har inget anspråk för steg 2. Delmålet Påbörjat praktik eller
+// arbetsträning räcker för steg 2 (G2), som skickas till kommunen automatiskt (G).
+test("Uppnådda delmål i anteckningen: delmålet blir Uppnått med anteckningen som underlag och steg 2 skickas till kommunen automatiskt", async ({ page }, info) => {
+  const MEHMET = "case-260130";
+  const PRAKTIK = "Påbörjat praktik eller arbetsträning";
+  const BODY = "Samtal om veckan. Har börjat arbetsträna på lagret.";
+  const errors = await open(page, info, `/arenden/${MEHMET}?flik=anteckningar`, COACH);
+  await btn(main(page), "Skriv anteckning").click();
+  const dlg = page.getByRole("dialog", { name: "Skriv anteckning" });
+  await dlg.locator("#note-kind").selectOption("conversation");
+  await dlg.locator("#note-body").fill(BODY);
+  const picker = dlg.getByTestId("uppnadda-delmal");
+  await expect(picker).toContainText("Uppnådda delmål");
+  await btn(picker, "Välj delmål").click();
+  await picker.getByLabel(PRAKTIK).check();
+  await expect(picker).toContainText("Uppnådda delmål (1)");
+
+  // Ett datum före insatsens start stoppas i dialogen innan något sparas – felet står vid Datum och dialogen står kvar.
+  await dlg.locator("#note-date").fill("2026-12-05");
+  await btn(dlg, "Spara anteckningen").click();
+  await expect(dlg).toContainText("Datumet kan inte vara före startdatumet 11 dec 2026.");
+  await expect(dlg.locator("#note-date")).toHaveAttribute("aria-invalid", "true");
+  await expect(main(page)).not.toContainText(BODY);
+
+  // Dagens datum: anteckningen och delmålet sparas, steg 2 skickas – kvittensen säger det.
+  await dlg.locator("#note-date").fill("2027-02-01");
+  await btn(dlg, "Spara anteckningen").click();
+  await expect(dlg).toHaveCount(0);
+  await expect(toasts(page)).toContainText("Anteckningen är sparad. 1 delmål är uppnått. Steg 2 är skickat till kommunen.");
+  await expect(main(page)).toContainText(BODY);
+
+  // Fliken Delmål: Uppnått i dag med anteckningen som underlag.
+  await page.getByRole("tab", { name: /^Delmål/ }).click();
+  await expect.poll(() => currentPath(page, info)).toBe(`/arenden/${MEHMET}?flik=delmal`);
+  const goal = card(page, "Delmål").locator("[data-delmal]").filter({ hasText: PRAKTIK });
+  await expect(goal).toContainText("Uppnått 1 feb 2027");
+  await expect(goal.locator("[data-delmal-underlag]")).toHaveText("Anteckning 1 feb 2027");
+  await expect(btn(goal, `Ångra – ${PRAKTIK}`)).toBeVisible();
+
+  // Progression och resultat: punkten är uppfylld och steg 2 är skickat till kommunen automatiskt – ingen knapp Skicka.
+  await page.getByRole("tab", { name: /^Progression och resultat/ }).click();
+  const steps = card(page, "Progression och resultat");
+  await expect(steps).toContainText("Praktik eller arbetsträning: Uppfyllt");
+  await expect(steps).toContainText("Skickad till kommunen automatiskt");
+  await expect(steps.getByRole("button", { name: "Skicka till kommunen" })).toHaveCount(0);
+  expect(await main(page).innerText()).not.toMatch(/undefined|NaN|\[object Object\]/);
   expect(errors).toEqual([]);
 });

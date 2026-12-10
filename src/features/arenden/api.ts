@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { command, query, type Result } from "@/api/contract";
 import { AKTIVITETER, BILLING, BONUS, CARD, CASE_FACTS, CASE_STATS, CASES, COACH, DELMAL, GRUPPER, INBOX, LOG, MGMT, NAV, PORTAL, REPORTS } from "@/api/invalidation";
-import { GoalIdsSchema } from "../delmal/api";
+import { CASE_GOAL_WRITES, GoalIdsSchema, type NoteGoalsOutcome } from "../delmal/api";
 import {
   ACTIVITY_KINDS, CASE_NOTE_AUDIENCES, CASE_NOTE_KINDS, CASE_SOURCES, END_REASONS, FIRST_MEETING_NO_SHOW_KINDS, PARTICIPANT_FILE_CATEGORIES, PREFERRED_CONTACTS, PRIOR_ASSESSMENTS, TEAM_ROLES,
   type FirstMeetingNoShowKind, type PreferredContact, type PriorAssessment, type TeamRole,
@@ -1224,7 +1224,14 @@ export type CaseNotes = {
 export const caseNotes = query("arenden.kortAnteckningar", CaseParams.extend({ limit: z.number().int().min(1).max(20).optional() })).returns<CaseNotes | null>();
 
 // ---------------------------------------------------------------- Fria anteckningar (case_notes)
-/** Spara en ny anteckning eller ändra en egen. Personnummer och framtida datum nekas. Kommunen ser aldrig anteckningar. */
+/** Högst så många Uppnådda delmål i en anteckning – mer än en katalog har (Botkyrka 27). */
+export const NOTE_GOALS_MAX = 100;
+/**
+ * Spara en ny anteckning eller ändra en egen. Personnummer och framtida datum nekas. Kommunen ser aldrig anteckningar.
+ * achievedGoalIds – Uppnådda delmål (Karims beslut 2026-12-09, utan AI): efter anteckningen markeras varje delmål uppnått med
+ * samma kärna och behörighet som delmal.uppnatt – anteckningen som underlag och anteckningens dag. Ett delmål som inte kan
+ * markeras stoppar aldrig anteckningen: goals.failed säger varför. goals är null när inga delmål valdes.
+ */
 export const caseNoteSave = command("arenden.noteSave", z.object({
   caseId: IdSchema,
   noteId: IdSchema.optional(),
@@ -1232,13 +1239,21 @@ export const caseNoteSave = command("arenden.noteSave", z.object({
   kind: z.enum(CASE_NOTE_KINDS),
   audience: z.enum(CASE_NOTE_AUDIENCES),
   body: z.string().trim().min(1).max(2000),
-}), { invalidates: ["arenden.kortTidslinje", "arenden.kortAnteckningar", "arenden.kortOversikt", "arenden.kortManad", "arenden.kortHistorik", "coach.assessmentPage", "aktiviteter.visa", ...LOG] }).returns<Result<{ noteId: string }, "not_found" | "forbidden" | "not_author" | "locked" | "pnr" | "date">>();
+  // Inte GoalIdsSchema (högst 20 på ett tillfälle): ett ärende kan ha fler delmål att välja, och valet får aldrig stoppa anteckningen.
+  achievedGoalIds: z.array(IdSchema).max(NOTE_GOALS_MAX).optional(),
+}), {
+  // Kortets flikar (CARD), månadsbedömningen och loggen ingår i CASE_GOAL_WRITES – delmålen, Progression och resultat och fakturan.
+  invalidates: ["aktiviteter.visa", ...CASE_GOAL_WRITES],
+}).returns<Result<{ noteId: string; goals: NoteGoalsOutcome | null }, "not_found" | "forbidden" | "not_author" | "locked" | "pnr" | "date">>();
 
-/** Ta bort (dölja) en anteckning: författaren, eller samordnare och avtalsansvarig i avtalet. Inget raderas på riktigt. */
+/**
+ * Ta bort (dölja) en anteckning: författaren, eller samordnare och avtalsansvarig i avtalet. Inget raderas på riktigt. DELMAL:
+ * fliken Delmål visar anteckningen som underlag för ett uppnått delmål ("Anteckning 29 jan 2027") – en borttagen visas inte.
+ */
 export const caseNoteRemove = command("arenden.noteRemove", z.object({
   caseId: IdSchema,
   noteId: IdSchema,
-}), { invalidates: ["arenden.kortTidslinje", "arenden.kortAnteckningar", "arenden.kortOversikt", "arenden.kortManad", "arenden.kortHistorik", "coach.assessmentPage", "aktiviteter.visa", ...LOG] }).returns<Result<object, "not_found" | "forbidden" | "not_author" | "locked">>();
+}), { invalidates: ["arenden.kortTidslinje", "arenden.kortAnteckningar", "arenden.kortOversikt", "arenden.kortManad", "arenden.kortHistorik", "coach.assessmentPage", "aktiviteter.visa", DELMAL, ...LOG] }).returns<Result<object, "not_found" | "forbidden" | "not_author" | "locked">>();
 
 // ---------------------------------------------------------------- Flik: Månadsunderlag (?flik=manad)
 /** Det som saknas innan månadsrapporten kan godkännas – bara antal, aldrig text (monthlyGaps i rapporter/model.ts). */
