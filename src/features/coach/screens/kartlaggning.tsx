@@ -120,6 +120,11 @@ function IntakeForm({ v }: { v: Ok }) {
   const [allTracks, setAllTracks] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [savedNow, setSavedNow] = useState<"approved" | "draft" | null>(null);
+  // Godkänd: rutan överst får fokus när den har ritats. Den sätts efter anropet (await), så React ritar den i en egen uppgift –
+  // en bildruta (requestAnimationFrame) kan komma före renderingen och hitta ingen ruta (E2E under last 2026-12-09).
+  useEffect(() => {
+    if (savedNow === "approved") document.getElementById("ia-godkand")?.focus();
+  }, [savedNow]);
   // Senaste försöket som stoppades: true = Godkänn, false = Spara utkast (titeln i felsammanfattningen), null = inget.
   const [attempt, setAttempt] = useState<boolean | null>(null);
   // Utkastet bygger på det sparade läget och versionen: de läggs i minnet med första ändringen (också i en godkänd kartläggning,
@@ -206,10 +211,9 @@ function IntakeForm({ v }: { v: Ok }) {
     setBaseline(JSON.stringify(f));
     autosave.markSaved(res.savedAt);
     forgetDraft();
+    // Godkänd: rutan överst säger det och får fokus (effekten ovan) – ingen kvittens som täcker knapparna längst ned.
     setSavedNow(approve ? "approved" : "draft");
-    // Godkänd: rutan överst säger det och får fokus – ingen kvittens som täcker knapparna längst ned.
-    if (approve) requestAnimationFrame(() => document.getElementById("ia-godkand")?.focus());
-    else toast("Utkastet är sparat.");
+    if (!approve) toast("Utkastet är sparat.");
   };
   const summaryItems = attempt === null ? [] : FIELD_ORDER.filter((k) => errors[k]).map((k) => ({ id: k === "level" ? `gr-niva-${c.caseId}` : FIELD_ID[k], text: errors[k] }));
 

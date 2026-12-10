@@ -82,3 +82,29 @@ export function swedishPhoneText(raw: string | null | undefined): string {
   const areaLen = national.startsWith("08") ? 2 : national.startsWith("07") || AREA_3.has(national.slice(0, 3)) ? 3 : 4;
   return `${national.slice(0, areaLen)}-${subscriberGroups(national.slice(areaLen))}`;
 }
+
+// ---------------------------------------------------------------- Kontaktlistan och SMS via Telavox (Karims beslut 2026-12-09)
+/**
+ * Svenska mobilnummer: +46 och 70, 72, 73, 76 eller 79 och sju siffror till. Andra nummer i 07-serien (071, 074, 075, 077,
+ * 078) är inga vanliga mobilnummer, och fasta nummer tar inte emot SMS. Listan ska stämmas av mot PTS nummerplan (SPEC §13).
+ */
+export const SWEDISH_MOBILE_E164 = /^\+467[02369]\d{7}$/;
+
+/** Ett svenskt mobilnummer i E.164 ("+46701234567"), eller null – samma tolkning som SMS:en (toE164). */
+export function swedishMobileE164(raw: string | null | undefined): string | null {
+  const e = toE164(raw);
+  return e && SWEDISH_MOBILE_E164.test(e) ? e : null;
+}
+
+/** Domänen för SMS via e-post hos Telavox. */
+export const TELAVOX_SMS_DOMAIN = "sms.telavox.se";
+
+/**
+ * Adressen för SMS via Telavox: mobilnumret i nationell form, utan mellanslag, före @sms.telavox.se – "070-123 45 67" →
+ * "0701234567@sms.telavox.se". null för allt som inte är ett svenskt mobilnummer. Formatet bestäms bara här, så att det är
+ * lätt att byta om ett test-SMS visar att Telavox vill ha numret på ett annat sätt.
+ */
+export function telavoxSmsAddress(raw: string | null | undefined): string | null {
+  const e = swedishMobileE164(raw);
+  return e ? `0${e.slice(3)}@${TELAVOX_SMS_DOMAIN}` : null;
+}

@@ -260,7 +260,11 @@ describe("teknisk kompetens i steg 2 (Karims beslut 2026-12-01) – från delmå
     };
     const before = await card();
     expect(before.items.map((x) => x.label).at(-1)).toBe(POINT);
-    expect(before.items.find((x) => x.label === POINT)).toMatchObject({ fulfilled: false, key: "teknisk_kompetens", options: [{ goalId: GOAL_ID, state: "none" }] });
+    // Karims beslut 2026-12-09 ("Ja, namn och punkter", SPEC §13 fråga 55): AI-delmålen 36–41 räknas också mot punkten och står
+    // efter delmålet i dialogen, i katalogens ordning.
+    expect(before.items.find((x) => x.label === POINT)).toMatchObject({
+      fulfilled: false, key: "teknisk_kompetens", options: [GOAL_ID, ...[36, 37, 38, 39, 40, 41].map((n) => `pg-c-bot-${n}`)].map((goalId) => ({ goalId, state: "none" })),
+    });
     expect(before.status).toBe("none");
 
     // Uppnått → reglerna föreslår steg 2 direkt.

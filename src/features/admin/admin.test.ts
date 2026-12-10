@@ -390,6 +390,8 @@ describe("underbiträden, integrationer och bakgrundsjobb", () => {
     expect(card("call").items).toEqual(expect.arrayContaining([["Status", "Inte kopplad"], ["Saknas i Vercel", "ELKS_API_USERNAME, ELKS_API_PASSWORD, MM_CALL_FROM, MM_CALL_AUDIO_URL"]]));
     // Underbiträdet: 46elks är valt och väntar på kommunens godkännande.
     expect(d.dataProtection?.subprocessors.find((x) => x.id === "sms")).toMatchObject({ name: "46elks (SMS och utringning)", status: "chosen", us: false });
+    // Telavox (kontaktlistan, Karims beslut 2026-12-09) väntar på biträdesavtal och Botkyrkas godkännande.
+    expect(d.dataProtection?.subprocessors.find((x) => x.id === "telavox")).toMatchObject({ name: "Telavox (SMS via e-post)", status: "chosen", us: false });
     // Kopplat (supabase-läget med variablerna): inga variabler visas.
     const on = testRuntime(undefined, { messaging: { sms: { connected: true, missing: [] }, call: { connected: false, missing: ["MM_CALL_AUDIO_URL (ska börja med https://)"] } } });
     const k = await on.query(adminIntegrations, {}, on.as("u-robin", "admin"));
@@ -545,8 +547,10 @@ describe("revisionslogg och loggkontroll", () => {
     // seed/decisions-2026-11-11-delmal.ts) = 51. Plus Puls & kvalitetsmätningens två körningar i december (Karims beslut 2026-11-25,
     // seed/decisions-2026-11-25-puls.ts) = 53. Plus delmålet för teknisk kompetensutveckling (Karims beslut 2026-12-01,
     // seed/decisions-2026-12-01.ts) = 54. Plus decembers automatiskt godkända månadsbedömning för BOT-26-0145 (Karims beslut
-    // 2026-12-03, seed/decisions-2026-12-03-godkannande.ts) = 55.
-    expect(d.rows).toHaveLength(55);
+    // 2026-12-03, seed/decisions-2026-12-03-godkannande.ts) = 55. Plus uppdelningen av delmålen – en rad med antalet (Karims beslut
+    // 2026-12-09, seed/decisions-2026-12-09-delmal.ts) = 56.
+    expect(d.rows).toHaveLength(56);
+    expect(d.rows.find((r) => r.action === "progress_goal.catalog_extended")).toMatchObject({ actionLabel: "Lade till nya delmål i katalogen", detailText: expect.stringContaining("Antal: 44") });
     expect([d.views, d.exports, d.byTester]).toEqual([2, 0, 0]);
     const details = d.rows.map((r) => r.detailText).join("\n");
     for (const s of ["Tolkning: Word-mall", "Tolkning: AI", "Period: rullande 6 månader", "Typ: tolka mejl", "Typ: transkribering och utkast"]) {
@@ -593,6 +597,16 @@ describe("revisionslogg och loggkontroll", () => {
     const t = detailText({ action: "progress_goal.updated", entity: "progress_goal", entityId: "pg-c-bot-27", details: { fields: ["stepItems"], stepItems: ["teknisk_kompetens"], decision: "2026-12-01" } }, l, { full: true });
     expect(t).toContain("Genomförd teknisk kompetensutveckling");
     expect(t).not.toContain("teknisk_kompetens");
+  });
+
+  it("revisionsloggen: uppdelningen av delmålen (Karims beslut 2026-12-09) – en rad med antalet, aldrig namnen", () => {
+    const l: AuditLookups = { userName: () => null, caseNumber: () => null, kpiLabel: () => null, templateLabel: (k) => k };
+    // Samma rad som supabase/manual/2026-12-delmal-uppdelning-botkyrka.sql och testdatat skriver.
+    const row = { action: "progress_goal.catalog_extended", entity: "contract", entityId: "c-bot", details: { count: 44, decision: "2026-12-09" } };
+    expect(actionLabel(row.action)).toBe("Lade till nya delmål i katalogen");
+    const t = detailText(row, l, { full: true });
+    expect(t).toContain("Antal: 44");
+    expect(t).not.toMatch(/AI:|pg-c-bot/);
   });
 
   it("revisionsloggen: raderna från den manuella filen för delmålen vid start (Karims beslut 2026-12-02) i klarspråk – bara id:n och datum", () => {

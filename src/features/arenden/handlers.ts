@@ -13,7 +13,9 @@ import { buyerRefProblem } from "@/core/billing";
 import { hasContactDetails } from "@/core/contact";
 import { coaches, phaseSince, stuck } from "@/core/cases";
 import { GROUPING_KIND_LABEL, groupingFilterOptions, groupingIdsByCase } from "@/core/groupings";
-import { DISTRICT_NOT_GIVEN, districtLabel, districtOptionGroups, districtsOf, isOperational, isUnset, phaseName, requireOperational, slaRule, WEEK_PLAN_KINDS, type OperationalConfig } from "@/core/config";
+import {
+  DISTRICT_NOT_GIVEN, districtLabel, districtOptionGroups, districtsOf, isOperational, isUnset, phaseName, requireOperational, slaRule, telavoxSmsOn, WEEK_PLAN_KINDS, type OperationalConfig,
+} from "@/core/config";
 import {
   activitiesOf, assessmentFor, assessmentsOf, attendanceFor, byId, checkInsOf, consentOf, deviationsOf, eventsOf, groupedBy, historyOf, intakeOf, latestCheckIn,
   messagesOf, placementsOf, reportsOf,
@@ -39,6 +41,7 @@ import {
   WEEKDAYS, type LocalDate, type LocalDateTime,
 } from "@/core/time";
 import { by, groupBy, uniq } from "@/core/util";
+import { currentGoal, intakeGoalOf } from "@/core/weekly-goal";
 import { absenceCount, absenceCountText, absenceDeviationMonth, otherDeviationMonth } from "@/core/deviations";
 import { otherDeviationLockFor } from "../_shared/other-deviation";
 import { START_CHANGERS, startChangeBlockedText } from "@/core/start-date";
@@ -78,6 +81,8 @@ import { ACTIVITY_REMOVED, logActivityRemoved } from "../_shared/activity-log";
 import { closeActivityTasks } from "../_shared/participant-notify";
 import "./attachment-handlers";
 import "./contact-handlers";
+// Kontaktlistan (Karims beslut 2026-12-09).
+import "./kontaktlista-handlers";
 // Ändra kommundel på deltagarkortet (Karims beslut 2026-11-25).
 import "./district-handlers";
 import { participantFilesFor } from "./participant-file-handlers";
@@ -91,7 +96,7 @@ import {
   caseUpdate, consentSet, messageRead, messageSend,
   CUSTOMER_PATCH_FIELDS, type CasePatch,
   caseAttendance, caseCard, caseCheckIns, caseDeviations, caseEvents, caseHistory, caseIntake, caseList, caseMessages, caseMonthBasis, caseNoteRemove, caseNoteSave, caseNotes,
-  caseOverview, casePlacements, caseReports, caseRevealPnr, caseTimeline, caseTimelineText, CONTACT_EDITORS, DISTRICT_EDITOR_ROLES, TEAM_TABS,
+  caseOverview, casePlacements, caseReports, caseRevealPnr, caseTimeline, caseTimelineText, CONTACT_EDITORS, CONTACT_LIST_ROLES, DISTRICT_EDITOR_ROLES, TEAM_TABS,
   type AttendanceSummary, type CaseAttendance, type CaseMonthBasis, type CaseMonthOption, type CaseTimeline, type CaseAttendanceWeek, type CaseCard, type CaseCardResult, type CaseDeviations, type CaseEvents,
   type CaseFlag, type CaseHistory, type CaseHistoryItem, type CaseIntake, type CaseListModel, type CaseListRow, type CaseMessageRow, type CaseOverview, type CasePlacements, type CaseReportRow,
   type CaseNotes, type CaseTab, type TimelineText,
@@ -1241,6 +1246,8 @@ handleQuery(caseList, { roles: CASE_ROLES }, async (ctx): Promise<CaseListModel>
     // Alla avtal i listan – varje ärende filtreras på sitt eget avtals grupperingar (med fler än ett avtal: prefixet efter namnet).
     groupings: groupingFilterOptions(groupings.filter((g) => contracts.some((k) => k.id === g.contractId)), contracts),
     rows,
+    // Kontaktlistan (Karims beslut 2026-12-09): bara samordnare, avtalsansvarig och coach i avtalet – samma regel som kommandona.
+    contactList: main && cfg && (CONTACT_LIST_ROLES as readonly Role[]).includes(role) && ctx.actor.contractIds.includes(main.id) ? { contractId: main.id, telavox: telavoxSmsOn(cfg) } : null,
   };
 });
 
@@ -1523,7 +1530,7 @@ handleQuery(caseOverview, { roles: CASE_ROLES }, async (ctx, p): Promise<CaseOve
   // Kortet Filer följer med Översikt (inget eget anrop) – bara för samordnare, avtalsansvarig och coach med full åtkomst. Kortet
   // Senaste anteckningar likaså (de tre senaste, samma läsning som fliken Anteckningar – TEAM_TABS har fliken).
   const [db, files, notes] = await Promise.all([
-    loadDb(ctx.repo, ["activities", "attendance", "check_ins", "placements", "employers"], { activities: q, attendance: q, check_ins: q, placements: q }),
+    loadDb(ctx.repo, ["activities", "attendance", "check_ins", "intake_assessments", "placements", "employers"], { activities: q, attendance: q, check_ins: q, intake_assessments: q, placements: q }),
     participantFilesFor(ctx, c, L.access),
     notesView(ctx, L, 3),
   ]);
@@ -1541,7 +1548,15 @@ handleQuery(caseOverview, { roles: CASE_ROLES }, async (ctx, p): Promise<CaseOve
   return {
     nextMeeting,
     closed: c.status === "closed" || c.status === "declined",
-    latest: lc ? { overallStatus: lc.overallStatus, heldAt: lc.heldAt, mode: lc.mode, goalStatus: lc.goalStatus, nextGoal: lc.nextGoal, note: lc.note } : null,
+    // Nästa mål: det senaste veckomålet (finns inget i en mötesrapport, kartläggningens Första veckomål) som ingen godkänd
+    // mötesrapport på en senare dag har följt upp – samma regel som mötets uppföljningsfråga (currentGoal,
+    // src/core/weekly-goal.ts; veckomålet är valfritt sedan Karims beslut 2026-12-09).
+    latest: lc
+      ? {
+        overallStatus: lc.overallStatus, heldAt: lc.heldAt, mode: lc.mode, goalStatus: lc.goalStatus,
+        nextGoal: currentGoal(checkInsOf(db, c.id), intakeGoalOf(intakeOf(db, c.id))), note: lc.note,
+      }
+      : null,
     drafts: { count: drafts.length, ai: drafts.some((x) => !!x.ai) },
     weeksLabel: w4.label,
     attendance: summary(attendanceStats(db, c.id, w4.from, w4.to, env)),

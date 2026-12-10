@@ -557,6 +557,21 @@ describe("refreshPrefill: en mötesrapport godkänd efter att utkastet skapades"
     expect(ai.assessment.summary).toBe("AI:s text.");
     expect(refreshPrefill({ summary: fresh.summary, overallStatus: fresh.overallStatus, prefill: fresh.prefill }, { goal1: fresh.plan.goal1 }, fresh).changed).toBe(false);
   });
+
+  it("veckomålet är valfritt (Karims beslut 2026-12-09): en ny godkänd mötesrapport utan mål tömmer aldrig mål 1", () => {
+    const noGoal = prefillAssessment(oct({
+      checkIns: [ci("ci-1", "2026-10-22T10:00", { overallStatus: "green", nextGoal: "Söka två jobb" }), ci("ci-2", "2026-10-30T10:00", { overallStatus: "yellow", nextGoal: "" })],
+    }));
+    expect(noGoal.plan.goal1).toBe("Söka två jobb");
+    expect(noGoal.summary).toMatch(/Godkända mötesrapporter: 2\. Senaste veckomålet: Söka två jobb\.$/);
+    const r = refreshPrefill(ma, { goal1: before.plan.goal1 }, noGoal);
+    expect(r.assessment.overallStatus).toBe("yellow");
+    expect(r.plan).toBeNull();
+    // Ingen mötesrapport i månaden har ett mål: mål 1 står tomt och sammanfattningen säger "framgår inte".
+    const none = prefillAssessment(oct({ checkIns: [ci("ci-3", "2026-10-30T10:00", { nextGoal: "" })] }));
+    expect(none.plan.goal1).toBe("");
+    expect(none.summary).toMatch(/Veckomål: framgår inte\.$/);
+  });
 });
 
 describe("samordnarens beslut 2026-12-03 med den riktiga adaptern: ingen text skrivs om – ett utkast med en hänvisning fylls inte i", () => {

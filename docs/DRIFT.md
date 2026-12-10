@@ -764,6 +764,52 @@ SPEC beslutsblocket 2026-12-09: **Skriv anteckning** på deltagarkortet har vale
 - Prova i testmiljön (påhittade testdata), aldrig i produktionen – ett delmål som räknas mot steg 1–2 skickar progressionen till kommunen. Som coach: ett pågående ärende → **Skriv anteckning** → **Välj delmål** under **Uppnådda delmål** → kryssa i ett delmål och spara. Fliken **Delmål** visar delmålet som Uppnått med "Anteckning <datum>" som underlag. Ett datum före insatsens start med valda delmål stoppas i dialogen med felet vid **Datum**.
 - Återställning: driftsätt den förra versionen av koden. Delmål som redan markerats från en anteckning står kvar som vanliga uppnådda delmål med anteckningen som underlag.
 
+### Delmålen delas upp (Karims beslut 2026-12-09) – ingen migration: koden FÖRE den manuella filen
+
+SPEC beslutet 2026-12-09: 44 nya delmål, `pg-c-bot-29 … 72`, i Botkyrkaavtalets katalog – också AI-användning som delkompetens i Digital självständighet (namnen börjar med "AI:"). Numren börjar på 29: `pg-c-bot-28` ("Sökt en utbildning", Beredskap, ordning 50) lades in för hand i produktionen 2026-12-01 och finns inte i testdatat (kontrollerat i produktionen 2026-12-09). Punkterna (Karims beslut 2026-12-09, "Ja, namn och punkter" och "Nej, bara 36–41"): 36–41 räknas mot **Genomförd teknisk kompetensutveckling** (steg 2), 50 mot **Genomförd branschintroduktion** och 63 mot **Aktivt deltagande i arbetsgivarnära aktivitet** (steg 1); övriga – också 29–35 och 42 – mot ingen punkt. "Räknas, ett kryss räcker": `bonus.stepItemMin` ändras inte. Befintliga delmål, lägen, tillfällen och avtalskonfigurationen rörs inte. **Inte applicerad än.** Karim sa ja till namnen och punkterna 2026-12-09 (SPEC §13 fråga 55) – filen körs en gång för hand efter att koden är mergad och driftsatt, aldrig automatiskt. Ordning: **koden → läsfrågorna → den manuella filen → märk om tillfällena**.
+
+**Pengarna:** med `bonus.autoSubmit` (fakturafilen, "Incitamentsmodellen i faktureringen") skickas steg 2 till kommunen och faktureras så snart en coach markerar ett av 36–41 uppnått – en gång per ärende. 50 och 63 räknas mot sina punkter i steg 1. Ett kryss i ett av 36–41 på startdagen skickar och fakturerar steg 2 samma dag, också när delmålen vid start räknar samma CV-arbete till steg 1 (Karims beslut 2026-12-09, "Ja, det är OK"). Karims ja 2026-12-09 gäller namnen och de här punkterna: 36–41 → `teknisk_kompetens`, 50 → `branschintroduktion`, 63 → `arbetsgivarnara`, alla andra ingen punkt.
+
+1. **Migration 0048 och filen för teknisk kompetens är redan körda** i produktionen (kontrollerat i produktionen 2026-12-09: 0048 med version `20261202085941`, och `pg-c-bot-27` räknas mot `teknisk_kompetens`). Inget att göra – filen prövar ändå 0048 och vägrar utan den.
+2. **Koden** med den här ändringen är driftsatt. Den äldre koden visar loggraden som kod. Koden ändrar ingenting i produktionen förrän filen körts – den lägger bara till texten för loggraden.
+3. **Läsfrågorna** i *SQL Editor* (bara läsning, inga personuppgifter – bara id:n, områden, namn i katalogen och antal):
+   - Id:na är lediga – ska vara tom: `select id from public.progress_goals where id ~ '^pg-c-bot-(29|[3-6][0-9]|7[0-2])$';` (mönstret är exakt 29 … 72 – aldrig `pg-c-bot-28`).
+   - Katalogen i dag: `select id, area_key, sort_order, label, active, step_items from public.progress_goals where contract_id = (select id from public.contracts where contract_number = '332026110') order by area_key, sort_order;` – 2026-12-09 var det `pg-c-bot-01 … 28`, alla aktiva, Beredskap med ordning 10–50. Jämför namnen med listan i `SPLIT_PROGRESS_GOALS_2026_12_09` (`src/core/progress-goals.ts`). Har ett delmål lagts till i appen med samma namn i samma område vägrar filen; fråga Karim.
+   - Avtalets id: `select id from public.contracts where contract_number = '332026110';` svarar `c-bot`.
+4. **`supabase/manual/2026-12-delmal-uppdelning-botkyrka.sql`** – körs en gång för hand i produktionen efter steg 1–3, när koden är mergad och driftsatt – aldrig automatiskt (Karims ja till namnen och punkterna kom 2026-12-09). En transaktion med `lock_timeout = '5s'` och `statement_timeout = '60s'`. Vägrar (ingenting ändras) utan 0048, utan exakt ett avtal med avtalsnummer 332026110, när avtalets id inte är `c-bot`, när ett av områdena saknas bland avtalets progressionsområden, när något av id:na `pg-c-bot-29 … 72` redan finns (i vilket avtal som helst) och när ett av namnen redan finns i samma område (utan skillnad på stora och små bokstäver och blanksteg). Lägger annars in alla 44 – sist i sitt område i listans ordning (områdets högsta ordning + 10, + 20 …; i Beredskap 60–90 efter `pg-c-bot-28`), aktiva, `created_by = 'system'` – och skriver en rad `progress_goal.catalog_extended` i revisionsloggen med `{"count": 44, "decision": "2026-12-09"}` – aldrig namnen. **En andra körning vägrar** ("Delmålen … finns redan") och ändrar ingenting. Prövas i `src/data/supabase/manual-delmal-uppdelning.test.ts` – också på en katalog som produktionens 2026-12-09.
+   - **Stoppar filen** – ändra ingenting för hand och kör inte om den. Felet säger vilket id eller namn som krockar; fråga Karim.
+   - **Får satsen inte sitt lås inom 5 sekunder** avbryts körningen med **55P03** – kör filen igen.
+5. **Märk om tillfällena:** de nya delmålen får Tränar först när avtalsansvarig, samordnaren eller coacherna valt dem under **Tränar delmål** på återkommande aktiviteter, gruppaktiviteter och deltagarens egna tillfällen. Högst 20 per tillfälle – väljs fler säger appen "Välj högst 20 delmål." och sparar ingenting.
+
+Kontroll efteråt (i SQL Editor):
+
+- `select count(*) from public.progress_goals where id ~ '^pg-c-bot-(29|[3-6][0-9]|7[0-2])$' and active;` svarar 44.
+- `select id, step_items from public.progress_goals where step_items <> '{}' and id ~ '^pg-c-bot-(29|[3-6][0-9]|7[0-2])$' order by id;` ger åtta rader: 36–41 `{teknisk_kompetens}`, 50 `{branschintroduktion}`, 63 `{arbetsgivarnara}`.
+- `select id, label, sort_order, active, step_items from public.progress_goals where id = 'pg-c-bot-28';` – oförändrad: "Sökt en utbildning", 50, aktiv, `{}`.
+- `select action, details from public.audit_log where id like 'log-delmal-2026-12-09-%';` ger en rad med `{"count": 44, "decision": "2026-12-09"}`.
+- Prova i appen: som avtalsansvarig visar **Avtalet → Delmål** de nya delmålen sist i varje område, AI-delmålen efter varandra i Digital självständighet. Som coach öppnar **Progression och resultat → Genomförd teknisk kompetensutveckling** en dialog med sju delmål: 27 och 36–41 (27 räknas redan mot punkten – kontrollerat i produktionen 2026-12-09). Kommunen ser ingen skillnad.
+
+**Återställning** (tar aldrig bort något): inaktivera de nya delmålen i en egen transaktion med SQL:en under "Återställning" i den manuella filens kommentar (en rad `progress_goal.deactivated` per delmål; mönstret träffar bara 29 … 72, aldrig `pg-c-bot-28`). Det som redan är uppnått står kvar och räknas fortfarande mot punkterna (SPEC beslutet 2026-11-11); skickade och fakturerade steg ändras aldrig. Koden behöver inte återställas.
+
+### Kontaktlistan och SMS via Telavox (Karims beslut 2026-12-09) – ingen migration: koden, sedan biträdesavtal, godkännande och test-SMS, sist den manuella filen
+
+SPEC beslutsblocket 2026-12-09, §3.1, §6.2, §9 och §13 fråga 54: **Hämta kontaktlista** på Ärenden ger samordnare, avtalsansvarig och coach deltagarnas e-post och telefonnummer – som mottagare att kopiera till fältet Dold kopia eller som Excel-fil. Varje uttag loggas (`export.participant_contacts`, `export.participant_contacts_copied`), och filen sparas aldrig på servern. Kolumnen och mottagarna **SMS via Telavox** (`0701234567@sms.telavox.se`) finns bara när avtalet har `participantContacts.telavoxSms = true`. Ingen migration – inga tabeller, kolumner eller policyer ändras. **Inte applicerad än.** Ordning:
+
+1. **Koden** driftsätts. Kontaktlistan finns då med e-post och telefonnummer, men utan SMS via Telavox (produktionens avtal har inte nyckeln).
+2. **Telavox som underbiträde** (avsnitt 13, "SMS via Telavox"): biträdesavtal med Telavox, och Botkyrkas skriftliga godkännande i PUB-avtalets förteckning. `/admin/integrationer` visar redan Telavox under *Underbiträden* med status *Vald* – väntar på kommunens godkännande.
+3. **Test-SMS:** skicka ett mejl från din Outlook till ditt eget mobilnummer i nationell form, `07XXXXXXXX@sms.telavox.se`, med en kort text. Kommer SMS:et fram? Kontrollera också vad Telavox säger om flera mottagare och Dold kopia, hur lång texten får vara och var och hur länge Telavox sparar uppgifterna. Vill Telavox ha numret på ett annat sätt (`46…` eller `+46…`): kör inte steg 4 – formatet byts i `telavoxSmsAddress` (`src/core/phone.ts`) och driftsätts först.
+4. **`supabase/manual/2026-12-kontaktlista-telavox-botkyrka.sql`** – en gång för hand i *SQL Editor*, aldrig automatiskt, och aldrig före steg 1. En transaktion. Vägrar (ingenting ändras) om det inte finns exakt ett avtal med avtalsnummer 332026110 eller om avtalet redan har `participantContacts` med ett annat värde. Sätter `participantContacts = {"telavoxSms": true}` **bara om nyckeln saknas** och skriver en rad `contract.config_updated` i revisionsloggen med `{"section": "participantContacts.telavoxSms", "items": 1, "decision": "2026-12-09"}`. Tål att köras igen. Prövas i `src/data/supabase/manual-kontaktlista-telavox.test.ts`.
+   - **Varför efter koden:** avtalskonfigurationen valideras strikt. Den äldre koden underkänner hela avtalet med den nya nyckeln – avtalet slutar fungera tills nyckeln tas bort.
+   - Kommunen ser nyckeln i `contracts_public` – medvetet, kommunen godkänner Telavox. Ingen migration.
+
+Kontroll efteråt (bara nyckeln och id:n):
+
+- `select config->'participantContacts' from public.contracts where contract_number = '332026110';` svarar `{"telavoxSms": true}`, och `select action, details from public.audit_log where id like 'log-kontaktlista-telavox-%';` ger en rad.
+- Prova i appen som coach: **Ärenden → Hämta kontaktlista**. Excel-filen har kolumnen **SMS via Telavox** sist, och **Kopiera mottagare för** har valet **SMS via Telavox**. Skicka inget till deltagarna från provet.
+- Uttagen: `select action, actor_id, details->'rows' as rader, occurred_at from public.audit_log where action like 'export.participant_contacts%' order by occurred_at desc limit 20;` – bara koder, antal och id:n.
+
+**Återställning:** ta bort nyckeln **först**, i en egen transaktion – `update public.contracts set config = config - 'participantContacts' where contract_number = '332026110';` – sedan kan koden återställas. Kolumnen och mottagarna SMS via Telavox försvinner direkt. Filer som redan är hämtade ligger kvar hos den som hämtade dem.
+
 ### Så läggs kollegor till (ingen SQL)
 
 1. Logga in som systemadministratör (Karim eller Ali) → **Användare och roller** (`/admin/anvandare`) → **Lägg till kollega**.
@@ -1277,6 +1323,16 @@ SMS kopplas med `MM_SMS_PROVIDER`, `ELKS_API_USERNAME` och `ELKS_API_PASSWORD`. 
 **Testmiljön.** Samma regler som för e-posten (`docs/UTSKICK.md`): i testmiljön får bara numren i `MM_SMS_ALLOWLIST` SMS och samtal. Med `MM_SMS_REDIRECT_TO` (ett nummer som också står i listan, bara när `app_settings.environment = 'staging'`) går SMS och samtal till testpersoner i stället till testaren; SMS:et börjar med "[Testmiljö] Skulle ha gått till deltagaren i ärende …". Ignoreras i produktion.
 
 **Säkerhet i koden.** Numret slås upp via ärendet precis innan utskicket skickas – utskicksloggen har bara "deltagare (SMS)". Numret normaliseras till `+46…`; ett nummer som inte går att tolka ger *Kunde inte skickas* med orsaken "Telefonnumret har fel format" (aldrig numret). 46elks felsvar tvättas från nummer, adresser och meddelandets text. 46elks har ingen nyckel mot dubbletter: utskicket markeras innan anropet, och ett försök som avbröts mitt i skickas aldrig igen automatiskt (hellre ett SMS för lite än samma SMS två gånger). Vilande spärr: skyddade personuppgifter får inga SMS, samtal eller mejl.
+
+**SMS via Telavox (kontaktlistan, Karims beslut 2026-12-09)**
+
+Kontaktlistan på Ärenden kan ge mottagarna för SMS via Telavox: ett mejl från Miljonbemannings Outlook till `0701234567@sms.telavox.se` blir ett SMS till numret. Det är ett annat underbiträde än 46elks, och utskicket går helt utanför appen – inte genom `src/server/notify`, så spärrlistan (`MM_SMS_ALLOWLIST`), utskicksloggen och `sent_manually` gäller inte. Telavox får deltagarens telefonnummer och texten, och mejlet ligger kvar i avsändarens mapp Skickat i Microsoft 365.
+
+1. **Personuppgiftsbiträdesavtal** med Telavox ska vara tecknat.
+2. **Botkyrka ska godkänna underbiträdet** – Telavox står i förteckningen (`/admin/integrationer`, *Underbiträden*: "Telavox (SMS via e-post)", status *Vald*). Ta med att mejlet ligger kvar i Microsoft 365 – förteckningen säger i dag om Microsoft "bara brevlådan avrop@" (SPEC §13 fråga 54).
+3. **Test-SMS** till ditt eget nummer (avsnittet "Kontaktlistan och SMS via Telavox" överst) – först därefter slås nyckeln på med den manuella filen.
+
+Texten följer samma regel som meddelandena till deltagaren: bara tid, plats och Miljonbemannings telefonnummer – aldrig namn, personnummer, ärendenummer eller vad insatsen gäller – och mottagarna står alltid under Dold kopia. Kallelsen, inbjudan, ändrad och inställd aktivitet och veckans tider skickas fortfarande från SMS att skicka, aldrig via kontaktlistan. Testmiljön och prototypen har aldrig kolumnen, valet eller mottagarna SMS via Telavox, och revisionsloggen nämner inte Telavox: testdatats avtal har inte nyckeln, och testdatats telefonnummer är slumpade och kan tillhöra riktiga personer.
 
 **Felsökning**
 

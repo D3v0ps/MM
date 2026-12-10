@@ -30,8 +30,11 @@ export type GoalPickerArea = { key: string; label: string; goals: { id: string; 
  * redan står på tillfället). caseId: ärendets avtal; contractId: avtalet; utan båda: aktörens första avtal.
  */
 export const goalPicker = query("delmal.val", z.object({ caseId: IdSchema.optional(), contractId: IdSchema.optional() })).returns<GoalPickerArea[]>();
-/** Delmålen som ett tillfälle tränar (högst 20). */
-export const GoalIdsSchema = z.array(IdSchema).max(20);
+/**
+ * Delmålen som ett tillfälle tränar. Taket på 20 (PROGRESS_GOAL_TAGS_MAX) prövas i hanteraren (goalTagsCheck), så att coachen får
+ * "Välj högst 20 delmål." i stället för ett allmänt fel; schemat har bara ett yttre tak för storleken på indata.
+ */
+export const GoalIdsSchema = z.array(IdSchema).max(200);
 
 // ---------------------------------------------------------------- Katalogen (avtalsansvarig och systemadministratören)
 export type CatalogGoal = {

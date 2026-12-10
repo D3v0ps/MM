@@ -12,6 +12,8 @@ import { dormantSupervisor } from "@/data/dormant-role.test-helper";
 import type { MemoryData } from "@/data/memory";
 import { createMemoryRuntime, demoClock, type MemoryRuntime } from "@/data/memory-runtime";
 import { createSeed, DEMO_START } from "@/data/seed";
+import { base64ToBytes } from "@/core/export/base64";
+import { entryText, readZip } from "@/core/export/read-zip.test-helper";
 import { createEmptySeed } from "@/data/seed/empty";
 import { defaultGroupings } from "@/core/groupings";
 import type { Tables } from "@/data/schema";
@@ -557,6 +559,24 @@ describe("internt: inget av grupperingarna syns för kommunen, i rapporter, resu
     }
     leak("ekonomi.csv", await rt.run("query", "ekonomi.csv", { month: "2027-01" }, lars()));
     leak("ekonomi.run", await rt.run("query", "ekonomi.run", { month: "2027-01" }, lars()));
+  });
+
+  it("kontaktlistan (Karims beslut 2026-12-09): Excel-filen och mottagarna att kopiera – också med SMS via Telavox", async () => {
+    mark();
+    const c = rt.raw().get("contracts", "c-bot")!;
+    rt.store.updateRow("contracts", "c-bot", { config: { ...(c.config as object), participantContacts: { telavoxSms: true } } as never });
+    for (const actor of [sara(), as("u-johan", "avtalsansvarig"), amira()]) {
+      for (const selection of ["pagaende", "bekraftade", "alla"] as const) {
+        const file = await cmd("arenden.kontaktlistaFil", { selection, scope: "alla" }, actor);
+        expect(file.ok, `${actor.role} ${selection}`).toBe(true);
+        // Filen är base64: läs bladet och arbetsboken som text.
+        const entries = await readZip(base64ToBytes(file.content as string));
+        leak(`kontaktlistaFil ${actor.role} ${selection}`, { ...file, content: entries.map((e) => entryText(entries, e.name)) });
+        for (const recipients of ["email", "telavox"] as const) leak(`kontaktlistaKopiera ${actor.role} ${recipients}`, await cmd("arenden.kontaktlistaKopiera", { selection, scope: "alla", recipients }, actor));
+      }
+    }
+    // Revisionsloggens rader för uttagen har inte heller något om grupperingarna.
+    leak("revisionsloggen", rt.raw().all("audit_log").filter((l) => l.action.startsWith("export.participant_contacts")));
   });
 });
 

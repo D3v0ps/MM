@@ -641,6 +641,14 @@ export const CustomerContactSchema = z.strictObject({
 });
 export type CustomerContact = z.infer<typeof CustomerContactSchema>;
 
+/**
+ * Deltagarnas kontaktuppgifter (Karims beslut 2026-12-09, SPEC §6.2 och §9). telavoxSms: adressen för SMS via Telavox
+ * (<mobilnummer>@sms.telavox.se, src/core/phone.ts) i kontaktlistan. Per avtal, eftersom Telavox är ett underbiträde som varje
+ * kommun godkänner – slås på först efter Botkyrkas godkännande och ett test-SMS (docs/DRIFT.md). Utan avsnittet, eller med
+ * false, finns ingen kolumn och inga mottagare för SMS via Telavox. Testdatat (BOTKYRKA_CONFIG) har inte avsnittet.
+ */
+const ParticipantContactsSchema = z.strictObject({ telavoxSms: z.boolean() });
+
 /** Avtalstexter i klarspråk som visas under Avtalsfakta i administrationen (prototypens CONTRACT_NOTES). */
 const ContractTextsSchema = z.strictObject({
   /** Omfattning, t.ex. antal årsplatser, avtalsområden och rangordning. */
@@ -722,6 +730,8 @@ const ContractConfigBase = z.strictObject({
   texts: ContractTextsSchema.optional(),
   /** Kommunens avtalsansvarig (kontaktperson för avtalet, Karims beslut 2026-11-27). Inget driftavsnitt. */
   customerContact: CustomerContactSchema.optional(),
+  /** Kontaktlistan: SMS via Telavox (Karims beslut 2026-12-09). Inget driftavsnitt – utan avsnittet ingen Telavox. */
+  participantContacts: ParticipantContactsSchema.optional(),
   /** Rapportutkast som skapas automatiskt. Utan avsnittet skapas inga rapporter automatiskt. */
   reportSchedule: ReportScheduleSchema.optional(),
 });
@@ -996,6 +1006,8 @@ export const reportFromLevel = (cfg: { progression?: { reportFromLevel?: number 
  */
 export const autoApproveOf = (cfg: { progression?: { autoApprove?: { workingDay: number } } } | null | undefined): { workingDay: number } | null =>
   cfg?.progression?.autoApprove ?? null;
+/** SMS via Telavox i kontaktlistan (Karims beslut 2026-12-09, participantContacts.telavoxSms) – false när nyckeln saknas. */
+export const telavoxSmsOn = (cfg: { participantContacts?: { telavoxSms: boolean } } | null | undefined): boolean => cfg?.participantContacts?.telavoxSms === true;
 // ---------------------------------------------------------------- Tydlig och någon progression (beslut 2026-10-01)
 // Gränserna är tal i konfigurationen (clearFromLevel, anyFromLevel). Andelen med tydlig/någon progression räknas bara på de
 // obligatoriska områdena (progressionAreas) – de valfria (hälsa, livskvalitet) räknas aldrig i statistik till kommunen.

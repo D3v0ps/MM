@@ -64,6 +64,8 @@ export const ACTION_LABEL: Record<string, string> = {
   // Den interna månadsrapporten (Karims beslut 2026-11-18): avtalet, månaden, yrkesområdets kod och ärendenas id:n – aldrig namn.
   "monthly_overview.viewed": "Visade intern månadsrapport", "monthly_overview.downloaded": "Laddade ner intern månadsrapport",
   "saved_report.export_blocked": "Stoppade rapportfil", "export.results_mb": "Exporterade resultat för hela avtalet",
+  // Kontaktlistan (Karims beslut 2026-12-09): bara koder, antal och id:n i detaljerna.
+  "export.participant_contacts": "Hämtade kontaktlistan som Excel-fil", "export.participant_contacts_copied": "Kopierade mottagare ur kontaktlistan",
   // Beslut 2026-10-07: självregistrering, egna uppgifter i portalen och bilagor till beställningen. Loggen har id:n, typ,
   // storlek och domän – aldrig e-postadresser eller filnamn.
   "profile.self_registered": "Skapade konto själv", "auth.self_registration_started": "Begärde kod för nytt konto", "profile.updated": "Ändrade egna uppgifter",
@@ -109,6 +111,8 @@ export const ACTION_LABEL: Record<string, string> = {
   "progress_goal.reordered": "Ändrade ordningen på delmålen", "progress_goal.deactivated": "Inaktiverade delmål", "progress_goal.activated": "Aktiverade delmål",
   "case_progress_goal.training_auto": "Delmål tränas – registrerat automatiskt vid närvaro", "case_progress_goal.achieved": "Markerade delmål som uppnått",
   "case_progress_goal.undone": "Ångrade uppnått delmål", "activity.goals_changed": "Ändrade delmålen för ett tillfälle",
+  // Uppdelningen av delmålen (Karims beslut 2026-12-09, supabase/manual/2026-12-delmal-uppdelning-botkyrka.sql): bara antalet.
+  "progress_goal.catalog_extended": "Lade till nya delmål i katalogen",
   // Delmålen vid start (Karims beslut 2026-12-02): satta, flyttade till ett nytt startdatum, uppskjutna till startdatumet och
   // markerade att göras (Starta insatsen – jobbet gör klart ett avbrutet steg).
   "case_progress_goal.moved": "Flyttade uppnått delmål till startdatumet", "case_progress_goal.start_deferred": "Delmålen vid start väntar på startdatumet",
@@ -198,6 +202,10 @@ const DETAIL_KEY: Record<string, string> = {
   queued: "Lagda i kön",
   // Avtalets kommundelar och åldersgrupper (supabase/manual/2026-11-kommundelar-botkyrka.sql): bara antal.
   regions: "Områden", items: "Poster", ageGroups: "Åldersgrupper",
+  // Kontaktlistan (Karims beslut 2026-12-09): urvalets koder och antalen – aldrig namn, nummer eller adresser.
+  selection: "Vilka deltagare", scope: "Visa", areaCode: "Yrkesområde", telavox: "SMS via Telavox", missingEmail: "Saknar e-postadress",
+  missingPhone: "Saknar telefonnummer", missingMobile: "Saknar svenskt mobilnummer", duplicatePhone: "Samma mobilnummer som någon annan",
+  missingAddress: "Saknar adress", duplicateAddress: "Samma adress som någon annan",
 };
 /** Kodvärden i loggen som läsbar svenska. Nyckelberoende först, sedan generella ord. */
 const FIELD_WORD: Record<string, string> = {
@@ -223,8 +231,11 @@ const VALUE_BY_KEY: Record<string, Record<string, string>> = {
   parseMethod: { template: "Word-mall", ai: "AI", manual: "manuellt", freetext: "fritext" },
   source: { email: "e-post", portal: "portalen", phone: "telefon", manual: "manuellt", auto: "automatiskt (regeln)" },
   decision: { approved: "godkänt", rejected: "avslaget" },
-  channel: { email: "e-post", sms: "SMS", portal: "portalen", app: "appen", brev: "brev", letter: "brev", outside_portal: "utanför Miljonmatch", phone: "telefon", other: "annan väg" },
+  channel: { email: "e-post", sms: "SMS", portal: "portalen", app: "appen", brev: "brev", letter: "brev", outside_portal: "utanför Miljonmatch", phone: "telefon", other: "annan väg", telavox: "SMS via Telavox" },
   window: WINDOW,
+  // Kontaktlistan (Karims beslut 2026-12-09).
+  selection: { pagaende: "pågående och pausade", bekraftade: "bekräftade som inte har startat", alla: "bekräftade, pågående och pausade" },
+  scope: { mina: "mina ärenden", alla: "alla ärenden i avtalet" },
   by: { customer: "kommunen", coach: "coachen", system: "systemet", registered_by_mb: "kommunen (registrerat av Miljonbemanning)" },
   how: { möte: "på ett möte", brev: "med brev eller e-post", telefon: "på telefon", annat: "på annat sätt" },
   via: {

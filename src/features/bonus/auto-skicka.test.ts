@@ -11,6 +11,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { CommandDef, ParamsOf, QueryDef, ResultOf } from "@/api/contract";
 import { SYSTEM_ACTOR, type Actor, type Role } from "@/api/roles";
 import { AUTO_SUBMITTED_TEXT, GOAL_VERIFICATION } from "@/core/bonus";
+import { goalsAchievedAtStart } from "@/core/config";
 import { defaultGoalId } from "@/core/progress-goals";
 import { listPersonas } from "@/data/actors";
 import type { MemoryData } from "@/data/memory";
@@ -19,6 +20,7 @@ import { createSeed, DEMO_START } from "@/data/seed";
 import type { TableName, Tables } from "@/data/schema";
 import { goalAchieve } from "@/features/delmal/api";
 import { eventAdd } from "@/features/coach/api";
+import { ekoRun } from "@/features/ekonomi/api";
 import { bonusCard, bonusReview, bonusSave, bonusSubmit, bonusWithdraw } from "./api";
 import { bonusSubmittedText, ensureBonusClaims } from "./ensure";
 import "@/api/handlers";
@@ -79,6 +81,76 @@ describe("ingen aktivitet krävs – delmålet räcker (G2)", () => {
     expect(v.steps.find((s) => s.step === 2)).toMatchObject({ status: "submitted", statusText: AUTO_SUBMITTED_TEXT, icon: "send", submittedAt: k.submittedAt });
     const review = await q(bonusReview, { claimId: k.id }, amira());
     expect(review).toMatchObject({ autoSubmit: true, canAct: false, statusText: AUTO_SUBMITTED_TEXT, submitted: { auto: true } });
+  });
+});
+
+describe("uppdelningen av delmålen (Karims beslut 2026-12-09): \"Räknas, ett kryss räcker\"", () => {
+  const AI = (n: number) => defaultGoalId("c-bot", n);
+  const POINT = "Genomförd teknisk kompetensutveckling";
+  const steps = (caseId: string, step: number) => rows("bonus_claims").filter((x) => x.caseId === caseId && x.step === step);
+  it("ett uppnått AI-delmål skickar steg 2 till kommunen en gång – fler delmål under punkten och jobbet ger aldrig ett andra anspråk eller mejl", async () => {
+    expect(steps(ONE, 2)).toEqual([]);
+    expect(await run(goalAchieve, { caseId: ONE, goalId: AI(36), achievedOn: "2027-01-20", evidence: null }, amira())).toMatchObject({ ok: true, suggested: 0, sent: [2] });
+    const [k] = steps(ONE, 2);
+    expect(k).toMatchObject({ status: "submitted", source: "auto", outcomeEventId: null, reachedOn: "2027-01-20", verificationKind: GOAL_VERIFICATION, submittedBy: SYSTEM_ACTOR.userId });
+    // Kommunen får punkten – aldrig delmålet.
+    expect(k.snapshot).toMatchObject({ items: [{ label: POINT, fulfilled: true }] });
+    expect(JSON.stringify(k.snapshot)).not.toMatch(/AI: |CV med hjälp av AI|pg-c-bot-36/);
+    // Fler delmål under punkten (också ett tidigare datum) och jobbet: samma anspråk, ett mejl, en inskickning.
+    for (const [n, on] of [[37, "2027-01-22"], [41, "2027-01-18"], [27, "2027-01-25"]] as const) {
+      expect(await run(goalAchieve, { caseId: ONE, goalId: AI(n), achievedOn: on, evidence: null }, amira()), String(n)).toMatchObject({ ok: true, suggested: 0, sent: [] });
+    }
+    await job();
+    await job();
+    expect(steps(ONE, 2).map((x) => [x.id, x.status, x.reachedOn])).toEqual([[k.id, "submitted", "2027-01-20"]]);
+    expect(mails(ONE)).toHaveLength(1);
+    expect(submittedLogs(k.id)).toHaveLength(1);
+    expect(claim(k.id).snapshot).toEqual(k.snapshot);
+    // Månadens faktura (bara ekonomen): steg 2 en gång, i månaden då det skickades – fler kryss ger ingen ny rad.
+    const billing = await q(ekoRun, { month: k.submittedAt!.slice(0, 7) }, as("u-lars", "ekonom"));
+    const caseNumber = rows("cases").find((x) => x.id === ONE)!.caseNumber;
+    expect(billing.invoices.flatMap((x) => x.lines).filter((l) => l.caseNumber === caseNumber && l.bonusStep != null).map((l) => [l.lineKey, l.bonusStep, l.quantity])).toEqual([[k.id, 2, 1]]);
+  });
+  it("Uppnått på startdagen (Karims beslut 2026-12-09, \"Ja, det är OK\"): 36 med startdatumet skickar och fakturerar steg 2 med startdatumet – också när delmålen vid start räknar samma CV-arbete till steg 1", async () => {
+    const start = rows("cases").find((x) => x.id === ONE)!.startDate!;
+    expect(start).toBe("2026-12-11");
+    // Delmålen vid start (Uppnått med startdatumet, som när insatsen startar) – bland dem CV:t, som räknas mot ansökningshandlingarna i steg 1.
+    const atStart = goalsAchievedAtStart(rows("contracts").find((x) => x.id === "c-bot")!.config);
+    expect(atStart).toContain(defaultGoalId("c-bot", 20));
+    for (const goalId of atStart) expect(await run(goalAchieve, { caseId: ONE, goalId, achievedOn: start, evidence: null }, amira()), goalId).toMatchObject({ ok: true });
+    expect(steps(ONE, 2)).toEqual([]);
+    // CV med AI samma dag: steg 2 skickas direkt med startdatumet.
+    expect(await run(goalAchieve, { caseId: ONE, goalId: AI(36), achievedOn: start, evidence: null }, amira())).toMatchObject({ ok: true, suggested: 0, sent: [2] });
+    const [k] = steps(ONE, 2);
+    expect(k).toMatchObject({ status: "submitted", source: "auto", reachedOn: start, verificationKind: GOAL_VERIFICATION, verificationOn: start, submittedBy: SYSTEM_ACTOR.userId });
+    // Delmålen vid start räknas fortfarande mot ansökningshandlingarna i steg 1.
+    const v = await q(bonusCard, { caseId: ONE }, amira());
+    if (!v.on) throw new Error("ingen Progression och resultat");
+    expect(v.steps.find((s) => s.step === 1)!.items.find((x) => x.key === "ansokningshandlingar")).toMatchObject({ fulfilled: true });
+    // Fakturan (bara ekonomen): steg 2 en gång, i månaden då det skickades.
+    const billing = await q(ekoRun, { month: k.submittedAt!.slice(0, 7) }, as("u-lars", "ekonom"));
+    const caseNumber = rows("cases").find((x) => x.id === ONE)!.caseNumber;
+    expect(billing.invoices.flatMap((x) => x.lines).filter((l) => l.caseNumber === caseNumber && l.bonusStep != null).map((l) => [l.lineKey, l.bonusStep, l.quantity])).toEqual([[k.id, 2, 1]]);
+  });
+  it("35 och 42 (AI-delmål utan punkt) och de andra nya delmålen utan punkt ger inget anspråk", async () => {
+    for (const n of [29, 35, 42, 43, 64, 72]) {
+      expect(await run(goalAchieve, { caseId: ONE, goalId: AI(n), achievedOn: "2027-01-20", evidence: null }, amira()), String(n)).toMatchObject({ ok: true, suggested: 0, sent: [] });
+    }
+    await job();
+    expect(steps(ONE, 2)).toEqual([]);
+    expect(mails(ONE)).toEqual([]);
+  });
+  it("50 och 63 räknas mot sina punkter i steg 1 men ger inget steg 1 ensamma – närvaron, bedömningarna och de andra punkterna krävs fortfarande", async () => {
+    const before = steps(ONE, 1).length;
+    for (const n of [50, 63]) expect(await run(goalAchieve, { caseId: ONE, goalId: AI(n), achievedOn: "2027-01-20", evidence: null }, amira()), String(n)).toMatchObject({ ok: true });
+    await job();
+    expect(steps(ONE, 1)).toHaveLength(before);
+    expect(steps(ONE, 2)).toEqual([]);
+    const v = await q(bonusCard, { caseId: ONE }, amira());
+    if (!v.on) throw new Error("ingen Progression och resultat");
+    const s1 = v.steps.find((s) => s.step === 1)!;
+    expect(s1.items.filter((x) => x.fulfilled).map((x) => x.key)).toEqual(expect.arrayContaining(["branschintroduktion", "arbetsgivarnara"]));
+    expect(s1.items.every((x) => x.fulfilled)).toBe(false);
   });
 });
 

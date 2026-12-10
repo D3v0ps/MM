@@ -5,8 +5,9 @@ import type { CaseProgressGoal, GroupActivity } from "@/data/schema";
 import { STEP1_ITEMS, STEP2_ITEMS, STEP_ITEMS } from "@/data/schema";
 import { BOTKYRKA_CONFIG, bonusModel, ContractConfigSchema, customerSafeConfig, goalsAchievedAtStart, OperationalConfigSchema, requireOperational } from "./config";
 import {
-  achievedOnProblem, caseGoalId, DEFAULT_PROGRESS_GOALS, defaultGoalId, defaultProgressGoals, goalLabelProblem, goalStateText, goalTagsProblem, isStepItem, sortGoals, startGoalPlan,
-  step1ItemsMet, step2ReachedOn, STEP_ITEM_LABEL, stepItemMin, stepItemsOf, stepItemStatuses, stepOfItem, trainingRowsToAdd,
+  achievedOnProblem, caseGoalId, DEFAULT_PROGRESS_GOALS, defaultGoalId, defaultProgressGoals, goalLabelProblem, goalStateText, goalTagsProblem, isStepItem, sameGoalLabel, sortGoals,
+  SPLIT_PROGRESS_GOALS_2026_12_09, splitProgressGoals, startGoalPlan, step1ItemsMet, step2ReachedOn, STEP_ITEM_LABEL, stepItemMin, stepItemsOf, stepItemStatuses, stepOfItem,
+  trainingRowsToAdd,
 } from "./progress-goals";
 import { mkActivity, mkAttendance } from "./test-data";
 
@@ -42,6 +43,108 @@ describe("startlistan (Karims godkännande 2026-11-11)", () => {
     expect(by("branschintroduktion")).toEqual([4]);
     expect(by("arbetsgivarnara")).toEqual([17]);
     expect(["praktik", "validering", "branschintyg", "arbetsintervju", "jobbspar", "utbildning"].map(by)).toEqual([[22], [6], [6], [19], [23], [23]]);
+  });
+});
+
+describe("uppdelningen (Karims beslut 2026-12-09)", () => {
+  const TECH = { ...GOALS[0], id: "pg-c-bot-27", areaKey: "digital_sjalvstandighet", label: "Genomfört teknisk kompetensutveckling", sortOrder: 50, stepItems: ["teknisk_kompetens" as const] };
+  const BEFORE = [...GOALS, TECH];
+  const SPLIT = splitProgressGoals("c-bot", BEFORE, "2026-12-09T18:00");
+  const ALL = [...BEFORE, ...SPLIT];
+  /** Produktionens delmål utanför testdatat (kontrollerat i produktionen 2026-12-09): 26 och 28, inlagda för hand. */
+  const PROD_ONLY = [
+    { ...GOALS[0], id: "pg-c-bot-26", areaKey: "sjalvstandighet", label: "Genomförd individuell plan", sortOrder: 30, stepItems: ["individuell_plan" as const] },
+    { ...GOALS[0], id: "pg-c-bot-28", areaKey: "beredskap", label: "Sökt en utbildning", sortOrder: 50, stepItems: [] },
+  ];
+  it("44 nya delmål, nummer 29–72 i följd (28 är upptaget i produktionen), i de nio områdena med delmål – namnen godkända av appens regler och unika i området", () => {
+    expect(SPLIT_PROGRESS_GOALS_2026_12_09.map((g) => g.n)).toEqual(Array.from({ length: 44 }, (_, i) => 29 + i));
+    // Produktionens pg-c-bot-28 ("Sökt en utbildning") finns inte i testdatat – inget nytt delmål får det numret.
+    expect(SPLIT.map((g) => g.id)).not.toContain("pg-c-bot-28");
+    expect(SPLIT.map((g) => g.id)).toEqual(SPLIT_PROGRESS_GOALS_2026_12_09.map((g) => `pg-c-bot-${g.n}`));
+    expect(new Set(SPLIT_PROGRESS_GOALS_2026_12_09.map((g) => g.areaKey))).toEqual(new Set(DEFAULT_PROGRESS_GOALS.map((g) => g.areaKey)));
+    for (const g of SPLIT_PROGRESS_GOALS_2026_12_09) {
+      expect(BOTKYRKA_CONFIG.progression!.areas, g.label).toContain(g.areaKey);
+      expect(goalLabelProblem(g.label), g.label).toBeNull();
+      expect(g.label, g.label).toBe(g.label.trim().replace(/\s+/g, " "));
+      // Inga hjälptexter i parentes (CLAUDE.md, designregeln).
+      expect(g.label, g.label).not.toMatch(/[()]/);
+      for (const it of g.stepItems) expect(STEP_ITEMS).toContain(it);
+    }
+    // Inget namn finns två gånger i ett område – varken bland de nya eller mot startlistan, delmålet för teknisk kompetens och
+    // produktionens 26 och 28.
+    const all = [...ALL, ...PROD_ONLY];
+    for (const a of all) for (const b of all) if (a.id < b.id && a.areaKey === b.areaKey) expect(sameGoalLabel(a.label, b.label), `${a.id} ${b.id}`).toBe(false);
+  });
+  it("AI-användningen är delkompetenser i Digital självständighet: namnen börjar med \"AI:\" och står efter varandra", () => {
+    const ai = SPLIT_PROGRESS_GOALS_2026_12_09.filter((g) => g.label.startsWith("AI: "));
+    expect(ai.map((g) => g.n)).toEqual([35, 36, 37, 38, 39, 40, 41, 42]);
+    expect(new Set(ai.map((g) => g.areaKey))).toEqual(new Set(["digital_sjalvstandighet"]));
+    const digital = sortGoals(ALL.filter((g) => g.areaKey === "digital_sjalvstandighet"), BOTKYRKA_CONFIG.progression!.areas).map((g) => g.label);
+    const first = digital.findIndex((l) => l.startsWith("AI: "));
+    expect(digital.slice(first, first + 8).every((l) => l.startsWith("AI: "))).toBe(true);
+    expect(digital.filter((l) => l.startsWith("AI: "))).toHaveLength(8);
+  });
+  it("räknas mot punkterna (Karims beslut 2026-12-09, \"Ja, namn och punkter\" och \"Nej, bara 36–41\"): 36–41 teknisk kompetens, 50 branschintroduktion, 63 arbetsgivarnära – övriga ingen punkt; tröskeln ändras inte", () => {
+    const by = (item: string) => SPLIT_PROGRESS_GOALS_2026_12_09.filter((g) => (g.stepItems as string[]).includes(item)).map((g) => g.n);
+    expect(by("teknisk_kompetens")).toEqual([36, 37, 38, 39, 40, 41]);
+    expect(by("branschintroduktion")).toEqual([50]);
+    expect(by("arbetsgivarnara")).toEqual([63]);
+    expect(SPLIT_PROGRESS_GOALS_2026_12_09.filter((g) => g.stepItems.length > 0).map((g) => g.n)).toEqual([36, 37, 38, 39, 40, 41, 50, 63]);
+    expect(SPLIT_PROGRESS_GOALS_2026_12_09.every((g) => g.stepItems.length <= 1)).toBe(true);
+    // "Räknas, ett kryss räcker": Botkyrkas tröskel är oförändrad – bara ansökningshandlingarna kräver två.
+    expect(BOTKYRKA_CONFIG.bonus?.stepItemMin).toEqual({ ansokningshandlingar: 2 });
+    for (const item of ["teknisk_kompetens", "branschintroduktion", "arbetsgivarnara"] as const) expect(stepItemMin(M, item), item).toBe(1);
+  });
+  it("ett kryss räcker: ett uppnått AI-delmål (36–41) ger steg 2 – också utan delmålet för teknisk kompetens; 35 och 42 ger ingenting", () => {
+    const achieved = (n: number, on = "2027-01-14") => ({ ...row("c1", 0, "achieved", on), id: caseGoalId("c1", G(n)), goalId: G(n) });
+    for (const n of [36, 37, 38, 39, 40, 41]) {
+      const s2 = stepItemStatuses(2, ALL, [achieved(n)], M);
+      expect(s2.filter((x) => x.fulfilled).map((x) => [x.item, x.need, x.goals.map((g) => g.id)]), String(n)).toEqual([["teknisk_kompetens", 1, [G(n)]]]);
+      expect(step2ReachedOn(s2), String(n)).toBe("2027-01-14");
+      expect(stepItemStatuses(1, ALL, [achieved(n)], M).some((x) => x.fulfilled), String(n)).toBe(false);
+    }
+    // Två AI-delmål: punkten blev uppfylld den första dagen – samma steg, ingen ny punkt.
+    const two = stepItemStatuses(2, ALL, [achieved(37, "2027-01-20"), achieved(36, "2027-01-12")], M);
+    expect(two.find((x) => x.item === "teknisk_kompetens")).toMatchObject({ fulfilled: true, fulfilledOn: "2027-01-12", goals: [{ id: G(36) }, { id: G(37) }] });
+    for (const n of [29, 35, 42, 64]) expect(step2ReachedOn(stepItemStatuses(2, ALL, [achieved(n)], M)), String(n)).toBeNull();
+  });
+  it("50 och 63 räcker för sina punkter i steg 1 – steg 1 kräver fortfarande alla fyra punkterna", () => {
+    const achieved = (n: number) => ({ ...row("c1", 0, "achieved", "2027-01-14"), id: caseGoalId("c1", G(n)), goalId: G(n) });
+    const s1 = stepItemStatuses(1, ALL, [achieved(50), achieved(63)], M);
+    expect(s1.filter((x) => x.fulfilled).map((x) => x.item)).toEqual(["branschintroduktion", "arbetsgivarnara"]);
+    expect(step1ItemsMet(s1)).toBe(false);
+    const all = stepItemStatuses(1, ALL, [achieved(50), achieved(63), achieved(3), achieved(20), achieved(21)], M);
+    expect(step1ItemsMet(all)).toBe(true);
+    expect(step2ReachedOn(stepItemStatuses(2, ALL, [achieved(50), achieved(63)], M))).toBeNull();
+  });
+  it("sist i sitt område i listans ordning, efter avtalets högsta ordning (också ett inaktiverat delmål och andra avtal rörs inte)", () => {
+    expect(SPLIT.filter((g) => g.areaKey === "digital_sjalvstandighet").map((g) => g.sortOrder)).toEqual([60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190]);
+    expect(SPLIT.filter((g) => g.areaKey === "narvaro_rutiner").map((g) => g.sortOrder)).toEqual([40, 50, 60, 70]);
+    const extra = [{ contractId: "c-bot", areaKey: "beredskap", sortOrder: 95 }, { contractId: "c-annat", areaKey: "arbetskapacitet", sortOrder: 500 }];
+    const rows = splitProgressGoals("c-bot", [...BEFORE.map((g) => ({ ...g, active: g.id !== G(23) })), ...extra], "2026-12-09T18:00");
+    expect(rows.filter((g) => g.areaKey === "beredskap").map((g) => g.sortOrder)).toEqual([105, 115, 125, 135]);
+    expect(rows.filter((g) => g.areaKey === "arbetskapacitet").map((g) => g.sortOrder)).toEqual([30, 40, 50]);
+    // Produktionens katalog (kontrollerat 2026-12-09): Beredskap 10–50 med pg-c-bot-28 sist, Självständighet med pg-c-bot-26 (30).
+    const prod = splitProgressGoals("c-bot", [...BEFORE, ...PROD_ONLY], "2026-12-09T18:00");
+    expect(prod.filter((g) => g.areaKey === "beredskap").map((g) => [g.id, g.sortOrder])).toEqual([[G(65), 60], [G(66), 70], [G(67), 80], [G(68), 90]]);
+    expect(prod.filter((g) => g.areaKey === "sjalvstandighet").map((g) => g.sortOrder)).toEqual([40, 50, 60]);
+    expect(SPLIT.every((g) => g.active && g.createdBy === "system" && g.updatedBy === null && g.updatedAt === null)).toBe(true);
+    const sorted = sortGoals(ALL, BOTKYRKA_CONFIG.progression!.areas);
+    for (const area of new Set(SPLIT.map((g) => g.areaKey))) {
+      const inArea = sorted.filter((g) => g.areaKey === area).map((g) => g.id);
+      const mine = SPLIT.filter((g) => g.areaKey === area).map((g) => g.id);
+      expect(inArea.slice(-mine.length), area).toEqual(mine);
+    }
+  });
+  it("Tränar sätts automatiskt också för de nya delmålen; startlistan och delmålen vid start är oförändrade", () => {
+    const a = mkActivity({ id: "a9", caseId: "c1", startsAt: "2027-01-20T09:00" });
+    const out = trainingRowsToAdd({
+      activities: [a], ownTags: new Map([["a9", [G(36), G(63)]]]), groupActivities: [], attendance: [mkAttendance({ activityId: "a9", caseId: "c1", status: "present" })], goals: ALL, existing: [],
+      contractOfCase: new Map([["c1", "c-bot"]]),
+    });
+    expect(out.map((r) => r.goalId)).toEqual([G(36), G(63)]);
+    expect(DEFAULT_PROGRESS_GOALS).toHaveLength(25);
+    expect(goalsAchievedAtStart(BOTKYRKA_CONFIG)).toEqual(["pg-c-bot-10", "pg-c-bot-20", "pg-c-bot-21"]);
   });
 });
 
