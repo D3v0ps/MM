@@ -2244,7 +2244,7 @@
       "Klicka Avstämning vid mötet på Min vecka, eller Ny veckoavstämning på deltagarkortet",
       "Välj Indatasätt Manuellt",
       "Kontrollera Datum, längd och sätt, som är förifyllt, och närvaron senaste veckan",
-      "Välj Veckomål uppnått (Ja, Delvis eller Nej). Skriv Nytt veckomål och välj Fas, aktiviteter och arbetsgivarkontakter.",
+      "Välj Fas, aktiviteter och arbetsgivarkontakter. Veckomålet är valfritt och frågas högst en gång i veckan: Veckomål uppnått (Ja, Delvis eller Nej) och Nytt veckomål. Har veckan redan ett svar visas svaret i stället för frågan.",
       "Välj själv Samlad status: Grön, Gul eller Röd. Välj hinder och skriv en kort anteckning.",
       "Klicka Godkänn avstämningen, eller Spara utkast"
      ],
@@ -5669,7 +5669,7 @@
     "role": "coach",
     "phase": "vecka",
     "title": "Gör veckoavstämningen",
-    "detail": "En gång i veckan per deltagare. Klicka Avstämning på Min vecka. Allt utom anteckningen är knappar, och dokumentationen ska ta under 5 minuter. Fyll i datum, längd och sätt (förifyllt), veckomål uppnått (Ja, Delvis eller Nej), nytt veckomål, fas 1–5, genomförda aktiviteter, arbetsgivarkontakter, samlad status (Grön, Gul eller Röd, alltid ditt val), hinder och en kort anteckning. Klicka Godkänn avstämningen. Manuellt är standard och fullt likvärdigt. Med AI-stöd: Spela in samtalet, Ladda upp ljudfil, Teams-transkript eller Inklistrade anteckningar. AI fyller samma formulär med belägg (citat och tidpunkt). Du accepterar, ändrar eller avvisar varje förslag. Deltagarens röstmeddelanden via länk kan läggas till med Använd i avstämningen.",
+    "detail": "En gång i veckan per deltagare. Klicka Avstämning på Min vecka. Allt utom anteckningen är knappar, och dokumentationen ska ta under 5 minuter. Fyll i datum, längd och sätt (förifyllt), fas 1–5, genomförda aktiviteter, arbetsgivarkontakter, samlad status (Grön, Gul eller Röd, alltid ditt val), hinder och en kort anteckning. Veckomål uppnått (Ja, Delvis eller Nej) och nytt veckomål är valfria och frågas högst en gång i veckan. Klicka Godkänn avstämningen. Manuellt är standard och fullt likvärdigt. Med AI-stöd: Spela in samtalet, Ladda upp ljudfil, Teams-transkript eller Inklistrade anteckningar. AI fyller samma formulär med belägg (citat och tidpunkt). Du accepterar, ändrar eller avvisar varje förslag. Deltagarens röstmeddelanden via länk kan läggas till med Använd i avstämningen.",
     "handoff": "Den godkända avstämningen blir underlag för månadsbedömningen."
    },
    {

@@ -78,6 +78,8 @@ describe("Spara och godkänn en mötesrapport: ingenting nytt hos kommunen", () 
   const scenarios: [string, Partial<CheckInData>, Partial<ParamsOf<typeof checkinSave>>][] = [
     ["Grön", {}, {}],
     ["Gul", { overallStatus: "yellow" }, {}],
+    // Veckomålet är valfritt (Karims beslut 2026-12-09): en mötesrapport utan veckomål skickar inte heller något till kommunen.
+    ["Utan veckomål", { goalStatus: null, nextGoal: "" }, {}],
     ["Röd – kommunen behöver inte fatta beslut", { overallStatus: "red" }, { deviation: { ...RED, needsCustomerDecision: false } }],
   ];
   for (const [name, data, extra] of scenarios) {

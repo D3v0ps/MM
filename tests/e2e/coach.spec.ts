@@ -355,8 +355,9 @@ test("Veckoavstämning manuellt: röd status kräver avvikelse (Yusuf)", async (
   await expect(page.getByText(/Påminnelse: ingen dokumenterad progression/)).toBeVisible();
   // Ingen tickande dokumentationsklocka i formuläret (Karims designregel) – tiden mäts ändå och står i kvittot.
   await expect(page.getByText(/Dokumentationstid: \d+ min/)).toHaveCount(0);
-  // Frågan med förra veckans mål är knappgruppens namn (granskningen 2026-12-01) – målet hörs med skärmläsare.
-  await expect(page.locator("#ci-goal")).toHaveAttribute("aria-label", /^Nådde deltagaren (målet ”[^”]+”|veckomålet)\?$/);
+  // Frågan med förra veckans mål är knappgruppens namn (granskningen 2026-12-01) – målet hörs med skärmläsare. Utan mål att följa
+  // upp ställs ingen uppföljning (Karims beslut 2026-12-09) – den allmänna frågan "Nådde deltagaren veckomålet?" finns inte längre.
+  await expect(page.locator("#ci-goal")).toHaveAttribute("aria-label", /^Nådde deltagaren målet ”[^”]+”\?$/);
   await expect(page.getByText(/^Förra veckans mål:/)).toHaveCount(0);
   await btn(page.locator("#ci-goal"), "Nej").click();
   await page.getByRole("group", { name: "Förslag på veckomål" }).getByRole("button").first().click();

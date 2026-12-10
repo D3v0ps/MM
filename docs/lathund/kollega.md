@@ -422,7 +422,7 @@ Har tiderna ändrats efter att du kopierade texten? Då står den nya texten på
 2. Inspelning kräver ett registrerat samtycke. Saknas det visas **Samtycke saknas** – tryck på **Registrera samtycke** innan du spelar in.
 3. Spela in medan ni pratar. När du stoppar laddas ljudet upp, texten skrivs ut och ett utkast till mötesrapport fylls i. Det tar vanligtvis en till två minuter.
 4. Varje förslag visas med citat och tidpunkt ur samtalet. Tryck på **Acceptera**, **Ändra** eller **Avvisa** för varje förslag. Det som inte framgår av samtalet står som **Framgår inte** – fyll i det själv.
-5. Välj **Fas**, kontrollera **Veckomål** och välj **Samlad status** själv. Samlad status föreslås aldrig av AI.
+5. Välj **Fas** och **Samlad status** själv. Samlad status föreslås aldrig av AI. Veckomålet är valfritt och frågas högst en gång i veckan. Har veckan redan ett svar visas svaret i stället för frågan.
 6. Tryck på **Godkänn mötesrapporten**. Ljudet raderas direkt efter transkriberingen, och råtranskriptet när mötesrapporten är godkänd.
 
 Väljer du **Annat** under **Hinder** visas rutan **Annat hinder**. Skriv vad det är – aldrig personnummer. Texten ser bara Miljonbemanning. Den går aldrig till kommunen eller till AI.

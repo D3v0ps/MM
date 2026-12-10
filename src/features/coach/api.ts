@@ -712,7 +712,18 @@ export type CheckInPage = Gated<{
   checkIn: CheckInView | null;
   /** Utkast i ärendet (för "Det finns ett sparat utkast"). */
   drafts: { id: string; heldAt: LocalDateTime; ai: boolean }[];
-  lastApproved: { nextGoal: string; durationMin: number | null; mode: CheckInMode | null } | null;
+  /** Senaste godkända mötesrapporten (förifyllning av längd och sätt). */
+  lastApproved: { durationMin: number | null; mode: CheckInMode | null } | null;
+  /**
+   * Ärendets godkända mötesrapporter med veckomålet – skärmen räknar med weekGoalState (src/core/weekly-goal.ts) och mötets dag
+   * vilka frågor om veckomålet som ställs (Karims beslut 2026-12-09: valfritt, högst en gång per ISO-vecka, var fråga för sig).
+   */
+  weekGoals: { id: string; heldAt: LocalDateTime; status: "approved"; goalStatus: GoalStatus | null; nextGoal: string }[];
+  /**
+   * Den godkända kartläggningens Första veckomål (intakeGoalOf i src/core/weekly-goal.ts) – en reserv: följs upp när ingen godkänd
+   * mötesrapport före mötets dag har satt ett mål, från dagen efter kartläggningens godkännande. null när kartläggningen saknas, är ett utkast eller har ett tomt mål.
+   */
+  intakeGoal: { goal: string; approvedAt: LocalDateTime } | null;
   /** Dagens coachträff (förifyllning av datum och tid). */
   todayMeetingAt: LocalDateTime | null;
   watch: { streak: number; reason: string; weekKey: WeekKey } | null;
