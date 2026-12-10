@@ -284,6 +284,9 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
   const [showTranscript, setShowTranscript] = useState(false);
   const [consentInformed, setConsentInformed] = useState(false);
   const [consentLang, setConsentLang] = useState(v.consentLanguage);
+  // "Deltagaren återkallar" pågår (kommandot och frågorna som räknas om): knappen är upptagen och valet av indatasätt låst tills
+  // sidan har bytt till Manuellt – annars skriver det sena svaret över ett val som coachen hunnit göra under väntan.
+  const [revoking, setRevoking] = useState(false);
   // Fel från servern. Valideringsfelen räknas om medan coachen rättar (attempt = senaste försöket: godkänn eller utkast).
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [attempt, setAttempt] = useState<boolean | null>(null);
@@ -725,6 +728,7 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
             value={method}
             onValueChange={setMethod}
             options={[{ value: "manual", label: "Manuellt", icon: "edit" }, { value: "ai", label: "Med AI-stöd", icon: "sparkles" }]}
+            busy={revoking}
           />
           {method === "ai" && prot && <Notice tone="critical" title="AI används inte för det här ärendet" />}
           {method === "ai" && !prot && !consentOk && (
@@ -758,8 +762,12 @@ function CheckInForm({ v, rostId, spela }: { v: Ok; rostId: string | null; spela
                 {!sugg && !proc && (
                   <Button
                     kind="ghost"
+                    pending={revoking}
                     onClick={async () => {
+                      setRevoking(true);
                       const res = await consent.run({ caseId: c.caseId, value: "revoked" }).catch(() => null);
+                      // Låses upp i samma steg som bytet till Manuellt – coachens nästa val görs på det färdiga läget.
+                      setRevoking(false);
                       if (res && res.ok) {
                         toast("Samtycket är återkallat. Dokumentera manuellt.");
                         setMethod("manual");

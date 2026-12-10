@@ -55,6 +55,26 @@ async function startRecording(scope: Page | Locator, info: TestInfo, startLabel:
   await btn(scope, isDemo(info) ? "Simulera en inspelning" : startLabel).click();
 }
 
+/**
+ * Appen: svaret på återkallandet av samtycket hålls kvar tills testet släpper det – som när servern är upptagen. `held` uppfylls
+ * när återkallandet har nått servern och svaret väntar.
+ */
+async function holdRevoke(page: Page) {
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  let reached!: () => void;
+  const held = new Promise<void>((r) => (reached = r));
+  await page.route("**/api/rpc", async (route) => {
+    const body = route.request().postDataJSON() as { key?: string; input?: { value?: string } } | null;
+    if (body?.key !== "arenden.consentSet" || body.input?.value !== "revoked") return route.fallback();
+    const res = await route.fetch();
+    reached();
+    await gate;
+    await route.fulfill({ response: res });
+  });
+  return { held, release };
+}
+
 test("coachen spelar in avstämningen: paus, stopp, transkribering, ljudet raderas och förslagen har belägg (Nadia)", async ({ page }, info) => {
   const errors = await open(page, info, `/avstamning/${SC.nadia}`, COACH);
   await btn(page, "Med AI-stöd").click();
@@ -98,6 +118,7 @@ test("coachen spelar in avstämningen: paus, stopp, transkribering, ljudet rader
 });
 
 test("utan samtycke spelas inget in – samtycket registreras i rutan (Elif)", async ({ page }, info) => {
+  const revoke = isDemo(info) ? null : await holdRevoke(page);
   const errors = await open(page, info, "/avstamning/case-270003", COACH);
   await btn(page, "Med AI-stöd").click();
   await expect(page.getByText("Samtycke saknas")).toBeVisible();
@@ -111,6 +132,14 @@ test("utan samtycke spelas inget in – samtycket registreras i rutan (Elif)", a
   await page.locator("#cons-informed").check();
   await btn(page, "Deltagaren säger ja").click();
   await btn(page, "Deltagaren återkallar").click();
+  // Tills svaret har kommit är knappen upptagen och valet av indatasätt låst: sidan byter till Manuellt när svaret kommer, och
+  // det sena bytet får aldrig skriva över ett val som coachen gör under väntan (kapplöpningen i E2E 2026-12-09).
+  if (revoke) {
+    await revoke.held;
+    await expect(btn(page, "Deltagaren återkallar")).toHaveAttribute("aria-busy", "true");
+    await expect(btn(page, "Med AI-stöd")).toHaveAttribute("aria-disabled", "true");
+    revoke.release();
+  }
   await btn(page, "Med AI-stöd").click();
   await expect(page.getByText("Deltagaren har återkallat sitt samtycke.")).toBeVisible();
   await expect(btn(page, "Deltagaren säger ja")).toHaveCount(0);
