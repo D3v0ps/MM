@@ -42,7 +42,7 @@ const INTERNAL = /internt mål[: ]+\d|Internt mål \d|internt mål:/i;
 /** Nycklar som bara bär belopp, priser, viten eller interna mål. */
 const MONEY_KEYS = /"(price|priceOre|amountOre|totalOre|penaltyOre|penaltiesOre|valueOre|unitPriceOre|vatOre|costOre|internalTarget|penalties|prices|bonusOn|dataProtection|subprocessors|unbilled|docGoalMinutes|responseGoal)"/;
 /** Underbiträdena och deras regioner (underbiträdeslistan, regionlåsningen och integrationskorten). */
-const VENDORS = /Supabase|Vercel|Resend|resend\._domainkey|Vertex|Google|Gemini|eu-north-1|eu-west-1|arn1|46elks|ELKS_/;
+const VENDORS = /Supabase|Vercel|Resend|resend\._domainkey|Vertex|Google|Gemini|eu-north-1|eu-west-1|arn1|46elks|ELKS_|Telavox/;
 
 function expectClean(json: string, label: string) {
   expect(json, `${label}: belopp i kronor`).not.toMatch(AMOUNT);

@@ -757,6 +757,25 @@ Kontroll efteråt (i SQL Editor):
 
 **Återställning:** `drop trigger if exists reports_customer_summary_guard on public.reports; drop function if exists mm.guard_customer_summary();` – appen fungerar med och utan triggern.
 
+### Kontaktlistan och SMS via Telavox (Karims beslut 2026-12-09) – ingen migration: koden, sedan biträdesavtal, godkännande och test-SMS, sist den manuella filen
+
+SPEC beslutsblocket 2026-12-09, §3.1, §6.2, §9 och §13 fråga 54: **Hämta kontaktlista** på Ärenden ger samordnare, avtalsansvarig och coach deltagarnas e-post och telefonnummer – som mottagare att kopiera till fältet Dold kopia eller som Excel-fil. Varje uttag loggas (`export.participant_contacts`, `export.participant_contacts_copied`), och filen sparas aldrig på servern. Kolumnen och mottagarna **SMS via Telavox** (`0701234567@sms.telavox.se`) finns bara när avtalet har `participantContacts.telavoxSms = true`. Ingen migration – inga tabeller, kolumner eller policyer ändras. **Inte applicerad än.** Ordning:
+
+1. **Koden** driftsätts. Kontaktlistan finns då med e-post och telefonnummer, men utan SMS via Telavox (produktionens avtal har inte nyckeln).
+2. **Telavox som underbiträde** (avsnitt 13, "SMS via Telavox"): biträdesavtal med Telavox, och Botkyrkas skriftliga godkännande i PUB-avtalets förteckning. `/admin/integrationer` visar redan Telavox under *Underbiträden* med status *Vald* – väntar på kommunens godkännande.
+3. **Test-SMS:** skicka ett mejl från din Outlook till ditt eget mobilnummer i nationell form, `07XXXXXXXX@sms.telavox.se`, med en kort text. Kommer SMS:et fram? Kontrollera också vad Telavox säger om flera mottagare och Dold kopia, hur lång texten får vara och var och hur länge Telavox sparar uppgifterna. Vill Telavox ha numret på ett annat sätt (`46…` eller `+46…`): kör inte steg 4 – formatet byts i `telavoxSmsAddress` (`src/core/phone.ts`) och driftsätts först.
+4. **`supabase/manual/2026-12-kontaktlista-telavox-botkyrka.sql`** – en gång för hand i *SQL Editor*, aldrig automatiskt, och aldrig före steg 1. En transaktion. Vägrar (ingenting ändras) om det inte finns exakt ett avtal med avtalsnummer 332026110 eller om avtalet redan har `participantContacts` med ett annat värde. Sätter `participantContacts = {"telavoxSms": true}` **bara om nyckeln saknas** och skriver en rad `contract.config_updated` i revisionsloggen med `{"section": "participantContacts.telavoxSms", "items": 1, "decision": "2026-12-09"}`. Tål att köras igen. Prövas i `src/data/supabase/manual-kontaktlista-telavox.test.ts`.
+   - **Varför efter koden:** avtalskonfigurationen valideras strikt. Den äldre koden underkänner hela avtalet med den nya nyckeln – avtalet slutar fungera tills nyckeln tas bort.
+   - Kommunen ser nyckeln i `contracts_public` – medvetet, kommunen godkänner Telavox. Ingen migration.
+
+Kontroll efteråt (bara nyckeln och id:n):
+
+- `select config->'participantContacts' from public.contracts where contract_number = '332026110';` svarar `{"telavoxSms": true}`, och `select action, details from public.audit_log where id like 'log-kontaktlista-telavox-%';` ger en rad.
+- Prova i appen som coach: **Ärenden → Hämta kontaktlista**. Excel-filen har kolumnen **SMS via Telavox** sist, och **Kopiera mottagare för** har valet **SMS via Telavox**. Skicka inget till deltagarna från provet.
+- Uttagen: `select action, actor_id, details->'rows' as rader, occurred_at from public.audit_log where action like 'export.participant_contacts%' order by occurred_at desc limit 20;` – bara koder, antal och id:n.
+
+**Återställning:** ta bort nyckeln **först**, i en egen transaktion – `update public.contracts set config = config - 'participantContacts' where contract_number = '332026110';` – sedan kan koden återställas. Kolumnen och mottagarna SMS via Telavox försvinner direkt. Filer som redan är hämtade ligger kvar hos den som hämtade dem.
+
 ### Så läggs kollegor till (ingen SQL)
 
 1. Logga in som systemadministratör (Karim eller Ali) → **Användare och roller** (`/admin/anvandare`) → **Lägg till kollega**.
@@ -1270,6 +1289,16 @@ SMS kopplas med `MM_SMS_PROVIDER`, `ELKS_API_USERNAME` och `ELKS_API_PASSWORD`. 
 **Testmiljön.** Samma regler som för e-posten (`docs/UTSKICK.md`): i testmiljön får bara numren i `MM_SMS_ALLOWLIST` SMS och samtal. Med `MM_SMS_REDIRECT_TO` (ett nummer som också står i listan, bara när `app_settings.environment = 'staging'`) går SMS och samtal till testpersoner i stället till testaren; SMS:et börjar med "[Testmiljö] Skulle ha gått till deltagaren i ärende …". Ignoreras i produktion.
 
 **Säkerhet i koden.** Numret slås upp via ärendet precis innan utskicket skickas – utskicksloggen har bara "deltagare (SMS)". Numret normaliseras till `+46…`; ett nummer som inte går att tolka ger *Kunde inte skickas* med orsaken "Telefonnumret har fel format" (aldrig numret). 46elks felsvar tvättas från nummer, adresser och meddelandets text. 46elks har ingen nyckel mot dubbletter: utskicket markeras innan anropet, och ett försök som avbröts mitt i skickas aldrig igen automatiskt (hellre ett SMS för lite än samma SMS två gånger). Vilande spärr: skyddade personuppgifter får inga SMS, samtal eller mejl.
+
+**SMS via Telavox (kontaktlistan, Karims beslut 2026-12-09)**
+
+Kontaktlistan på Ärenden kan ge mottagarna för SMS via Telavox: ett mejl från Miljonbemannings Outlook till `0701234567@sms.telavox.se` blir ett SMS till numret. Det är ett annat underbiträde än 46elks, och utskicket går helt utanför appen – inte genom `src/server/notify`, så spärrlistan (`MM_SMS_ALLOWLIST`), utskicksloggen och `sent_manually` gäller inte. Telavox får deltagarens telefonnummer och texten, och mejlet ligger kvar i avsändarens mapp Skickat i Microsoft 365.
+
+1. **Personuppgiftsbiträdesavtal** med Telavox ska vara tecknat.
+2. **Botkyrka ska godkänna underbiträdet** – Telavox står i förteckningen (`/admin/integrationer`, *Underbiträden*: "Telavox (SMS via e-post)", status *Vald*). Ta med att mejlet ligger kvar i Microsoft 365 – förteckningen säger i dag om Microsoft "bara brevlådan avrop@" (SPEC §13 fråga 54).
+3. **Test-SMS** till ditt eget nummer (avsnittet "Kontaktlistan och SMS via Telavox" överst) – först därefter slås nyckeln på med den manuella filen.
+
+Texten följer samma regel som meddelandena till deltagaren: bara tid, plats och Miljonbemannings telefonnummer – aldrig namn, personnummer, ärendenummer eller vad insatsen gäller – och mottagarna står alltid under Dold kopia. Kallelsen, inbjudan, ändrad och inställd aktivitet och veckans tider skickas fortfarande från SMS att skicka, aldrig via kontaktlistan. Testmiljön och prototypen har aldrig kolumnen, valet eller mottagarna SMS via Telavox, och revisionsloggen nämner inte Telavox: testdatats avtal har inte nyckeln, och testdatats telefonnummer är slumpade och kan tillhöra riktiga personer.
 
 **Felsökning**
 

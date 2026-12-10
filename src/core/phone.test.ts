@@ -1,6 +1,6 @@
 // Telefonnummer till E.164 (SMS och utringning via 46elks).
 import { describe, expect, it } from "vitest";
-import { hasPhone, SWEDISH_E164, swedishPhoneE164, swedishPhoneText, toE164 } from "./phone";
+import { hasPhone, SWEDISH_E164, swedishMobileE164, swedishPhoneE164, swedishPhoneText, telavoxSmsAddress, toE164 } from "./phone";
 
 describe("toE164", () => {
   it("svenska nummer i alla vanliga skrivsätt blir +46…", () => {
@@ -77,5 +77,25 @@ describe("swedishPhoneText", () => {
     expect(swedishPhoneText("växeln")).toBe("växeln");
     expect(swedishPhoneText("")).toBe("");
     expect(swedishPhoneText(null)).toBe("");
+  });
+});
+
+describe("SMS via Telavox (Karims beslut 2026-12-09)", () => {
+  it("svenska mobilnummer i alla vanliga skrivsätt ger numret i nationell form före @sms.telavox.se", () => {
+    for (const s of ["070-123 45 67", "0701234567", "+46 70 123 45 67", "0046701234567", "+46 (0)70 123 45 67", "+460701234567"]) {
+      expect(telavoxSmsAddress(s), s).toBe("0701234567@sms.telavox.se");
+      expect(swedishMobileE164(s), s).toBe("+46701234567");
+    }
+    for (const prefix of ["70", "72", "73", "76", "79"]) expect(telavoxSmsAddress(`0${prefix}-000 00 01`), prefix).toBe(`0${prefix}0000001@sms.telavox.se`);
+  });
+
+  it("allt annat ger ingen adress: andra 07-serier, fasta nummer, utländska nummer, fritext och för korta eller långa nummer", () => {
+    for (const s of ["071-000 00 01", "074-000 00 01", "075-000 00 01", "0771-00 00 01", "078-000 00 01", "08-123 456 78", "031-123 45 67", "+4520123456", "+47 912 34 567",
+      "070-12", "070-123 45 678", "ring mamma", "123", "", "   "]) {
+      expect(telavoxSmsAddress(s), s).toBeNull();
+      expect(swedishMobileE164(s), s).toBeNull();
+    }
+    expect(telavoxSmsAddress(null)).toBeNull();
+    expect(telavoxSmsAddress(undefined)).toBeNull();
   });
 });
